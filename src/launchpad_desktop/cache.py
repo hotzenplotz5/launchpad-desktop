@@ -29,6 +29,12 @@ class Cache:
                 "fetched_at TEXT NOT NULL, payload TEXT NOT NULL, "
                 "PRIMARY KEY(account, api_version))"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS copy_result_v1 ("
+                "account TEXT NOT NULL, api_version TEXT NOT NULL, "
+                "request_key TEXT NOT NULL, payload TEXT NOT NULL, "
+                "PRIMARY KEY(account, api_version, request_key))"
+            )
         except Exception:
             conn.close()
             raise
@@ -56,3 +62,31 @@ class Cache:
                 (account, API_VERSION, fetched, payload),
             )
         return Snapshot(archives, fetched)
+
+
+    def save_copy(self, account, result):
+        key = json.dumps(asdict(result.request), sort_keys=True, ensure_ascii=False)
+        payload = json.dumps(asdict(result), ensure_ascii=False)
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO copy_result_v1 VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(account, api_version, request_key) DO UPDATE SET payload=excluded.payload",
+                (account, API_VERSION, key, payload),
+            )
+
+    def load_copies(self, account):
+        from .operations import CopyRequest, CopyResult
+
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT payload FROM copy_result_v1 WHERE account = ? AND api_version = ?",
+                (account, API_VERSION),
+            ).fetchall()
+        results = []
+        for (payload,) in rows:
+            value = json.loads(payload)
+            value["request"] = CopyRequest(**value["request"])
+            for name in ("expected_binaries", "missing_binaries", "observed_binaries"):
+                value[name] = tuple(tuple(row) for row in value.get(name, ()))
+            results.append(CopyResult(**value))
+        return tuple(results)

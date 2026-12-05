@@ -201,7 +201,8 @@ class MainWindow(QMainWindow):
         self.package_actions = (self.open_button, copy_package, copy_status)
         self.build_filters = (self.source_filter, self.state_filter, builds_button)
         self.log_actions = (log_button, copy_button)
-        recipes_button.hide()
+        self.recipes_button = recipes_button
+        self.recipes_button.setText("Zurück zu Rezepten")
         self.navigation.currentRowChanged.connect(self.navigate)
         self.description = QLabel()
         self.description.setTextFormat(Qt.TextFormat.PlainText)
@@ -295,9 +296,12 @@ class MainWindow(QMainWindow):
             widget.setVisible(mode == "builds")
         for widget in self.log_actions:
             widget.setVisible(mode in ("builds", "recipe_builds"))
+        self.recipes_button.setVisible(mode == "recipe_builds")
 
     @Slot(int)
     def navigate(self, index):
+        if not 0 <= index < 3:
+            return
         if self.write_in_progress():
             self.set_view(self.detail_query[0] if self.detail_query else "sources")
             return
@@ -305,12 +309,17 @@ class MainWindow(QMainWindow):
         self.set_view(mode)
         if index == 1:
             self.request_detail("recipes", None, 0)
+        elif self.table.currentRow() < 0:
+            self.generation += 1
+            self.pending = None
+            if self.job is not None:
+                self.job.cancelled.set()
+            self.clear_details()
+            self.status.setText("Bitte eine PPA auswählen.")
         elif index == 0:
             self.open_packages()
         else:
             self.open_builds()
-        if self.detail_query and self.detail_query[0] != mode:
-            self.clear_details()
 
     def request_sources(self, ppa, offset):
         self.request_detail("sources", ppa, offset)
@@ -452,9 +461,14 @@ class MainWindow(QMainWindow):
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.enqueue_detail("copy_package", CopyRequest(
+            request = CopyRequest(
                 source, target.currentText(), publication.name, publication.version,
-                publication.series, series.currentText(), publication.pocket, binaries.isChecked()))
+                publication.series, series.currentText(), publication.pocket, binaries.isChecked())
+            previous = self.copy_results.get(self.active_account, {}).get(request)
+            if previous is not None and previous.state in ("accepted", "unconfirmed"):
+                self.enqueue_detail("check_copy", previous)
+            else:
+                self.enqueue_detail("copy_package", request)
 
     @Slot()
     def open_copy_status(self):
@@ -463,7 +477,7 @@ class MainWindow(QMainWindow):
             self.status.setText("Noch kein Kopierauftrag in dieser Sitzung.")
             return
         items = list(results)
-        labels = [f"{r.name} {r.version} · {r.source}/{r.from_series} → {r.target}/{r.to_series}" for r in items]
+        labels = [f"{r.name} {r.version} · {r.source}/{r.from_series} → {r.target}/{r.to_series} · {'mit Binärpaketen' if r.include_binaries else 'nur Quelle'}" for r in items]
         label, ok = QInputDialog.getItem(self, "Kopierstatus", "Auftrag auswählen", labels, 0, False)
         if ok:
             self.enqueue_detail("check_copy", results[items[labels.index(label)]])
@@ -730,6 +744,8 @@ class MainWindow(QMainWindow):
         for row, archive in enumerate(data.archives):
             self.table.setItem(row, 0, QTableWidgetItem(archive.name))
             self.table.setItem(row, 1, QTableWidgetItem(archive.display_name))
+        if self.table.currentRow() < 0 and self.table.rowCount():
+            self.table.selectRow(0)
         self.count.setText(f"{len(data.archives)} öffentliche PPAs · {self.active_account}")
         if kind == "cache":
             self.status.setText(f"Cache · Stand {data.fetched_at} · Aktualisierung läuft")

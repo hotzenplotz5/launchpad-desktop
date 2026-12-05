@@ -278,3 +278,24 @@ Build-ID und Resource-Typ aus API-Ressource, keine konstruierte URL.
 Decoder geladen, Vorschau begrenzt, Export vollständig in Datei.
 12 fokussierte Tests mit exakten Git-Blobs PASS; neue produktive
 Live-Aufrufe und Qt/Windows-Runtime noch NOT_VERIFIED.
+
+## 0.1.7 – Recipe-Administration und Git-Importe (2026-12-05)
+
+Aktuell geprüft: https://api.launchpad.net/devel.html#person,
+#source_package_recipe, #git_repositories, #git_repository, #code_import,
+#project. Person.createRecipe und getRecipe, beschreibbare Felder
+build_daily, description, distroseries sowie getrennte recipe_text und
+daily_build_archive_link. Die devel-Referenz exportiert kein DELETE für
+Source-Package-Rezepte. Serien als Referenzliste zusätzlich in älterem
+Launchpad-Quellspiegel jugmac00/launchpad geprüft: Interface-Blob
+af05f7b4bd8edeff9a972ef3b42aaf06790750a6 und Person-Interface-Blob
+51a45c786a069e262668a2f549d89c4c1cd51992; die aktuelle Wire-Serialisierung
+ist noch nicht live nachgewiesen. GitRepositories.getRepositories(target)
+und getByPath(path), git_repository.code_import_link, review_status,
+date_last_successful, url und requestImport. Die API dokumentiert 400
+CodeImportAlreadyRunning und CodeImportNotInReviewedState; bereits
+vorgemerkte Anfragen können ohne Änderung erfolgreich zurückkehren.
+project.newCodeImport(owner, branch_name, url, rcs_type=Git,
+target_rcs_type=Git) liefert code_import. Readback über dokumentierten
+Repository-Pfad und code_import_link; kein Nachweis erfolgreicher Ausführung.
+14 isolierte Tests PASS; Live-Aufrufe, Qt und Gesamtregression offen.

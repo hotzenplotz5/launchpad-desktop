@@ -60,9 +60,14 @@ def fetch_sources(account, ppa, offset, cancelled, publish, reader=list_public_s
 def fetch_detail(mode, account, target, offset, source_name, build_state, cancelled, publish):
     from .launchpad import (
         list_public_recipes, list_public_builds, list_public_recipe_builds, read_public_log,
+        read_recipe_details, set_recipe_target, RecipeChanged, WriteUnconfirmed,
     )
     try:
-        if mode == "recipes":
+        if mode == "recipe_details":
+            data = read_recipe_details(account, target, cancelled)
+        elif mode == "recipe_save":
+            data = set_recipe_target(account, target, cancelled)
+        elif mode == "recipes":
             data = list_public_recipes(account, offset, cancelled)
         elif mode == "builds":
             data = list_public_builds(account, target, offset, cancelled, source_name, build_state)
@@ -73,9 +78,32 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         else:
             raise ValueError("Unknown detail mode")
         if not cancelled.is_set():
-            publish("log" if mode == "log" else "detail", data)
+            kind = {"log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved"}.get(mode, "detail")
+            publish(kind, data)
+    except Cancelled:
+        return
+    except RecipeChanged:
+        publish("source_error", "Rezept wurde inzwischen geändert. Bitte Details erneut laden.")
+    except WriteUnconfirmed:
+        publish("source_error", "Änderung nicht bestätigt. Rezeptziel neu laden; nicht blind erneut speichern.")
+    except Exception as exc:
+        if not cancelled.is_set():
+            publish("source_error", "Abfrage fehlgeschlagen: " + error_summary(exc))
+
+
+def account_action(mode, account, cancelled, publish):
+    from .auth import connect_account, forget_account
+    try:
+        if mode == "logout":
+            forget_account(account)
+            if not cancelled.is_set():
+                publish("auth_status", False)
+        else:
+            result = connect_account(account, mode == "login", cancelled)
+            if not cancelled.is_set():
+                publish("auth_status", result)
     except Cancelled:
         return
     except Exception as exc:
         if not cancelled.is_set():
-            publish("source_error", "Abfrage fehlgeschlagen: " + error_summary(exc))
+            publish("auth_error", "Kontozugriff fehlgeschlagen: " + error_summary(exc))

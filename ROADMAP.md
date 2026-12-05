@@ -294,6 +294,14 @@ in autorisiertem Umfang; Fehler lassen unabhängige Ansichten nutzbar.
   Zielpublikation aus diesem Screenshot nicht belegbar. Wiederanmeldung
   nach Prozessneustart, vollständige Binärpublikation und Gesamtregression
   bleiben NOT_VERIFIED. Keine erneute Kopie oder Löschung durch Agent.
+- Weiterer Maintainer-Screenshot 2026-12-05: 0.1.4 zeigt angemeldet
+  hotzenplotz5 und vdr-plugin-mp3 in vdr-suite-daily, Serie resolute,
+  Pocket Release, Status Published. Ziel-Quellpublikation damit PASS.
+  Maintainer berichtet Binärpublikation noch nicht bestätigt; konkrete
+  erwartete/fehlende Binärsignaturen nicht sichtbar. Keine Löschung
+  empfohlen, bis die tatsächlichen Binärpublikationen verglichen sind.
+  Nächster Slice: konkrete Binärstatus und persistente Auftragsübersicht.
+
 
 ## LPD.6 – GitHub-Integration
 

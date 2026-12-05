@@ -226,6 +226,12 @@ class MainWindow(QMainWindow):
         history_button = QPushButton("Rezept-Builds anzeigen")
         history_button.clicked.connect(self.open_recipe_builds)
         row_actions.addWidget(history_button)
+        project_button = QPushButton("Projektkette")
+        project_button.clicked.connect(self.open_project_overview)
+        row_actions.addWidget(project_button)
+        self.project_refresh = QPushButton("Projektkette aktualisieren")
+        self.project_refresh.clicked.connect(self.refresh_project_overview)
+        row_actions.addWidget(self.project_refresh)
         edit_button = QPushButton("Rezeptdetails / Ziel-PPA")
         edit_button.clicked.connect(self.open_recipe_editor)
         row_actions.addWidget(edit_button)
@@ -313,7 +319,7 @@ class MainWindow(QMainWindow):
         row_actions.addWidget(self.git_create)
         row_actions.addStretch()
         layout.addLayout(row_actions)
-        self.recipe_actions = (history_button, edit_button, config_button, create_button, manual_build)
+        self.recipe_actions = (history_button, project_button, edit_button, config_button, create_button, manual_build)
         self.package_actions = (self.open_button, copy_package, copy_status, compare, remove)
         self.build_filters = (self.source_filter, self.state_filter, builds_button)
         self.log_actions = (log_button, copy_button)
@@ -422,7 +428,7 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
-        index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6, "github_private_repositories": 6, "github_private_branches": 6}.get(mode, 1)
+        index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6, "github_private_repositories": 6, "github_private_branches": 6}.get(mode, 1)
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(index)
         self.navigation.blockSignals(previous)
@@ -436,7 +442,8 @@ class MainWindow(QMainWindow):
             widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
         for widget in (self.build_details, self.build_refresh, self.build_interval):
             widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
-        self.recipes_button.setVisible(mode == "recipe_builds")
+        self.recipes_button.setVisible(mode in ("recipe_builds", "project_overview"))
+        self.project_refresh.setVisible(mode == "project_overview")
         git = index == 6
         if git:
             scope = {"github_branches": "github_repositories", "github_private_branches": "github_private_repositories"}.get(mode, mode)
@@ -588,6 +595,19 @@ class MainWindow(QMainWindow):
     def selected_detail(self):
         row = self.sources.currentRow()
         return self.detail_rows[row] if 0 <= row < len(self.detail_rows) else None
+
+    @Slot()
+    def open_project_overview(self):
+        row = self.selected_detail()
+        if row is None or not row.recipe_link:
+            self.status.setText("Bitte ein Rezept in der Rezeptliste auswählen.")
+            return
+        self.request_detail("project_overview", row.recipe_link, 0)
+
+    @Slot()
+    def refresh_project_overview(self):
+        if self.detail_query and self.detail_query[0] == "project_overview":
+            self.request_detail("project_overview", self.detail_query[1], 0)
 
     @Slot()
     def open_recipe_builds(self):
@@ -1688,7 +1708,13 @@ class MainWindow(QMainWindow):
             mode = self.job.mode if self.job is not None else ""
             provider = ("GitHub · angemeldeter Zugriff" if mode.startswith("github_private_") else
                         "Öffentliche GitHub-Daten" if mode.startswith("github_") else "Öffentliche Launchpad-Daten")
-            self.status.setText("Live · " + provider)
+            if mode == "project_overview":
+                self.sources.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+                self.sources.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+                self.sources.resizeRowsToContents()
+                self.status.setText("Projektkette geladen · Nachweise und offene Zuordnungen beachten.")
+            else:
+                self.status.setText("Live · " + provider)
             return
         if kind == "sources":
             self.detail_rows = ()

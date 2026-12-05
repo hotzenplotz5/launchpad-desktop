@@ -71,7 +71,10 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
                                list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
-        if mode == "owned_projects":
+        if mode == "project_overview":
+            from .project_overview import project_overview
+            data = project_overview(target, cancelled)
+        elif mode == "owned_projects":
             data = owned_projects(account, offset, cancelled)
         elif mode == "personal_repositories":
             data = personal_repositories(account, offset, cancelled)

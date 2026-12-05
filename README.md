@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.10 – sichtbare GitHub-Speicherrückmeldung und Beschreibungszähler.
+Aktueller Entwicklungsstand: 0.1.11 – lesende GitHub-Launchpad-Projektkette.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -140,6 +140,19 @@ anderer GitHub-Einstellungen oder Launchpad-Importe.
 unter Windows mit 0.1.10 den GitHub-Beschreibungsworkflow erfolgreich
 abgenommen und die Änderung direkt auf GitHub bestätigt.
 Repository-Erstellung und Gesamtregression bleiben offen.
+
+## Projektkette (0.1.11)
+
+Rezepte → sichtbares Rezept auswählen → Projektkette. Die Ansicht folgt
+exakten Launchpad-Referenzen vom Rezept zum Basisrepository und Import,
+liest öffentliche GitHub-Metadaten, Fork-Elternrepository und den gleichen
+Branch-HEAD auf beiden Plattformen. Daily-Ziel, Serien und bis zu fünf
+Recipe-Builds werden dargestellt. Der Standardbranch ist nicht zwingend
+der Rezeptbranch. Der gebaute Commit und Paketpublikationen bleiben ohne
+eindeutigen Nachweis unbekannt. Kein Schreibzugriff, kein Vollscan.
+Projektkette aktualisieren lädt die Auswahl erneut; Zurück zu Rezepten
+führt zur Liste. 6 fokussierte Mock-Tests PASS, vollständige Regression,
+Qt-/Windows-Runtime und Live-API dieses neuen Slices NOT_VERIFIED.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

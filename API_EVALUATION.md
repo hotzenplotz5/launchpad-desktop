@@ -340,3 +340,21 @@ von hotzenplotz5/vdr-plugin-image-nex in 0.1.10, anschließend direkt
 auf GitHub sichtbar. WINDOWS-RUNTIME=PASS und LIVE-GITHUB=PASS für
 diesen konkreten Beschreibungsworkflow; kein Nachweis für andere Writes,
 Token-Persistenz nach Neustart oder vollständige Regression.
+
+
+## 0.1.11 – Lesende Projektkette (2026-12-05)
+
+Offizielle devel-Referenz https://api.launchpad.net/devel/#source_package_recipe,
+#git_repository, #git_ref, #code_import und #source_package_recipe_build:
+base_git_repository_link, target_link, code_import_link, default_branch,
+getRefByPath(path), git_ref.commit_sha1, last_build_link und builds.
+Source-Package-Recipe-Build exportiert im dokumentierten Standardobjekt
+keinen Commit-SHA; nicht mit CI-/Snap-/Rock-Build-Feldern verwechseln.
+GitHub GET /repos/{owner}/{repo} liefert full_name und bei Forks parent;
+GET /repos/{owner}/{repo}/branches/{branch} liefert commit.sha.
+https://docs.github.com/en/rest/repos/repos?apiVersion=2022-11-28 und
+https://docs.github.com/en/rest/branches/branches?apiVersion=2022-11-28.
+Nur derselbe Branchname mit zwei vollständigen SHAs wird verglichen;
+keine Aussage zum tatsächlich vom Rezept gewählten oder gebauten Ref.
+Keine Authentifizierung für öffentliche Abfragen, kein Write. 6 isolierte
+Tests PASS; vollständige Regression und Live-Verträge NOT_VERIFIED.

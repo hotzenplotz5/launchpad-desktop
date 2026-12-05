@@ -518,6 +518,30 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
   Testmutation. Repository-Erstellung, private Liste, Token-Reuse und
   Gesamtregression bleiben NOT_VERIFIED.
 
+### LPD.6 – Rezeptbezogene Projektkette (0.1.11)
+
+- Lesender Einstieg in der vorhandenen Rezeptliste: Projektkette, gezielter
+  Refresh, Rückkehr zur Liste. Kein Konto- oder Repository-Vollscan.
+- Exakte base_git_repository_link-, target_link- und code_import_link-
+  Referenzen. GitHub-Quelle ausschließlich aus eindeutiger öffentlicher
+  Import-URL, Identitätsabgleich mit GitHub-Antwort; kein Namensmatching.
+- Fork-Elternrepository, Standardbranches, aktueller Launchpad-Ref und
+  GitHub-HEAD desselben Branchnamens, SHA-Vergleich nur bei voller SHA.
+  Gleichheit ist kein Nachweis eines historisch gebauten Commits.
+- Daily-Ziel, konfigurierte Serien, Versionsmuster, last_build_link und
+  bis zu fünf Recipe-Builds einschließlich Status, Serie, Ziel und Zeit.
+  Review-Status ist kein Import-Laufstatus. Binär-Builds, Paketversionen
+  und gebauter Commit ohne eindeutige Provenienz ausdrücklich offen.
+- UNIT/CONTRACT=PASS: 6 isolierte Tests mit Mock-Transport und Adapter-
+  Harness, exakte Git-Blobs project_overview.py efee081 und
+  test_project_overview.py e64e2e7. Vollständiger Checkout/Regression,
+  Qt-/Windows-Runtime, LIVE-LAUNCHPAD und LIVE-GITHUB NOT_VERIFIED.
+  Keine produktive Testmutation. Kein neuer Gate oder Branch.
+- Offen: repository-zentrierte, projektübergreifende Ansicht, mehrere
+  Rezeptquellen, ausgewählter Rezeptref, private GitHub-Daten, manuelle
+  Zuordnungen, belastbare Build-/Publishing-Provenienz, GitHub Actions,
+  Projektassistent und UI-Modularisierung. LPD.6 bleibt IN_PROGRESS.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

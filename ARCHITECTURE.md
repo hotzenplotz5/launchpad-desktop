@@ -290,6 +290,20 @@ Windows-/Live-Schreibabnahme für Beschreibung in 0.1.10 am 2026-12-05
 vom Maintainer bestätigt, einschließlich Sichtprüfung auf GitHub.
 Repository-Erstellung, weitere Qt-Integration und Gesamtregression offen.
 
+### Rezeptbezogene Projektkette 0.1.11
+
+project_overview.py ist ein eigenständiger lesender Adapter-/Mapping-Slice
+und liefert die bestehenden DetailPage/DetailRow-DTOs an die Qt-Ansicht.
+Der vorhandene Application-Dispatcher und gemeinsame Worker führen die
+Abfragen aus. Es werden nur die ausgewählte Rezeptreferenz, ihre expliziten
+Repository-/Importverweise, Standardref, öffentliche GitHub-Metadaten und
+maximal fünf Recipe-Builds gelesen. Keine Suche anhand ähnlicher Namen,
+kein Vollscan, kein neuer Cache und keine Mutation. GitHub-Fehler lassen
+bereits lesbare Launchpad-Informationen bestehen; fehlende Beziehungen
+bleiben ausdrücklich unbekannt. Die aktuelle Ref-Gleichheit ist keine
+historische Build-Provenienz. 6 fokussierte isolierte Tests PASS; vollständige
+Regression, Qt-/Windows- und Live-Abnahme offen. Kein Architekturwechsel.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

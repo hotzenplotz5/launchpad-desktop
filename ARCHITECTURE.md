@@ -97,6 +97,35 @@ TLS-Zertifikatsprüfung nicht deaktivieren. Externe Links aus API-Daten
 nicht mit OAuth-Signaturen an fremde Hosts weiterleiten. API- und
 Log-Downloads gemäß tatsächlichem Launchpad-Link-/Autorisierungsvertrag.
 
+### OAuth- und Rezeptziel-Implementierung 0.1.3
+
+auth.py verwendet die offizielle launchpadlib-Credentials-API für
+Browserautorisierung und Token-Austausch, anwendungsspezifischer
+Consumer Launchpad Desktop mit angefordertem WRITE_PUBLIC-Scope.
+Die Credential wird erst nach bestätigter Identität ausschließlich
+im WinVaultKeyring unter eigenem Service und Kontonamen gespeichert.
+Beim öffentlichen Refresh wird eine vorhandene Credential ohne
+Browser auf Wiederverwendbarkeit geprüft. Kein automatischer
+Browser-Neustart bei ungültigem Token; lokale Abmeldung entfernt nur
+den Anwendungseintrag. Serverseitiger Widerruf bleibt separat.
+Authentifizierter HTTP-Cache ist temporär und von anonymen Reads
+getrennt; keine automatische Reautorisierung im Schreibvorgang.
+Die tatsächliche Windows-Kompatibilität dieser Implementierung und
+der gewährte Scope sind noch NOT_VERIFIED. Öffentliche Listen bleiben
+auch bei fehlender oder fehlerhafter Anmeldung lesbar.
+
+Rezeptdetails werden bedarfsgerecht geladen. Daily-Zieländerung
+verwendet das dokumentierte schreibbare daily_build_archive_link
+über launchpadlib-Ressource und lp_save(); vorher aktuellen Wert
+mit der angezeigten Auswahl vergleichen und danach in frischer
+Session lesen. Bereits passendes Ziel führt zu keinem Schreibaufruf.
+Ungewisser Ausgang wird angezeigt, kein automatisches erneutes
+Speichern. Nur eine explizite UI-Aktion darf die Mutation auslösen.
+Rezepttext und Daily-Schalter zunächst nur lesend; keine automatischen
+Builds, Paketkopien oder Löschungen. Keine parallelen Schreibaktionen.
+27 lokale Mock-/Contract-Tests PASS, produktiver Write und Windows
+Credential Store noch nicht abgenommen.
+
 ## API-Verträge und Fehler
 
 [API-Evaluation](API_EVALUATION.md) beschreibt den geprüften Katalog.

@@ -1,0 +1,122 @@
+"""Launchpad OAuth, with Windows Credential Locker as the only token store."""
+import io
+import time
+import webbrowser
+from contextlib import contextmanager
+from tempfile import TemporaryDirectory
+
+from .launchpad import API_VERSION, Cancelled
+
+SERVICE = "Launchpad Desktop / production / public-write"
+CONSUMER = "Launchpad Desktop"
+SCOPE = "WRITE_PUBLIC"
+
+
+class LoginRequired(Exception):
+    pass
+
+
+class AccountMismatch(Exception):
+    pass
+
+
+class AuthorizationTimeout(Exception):
+    pass
+
+
+def windows_store():
+    from keyring.backends.Windows import WinVaultKeyring
+    return WinVaultKeyring()
+
+
+def load_credentials(account, store):
+    from launchpadlib.credentials import Credentials
+    value = store.get_password(SERVICE, account)
+    if value is None:
+        return None
+    credentials = Credentials()
+    credentials.load(io.StringIO(value))
+    return credentials
+
+
+def save_credentials(account, credentials, store):
+    buffer = io.StringIO()
+    credentials.save(buffer)
+    store.set_password(SERVICE, account, buffer.getvalue())
+
+
+@contextmanager
+def session(credentials):
+    from launchpadlib.launchpad import Launchpad
+    # Authenticated HTTP cache is temporary, never shared with anonymous reads.
+    # No automatic reauthorization/retry if a token is revoked.
+    with TemporaryDirectory(prefix="launchpad-desktop-auth-") as directory:
+        yield Launchpad(credentials=credentials, authorization_engine=None,
+                        credential_store=None, service_root="production",
+                        cache=directory, timeout=30, version=API_VERSION)
+
+
+def check_identity(lp, account):
+    if lp.me.name.casefold() != account.casefold():
+        raise AccountMismatch("Authorized Launchpad account differs")
+
+
+def authorize(cancelled):
+    from launchpadlib.credentials import Credentials
+    from lazr.restfulclient.errors import HTTPError
+
+    if cancelled.is_set():
+        raise Cancelled()
+    credentials = Credentials(CONSUMER)
+    url = credentials.get_request_token(web_root="production")
+    if not webbrowser.open(url + "&allow_permission=" + SCOPE):
+        raise RuntimeError("Browser could not be opened")
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        if cancelled.wait(5):
+            raise Cancelled()
+        try:
+            credentials.exchange_request_token_for_access_token(web_root="production")
+            return credentials
+        except HTTPError as exc:
+            if str(exc.response.status) != "401":
+                raise
+    raise AuthorizationTimeout()
+
+
+def connect_account(account, interactive, cancelled, store=None):
+    if cancelled.is_set():
+        raise Cancelled()
+    if store is None:
+        store = windows_store()
+    credentials = load_credentials(account, store)
+    if credentials is None:
+        if not interactive:
+            return False
+        credentials = authorize(cancelled)
+    if cancelled.is_set():
+        raise Cancelled()
+    with session(credentials) as lp:
+        check_identity(lp, account)
+    if cancelled.is_set():
+        raise Cancelled()
+    if interactive:
+        save_credentials(account, credentials, store)
+    return True
+
+
+@contextmanager
+def authenticated_session(account):
+    credentials = load_credentials(account, windows_store())
+    if credentials is None:
+        raise LoginRequired("Sign in first")
+    with session(credentials) as lp:
+        check_identity(lp, account)
+        yield lp
+
+
+def forget_account(account, store=None):
+    if store is None:
+        store = windows_store()
+    if store.get_password(SERVICE, account) is not None:
+        store.delete_password(SERVICE, account)

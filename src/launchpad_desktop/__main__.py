@@ -50,6 +50,8 @@ class MainWindow(QMainWindow):
         self.generation = 0
         self.active_account = None
         self.closing = False
+        self.data_stamp = None
+        self.cache_warning = None
         self.setWindowTitle(f"Launchpad Desktop {__version__}")
         self.resize(960, 620)
 
@@ -108,7 +110,10 @@ class MainWindow(QMainWindow):
         if account != self.active_account:
             self.table.setRowCount(0)
             self.count.setText("Noch keine Daten für dieses Konto geladen")
+        if account != self.active_account:
+            self.data_stamp = None
         self.active_account = account
+        self.cache_warning = None
         self.status.setText("Aktualisiere öffentliche PPA-Daten …")
         self.pending = (self.generation, account)
         if self.job is not None:
@@ -131,9 +136,15 @@ class MainWindow(QMainWindow):
     def on_result(self, generation, kind, data):
         if generation != self.generation or self.closing:
             return
-        if kind in ("warning", "error"):
-            self.status.setText(str(data))
+        if kind == "warning":
+            self.cache_warning = str(data)
+            self.status.setText(self.cache_warning)
             return
+        if kind == "error":
+            suffix = f" · Letzter Datenstand {self.data_stamp}" if self.data_stamp else ""
+            self.status.setText(str(data) + suffix)
+            return
+        self.data_stamp = data.fetched_at
         self.table.setRowCount(len(data.archives))
         for row, archive in enumerate(data.archives):
             self.table.setItem(row, 0, QTableWidgetItem(archive.name))
@@ -142,7 +153,8 @@ class MainWindow(QMainWindow):
         if kind == "cache":
             self.status.setText(f"Cache · Stand {data.fetched_at} · Aktualisierung läuft")
         else:
-            self.status.setText(f"Live · Stand {data.fetched_at}")
+            suffix = f" · {self.cache_warning}" if self.cache_warning else ""
+            self.status.setText(f"Live · Stand {data.fetched_at}" + suffix)
 
     @Slot(int)
     def on_finished(self, generation):

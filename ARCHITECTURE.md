@@ -126,6 +126,17 @@ Textdarstellung begrenzen ohne den exportierbaren Log zu verfälschen.
 Fehlerhervorhebung darf nicht aus einem Wort allein den Build-Status
 ableiten. Zwischenablage und Export nur auf Benutzeraktion.
 
+0.1.2 erweitert den vorhandenen Adapter und Application-Service um
+öffentliche Recipe- und Binär-Build-Collections sowie den ausgewählten
+Recipe-Build-Verlauf. Die generische DetailPage enthält reine DTOs,
+keine Lazy-Loading-Objekte. Eine bestehende Request-Generation und ein
+gemeinsamer Worker verwerfen überholte Antworten. Die Filter werden
+an getBuildRecords weitergegeben; Rezept-Builds bleiben unabhängig
+von Binär-Builds und Published-Quellpaketen. Log-Abruf erfolgt nur auf
+Klick aus dem API-gelieferten HTTPS-Link ohne OAuth-Credentials,
+Text/Gzip, klar gekennzeichnete maximal 2 MiB große Vorschau.
+Vollständiger Export, private Logs und echte Qt-/Live-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

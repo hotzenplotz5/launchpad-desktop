@@ -178,3 +178,22 @@ Quellen: https://api.launchpad.net/devel.html und
 https://documentation.ubuntu.com/launchpad-lazrrestfulclient/collections.html
 Unit-/Contract-Tests mit Test-Transport erfolgreich; Windows-Live-Test
 für diese neue Operation noch offen. Keine Mutation.
+
+## Rezept-/Build-/Log-Lesevertrag 0.1.2 (2026-12-05)
+
+Gegen die aktuelle offizielle devel-Referenz geprüft:
+https://api.launchpad.net/devel.html#person
+https://api.launchpad.net/devel.html#archive
+https://api.launchpad.net/devel.html#build
+https://api.launchpad.net/devel.html#source_package_recipe
+https://api.launchpad.net/devel.html#source_package_recipe_build
+
+Person.recipes, Rezept.builds und Archive.getBuildRecords sind getrennte
+Collections. Filter source_name und build_state werden nur gesetzt,
+wenn der Benutzer sie auswählt. Rezept-Links aus self_link laden, keine
+konstruierten URLs. Build-Status, Log- und Upload-Log-Link aus dem
+Build-Objekt; vorhandener Build-Log bevorzugt, sonst Upload-Log.
+Öffentliche Log-Dateien werden auf Anforderung ohne Token per HTTPS
+gelesen (Text/Gzip, begrenzte Vorschau). HTML-Fehlerantwort ist kein Log.
+15 lokale Unit-/Contract-Tests PASS, echte neue Live-Daten noch offen.
+Keine Aussage, ob vdr-plugin-mp3 tatsächlich auf Launchpad gebaut wurde.

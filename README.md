@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.6 – Build-Dashboard, Build-Verwaltung und vollständiger Log-Export.
+Aktueller Entwicklungsstand: 0.1.7 – Daily-Einstellungen, Rezepterstellung und Git-Importe.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -84,6 +84,19 @@ anzeigen: Suche und heuristische Hervorhebung; vollständigen öffentlichen
 Log unabhängig von der Vorschau als Datei exportieren. Keine produktive
 Build-Änderung für Tests durchgeführt. 12 neue fokussierte Tests PASS;
 Qt, Windows-Live-Abnahme und Gesamtregression stehen aus.
+
+## Rezept- und Git-Importverwaltung (0.1.7)
+
+Rezepte: Daily-Einstellungen bearbeiten Beschreibung, automatische Builds
+und Ubuntu-Serien; Rezepttext und Ziel-PPA bleiben separat bedienbar.
+Rezept erstellen legt ein neues Rezept unter dem angemeldeten Konto an.
+Git-Importe: Launchpad-Projekt eingeben oder konkreten Repository-Pfad
+öffnen. Importdetails anzeigen, Status neu laden, Import anfordern oder
+projektbezogenen Git-Import aus öffentlicher Quell-URL erstellen. Der
+Review-Status und letzte erfolgreiche Import sind getrennte Angaben.
+Keine Recipe-Löschung über die nicht exportierte devel-Operation.
+14 neue isolierte Tests PASS; Windows-/Live-Abnahme und Gesamtregression
+stehen aus.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

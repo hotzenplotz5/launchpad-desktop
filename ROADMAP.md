@@ -179,7 +179,16 @@ konkret genehmigten Umfang und mit Ergebnisnachweis.
 - UNIT/CONTRACT=PASS: 15/15 Tests unter Python 3.13.5/Linux
   (7 bestehende + 8 neue), sechs getestete Adapter-/Anwendungs-/Cache-/
   Testdateien mit den Git-Blob-SHAs von 4ebeaccb abgeglichen.
-  Qt-Integration, Windows und Live-Abfrage 0.1.2 noch NOT_VERIFIED.
+  WINDOWS-RUNTIME=PASS für den sichtbaren Start von 0.1.2 und
+  LIVE-LAUNCHPAD=PASS für die bestehende Published-Quellpaketansicht
+  (Maintainer-Screenshot 2026-12-05: vdr-suite, sechs Einträge,
+  darunter vdr-plugin-mp3 für noble und resolute). Neue Rezept-, Build-
+  und Log-Abfragen sowie vollständige Qt-Integration noch NOT_VERIFIED.
+  Der Maintainer erwartet MP3 im Daily-PPA und erinnert sich an eine
+  bereits erfolgte Korrektur des Rezepts. Aktuelle Recipe-Zielzuordnung
+  nicht verifiziert. LPD.4: Rezeptziel prüfen/ändern; LPD.5: vorhandene
+  Veröffentlichungen separat kopieren und nach bestätigter Zielpublikation
+  gegebenenfalls auf ausdrückliche Nutzeraktion entfernen.
 - Offen: vollständiger Log-Export, Suche/Fehlerhervorhebung,
   private Logs, Dashboard, automatisches Refresh, Recipe-Editor,
   sichere OAuth-Integration und Schreiboperationen.

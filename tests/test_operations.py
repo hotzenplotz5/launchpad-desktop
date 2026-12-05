@@ -41,7 +41,7 @@ def client(source_records, target_records):
     source.getPublishedSources.return_value = source_records
     target.getPublishedSources.return_value = target_records
     person = Mock()
-    person.getPPAByName.side_effect = {"stable": source, "daily": target}.__getitem__
+    person.getPPAByName.side_effect = lambda name: {"stable": source, "daily": target}[name]
     series = SimpleNamespace(name="noble")
     distribution = Mock()
     distribution.getSeries.return_value = series

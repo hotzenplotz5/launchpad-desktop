@@ -96,6 +96,9 @@ class DetailRow:
     build_link: str = ""
     build_kind: str = ""
     repository_link: str = ""
+    project_name: str = ""
+    github_name: str = ""
+    github_clone_url: str = ""
 
 
 @dataclass(frozen=True)

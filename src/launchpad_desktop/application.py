@@ -66,7 +66,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                              compare_publications, list_binary_publications, remove_publication)
     from .build_management import dashboard, read_build, change_build
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
-                               list_project_repositories, read_import, read_import_by_path, request_import, create_import)
+                               list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
         if mode == "recipe_config":
             data = recipe_config(account, target, cancelled)
@@ -154,6 +154,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             publish(kind, data)
     except Cancelled:
         return
+    except NameAlreadyUsed:
+        publish("source_error", "Der gewählte Name existiert bereits. Es wurde nichts neu erstellt.")
     except RecipeChanged:
         publish("source_error", "Remote-Daten wurden inzwischen geändert. Bitte Details erneut laden.")
     except WriteUnconfirmed as exc:

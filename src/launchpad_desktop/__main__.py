@@ -10,7 +10,7 @@ from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCurs
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem,
 )
 
 from . import __version__
@@ -18,6 +18,7 @@ from .application import refresh_archives, fetch_sources, fetch_detail, account_
 from .cache import Cache
 from .launchpad import PAGE_SIZE
 from .operations import CopyRequest
+from .recipe_admin import RecipeSettings, CreateRecipe
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -106,7 +107,7 @@ class MainWindow(QMainWindow):
         central = QWidget()
         outer = QHBoxLayout(central)
         self.navigation = QListWidget()
-        self.navigation.addItems(["Dashboard", "PPAs / Pakete", "Rezepte", "Binär-Builds", "Binärpakete", "Kopieraufträge"])
+        self.navigation.addItems(["Dashboard", "PPAs / Pakete", "Rezepte", "Binär-Builds", "Binärpakete", "Kopieraufträge", "Git-Importe"])
         self.navigation.setFixedWidth(170)
         self.navigation.setCurrentRow(1)
         outer.addWidget(self.navigation)
@@ -197,6 +198,13 @@ class MainWindow(QMainWindow):
         for state in ("Published", "Pending", "Superseded", "Deleted", "Obsolete", ""):
             self.binary_status.addItem(state or "Alle Publikationszustände", state)
         build_controls.addWidget(self.binary_status)
+        self.git_project = QLineEdit(str(settings.value("git_project", "")))
+        self.git_project.setPlaceholderText("Launchpad-Projektname")
+        self.git_project.returnPressed.connect(self.open_git_project)
+        build_controls.addWidget(self.git_project, 1)
+        self.git_load = QPushButton("Repositories laden")
+        self.git_load.clicked.connect(self.open_git_project)
+        build_controls.addWidget(self.git_load)
         layout.addLayout(build_controls)
         row_actions = QHBoxLayout()
         history_button = QPushButton("Rezept-Builds anzeigen")
@@ -205,6 +213,12 @@ class MainWindow(QMainWindow):
         edit_button = QPushButton("Rezeptdetails / Ziel-PPA")
         edit_button.clicked.connect(self.open_recipe_editor)
         row_actions.addWidget(edit_button)
+        config_button = QPushButton("Daily-Einstellungen")
+        config_button.clicked.connect(self.open_recipe_config)
+        row_actions.addWidget(config_button)
+        create_button = QPushButton("Rezept erstellen")
+        create_button.clicked.connect(self.open_recipe_creation)
+        row_actions.addWidget(create_button)
         manual_build = QPushButton("Build anfordern")
         manual_build.clicked.connect(self.open_build_request)
         row_actions.addWidget(manual_build)
@@ -254,9 +268,15 @@ class MainWindow(QMainWindow):
         interval = settings.value("build_monitor_seconds", 60, type=int)
         self.build_interval.setCurrentIndex(max(0, self.build_interval.findData(interval)))
         row_actions.addWidget(self.build_interval)
+        self.git_details = QPushButton("Importdetails")
+        self.git_details.clicked.connect(self.open_import_details)
+        row_actions.addWidget(self.git_details)
+        self.git_path = QPushButton("Repository-Pfad öffnen")
+        self.git_path.clicked.connect(self.open_import_path)
+        row_actions.addWidget(self.git_path)
         row_actions.addStretch()
         layout.addLayout(row_actions)
-        self.recipe_actions = (history_button, edit_button, manual_build)
+        self.recipe_actions = (history_button, edit_button, config_button, create_button, manual_build)
         self.package_actions = (self.open_button, copy_package, copy_status, compare, remove)
         self.build_filters = (self.source_filter, self.state_filter, builds_button)
         self.log_actions = (log_button, copy_button)
@@ -363,7 +383,7 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
-        index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "builds": 3, "binaries": 4, "copies": 5}.get(mode, 1)
+        index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6}.get(mode, 1)
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(index)
         self.navigation.blockSignals(previous)
@@ -378,6 +398,8 @@ class MainWindow(QMainWindow):
         for widget in (self.build_details, self.build_refresh, self.build_interval):
             widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
         self.recipes_button.setVisible(mode == "recipe_builds")
+        for widget in (self.git_project, self.git_load, self.git_details, self.git_path):
+            widget.setVisible(mode == "git_repositories")
         self.source_filter.setVisible(mode in ("builds", "binaries"))
         self.source_filter.setPlaceholderText("Exakter Binärpaketname (optional)" if mode == "binaries" else "Exakter Paketname (optional)")
         self.binary_refresh.setVisible(mode == "binaries")
@@ -387,14 +409,16 @@ class MainWindow(QMainWindow):
 
     @Slot(int)
     def navigate(self, index):
-        if not 0 <= index < 6:
+        if not 0 <= index < 7:
             return
         if self.write_in_progress():
             self.set_view(self.detail_query[0] if self.detail_query else "sources")
             return
-        mode = ("dashboard", "sources", "recipes", "builds", "binaries", "copies")[index]
+        mode = ("dashboard", "sources", "recipes", "builds", "binaries", "copies", "git_repositories")[index]
         self.set_view(mode)
-        if mode == "copies":
+        if mode == "git_repositories":
+            self.open_git_project()
+        elif mode == "copies":
             self.open_orders()
         elif mode == "recipes":
             self.request_detail("recipes", None, 0)
@@ -447,7 +471,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build")
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -763,6 +787,200 @@ class MainWindow(QMainWindow):
             self.enqueue_detail("request_build", (row.recipe_link, target.currentText(), series.currentText()))
 
     @Slot()
+    def open_recipe_config(self):
+        row = self.selected_detail()
+        if row is None or not row.recipe_link:
+            self.status.setText("Bitte ein Rezept auswählen.")
+            return
+        self.enqueue_detail("recipe_config", row.recipe_link)
+
+    @Slot()
+    def open_recipe_creation(self):
+        if not self.authenticated:
+            self.status.setText("Zum Erstellen bitte zuerst anmelden.")
+            return
+        self.enqueue_detail("recipe_options", None)
+
+    @staticmethod
+    def series_selector(options, selected):
+        widget = QListWidget()
+        choices = {item.link: item.name for item in options.series}
+        for link in selected:
+            choices.setdefault(link, link + " (bereits konfiguriert)")
+        for link, label in choices.items():
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole, link)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if link in selected else Qt.CheckState.Unchecked)
+            widget.addItem(item)
+        return widget
+
+    @staticmethod
+    def selected_series(widget):
+        return tuple(sorted(widget.item(i).data(Qt.ItemDataRole.UserRole)
+                            for i in range(widget.count())
+                            if widget.item(i).checkState() == Qt.CheckState.Checked))
+
+    def show_recipe_config(self, config):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Daily-Einstellungen")
+        dialog.resize(780, 600)
+        layout = QVBoxLayout(dialog)
+        title = QLabel(config.name)
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(title)
+        version = QLabel("Versionsmuster: " + config.version_template)
+        version.setTextFormat(Qt.TextFormat.PlainText)
+        version.setWordWrap(True)
+        layout.addWidget(version)
+        layout.addWidget(QLabel("Beschreibung"))
+        description = QPlainTextEdit(config.settings.description)
+        description.setMaximumHeight(110)
+        description.setReadOnly(not self.authenticated)
+        layout.addWidget(description)
+        daily = QCheckBox("Daily-Builds bei Quelländerungen")
+        daily.setChecked(config.settings.daily)
+        daily.setEnabled(self.authenticated)
+        layout.addWidget(daily)
+        layout.addWidget(QLabel("Ubuntu-Serien"))
+        series = self.series_selector(config.options, config.settings.series)
+        series.setEnabled(self.authenticated)
+        layout.addWidget(series, 1)
+        base = QLabel("Basis-Repository: " + (config.base_repository or "Nicht vorhanden"))
+        base.setTextFormat(Qt.TextFormat.PlainText)
+        base.setWordWrap(True)
+        layout.addWidget(base)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        save = buttons.addButton("Einstellungen speichern", QDialogButtonBox.ButtonRole.AcceptRole)
+        save.setEnabled(self.authenticated)
+        import_button = buttons.addButton("Basis-Git-Import anzeigen", QDialogButtonBox.ButtonRole.ActionRole)
+        import_button.setEnabled(bool(config.base_repository))
+        import_button.clicked.connect(lambda: dialog.done(2))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        answer = dialog.exec()
+        if answer == 2:
+            self.enqueue_detail("import_details", config.base_repository)
+        elif answer == QDialog.DialogCode.Accepted:
+            desired = RecipeSettings(description.toPlainText(), daily.isChecked(), self.selected_series(series))
+            if desired != config.settings:
+                self.enqueue_detail("save_recipe_config", (config, desired))
+
+    def show_recipe_creation(self, options):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Source-Package-Rezept erstellen")
+        dialog.resize(800, 720)
+        layout = QVBoxLayout(dialog)
+        name = QLineEdit()
+        description = QLineEdit()
+        layout.addWidget(QLabel("Rezeptname"))
+        layout.addWidget(name)
+        layout.addWidget(QLabel("Beschreibung"))
+        layout.addWidget(description)
+        daily = QCheckBox("Automatische Daily-Builds")
+        layout.addWidget(daily)
+        target = QComboBox()
+        target.addItem("Kein Daily-Ziel", "")
+        for archive in options.archives:
+            target.addItem(archive.name, archive.link)
+        layout.addWidget(QLabel("Daily-Ziel-PPA"))
+        layout.addWidget(target)
+        layout.addWidget(QLabel("Ubuntu-Serien"))
+        series = self.series_selector(options, ())
+        series.setMaximumHeight(145)
+        layout.addWidget(series)
+        layout.addWidget(QLabel("Vollständiger Launchpad-Rezepttext (einschließlich Versionsmuster und Git-Refs)"))
+        editor = QPlainTextEdit()
+        layout.addWidget(editor, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        create = buttons.addButton("Rezept erstellen", QDialogButtonBox.ButtonRole.AcceptRole)
+        def update():
+            create.setEnabled(bool(name.text().strip() and editor.toPlainText().strip()
+                                   and (not daily.isChecked() or target.currentData())))
+        name.textChanged.connect(update)
+        editor.textChanged.connect(update)
+        daily.toggled.connect(update)
+        target.currentIndexChanged.connect(update)
+        update()
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            request = CreateRecipe(name.text().strip(), editor.toPlainText(), target.currentData(),
+                                   RecipeSettings(description.text(), daily.isChecked(), self.selected_series(series)))
+            self.enqueue_detail("create_recipe", request)
+
+    @Slot()
+    def open_git_project(self):
+        if self.write_in_progress():
+            return
+        project = self.git_project.text().strip()
+        if not project:
+            self.generation += 1
+            self.pending = None
+            if self.job is not None:
+                self.job.cancelled.set()
+            self.clear_details()
+            self.detail_title.setText("Git-Importe")
+            self.status.setText("Launchpad-Projektname eingeben oder Repository-Pfad öffnen.")
+            return
+        self.settings.setValue("git_project", project)
+        self.request_detail("git_repositories", project, 0)
+
+    @Slot()
+    def open_import_details(self):
+        row = self.selected_detail()
+        if row is None or not row.repository_link:
+            self.status.setText("Bitte ein Git-Repository auswählen.")
+            return
+        self.enqueue_detail("import_details", row.repository_link)
+
+    @Slot()
+    def open_import_path(self):
+        if self.active_account is None:
+            self.status.setText("Bitte zuerst ein Launchpad-Konto laden.")
+            return
+        path, ok = QInputDialog.getText(self, "Launchpad-Git-Repository",
+                                       "Repository-Pfad, z. B. ~owner/project/+git/name")
+        if ok and path.strip():
+            self.enqueue_detail("import_path", path.strip())
+
+    def show_import_details(self, details, requested=False):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Git-Importdetails")
+        dialog.resize(780, 420)
+        layout = QVBoxLayout(dialog)
+        fields = QPlainTextEdit()
+        fields.setReadOnly(True)
+        fields.setPlainText("\n".join((
+            "Repository: " + details.name,
+            "Quelle: " + (details.source_url or "Kein Import verknüpft"),
+            "Standardbranch: " + details.branch,
+            "Review-Status: " + (details.review_status or "Nicht anwendbar"),
+            "Letzter erfolgreicher Import: " + (details.last_success or "Nicht bekannt"),
+            "Repository-Link: " + details.web_link,
+        )))
+        layout.addWidget(fields, 1)
+        notice = QLabel("Anfrage angenommen oder bereits vorgemerkt. Ein erfolgreicher neuer Import ist noch nicht bestätigt."
+                        if requested else "Der Review-Status ist kein Nachweis für einen gerade laufenden Import.")
+        notice.setWordWrap(True)
+        layout.addWidget(notice)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        request = buttons.addButton("Import anfordern", QDialogButtonBox.ButtonRole.ActionRole)
+        request.setEnabled(self.authenticated and bool(details.link) and details.review_status == "Reviewed" and not requested)
+        refresh = buttons.addButton("Status neu laden", QDialogButtonBox.ButtonRole.ActionRole)
+        request.clicked.connect(lambda: dialog.done(2))
+        refresh.clicked.connect(lambda: dialog.done(3))
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        choice = dialog.exec()
+        if choice == 2:
+            self.enqueue_detail("request_import", details)
+        elif choice == 3:
+            self.enqueue_detail("import_details", details.repository)
+
+    @Slot()
     def open_recipe_editor(self):
         row = self.selected_detail()
         if row is None or not row.recipe_link:
@@ -1048,6 +1266,35 @@ class MainWindow(QMainWindow):
                 self.status.setText(str(data))
             else:
                 self.auth_label.setText(str(data))
+            return
+        if kind == "recipe_options":
+            self.status.setText("Rezeptoptionen geladen.")
+            self.show_recipe_creation(data)
+            return
+        if kind == "recipe_config":
+            self.status.setText("Daily-Einstellungen geladen.")
+            self.show_recipe_config(data)
+            return
+        if kind == "recipe_config_saved":
+            link, config = data
+            rows = list(self.detail_rows)
+            for index, row in enumerate(rows):
+                if row.recipe_link == link:
+                    cells = list(row.cells)
+                    cells[2] = "Ja" if config.daily else "Nein"
+                    cells[4] = "Neu laden"
+                    rows[index] = replace(row, cells=tuple(cells))
+                    self.sources.setItem(index, 2, QTableWidgetItem(cells[2]))
+                    self.sources.setItem(index, 4, QTableWidgetItem(cells[4]))
+            self.detail_rows = tuple(rows)
+            self.status.setText("Daily-Einstellungen von Launchpad bestätigt.")
+            return
+        if kind == "recipe_created":
+            self.status.setText("Neues Rezept von Launchpad bestätigt: " + data + " · Rezeptliste neu laden.")
+            return
+        if kind in ("import_details", "import_requested"):
+            self.status.setText("Importdetails geladen." if kind == "import_details" else "Importanfrage angenommen; Abschluss noch offen.")
+            self.show_import_details(data, requested=kind == "import_requested")
             return
         if kind == "recipe_details":
             self.status.setText("Rezeptdetails geladen.")

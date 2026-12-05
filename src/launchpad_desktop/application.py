@@ -65,8 +65,26 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     from .operations import (read_choices, copy_package, check_copy, save_recipe_text, request_recipe_build,
                              compare_publications, list_binary_publications, remove_publication)
     from .build_management import dashboard, read_build, change_build
+    from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
+                               list_project_repositories, read_import, read_import_by_path, request_import)
     try:
-        if mode == "dashboard":
+        if mode == "recipe_config":
+            data = recipe_config(account, target, cancelled)
+        elif mode == "recipe_options":
+            data = recipe_options(account, cancelled)
+        elif mode == "save_recipe_config":
+            data = (target[0].link, save_recipe_settings(account, target, cancelled))
+        elif mode == "create_recipe":
+            data = create_recipe(account, target, cancelled)
+        elif mode == "git_repositories":
+            data = list_project_repositories(target, offset, cancelled)
+        elif mode == "import_details":
+            data = read_import(target, cancelled)
+        elif mode == "import_path":
+            data = read_import_by_path(target, cancelled)
+        elif mode == "request_import":
+            data = request_import(account, target, cancelled)
+        elif mode == "dashboard":
             data = dashboard(account, target, offset, cancelled)
         elif mode == "build_details":
             data = read_build(*target, cancelled)
@@ -126,7 +144,11 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "recipe_text": "text_saved", "request_build": "build_requested",
                     "load_copies": "copies_loaded", "compare_choices": "compare_choices",
                     "compare_copy": "comparison", "remove_source": "source_removed",
-                    "build_details": "build_details", "change_build": "build_changed", "export_log": "log_exported"}.get(mode, "detail")
+                    "build_details": "build_details", "change_build": "build_changed", "export_log": "log_exported",
+                    "recipe_config": "recipe_config", "recipe_options": "recipe_options",
+                    "save_recipe_config": "recipe_config_saved", "create_recipe": "recipe_created",
+                    "import_details": "import_details", "import_path": "import_details",
+                    "request_import": "import_requested"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return

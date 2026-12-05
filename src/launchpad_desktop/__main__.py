@@ -107,7 +107,7 @@ class MainWindow(QMainWindow):
         central = QWidget()
         outer = QHBoxLayout(central)
         self.navigation = QListWidget()
-        self.navigation.addItems(["Dashboard", "PPAs / Pakete", "Rezepte", "Binär-Builds", "Binärpakete", "Kopieraufträge", "Git-Importe"])
+        self.navigation.addItems(["Dashboard", "PPAs / Pakete", "Rezepte", "Binär-Builds", "Binärpakete", "Kopieraufträge", "Git-Projekte"])
         self.navigation.setFixedWidth(170)
         self.navigation.setCurrentRow(1)
         outer.addWidget(self.navigation)
@@ -198,12 +198,27 @@ class MainWindow(QMainWindow):
         for state in ("Published", "Pending", "Superseded", "Deleted", "Obsolete", ""):
             self.binary_status.addItem(state or "Alle Publikationszustände", state)
         build_controls.addWidget(self.binary_status)
+        self.git_scope = QComboBox()
+        for label, mode in (("Meine Launchpad-Projekte", "owned_projects"),
+                            ("Persönliche Launchpad-Repositories", "personal_repositories"),
+                            ("Repositories eines Projekts", "git_repositories"),
+                            ("GitHub-Repositories (öffentlich)", "github_repositories")):
+            self.git_scope.addItem(label, mode)
+        build_controls.addWidget(self.git_scope)
+        self.github_owner = QLineEdit(str(settings.value("github_owner", "")))
+        self.github_owner.setPlaceholderText("GitHub-Konto (Standard: Launchpad-Konto)")
+        self.github_owner.returnPressed.connect(self.open_git_scope)
+        build_controls.addWidget(self.github_owner, 1)
+        self.git_search = QLineEdit()
+        self.git_search.setPlaceholderText("Diese Seite durchsuchen")
+        self.git_search.textChanged.connect(self.filter_git_page)
+        build_controls.addWidget(self.git_search, 1)
         self.git_project = QLineEdit(str(settings.value("git_project", "")))
         self.git_project.setPlaceholderText("Launchpad-Projektname")
         self.git_project.returnPressed.connect(self.open_git_project)
         build_controls.addWidget(self.git_project, 1)
-        self.git_load = QPushButton("Repositories laden")
-        self.git_load.clicked.connect(self.open_git_project)
+        self.git_load = QPushButton("Aktualisieren")
+        self.git_load.clicked.connect(self.open_git_scope)
         build_controls.addWidget(self.git_load)
         layout.addLayout(build_controls)
         row_actions = QHBoxLayout()
@@ -268,6 +283,12 @@ class MainWindow(QMainWindow):
         interval = settings.value("build_monitor_seconds", 60, type=int)
         self.build_interval.setCurrentIndex(max(0, self.build_interval.findData(interval)))
         row_actions.addWidget(self.build_interval)
+        self.git_open_project = QPushButton("Projekt öffnen")
+        self.git_open_project.clicked.connect(self.open_selected_project)
+        row_actions.addWidget(self.git_open_project)
+        self.github_branches = QPushButton("Branches / Commits")
+        self.github_branches.clicked.connect(self.open_github_branches)
+        row_actions.addWidget(self.github_branches)
         self.git_details = QPushButton("Importdetails")
         self.git_details.clicked.connect(self.open_import_details)
         row_actions.addWidget(self.git_details)
@@ -286,6 +307,7 @@ class MainWindow(QMainWindow):
         self.recipes_button = recipes_button
         self.recipes_button.setText("Zurück zu Rezepten")
         self.navigation.currentRowChanged.connect(self.navigate)
+        self.git_scope.currentIndexChanged.connect(self.open_git_scope)
         self.description = QLabel()
         self.description.setTextFormat(Qt.TextFormat.PlainText)
         self.description.setWordWrap(True)
@@ -298,6 +320,7 @@ class MainWindow(QMainWindow):
         self.sources.verticalHeader().hide()
         self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.sources.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.sources.cellDoubleClicked.connect(self.open_git_selection)
         layout.addWidget(self.sources, 2)
         self.update_page_buttons()
         self.status = QLabel("Konto eingeben und aktualisieren.")
@@ -386,7 +409,7 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
-        index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6}.get(mode, 1)
+        index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6}.get(mode, 1)
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(index)
         self.navigation.blockSignals(previous)
@@ -401,8 +424,22 @@ class MainWindow(QMainWindow):
         for widget in (self.build_details, self.build_refresh, self.build_interval):
             widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
         self.recipes_button.setVisible(mode == "recipe_builds")
-        for widget in (self.git_project, self.git_load, self.git_details, self.git_path, self.git_create):
-            widget.setVisible(mode == "git_repositories")
+        git = index == 6
+        if git:
+            scope = "github_repositories" if mode == "github_branches" else mode
+            previous = self.git_scope.blockSignals(True)
+            self.git_scope.setCurrentIndex(self.git_scope.findData(scope))
+            self.git_scope.blockSignals(previous)
+        for widget in (self.git_scope, self.git_load, self.git_search, self.git_path, self.git_create):
+            widget.setVisible(git)
+        self.git_project.setVisible(mode == "git_repositories")
+        self.github_owner.setVisible(mode in ("github_repositories", "github_branches"))
+        self.git_details.setVisible(mode in ("git_repositories", "personal_repositories"))
+        self.git_open_project.setVisible(mode == "owned_projects")
+        self.github_branches.setVisible(mode == "github_repositories")
+        if not git:
+            for row in range(self.sources.rowCount()):
+                self.sources.setRowHidden(row, False)
         self.source_filter.setVisible(mode in ("builds", "binaries"))
         self.source_filter.setPlaceholderText("Exakter Binärpaketname (optional)" if mode == "binaries" else "Exakter Paketname (optional)")
         self.binary_refresh.setVisible(mode == "binaries")
@@ -417,10 +454,10 @@ class MainWindow(QMainWindow):
         if self.write_in_progress():
             self.set_view(self.detail_query[0] if self.detail_query else "sources")
             return
-        mode = ("dashboard", "sources", "recipes", "builds", "binaries", "copies", "git_repositories")[index]
+        mode = ("dashboard", "sources", "recipes", "builds", "binaries", "copies", "owned_projects")[index]
         self.set_view(mode)
-        if mode == "git_repositories":
-            self.open_git_project()
+        if index == 6:
+            self.open_git_scope()
         elif mode == "copies":
             self.open_orders()
         elif mode == "recipes":
@@ -466,7 +503,7 @@ class MainWindow(QMainWindow):
         self.generation += 1
         self.pending = (self.generation, self.active_account, target, offset,
                         mode, source_name, build_state)
-        self.status.setText("Launchpad-Abfrage läuft …")
+        self.status.setText("GitHub-Abfrage läuft …" if mode.startswith("github_") else "Launchpad-Abfrage läuft …")
         self.update_page_buttons()
         if self.job is not None:
             self.job.cancelled.set()
@@ -919,6 +956,67 @@ class MainWindow(QMainWindow):
             self.enqueue_detail("create_recipe", request)
 
     @Slot()
+    def open_git_scope(self):
+        if self.write_in_progress():
+            self.set_view(self.detail_query[0] if self.detail_query else "sources")
+            return
+        mode = self.git_scope.currentData()
+        self.set_view(mode)
+        if mode == "git_repositories":
+            self.open_git_project()
+        elif mode == "github_repositories":
+            owner = self.github_owner.text().strip() or self.active_account
+            if owner:
+                self.github_owner.setText(owner)
+                self.settings.setValue("github_owner", owner)
+                self.request_detail(mode, owner, 0)
+            else:
+                self.status.setText("Bitte zuerst ein Konto laden.")
+        else:
+            self.request_detail(mode, None, 0)
+
+    @Slot()
+    def open_selected_project(self):
+        row = self.selected_detail()
+        if row is None or not row.project_name:
+            self.status.setText("Bitte ein Launchpad-Projekt auswählen.")
+            return
+        self.git_project.setText(row.project_name)
+        self.open_git_project()
+
+    @Slot()
+    def open_github_branches(self):
+        row = self.selected_detail()
+        if row is None or not row.github_name:
+            self.status.setText("Bitte ein GitHub-Repository auswählen.")
+            return
+        self.request_detail("github_branches", row.github_name, 0)
+
+    @Slot(int, int)
+    def open_git_selection(self, row, column):
+        if self.navigation.currentRow() != 6 or not self.detail_query:
+            return
+        mode = self.detail_query[0]
+        if mode == "owned_projects":
+            self.open_selected_project()
+        elif mode == "github_repositories":
+            self.open_github_branches()
+        elif mode in ("git_repositories", "personal_repositories"):
+            self.open_import_details()
+
+    def filter_git_page(self):
+        if self.navigation.currentRow() != 6:
+            return
+        query = self.git_search.text().strip().casefold()
+        for index, row in enumerate(self.detail_rows):
+            visible = not query or any(query in cell.casefold() for cell in row.cells)
+            self.sources.setRowHidden(index, not visible)
+        current = self.sources.currentRow()
+        if current >= 0 and self.sources.isRowHidden(current):
+            self.sources.clearSelection()
+            self.sources.setCurrentCell(-1, -1)
+
+    @Slot()
     def open_git_project(self):
         if self.write_in_progress():
             return
@@ -962,9 +1060,10 @@ class MainWindow(QMainWindow):
         dialog.setWindowTitle("Git-Import erstellen")
         dialog.resize(640, 280)
         layout = QVBoxLayout(dialog)
-        project = QLineEdit(self.git_project.text().strip())
-        name = QLineEdit()
-        url = QLineEdit()
+        selected = self.selected_detail()
+        project = QLineEdit(selected.project_name if selected and selected.project_name else self.git_project.text().strip())
+        name = QLineEdit(selected.github_name.rsplit("/", 1)[-1] if selected and selected.github_name else "")
+        url = QLineEdit(selected.github_clone_url if selected and selected.github_name else "")
         url.setPlaceholderText("https://github.com/owner/repository.git")
         for label, field in (("Launchpad-Projekt", project), ("Neuer Repository-Name", name),
                              ("Öffentliche Git-Quell-URL ohne Zugangsdaten", url)):
@@ -1425,7 +1524,9 @@ class MainWindow(QMainWindow):
                     self.sources.selectRow(row)
             self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
-            self.status.setText("Live · Öffentliche Launchpad-Daten")
+            if self.navigation.currentRow() == 6:
+                self.filter_git_page()
+            self.status.setText("Live · Öffentliche GitHub-Daten" if self.job is not None and self.job.mode.startswith("github_") else "Live · Öffentliche Launchpad-Daten")
             return
         if kind == "sources":
             self.detail_rows = ()

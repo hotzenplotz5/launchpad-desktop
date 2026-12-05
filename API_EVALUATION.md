@@ -197,3 +197,23 @@ Build-Objekt; vorhandener Build-Log bevorzugt, sonst Upload-Log.
 gelesen (Text/Gzip, begrenzte Vorschau). HTML-Fehlerantwort ist kein Log.
 15 lokale Unit-/Contract-Tests PASS, echte neue Live-Daten noch offen.
 Keine Aussage, ob vdr-plugin-mp3 tatsächlich auf Launchpad gebaut wurde.
+
+## 0.1.3 – OAuth und Daily-Zielarchiv (2026-12-05)
+
+Dokumentationsgrundlage: launchpadlib 2.3.0 introduction.html und
+Canonical Launchpad devel API (source_package_recipe):
+- https://documentation.ubuntu.com/launchpadlib/introduction.html
+- https://api.launchpad.net/devel.html#source_package_recipe
+- https://documentation.ubuntu.com/launchpad-lazrrestfulclient/entries.html
+- https://ubuntu.com/docs/launchpad/user/how-to/account-management/application-integration/
+
+devel exportiert daily_build_archive_link als writeable. Die App
+setzt nur daily_build_archive mittels Ressourcenobjekt und lp_save(),
+prüft Ziel per neuer authentifizierter Session. Außerdem sind in devel
+build_daily, distroseries und recipe_text writeable; deren Änderung
+gehört nicht zu diesem Slice. Kein automatischer Build nach Speichern
+und kein rückwirkender Pakettransfer. OAuth verwendet Credentials und
+Windows Credential Locker mit angefordertem WRITE_PUBLIC, Identitäts-
+Readback vor Speicherung und jeder Mutation. 27 lokale Tests PASS,
+aber neue Scope-Autorisierung, Windows-Keyring, Token-Reuse und echter
+PATCH/Readback weiterhin NOT_VERIFIED. Kein produktiver Write ausgeführt.

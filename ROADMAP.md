@@ -207,6 +207,30 @@ Abnahme: vorhandenes reales Rezept und zugehöriger Import werden korrekt
 dargestellt; autorisierte Änderung bzw. Build-Anforderung stimmt mit
 dem bestätigten Remote-Ergebnis überein.
 
+### LPD.1/LPD.4 – Kontozugang und Daily-Ziel-PPA (0.1.3)
+
+- Implementiert: explizite OAuth-Anmeldung mit anwendungsspezifischem
+  Consumer und angefordertem WRITE_PUBLIC-Scope, Windows Credential
+  Locker pro Konto, automatische Wiederanmeldung ohne Browser bei
+  vorhandener gültiger Credential, lokales Abmelden und Abbruch.
+- Öffentliche Ansichten bleiben unabhängig von OAuth nutzbar.
+  Authentifizierte Identität vor Speicherung und vor jedem Schreibzugriff
+  prüfen. Kein Token in SQLite, QSettings, Git oder Diagnoseausgabe.
+- Rezeptdetails zeigen aktuellen Daily-Ziel-Link, Daily-Status,
+  Rezepttext (lesend) und die öffentlichen Ziel-PPAs des geladenen
+  Kontos. Expliziter Klick speichert nur das ausgewählte Daily-Ziel.
+  Geänderte Remote-Zuordnung vor Speicherung erkennen; frische
+  Rückabfrage bestätigt Ergebnis. Keine automatische Wiederholung
+  ungewisser Schreibvorgänge; nur betroffene UI-Zeile aktualisieren.
+- UNIT/CONTRACT=PASS: 27/27 Tests auf Python 3.13.5/Linux
+  (15 bestehende + 12 neue). Adapter, Application-Service, Auth-Modul,
+  Cache und vier Testdateien per Git-Blob-SHA gegen main abgeglichen.
+  Keine echte Windows-Credential-Store- oder OAuth-Prüfung 0.1.3;
+  Qt-Integration und produktive Rezeptänderung NOT_VERIFIED.
+- Nächste Schritte: Windows-Live-Anmeldung, Wiederanmeldung, Scope,
+  lokale Abmeldung und autorisierte Rezeptänderung prüfen. Pakete
+  kopieren und entfernen bleiben separate LPD.5-Operationen.
+
 ## LPD.5 – Erweiterte Paket- und PPA-Verwaltung
 
 - Paketversionen zwischen PPAs und Ubuntu-Serien mit Debian-

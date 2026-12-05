@@ -45,25 +45,27 @@ Zum Start sind alle Laufzeit- und Live-Nachweise NOT_VERIFIED.
   Paketkopien und PPA-Konfiguration. Pro Funktion API-Version, Methode,
   Felder, Berechtigung, Pagination, Fehler und Readback dokumentieren.
 - [x] Lesenden Windows-API-Smoke-Test als [api-smoke.ps1](api-smoke.ps1) bereitgestellt.
-- [ ] Diesen Test unter Windows mit dem echten Profil und dessen PPAs ausführen.
-- [ ] launchpadlib unter Windows evaluieren: Installation, OAuth-Flow,
-  Tokenablage, Timeouts und Fehler. Alternative direkte offizielle
-  REST-Anbindung nur bei belegtem Bedarf. API 1.0 bevorzugen, beta/devel
-  nur für konkret erforderliche und dokumentierte Operationen.
+- [x] Echter lesender Windows-Test: curl 1.0/devel jeweils 200; offizieller
+  launchpadlib-Client (devel) lieferte Profil und zwei öffentliche PPAs.
+  PowerShell Invoke-RestMethod 403 separat dokumentiert.
+- [x] launchpadlib 2.3.0 unter Python 3.14.5 installiert, anonymer Zugriff
+  bestätigt. devel als erste produktive API-Version festgelegt.
+- [ ] OAuth-Flow, Tokenablage, Timeouts und Fehler separat evaluieren.
 - [ ] OAuth-Anmeldung und read-only Readback separat verifizieren.
   Jüngste beobachtete 403-Webproblematik und 401 bei Token-Austausch
   als offene Diagnosefälle berücksichtigen, nicht als erwiesenen
   allgemeinen API-Defekt behandeln.
-- [x] Python-3.12-x64-Baseline, Dependency-Bereiche, Teststruktur und
+- [x] Python-3.14-Baseline, Dependency-Bereiche, Teststruktur und
   Windows-CI-Strategie im Architekturvertrag festgelegt.
 - [x] Separaten [launchpadlib-Smoke-Test](launchpadlib_smoke.py) für
   anonyme Abfragen und optionales Read-only OAuth bereitgestellt.
 - [ ] Konkrete Dependency-Versionen und Windows-/Credential-Store-Kompatibilität
   nach realem Test bestätigen.
 
-Dokumentationsstand: API-Verträge geprüft, Live-/Windows-Evidenz weiterhin
-NOT_VERIFIED. Direkte JSON-Endpunkte waren über das Recherchewerkzeug nicht
-abrufbar; kein nachgewiesener API-Ausfall. Keine produktiven Mutationen.
+Evidenz: WINDOWS-RUNTIME=PASS für API-Client-Probe, LIVE-LAUNCHPAD=PASS
+für öffentliches Profil und PPA-Liste (Maintainer-Ausgabe). Qt, OAuth,
+Credential Store und weitere API-Funktionen noch NOT_VERIFIED.
+Keine produktiven Mutationen.
 
 Abnahme: nachvollziehbare API-Matrix und echte lesende Windows-Abfrage,
 authentifizierter Zugriff separat belegt oder konkreter Restblocker

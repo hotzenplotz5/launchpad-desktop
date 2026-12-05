@@ -270,6 +270,24 @@ an Launchpad übergeben. HEAD-SHA ist kein Build-Provenienznachweis.
 10 fokussierte Tests mit Mock-Transport/Store und Adapter-Harness PASS;
 Windows-/Qt-/Live-Abnahme und vollständige Regression ausstehend.
 
+### GitHub-Repository-Verwaltung 0.1.9
+
+Der bestehende GitHub-Adapter unterstützt explizite PATCH- und POST-Aufrufe
+mit JSON-Body. Derselbe kontogetrennte PAT-Service wird aus Gründen der
+Kompatibilität beibehalten; der bisherige Name metadata-read ist kein
+Berechtigungsnachweis. Serverseitige Token-Freigaben entscheiden.
+Identität vor jeder Mutation über /user prüfen. Beschreibung vor PATCH
+neu lesen und mit UI-Ausgangswert vergleichen, ausschließlich description
+schreiben. Repository-Erstellung mit Name, Beschreibung, Sichtbarkeit
+und optionalem auto_init; sichtbare Namenskonflikte vor POST erkennen.
+Bestätigung über die von GitHub zurückgegebene Repository-Repräsentation,
+keine Behauptung eines zusätzlichen unabhängigen GET-Readback. Unklare
+Antworten nicht erneut senden. Bestehende Worker-/Generationslogik und
+Schreib-Lebenszyklus werden wiederverwendet; Beschreibung lokal nur in
+betroffener Zeile aktualisieren, nach Erstellung Liste manuell auffrischen.
+18 fokussierte Tests mit Mock-Transport/Store und Adapter-Harness PASS.
+Neue Qt-/Windows-/Live-Schreibabnahme und Gesamtregression offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

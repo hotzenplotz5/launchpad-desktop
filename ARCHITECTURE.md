@@ -186,6 +186,29 @@ Mutation bei Navigation, keine automatische Paketentfernung.
 12 isolierte Contract-Tests PASS, vollständiger Checkout-Test,
 Qt-/Windows- und Live-Schreibabnahme offen.
 
+### Publikations- und Auftragsworkflow 0.1.5
+
+Das bestehende SQLite-Schema erhält eine kontogetrennte Tabelle
+copy_result_v1. Ein unveränderlicher Request-Key identifiziert
+PPA, Paketversion, Serien, Pocket und Binäroption. Ein vor dem
+Copy-POST persistierter unbestätigter Intent und späterer Readback
+vermeiden unkontrolliertes Wiederholen bei Neustart. Der lokale
+Datensatz bleibt Beobachtung, nicht Autorität für Launchpad.
+Die bestehende Worker-Dispatch-Kette lädt und schreibt die Daten.
+Binärstatus werden aus API-Records abgeleitet; fehlende erwartete
+Signaturen und tatsächlich beobachtete Pending/Published-Records
+werden separat angezeigt. Der historische Vergleich erzeugt keinen
+Copy-POST und keine nachträglich erfundene Auftragshistorie.
+Ein Qt-Timer prüft einen offenen Auftrag pro konfigurierbarem
+Intervall (60/120/300 Sekunden oder aus) nur bei freiem Worker,
+angemeldetem Konto und ohne modalen Dialog; begrenzter Fehler-Backoff.
+Die eigene Binäransicht nutzt archive.getPublishedBinaries seitenweise
+und filtert serverseitig. Entfernung einer Source-Publikation wird nur
+per expliziter Aktion und exakter Identitätsprüfung angestoßen;
+requestDeletion umfasst zugehörige Binärpakete, kein impliziter Move.
+8 isolierte Tests PASS; Gesamtregression und produktive Qt-/Windows-
+und Löschabnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

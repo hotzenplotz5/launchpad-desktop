@@ -286,6 +286,14 @@ in autorisiertem Umfang; Fehler lassen unabhängige Ansichten nutzbar.
   veröffentlichter Pakete, weitere Recipe-Einstellungen/Erstellung.
   MP3-Rezeptziel ist bereits korrekt; eine tatsächliche Kopie der
   historischen Veröffentlichungen erfolgt nur auf Maintainer-Aktion.
+- Windows-Live-Evidenz (Maintainer-Screenshot 2026-12-05): App meldet
+  „Kopierauftrag angenommen. Veröffentlichung noch nicht bestätigt.“
+  Damit ist der authentifizierte Copy-POST im produktiven UI-Workflow
+  erfolgreich zurückgekehrt. Authentifizierte Sitzung und Auftragsannahme
+  PASS laut UI-Evidenz; genaue Paketversion, Serien, Binary-Option und
+  Zielpublikation aus diesem Screenshot nicht belegbar. Wiederanmeldung
+  nach Prozessneustart, vollständige Binärpublikation und Gesamtregression
+  bleiben NOT_VERIFIED. Keine erneute Kopie oder Löschung durch Agent.
 
 ## LPD.6 – GitHub-Integration
 

@@ -1,0 +1,94 @@
+from threading import Event
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from launchpad_desktop.git_discovery import (
+    GitHubAccountMismatch, GitHubRepositoryExists,
+    update_github_description, create_github_repository,
+)
+from launchpad_desktop.launchpad import RecipeChanged, WriteUnconfirmed
+
+
+def repo(description="old", private=True, name="test/example"):
+    return {"id": 123, "full_name": name, "description": description, "private": private}
+
+
+def missing():
+    return HTTPError("https://api.github.com/repos/test/example", 404, "Not found", {}, None)
+
+
+class GitHubAdminTests(unittest.TestCase):
+    def setUp(self):
+        token = patch("launchpad_desktop.git_discovery._github_token", return_value="dummy")
+        self.addCleanup(token.stop)
+        token.start()
+        self.cancelled = Event()
+
+    def test_description_patch_only_changes_description(self):
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+            ({"login": "test"}, False), (repo(), False), (repo("new"), False)
+        ]) as api:
+            result = update_github_description("test", "test/example", "old", "new", self.cancelled)
+        self.assertEqual(result, ("test/example", "new"))
+        api.assert_called_with("/repos/test/example", self.cancelled, token="dummy",
+                               method="PATCH", body={"description": "new"})
+
+    def test_stale_description_never_written(self):
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+            ({"login": "test"}, False), (repo("changed"), False)
+        ]) as api:
+            with self.assertRaises(RecipeChanged):
+                update_github_description("test", "test/example", "old", "new", self.cancelled)
+        self.assertEqual(api.call_count, 2)
+
+    def test_wrong_identity_never_written(self):
+        with patch("launchpad_desktop.git_discovery._github_get", return_value=({"login": "other"}, False)) as api:
+            with self.assertRaises(GitHubAccountMismatch):
+                create_github_repository("test", "example", "new", True, False, self.cancelled)
+        api.assert_called_once()
+
+    def test_create_private_and_initialize(self):
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+            ({"login": "test"}, False), missing(), (repo("new"), False)
+        ]) as api:
+            result = create_github_repository("test", "example", "new", True, True, self.cancelled)
+        self.assertEqual(result, ("test/example", True))
+        api.assert_called_with("/user/repos", self.cancelled, token="dummy", method="POST",
+                               body={"name": "example", "description": "new", "private": True, "auto_init": True})
+
+    def test_existing_repository_never_recreated(self):
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+            ({"login": "test"}, False), (repo(), False)
+        ]) as api:
+            with self.assertRaises(GitHubRepositoryExists):
+                create_github_repository("test", "example", "new", True, False, self.cancelled)
+        self.assertEqual(api.call_count, 2)
+
+    def test_timeout_not_retried(self):
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+            ({"login": "test"}, False), missing(), TimeoutError()
+        ]) as api:
+            with self.assertRaises(WriteUnconfirmed):
+                create_github_repository("test", "example", "new", True, False, self.cancelled)
+        self.assertEqual(api.call_count, 3)
+
+    def test_mismatched_response_not_success(self):
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+            ({"login": "test"}, False), missing(), (repo("new", private=False), False)
+        ]):
+            with self.assertRaises(WriteUnconfirmed):
+                create_github_repository("test", "example", "new", True, False, self.cancelled)
+
+    def test_permission_error_preserved(self):
+        forbidden = HTTPError("https://api.github.com/user/repos", 403, "Forbidden", {}, None)
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+            ({"login": "test"}, False), missing(), forbidden
+        ]):
+            with self.assertRaises(HTTPError) as raised:
+                create_github_repository("test", "example", "new", True, False, self.cancelled)
+        self.assertEqual(raised.exception.code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

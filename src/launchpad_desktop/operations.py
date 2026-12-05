@@ -206,11 +206,11 @@ def compare_publications(account, request, cancelled):
     return replace(result, checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
 
-def list_binary_publications(account, ppa, offset, cancelled, binary_name=""):
+def list_binary_publications(account, ppa, offset, cancelled, binary_name="", status="Published"):
     _check(cancelled)
     lp = public_session()
     archive = lp.people[account].getPPAByName(name=ppa)
-    filters = {"status": "Published"}
+    filters = {"status": status} if status else {}
     if binary_name:
         filters.update(binary_name=binary_name, exact_match=True)
     records = archive.getPublishedBinaries(**filters)
@@ -220,7 +220,7 @@ def list_binary_publications(account, ppa, offset, cancelled, binary_name=""):
         return DetailRow((record.binary_package_name, record.binary_package_version,
                           parts[-2], parts[-1], record.pocket, record.status))
 
-    return _page(records, offset, cancelled, row, f"{ppa} · veröffentlichte Binärpakete",
+    return _page(records, offset, cancelled, row, f"{ppa} · Binärpublikationen ({status or 'alle'})",
                  ("Binärpaket", "Version", "Ubuntu-Serie", "Architektur", "Pocket", "Status"))
 
 

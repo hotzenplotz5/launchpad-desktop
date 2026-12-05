@@ -60,12 +60,21 @@ def fetch_sources(account, ppa, offset, cancelled, publish, reader=list_public_s
 def fetch_detail(mode, account, target, offset, source_name, build_state, cancelled, publish, cache=None):
     from .launchpad import (
         list_public_recipes, list_public_builds, list_public_recipe_builds, read_public_log,
-        read_recipe_details, set_recipe_target, RecipeChanged, WriteUnconfirmed,
+        read_recipe_details, set_recipe_target, RecipeChanged, WriteUnconfirmed, export_public_log,
     )
     from .operations import (read_choices, copy_package, check_copy, save_recipe_text, request_recipe_build,
                              compare_publications, list_binary_publications, remove_publication)
+    from .build_management import dashboard, read_build, change_build
     try:
-        if mode == "load_copies":
+        if mode == "dashboard":
+            data = dashboard(account, target, offset, cancelled)
+        elif mode == "build_details":
+            data = read_build(*target, cancelled)
+        elif mode == "change_build":
+            data = change_build(account, target, cancelled)
+        elif mode == "export_log":
+            data = export_public_log(*target, cancelled)
+        elif mode == "load_copies":
             data = cache.load_copies(account)
         elif mode == "compare_choices":
             data = (target, read_choices(account, cancelled))
@@ -102,7 +111,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "recipe_builds":
             data = list_public_recipe_builds(target, offset, cancelled)
         elif mode == "log":
-            data = read_public_log(target, cancelled)
+            data = (target, read_public_log(target, cancelled))
         else:
             raise ValueError("Unknown detail mode")
         if mode in ("copy_package", "check_copy", "monitor_copy") and cache is not None:
@@ -116,7 +125,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "copy_package": "copy_result", "check_copy": "copy_result", "monitor_copy": "copy_result",
                     "recipe_text": "text_saved", "request_build": "build_requested",
                     "load_copies": "copies_loaded", "compare_choices": "compare_choices",
-                    "compare_copy": "comparison", "remove_source": "source_removed"}.get(mode, "detail")
+                    "compare_copy": "comparison", "remove_source": "source_removed",
+                    "build_details": "build_details", "change_build": "build_changed", "export_log": "log_exported"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return

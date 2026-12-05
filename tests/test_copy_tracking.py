@@ -102,6 +102,14 @@ class TrackingTests(unittest.TestCase):
         target.getPublishedBinaries.assert_called_once_with(status="Published", binary_name="plugin", exact_match=True)
         self.assertEqual(page.rows[0].cells, ("plugin", "1", "noble", "amd64", "Release", "Published"))
 
+    def test_binary_view_can_select_pending_publications(self):
+        lp, _, target = client()
+        target.getPublishedBinaries.return_value = [binary("Pending")]
+        with patch("launchpad_desktop.operations.public_session", return_value=lp):
+            page = list_binary_publications("test", "daily", 0, Event(), "plugin", "Pending")
+        target.getPublishedBinaries.assert_called_once_with(status="Pending", binary_name="plugin", exact_match=True)
+        self.assertEqual(page.rows[0].cells[-1], "Pending")
+
     def test_removal_checks_exact_archive_and_fresh_status(self):
         lp, _, _ = client()
         later, _, _ = client()

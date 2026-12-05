@@ -66,7 +66,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                              compare_publications, list_binary_publications, remove_publication)
     from .build_management import dashboard, read_build, change_build
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
-                               list_project_repositories, read_import, read_import_by_path, request_import)
+                               list_project_repositories, read_import, read_import_by_path, request_import, create_import)
     try:
         if mode == "recipe_config":
             data = recipe_config(account, target, cancelled)
@@ -84,6 +84,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = read_import_by_path(target, cancelled)
         elif mode == "request_import":
             data = request_import(account, target, cancelled)
+        elif mode == "create_import":
+            data = create_import(account, target, cancelled)
         elif mode == "dashboard":
             data = dashboard(account, target, offset, cancelled)
         elif mode == "build_details":
@@ -148,7 +150,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "recipe_config": "recipe_config", "recipe_options": "recipe_options",
                     "save_recipe_config": "recipe_config_saved", "create_recipe": "recipe_created",
                     "import_details": "import_details", "import_path": "import_details",
-                    "request_import": "import_requested"}.get(mode, "detail")
+                    "request_import": "import_requested", "create_import": "import_created"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return

@@ -1,4 +1,5 @@
 """Launchpad adapter; all calls belong to the I/O worker."""
+from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import Event
 
@@ -198,15 +199,14 @@ class LogPreview:
 LOG_PREVIEW_BYTES = 2 * 1024 * 1024
 
 
-def read_public_log(url, cancelled):
-    """Fetch only the selected public log; never send OAuth credentials."""
+@contextmanager
+def _open_public_log(url):
+    """One public HTTPS download/decoding path for preview and export."""
     import gzip
     import io
     from urllib.parse import urlsplit
     from urllib.request import urlopen
 
-    if cancelled.is_set():
-        raise Cancelled()
     if urlsplit(url).scheme != "https":
         raise ValueError("Expected HTTPS log URL")
     with urlopen(url, timeout=30) as response:
@@ -217,13 +217,53 @@ def read_public_log(url, cancelled):
         with io.BufferedReader(response) as buffered:
             if buffered.peek(2)[:2] == b"\x1f\x8b":
                 with gzip.GzipFile(fileobj=buffered) as decoded:
-                    data = decoded.read(LOG_PREVIEW_BYTES + 1)
+                    yield decoded
             else:
-                data = buffered.read(LOG_PREVIEW_BYTES + 1)
+                yield buffered
+
+
+def read_public_log(url, cancelled):
+    if cancelled.is_set():
+        raise Cancelled()
+    with _open_public_log(url) as stream:
+        data = stream.read(LOG_PREVIEW_BYTES + 1)
     if cancelled.is_set():
         raise Cancelled()
     return LogPreview(data[:LOG_PREVIEW_BYTES].decode("utf-8", errors="replace"),
                       len(data) > LOG_PREVIEW_BYTES)
+
+
+def export_public_log(url, destination, cancelled):
+    """Stream complete decoded bytes; publish file only after success."""
+    import os
+    from pathlib import Path
+    from tempfile import NamedTemporaryFile
+
+    if cancelled.is_set():
+        raise Cancelled()
+    destination = Path(destination)
+    temporary = None
+    size = 0
+    try:
+        with _open_public_log(url) as stream:
+            with NamedTemporaryFile(dir=destination.parent, prefix=".launchpad-log-",
+                                    delete=False) as output:
+                temporary = Path(output.name)
+                while True:
+                    if cancelled.is_set():
+                        raise Cancelled()
+                    chunk = stream.read(64 * 1024)
+                    if not chunk:
+                        break
+                    output.write(chunk)
+                    size += len(chunk)
+        if cancelled.is_set():
+            raise Cancelled()
+        os.replace(temporary, destination)
+        return str(destination), size
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True)

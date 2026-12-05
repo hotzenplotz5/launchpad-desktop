@@ -491,6 +491,7 @@ class MainWindow(QMainWindow):
         query = (mode, target, source_name, build_state)
         if query != self.detail_query:
             self.clear_details()
+            self.git_search.clear()
             self.detail_query = query
             self.detail_ppa = target if mode == "sources" else None
             self.detail_title.setText("Lade neue Ansicht …")

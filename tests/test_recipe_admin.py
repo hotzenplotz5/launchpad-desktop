@@ -20,7 +20,7 @@ REPO = ROOT + "~test/example/+git/example"
 IMPORT = ROOT + "code-import/123"
 SOURCE = "https://github.com/example/project.git"
 OLD = RecipeSettings("old", False, (SERIES,))
-NEW = RecipeSettings("new", True, (OTHER, SERIES))
+NEW = RecipeSettings("new", True, (SERIES, OTHER))
 CONFIG = RecipeConfig(RECIPE, "example", OLD, RecipeOptions((), ()), REPO, "1+{revno}", ARCHIVE)
 
 
@@ -39,7 +39,9 @@ def recipe(settings=OLD, **overrides):
                   recipe_text="recipe", daily_build_archive_link=ARCHIVE,
                   base_git_repository_link=REPO, deb_version_template="1+{revno}")
     fields.update(overrides)
-    return Mock(**fields)
+    record = Mock(**fields)
+    record.name = fields["name"]
+    return record
 
 
 def client(record):
@@ -86,7 +88,7 @@ class RecipeAdminTests(unittest.TestCase):
         result = save_recipe_settings("test", (CONFIG, NEW), Event(),
                                       factory(client(before), client(after)))
         self.assertEqual(result, NEW)
-        self.assertEqual(before.distroseries, [OTHER, SERIES])
+        self.assertEqual(before.distroseries, [SERIES, OTHER])
         self.assertEqual(before.recipe_text, "recipe")
         self.assertEqual(before.daily_build_archive_link, ARCHIVE)
         before.lp_save.assert_called_once_with()
@@ -112,7 +114,7 @@ class RecipeAdminTests(unittest.TestCase):
         self.assertEqual(create_recipe("test", request, Event(), factory(first, later)), RECIPE)
         first.people["test"].createRecipe.assert_called_once_with(
             name="example", description="new", recipe_text="recipe",
-            distroseries=[OTHER, SERIES], build_daily=True, daily_build_archive=first.load.return_value)
+            distroseries=[SERIES, OTHER], build_daily=True, daily_build_archive=first.load.return_value)
 
     def test_existing_recipe_not_replaced(self):
         lp = client(recipe())

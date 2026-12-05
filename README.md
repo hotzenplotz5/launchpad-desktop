@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.3 – PPA-, Paket-, Rezept- und Build-Ansichten mit Daily-Ziel-PPA-Editor.
+Aktueller Entwicklungsstand: 0.1.4 – Seitennavigation, Paketkopie, Rezepttext und manuelle Builds.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -15,7 +15,7 @@ $python = "$env:LOCALAPPDATA\LaunchpadDesktop\venv\Scripts\python.exe"
 $env:PYTHONPATH = Join-Path (Get-Location) 'src'
 & $python -m unittest discover -s tests -v
 & $python -m launchpad_desktop
-````
+```
 
 Launchpad-Benutzernamen eingeben und Aktualisieren wählen. Öffentliche PPAs
 werden direkt über launchpadlib geladen. Eine PPA auswählen und Pakete
@@ -38,6 +38,20 @@ Rezeptzeile. Veröffentlichte Pakete werden dabei nicht verschoben.
 Windows-Live-Abnahme des neuen Logins, Token-Reuse und Rezept-Writes offen.
 Der optionale Windows-Credential-Store-Test verwendet keine echten Tokens:
 `python credential_store_smoke.py` (keyring muss installiert sein).
+
+## Paketkopie und Rezeptverwaltung (0.1.4)
+
+Links PPAs / Pakete auswählen, gewünschte PPA und Published-Quellpaket
+markieren, dann Paket kopieren. Ziel-PPA und Serie explizit wählen;
+Binärpakete optional. Die Quelle bleibt unverändert. Kopierstatus prüfen
+fragt die Zielpublikation und ggf. die beobachteten Binärpakete ab.
+Aufträge werden nur während der App-Sitzung pro Konto gehalten.
+Ein angenommener Auftrag ist noch kein veröffentlichtes Paket.
+In Rezepte kann der Rezepttext separat vom Daily-Ziel gespeichert oder
+über Build anfordern ein Build für ein gewähltes PPA und eine gewählte
+Ubuntu-Serie ausgelöst werden. Keine automatische Mutation.
+Der angemeldete Schreibzugriff, neue Qt-Navigation und Live-Operationen
+sind auf Windows noch nicht abgenommen. 12 neue isolierte Tests PASS.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

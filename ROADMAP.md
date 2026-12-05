@@ -25,7 +25,7 @@ Installationssperre durch diese Roadmap.
 | LPD.3 | Build-Management und Logs | IN_PROGRESS |
 | LPD.4 | Rezepte und Git-Importe | IN_PROGRESS |
 | LPD.5 | Erweiterte Paket-/PPA-Verwaltung | IN_PROGRESS |
-| LPD.6 | GitHub-Integration | PLANNED |
+| LPD.6 | GitHub-Integration | IN_PROGRESS |
 | LPD.7 | Windows-Integration und Distribution | PLANNED |
 | LPD.8 | Abnahme und Release 1.0 | PLANNED |
 
@@ -428,6 +428,44 @@ in autorisiertem Umfang; Fehler lassen unabhängige Ansichten nutzbar.
 
 Abnahme: ein reales Rezept lässt sich nachvollziehbar seinem GitHub-
 Repository und, soweit nachweisbar, dem Build-Quellstand zuordnen.
+
+### LPD.4/LPD.6 – Kontobezogene Git-Projektübersicht (0.1.8)
+
+Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
+
+- Git-Projekte öffnet die sichtbaren eigenen Launchpad-Projekte
+  (einschließlich vom API berücksichtigter Teams) ohne Namenseingabe.
+  Projekt öffnen zeigt dessen Repositories; separate persönliche
+  Repository-Liste und weiterhin exakter Projektname/Repository-Pfad.
+  Keine Vollständigkeitsbehauptung für alle Fremdprojekt-Repositories.
+- Öffentliche eigene GitHub-Repositories und optional alle für einen
+  separaten Fine-grained PAT freigegebenen eigenen Repositories:
+  Name, Beschreibung, Standardbranch, Fork, Sichtbarkeit,
+  Archivstatus, letzter Push. GitHub-Konto separat konfigurierbar,
+  initial Launchpad-Kontoname als Standard, kein hart codierter Nutzer.
+- Doppelklick bzw. Branches / Commits zeigt Branch-HEAD-SHA und
+  Schutzstatus auf Anforderung. Kein Rückschluss auf Build-Provenienz.
+- Seitenweise 50 Zeilen, GitHub-Link-Header für Folgeseite, Suche
+  auf aktueller Seite. Keine N+1-Abfragen, bestehender I/O-Worker.
+- Öffentliche GitHub-Quelle kann den vorhandenen Launchpad-Importdialog
+  mit Repository-Name und Clone-URL vorbelegen; Zielprojekt bleibt
+  explizit auswählbar. Kein automatischer Import oder GitHub-Write.
+- GitHub verbinden: PAT ausschließlich lokal im maskierten Dialog,
+  /user-Identität vor Speicherung prüfen, separater Credential-Locker-
+  Service und Kontoschlüssel. Token nicht an Redirects weitergeben.
+  Lokal abmelden entfernt GitHub-Eintrag, keine serverseitige Revocation.
+  Private Metadaten nicht in SQLite persistieren; öffentliche Abfragen
+  unabhängig vom optionalen GitHub-Token. Metadata: Read für Liste,
+  Contents: Read für Branch-Abfrage. Sichtbarkeit entsprechend Freigaben.
+- UNIT/CONTRACT=PASS: 10/10 fokussierte Tests auf Python 3.13.5/Linux
+  mit Mock-Transport/Store; Git-Blobs git_discovery.py e50ed78 und
+  tests/test_git_discovery.py a4ae45f exakt lokal abgeglichen.
+  Harness stellt die benötigten vorhandenen Adapter-DTOs/_page bereit.
+  Gesamtregression, Qt-Integration, Windows-Keyring, LIVE-LAUNCHPAD
+  und LIVE-GITHUB für diesen Slice NOT_VERIFIED.
+- Offen: vollständige Zuordnung GitHub ↔ Import ↔ Rezept ↔ Build,
+  GitHub Actions, anwendungsweite Suche und produktive Abnahme.
+  Keine neue Repository- oder Launchpad-Mutation für die Tests.
 
 ## LPD.7 – Windows-Integration und Distribution
 

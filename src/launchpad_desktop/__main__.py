@@ -1,14 +1,16 @@
 """Native composition root and first real PPA workflow."""
 import sys
+import re
 from dataclasses import replace
 from pathlib import Path
 from threading import Event
 
 from PySide6.QtCore import QObject, QRunnable, QSettings, QStandardPaths, QThreadPool, QTimer, Qt, Signal, Slot
+from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog,
 )
 
 from . import __version__
@@ -16,6 +18,16 @@ from .application import refresh_archives, fetch_sources, fetch_detail, account_
 from .cache import Cache
 from .launchpad import PAGE_SIZE
 from .operations import CopyRequest
+
+
+class LogHighlighter(QSyntaxHighlighter):
+    def highlightBlock(self, text):
+        match = re.search(r"(?i)\b(error|fatal|failed|failure|undefined reference|traceback)\b", text)
+        if match:
+            fmt = QTextCharFormat()
+            fmt.setBackground(QColor("#f8d7da"))
+            fmt.setForeground(QColor("#842029"))
+            self.setFormat(0, len(text), fmt)
 
 
 class WorkerSignals(QObject):
@@ -85,6 +97,7 @@ class MainWindow(QMainWindow):
         self.copy_rows = ()
         self.monitor_cursor = 0
         self.monitor_backoff = 1
+        self.build_backoff = 1
         self.detail_offset = 0
         self.detail_has_next = False
         self.setWindowTitle(f"Launchpad Desktop {__version__}")
@@ -93,9 +106,9 @@ class MainWindow(QMainWindow):
         central = QWidget()
         outer = QHBoxLayout(central)
         self.navigation = QListWidget()
-        self.navigation.addItems(["PPAs / Pakete", "Rezepte", "Binär-Builds", "Binärpakete", "Kopieraufträge"])
+        self.navigation.addItems(["Dashboard", "PPAs / Pakete", "Rezepte", "Binär-Builds", "Binärpakete", "Kopieraufträge"])
         self.navigation.setFixedWidth(170)
-        self.navigation.setCurrentRow(0)
+        self.navigation.setCurrentRow(1)
         outer.addWidget(self.navigation)
         content = QWidget()
         outer.addWidget(content, 1)
@@ -228,6 +241,19 @@ class MainWindow(QMainWindow):
         copy_button = QPushButton("Log-Link kopieren")
         copy_button.clicked.connect(self.copy_log_link)
         row_actions.addWidget(copy_button)
+        self.build_details = QPushButton("Build-Details")
+        self.build_details.clicked.connect(self.open_build_details)
+        row_actions.addWidget(self.build_details)
+        self.build_refresh = QPushButton("Builds aktualisieren")
+        self.build_refresh.clicked.connect(self.refresh_build_view)
+        row_actions.addWidget(self.build_refresh)
+        self.build_interval = QComboBox()
+        for label, seconds in (("Build-Auto: aus", 0), ("Build-Auto: 60 s", 60),
+                               ("Build-Auto: 120 s", 120), ("Build-Auto: 300 s", 300)):
+            self.build_interval.addItem(label, seconds)
+        interval = settings.value("build_monitor_seconds", 60, type=int)
+        self.build_interval.setCurrentIndex(max(0, self.build_interval.findData(interval)))
+        row_actions.addWidget(self.build_interval)
         row_actions.addStretch()
         layout.addLayout(row_actions)
         self.recipe_actions = (history_button, edit_button, manual_build)
@@ -260,6 +286,10 @@ class MainWindow(QMainWindow):
         self.copy_timer.timeout.connect(self.monitor_copies)
         self.monitor_interval.currentIndexChanged.connect(self.configure_monitor)
         self.configure_monitor()
+        self.build_timer = QTimer(self)
+        self.build_timer.timeout.connect(self.monitor_builds)
+        self.build_interval.currentIndexChanged.connect(self.configure_build_monitor)
+        self.configure_build_monitor()
         if self.account.text().strip():
             QTimer.singleShot(0, self.refresh)
 
@@ -322,7 +352,7 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
-        index = {"recipes": 1, "recipe_builds": 1, "builds": 2, "binaries": 3, "copies": 4}.get(mode, 0)
+        index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "builds": 3, "binaries": 4, "copies": 5}.get(mode, 1)
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(index)
         self.navigation.blockSignals(previous)
@@ -333,7 +363,9 @@ class MainWindow(QMainWindow):
         for widget in self.build_filters:
             widget.setVisible(mode == "builds")
         for widget in self.log_actions:
-            widget.setVisible(mode in ("builds", "recipe_builds"))
+            widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
+        for widget in (self.build_details, self.build_refresh, self.build_interval):
+            widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
         self.recipes_button.setVisible(mode == "recipe_builds")
         self.source_filter.setVisible(mode in ("builds", "binaries"))
         self.source_filter.setPlaceholderText("Exakter Binärpaketname (optional)" if mode == "binaries" else "Exakter Paketname (optional)")
@@ -344,16 +376,16 @@ class MainWindow(QMainWindow):
 
     @Slot(int)
     def navigate(self, index):
-        if not 0 <= index < 5:
+        if not 0 <= index < 6:
             return
         if self.write_in_progress():
             self.set_view(self.detail_query[0] if self.detail_query else "sources")
             return
-        mode = ("sources", "recipes", "builds", "binaries", "copies")[index]
+        mode = ("dashboard", "sources", "recipes", "builds", "binaries", "copies")[index]
         self.set_view(mode)
-        if index == 4:
+        if mode == "copies":
             self.open_orders()
-        elif index == 1:
+        elif mode == "recipes":
             self.request_detail("recipes", None, 0)
         elif self.table.currentRow() < 0:
             self.generation += 1
@@ -362,9 +394,11 @@ class MainWindow(QMainWindow):
                 self.job.cancelled.set()
             self.clear_details()
             self.status.setText("Bitte eine PPA auswählen.")
-        elif index == 0:
+        elif mode == "dashboard":
+            self.open_dashboard()
+        elif mode == "sources":
             self.open_packages()
-        elif index == 3:
+        elif mode == "binaries":
             self.open_binaries()
         else:
             self.open_builds()
@@ -402,7 +436,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source")
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "export_log")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -524,7 +558,7 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def open_filtered(self):
-        if self.navigation.currentRow() == 3:
+        if self.navigation.currentRow() == 4:
             self.open_binaries()
         else:
             self.open_builds()
@@ -778,6 +812,90 @@ class MainWindow(QMainWindow):
                 self.enqueue_detail("recipe_save", (details.link, details.current_target, target))
 
     @Slot()
+    def open_dashboard(self):
+        item = self.table.item(self.table.currentRow(), 0)
+        if item is None:
+            self.status.setText("Bitte eine PPA auswählen.")
+            return
+        self.request_detail("dashboard", item.text(), 0)
+
+    @Slot()
+    def refresh_build_view(self):
+        if self.navigation.currentRow() == 0:
+            self.open_dashboard()
+        elif self.detail_query and self.detail_query[0] == "recipe_builds":
+            self.request_detail(*self.detail_query[:2], self.detail_offset)
+        else:
+            self.open_builds()
+
+    @Slot()
+    def configure_build_monitor(self):
+        seconds = self.build_interval.currentData()
+        self.settings.setValue("build_monitor_seconds", seconds)
+        self.build_backoff = 1
+        self.build_timer.stop()
+        if seconds:
+            self.build_timer.start(seconds * 1000)
+
+    @Slot()
+    def monitor_builds(self):
+        if (self.job is not None or self.pending is not None or self.closing
+                or QApplication.activeModalWidget() is not None or not self.detail_query):
+            return
+        mode, target, name, state = self.detail_query
+        if mode not in ("dashboard", "builds", "recipe_builds"):
+            return
+        # Refresh only the visible page, without switching views.
+        self.enqueue_detail(mode, target, self.detail_offset, name, state)
+
+    @Slot()
+    def open_build_details(self):
+        row = self.selected_detail()
+        if row is None or not row.build_link:
+            self.status.setText("Bitte einen Build auswählen.")
+            return
+        self.enqueue_detail("build_details", (row.build_link, row.build_kind))
+
+    def show_build_details(self, details):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Build-Details")
+        dialog.resize(780, 480)
+        layout = QVBoxLayout(dialog)
+        title = QLabel(details.title)
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        title.setWordWrap(True)
+        layout.addWidget(title)
+        fields = QPlainTextEdit()
+        fields.setReadOnly(True)
+        fields.setPlainText("\n".join((
+            "Typ: " + ("Binär-Build" if details.kind == "binary" else "Rezept-Build"),
+            "Ziel-PPA: " + details.archive,
+            "Serie / Architektur: " + details.series + " / " + details.architecture,
+            "Status: " + details.state, "Erstellt: " + details.created,
+            "Gestartet: " + details.started, "Beendet: " + details.finished,
+            "Dauer: " + details.duration, "Build-Link: " + details.web_link,
+        )))
+        layout.addWidget(fields, 1)
+        notice = QLabel("Launchpad entscheidet über die Berechtigung. Retry kann bisherige Build-Logs und Historie ersetzen.")
+        notice.setWordWrap(True)
+        layout.addWidget(notice)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        retry = buttons.addButton("Build wiederholen", QDialogButtonBox.ButtonRole.ActionRole)
+        cancel = buttons.addButton("Build abbrechen", QDialogButtonBox.ButtonRole.ActionRole)
+        copy = buttons.addButton("Build-Link kopieren", QDialogButtonBox.ButtonRole.ActionRole)
+        retry.setEnabled(self.authenticated and details.can_retry)
+        cancel.setEnabled(self.authenticated and details.can_cancel)
+        copy.clicked.connect(lambda: QApplication.clipboard().setText(details.web_link))
+        retry.clicked.connect(lambda: dialog.done(2))
+        cancel.clicked.connect(lambda: dialog.done(3))
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        choice = dialog.exec()
+        if choice in (2, 3):
+            action = "retry" if choice == 2 else "cancel"
+            self.enqueue_detail("change_build", (details, action))
+
+    @Slot()
     def open_log(self):
         row = self.selected_detail()
         if row is None or not row.log_url:
@@ -794,20 +912,46 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText(row.log_url)
         self.status.setText("Log-Link kopiert.")
 
-    def show_log(self, preview):
+    def show_log(self, url, preview):
         dialog = QDialog(self)
         dialog.setWindowTitle("Launchpad Build-Log")
         dialog.resize(1000, 700)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Vorschau begrenzt auf 2 MiB" if preview.truncated else "Vollständiger geladener Log"))
+        search = QLineEdit()
+        search.setPlaceholderText("Im angezeigten Log suchen")
+        search_row = QHBoxLayout()
+        search_row.addWidget(search, 1)
+        next_match = QPushButton("Weiter suchen")
+        search_row.addWidget(next_match)
+        layout.addLayout(search_row)
         editor = QPlainTextEdit()
         editor.setReadOnly(True)
         editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         editor.setPlainText(preview.text)
+        highlighter = LogHighlighter(editor.document())
+        editor.log_highlighter = highlighter
         layout.addWidget(editor)
+        def find():
+            query = search.text()
+            if query and not editor.find(query):
+                editor.moveCursor(QTextCursor.MoveOperation.Start)
+                if not editor.find(query):
+                    search.setToolTip("Kein Treffer im angezeigten Log")
+                    return
+            search.setToolTip("")
+        search.returnPressed.connect(find)
+        next_match.clicked.connect(find)
         copy_button = QPushButton("Angezeigten Log kopieren")
         copy_button.clicked.connect(lambda: QApplication.clipboard().setText(editor.toPlainText()))
         layout.addWidget(copy_button)
+        export = QPushButton("Vollständigen Log exportieren …")
+        def export_log():
+            path, _ = QFileDialog.getSaveFileName(dialog, "Vollständigen Log speichern", "build.log", "Log (*.log);;Alle Dateien (*)")
+            if path:
+                self.enqueue_detail("export_log", (url, path))
+        export.clicked.connect(export_log)
+        layout.addWidget(export)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.show()
 
@@ -910,6 +1054,11 @@ class MainWindow(QMainWindow):
             self.status.setText("Daily-Ziel von Launchpad bestätigt: " + target_name)
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode in ("dashboard", "builds", "recipe_builds"):
+                self.build_backoff = min(8, self.build_backoff * 2)
+                seconds = self.build_interval.currentData()
+                if seconds:
+                    self.build_timer.setInterval(seconds * self.build_backoff * 1000)
             if self.job is not None and self.job.mode == "monitor_copy":
                 self.monitor_backoff = min(8, self.monitor_backoff * 2)
                 seconds = self.monitor_interval.currentData()
@@ -917,16 +1066,44 @@ class MainWindow(QMainWindow):
                     self.copy_timer.setInterval(seconds * self.monitor_backoff * 1000)
             self.status.setText(str(data))
             return
+        if kind == "build_details":
+            self.status.setText("Build-Details geladen.")
+            self.show_build_details(data)
+            return
+        if kind == "build_changed":
+            rows = list(self.detail_rows)
+            for index, row in enumerate(rows):
+                if row.build_link == data.link:
+                    cells = list(row.cells)
+                    column = 4 if row.build_kind == "binary" else 3
+                    cells[column] = data.state
+                    if row.build_kind == "recipe":
+                        cells[5] = data.finished
+                        self.sources.setItem(index, 5, QTableWidgetItem(data.finished))
+                    rows[index] = replace(row, cells=tuple(cells), log_url=data.log_url)
+                    self.sources.setItem(index, column, QTableWidgetItem(data.state))
+            self.detail_rows = tuple(rows)
+            self.status.setText("Build-Zustand von Launchpad bestätigt: " + data.state)
+            return
+        if kind == "log_exported":
+            self.status.setText(f"Vollständiger Log gespeichert: {data[0]} · {data[1]} Bytes")
+            return
         if kind == "log":
-            self.show_log(data)
+            self.show_log(*data)
             self.status.setText("Build-Log geladen.")
             return
         if kind == "detail":
+            selected = self.selected_detail()
             self.source_rows = ()
             self.detail_offset = data.offset
             self.detail_has_next = data.has_next
             self.detail_rows = data.rows
-            self.description.clear()
+            self.description.setText(data.summary)
+            if self.job is not None and self.job.mode in ("dashboard", "builds", "recipe_builds"):
+                self.build_backoff = 1
+                seconds = self.build_interval.currentData()
+                if seconds:
+                    self.build_timer.setInterval(seconds * 1000)
             self.sources.clearContents()
             self.sources.setColumnCount(len(data.headers))
             self.sources.setHorizontalHeaderLabels(data.headers)
@@ -934,6 +1111,8 @@ class MainWindow(QMainWindow):
             for row, record in enumerate(data.rows):
                 for column, value in enumerate(record.cells):
                     self.sources.setItem(row, column, QTableWidgetItem(value))
+                if selected is not None and selected.build_link and selected.build_link == record.build_link:
+                    self.sources.selectRow(row)
             self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             self.status.setText("Live · Öffentliche Launchpad-Daten")

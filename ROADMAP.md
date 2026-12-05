@@ -21,7 +21,7 @@ Installationssperre durch diese Roadmap.
 | --- | --- | --- |
 | LPD.0 | Projektgrundlage und API-Evaluation | IN_PROGRESS |
 | LPD.1 | Native App, Cache und Konto | IN_PROGRESS |
-| LPD.2 | PPAs und Paketübersicht | PLANNED |
+| LPD.2 | PPAs und Paketübersicht | IN_PROGRESS |
 | LPD.3 | Build-Management und Logs | PLANNED |
 | LPD.4 | Rezepte und Git-Importe | PLANNED |
 | LPD.5 | Erweiterte Paket-/PPA-Verwaltung | PLANNED |
@@ -64,8 +64,8 @@ Zum Start sind alle Laufzeit- und Live-Nachweise NOT_VERIFIED.
   nach realem Test bestätigen.
 
 Evidenz: WINDOWS-RUNTIME=PASS für API-Client-Probe, LIVE-LAUNCHPAD=PASS
-für öffentliches Profil und PPA-Liste (Maintainer-Ausgabe). OAuth-Identität ebenfalls PASS; Qt, Credential Store,
-Token-Wiederverwendung und weitere API-Funktionen noch NOT_VERIFIED.
+für öffentliches Profil und PPA-Liste (Maintainer-Ausgabe). OAuth-Identität ebenfalls PASS; Qt-Start und öffentliche PPA-UI 0.1.0 ebenfalls auf Windows nachgewiesen.
+Credential Store, Token-Wiederverwendung und weitere API-Funktionen noch NOT_VERIFIED.
 Keine produktiven Mutationen.
 
 Abnahme: nachvollziehbare API-Matrix und echte lesende Windows-Abfrage,
@@ -103,9 +103,13 @@ weiter, zeigt nach erfolgreichem realem Abruf korrekt aktualisierte Daten.
   vollständige öffentliche PPA-Snapshots in SQLite, Refresh und Fehlererhalt.
 - UNIT/CONTRACT=PASS: vier fokussierte Tests unter Python 3.13.5/Linux,
   getestete Dateien per Git-Blob-SHA gegen main f0541126 abgeglichen.
-- Qt-Integration, Windows-App-Start und Live-PPA-Abfrage aus der UI
-  NOT_VERIFIED. Produktive OAuth-Integration, Credential Store,
-  weitere Navigation und Paketansicht folgen. Kein neuer Gate.
+- WINDOWS-RUNTIME=PASS und LIVE-LAUNCHPAD=PASS für den öffentlichen
+  PPA-UI-Start 0.1.0 (Maintainer-Screenshot 2026-12-05, beide PPAs,
+  Live-Zeitstempel sichtbar). Kein Beleg für Offline-Start, alle UI-Tests
+  oder OAuth-Integration. Credential Store und Token-Reuse bleiben offen.
+- Separater credential_store_smoke.py prüft einen bedeutungslosen
+  Testwert über zwei Prozesse und räumt ausschließlich diesen auf;
+  Windows-Ausführung noch NOT_VERIFIED.
 
 ## LPD.2 – PPA- und Paketübersicht
 
@@ -120,6 +124,17 @@ weiter, zeigt nach erfolgreichem realem Abruf korrekt aktualisierte Daten.
 Abnahme: reale PPA- und Paketlisten stimmen für ausgewählte Stichproben
 mit Launchpad überein; keine vollständige Abfrage aller Paketdetails
 beim Öffnen der Übersicht.
+
+### LPD.2 erster Slice – 0.1.1
+
+- Implementiert: Auswahl einer PPA, Beschreibung, veröffentlichte
+  Quellpakete mit Name, Version, Ubuntu-Serie, Pocket und Status;
+  50 Einträge pro Seite, ein Eintrag Lookahead, bestehender I/O-Worker.
+- UNIT/CONTRACT=PASS: sieben fokussierte Tests auf Linux/Python 3.13.5
+  (vier bestehende und drei neue), Adapter und Testdateien per Git-Blob
+  abgeglichen. Qt-/Windows-Integration und Live-Paketabfrage 0.1.1
+  NOT_VERIFIED; Binärpakete, weitere Filter, Architekturen und Paket-Cache
+  folgen. Keine produktiven Schreiboperationen.
 
 ## LPD.3 – Build-Management und Log-Viewer
 

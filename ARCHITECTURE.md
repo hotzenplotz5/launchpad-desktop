@@ -10,11 +10,12 @@ einzige Autorität für Remote-Objekte; SQLite ist ausschließlich Cache.
 Ein Benutzerkonto ist konfigurierbar, hotzenplotz5 ist der erste reale
 Akzeptanzfall und kein fest verdrahtetes Anwendungsprofil.
 
-Entwicklungsbaseline: CPython 3.12 x64, PySide6 6.8 bis <7 (genaue
-Release-Version nach Windows-Test fixieren), launchpadlib[keyring] 2.2
-bis <3 (OAuth mit anwendungsspezifischem Consumer ab 2.2), stdlib
-sqlite3, unittest für erste Tests. Dies sind gewählte Zielversionen,
-keine Behauptung über bereits getestete Kompatibilität. PySide6 stellt
+Entwicklungsbaseline: CPython 3.14 (3.14.5 auf dem Maintainer-PC),
+launchpadlib 2.3.0 mit erfolgreicher öffentlicher Windows-Live-Abfrage.
+PySide6 6.11.3 als zunächst zu testende Qt-Version mit Python-3.14-Wheels,
+keyring für OAuth, stdlib sqlite3 und unittest. Qt und Credential Store
+sind noch nicht unter Windows abgenommen. Keine separate 3.12-Installation
+für den nachweislich funktionierenden API-Client erforderlich. PySide6 stellt
 Windows-x64-Wheels bereit; konkrete Windows-10/11- und Qt-Versionen
 im Runtime-Test prüfen. Kein Zwang zum jeweils neuesten Qt.
 Windows-CI später für relevante Tests und Installer, keine neuen
@@ -96,11 +97,11 @@ Log-Downloads gemäß tatsächlichem Launchpad-Link-/Autorisierungsvertrag.
 ## API-Verträge und Fehler
 
 [API-Evaluation](API_EVALUATION.md) beschreibt den geprüften Katalog.
-1.0 für dokumentierte verfügbare Operationen, devel gezielt bei fehlender
-1.0-Operation; API-Version nicht ohne Vertragsprüfung wechseln. Trotz
-offiziell historischer 1.0-Lifecycle-Angabe ist Referenz erreichbar;
-Live-Verfügbarkeit noch testen. beta nicht pauschal als stabilere
-Alternative behandeln. Sessionkontext je Version zentral kapseln.
+devel als Standard des ersten produktiven launchpadlib-Adapters:
+öffentliche Profil- und PPA-Abfrage auf Windows bestätigt. 1.0-Profil
+via curl HTTP 200; einzelne Methoden gegen devel dokumentieren und testen.
+API-Version nicht ohne Vertragsprüfung wechseln; kein automatischer
+Schreib-Fallback. beta nicht pauschal als stabilere Alternative behandeln.
 Links, Pagination, ETags und Remote-Status im Adapter übersetzen.
 HTTP 401/403/429/5xx, Transport, Parse-Fehler, leerer Datensatz und
 abgebrochene Leseoperation unterscheiden. Retry-After respektieren;
@@ -136,9 +137,11 @@ keine Veröffentlichung oder Installation auf Produktiv-PC durch Agent.
 
 ## Offene technische Nachweise
 
-- Windows-API-Transport und launchpadlib-Installation tatsächlich testen.
+- Erledigt: Python-3.14.5-Installation, launchpadlib 2.3.0 und öffentliche
+  Profil-/PPA-Abfrage auf Windows (siehe API-Evaluation).
+- Qt-Start und Windows-Architektur praktisch prüfen.
 - OAuth-Token-Austausch, sichere Speicherung und erneute Anmeldung prüfen.
-- 1.0/devel für die genutzten Operationen live bestätigen.
+- Weitere API-Operationen einzeln gegen devel live bestätigen.
 - Konkrete Dependency-Versionen nach erfolgreichem Windows-Test festlegen.
 - Keine Produktimplementierung oder Runtime-Abnahme in diesem Dokument
   behauptet.

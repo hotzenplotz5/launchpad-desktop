@@ -216,3 +216,93 @@ def read_public_log(url, cancelled):
         raise Cancelled()
     return LogPreview(data[:LOG_PREVIEW_BYTES].decode("utf-8", errors="replace"),
                       len(data) > LOG_PREVIEW_BYTES)
+
+
+@dataclass(frozen=True)
+class RecipeTarget:
+    name: str
+    link: str
+
+
+@dataclass(frozen=True)
+class RecipeDetails:
+    name: str
+    link: str
+    current_target: str
+    daily: bool
+    text: str
+    targets: tuple[RecipeTarget, ...]
+
+
+class RecipeChanged(Exception):
+    """The recipe target differs from the one the user reviewed."""
+
+
+class WriteUnconfirmed(Exception):
+    """A mutation was attempted but its outcome could not be established."""
+
+
+def _api_link(link):
+    from urllib.parse import urlsplit
+    parts = urlsplit(link)
+    if parts.scheme != "https" or parts.netloc != "api.launchpad.net" or not parts.path.startswith("/devel/"):
+        raise ValueError("Unexpected Launchpad API resource link")
+    return link
+
+
+def read_recipe_details(account, link, cancelled):
+    if cancelled.is_set():
+        raise Cancelled()
+    lp = public_session()
+    recipe = lp.load(_api_link(link))
+    targets = []
+    for archive in lp.people[account].ppas:
+        if cancelled.is_set():
+            raise Cancelled()
+        targets.append(RecipeTarget(archive.name, _text(archive.self_link)))
+    if cancelled.is_set():
+        raise Cancelled()
+    return RecipeDetails(_text(recipe.name), _text(recipe.self_link),
+                         _text(recipe.daily_build_archive_link), bool(recipe.build_daily),
+                         _text(recipe.recipe_text),
+                         tuple(sorted(targets, key=lambda a: a.name.casefold())))
+
+
+def set_recipe_target(account, request, cancelled, session_factory=None):
+    """Write exactly the selected Daily target, with a fresh readback."""
+    if session_factory is None:
+        from .auth import authenticated_session
+        session_factory = authenticated_session
+    link, expected, target = request
+    _api_link(link)
+    _api_link(target)
+    if cancelled.is_set():
+        raise Cancelled()
+    attempted = False
+    try:
+        with session_factory(account) as lp:
+            recipe = lp.load(link)
+            actual = _text(recipe.daily_build_archive_link)
+            if actual == target:
+                return target
+            if actual != expected:
+                raise RecipeChanged()
+            archive = lp.load(target)
+            if cancelled.is_set():
+                raise Cancelled()
+            recipe.daily_build_archive = archive
+            attempted = True
+            recipe.lp_save()
+    except Exception:
+        if not attempted:
+            raise
+        # A transport error may occur after the server has committed the change.
+        # Always read back once, never repeat the write.
+    try:
+        with session_factory(account) as lp:
+            actual = _text(lp.load(link).daily_build_archive_link)
+    except Exception as exc:
+        raise WriteUnconfirmed() from exc
+    if actual != target:
+        raise WriteUnconfirmed()
+    return actual

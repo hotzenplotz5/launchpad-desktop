@@ -255,6 +255,18 @@ class MainWindow(QMainWindow):
         compare = QPushButton("Veröffentlichungen vergleichen")
         compare.clicked.connect(self.open_comparison)
         row_actions.addWidget(compare)
+        chain_button = QPushButton("Paketkette")
+        chain_button.clicked.connect(self.open_publication_chain)
+        row_actions.addWidget(chain_button)
+        self.chain_switch = QPushButton("Binärpublikationen anzeigen")
+        self.chain_switch.clicked.connect(self.switch_publication_chain)
+        row_actions.addWidget(self.chain_switch)
+        self.chain_back = QPushButton("Zurück zu Quellpaketen")
+        self.chain_back.clicked.connect(self.back_publication_chain)
+        row_actions.addWidget(self.chain_back)
+        self.chain_refresh = QPushButton("Paketkette aktualisieren")
+        self.chain_refresh.clicked.connect(self.refresh_publication_chain)
+        row_actions.addWidget(self.chain_refresh)
         remove = QPushButton("Paket entfernen")
         remove.clicked.connect(self.open_remove)
         row_actions.addWidget(remove)
@@ -346,7 +358,7 @@ class MainWindow(QMainWindow):
         row_actions.addStretch()
         layout.addLayout(row_actions)
         self.recipe_actions = (history_button, project_button, edit_button, config_button, create_button, manual_build)
-        self.package_actions = (self.open_button, copy_package, copy_status, compare, remove)
+        self.package_actions = (self.open_button, copy_package, copy_status, compare, chain_button, remove)
         self.build_filters = (self.source_filter, self.state_filter, builds_button)
         self.log_actions = (log_button, copy_button)
         self.recipes_button = recipes_button
@@ -471,9 +483,15 @@ class MainWindow(QMainWindow):
             widget.setVisible(mode == "sources")
         for widget in self.build_filters:
             widget.setVisible(mode == "builds")
+        chain = mode in ("source_chain_builds", "source_chain_binaries")
+        self.chain_switch.setVisible(chain)
+        self.chain_switch.setText("Binärpublikationen anzeigen" if mode == "source_chain_builds" else "Binär-Builds anzeigen")
+        self.chain_back.setVisible(chain)
+        self.chain_refresh.setVisible(chain)
         for widget in self.log_actions:
-            widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
-        for widget in (self.build_details, self.build_refresh, self.build_interval):
+            widget.setVisible(mode in ("dashboard", "builds", "recipe_builds", "source_chain_builds"))
+        self.build_details.setVisible(mode in ("dashboard", "builds", "recipe_builds", "source_chain_builds"))
+        for widget in (self.build_refresh, self.build_interval):
             widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
         self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
         self.recipes_button.setText("Rezepte aktualisieren" if mode == "recipes" else "Zurück zu Rezepten")
@@ -741,6 +759,35 @@ class MainWindow(QMainWindow):
             self.status.setText("Bitte eine PPA auswählen.")
             return
         self.request_detail("binaries", item.text(), 0, self.source_filter.text().strip(), self.binary_status.currentData())
+
+    @Slot()
+    def open_publication_chain(self):
+        row = self.sources.currentRow()
+        if self.detail_ppa is None or not 0 <= row < len(self.source_rows):
+            self.status.setText("Bitte ein veröffentlichtes Quellpaket auswählen.")
+            return
+        selected = self.source_rows[row]
+        if not selected.link:
+            self.status.setText("Keine eindeutige Quellpublikationsreferenz verfügbar. Liste aktualisieren.")
+            return
+        self.request_detail("source_chain_builds", (self.detail_ppa, selected, self.detail_offset), 0)
+
+    @Slot()
+    def switch_publication_chain(self):
+        if self.detail_query and self.detail_query[0] in ("source_chain_builds", "source_chain_binaries"):
+            mode, target = self.detail_query[:2]
+            self.request_detail("source_chain_binaries" if mode == "source_chain_builds" else "source_chain_builds", target, 0)
+
+    @Slot()
+    def back_publication_chain(self):
+        if self.detail_query and self.detail_query[0] in ("source_chain_builds", "source_chain_binaries"):
+            ppa, _, offset = self.detail_query[1]
+            self.request_sources(ppa, offset)
+
+    @Slot()
+    def refresh_publication_chain(self):
+        if self.detail_query and self.detail_query[0] in ("source_chain_builds", "source_chain_binaries"):
+            self.request_detail(*self.detail_query[:2], self.detail_offset)
 
     @Slot()
     def open_comparison(self):

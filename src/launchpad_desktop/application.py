@@ -84,6 +84,10 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "github_job_log_export":
             from .github_actions import export_job_log
             data = export_job_log(*target, cancelled)
+        elif mode in ("source_chain_builds", "source_chain_binaries"):
+            from .publication_chain import publication_chain
+            kind = "Binär-Builds" if mode == "source_chain_builds" else "Binärpublikationen"
+            data = publication_chain(account, target, kind, offset, cancelled)
         elif mode == "project_overview":
             from .project_overview import project_overview
             data = project_overview(target, cancelled)

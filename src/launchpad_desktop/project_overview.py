@@ -129,7 +129,7 @@ def project_overview(recipe_link, cancelled):
             series = _text(build.distro_series_link).rstrip("/").rsplit("/", 1)[-1]
             add("Recipe-Build", " · ".join((_text(build.buildstate), series, target, _text(build.datebuilt or build.datecreated))), build.self_link)
     add("Gebauter Git-Commit", UNKNOWN, "Source-Package-Recipe-Build exportiert keinen Commit-SHA")
-    add("Binär-Builds / Paketversionen", UNKNOWN, "Noch keine eindeutige Provenienzzuordnung implementiert")
+    add("Binär-Builds / Paketversionen", UNKNOWN, "Paketkette separat verfügbar; kein eindeutiger API-Link vom Recipe-Build zur Quellpublikation")
     _check(cancelled)
     return DetailPage(recipe.name + " · Projektkette", ("Stufe", "Wert / Status", "Nachweis / Hinweis"),
                       tuple(rows), 0, False, "Lesende Übersicht des ausgewählten Rezepts · maximal fünf Recipe-Builds · keine Namenszuordnung oder Mutation.")

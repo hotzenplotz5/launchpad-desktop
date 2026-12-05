@@ -1,0 +1,76 @@
+from threading import Event
+from types import SimpleNamespace as NS
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from launchpad_desktop.launchpad import Cancelled, RecipeChanged
+from launchpad_desktop.publication_chain import publication_chain
+
+BASE = "https://api.launchpad.net/devel/"
+
+
+class PublicationChainTests(TestCase):
+    def setUp(self):
+        self.cancel = Event()
+        self.selected = NS(link=BASE + "pub", name="source", version="1.2", series="noble", pocket="Release")
+        self.build = NS(source_package_name="source", source_package_version="1.2",
+                        distro_series_link=BASE + "ubuntu/noble", arch_tag="amd64", buildstate="Successfully built",
+                        datecreated="now", archive_link=BASE + "original-archive", self_link=BASE + "build",
+                        build_log_url="https://logs.example.test/file", upload_log_url=None)
+        self.binary = NS(binary_package_name="different-binary", binary_package_version="1.2",
+                         distro_arch_series_link=BASE + "ubuntu/noble/amd64", status="Superseded",
+                         source_package_name="source", source_package_version="1.2", build_link=BASE + "build",
+                         self_link=BASE + "binary")
+        self.record = NS(self_link=self.selected.link, archive_link=BASE + "ppa", source_package_name="source",
+                         source_package_version="1.2", distro_series_link=BASE + "ubuntu/noble", pocket="Release",
+                         status="Published", getBuilds=Mock(return_value=[self.build]),
+                         getPublishedBinaries=Mock(return_value=[self.binary]))
+        self.person = NS(getPPAByName=Mock(return_value=NS(self_link=BASE + "ppa")))
+        self.lp = NS(people={"owner": self.person}, load=Mock(return_value=self.record))
+        p = patch("launchpad_desktop.publication_chain.public_session", return_value=self.lp)
+        self.session = p.start()
+        self.addCleanup(p.stop)
+        self.target = ("ppa", self.selected, 0)
+
+    def test_exact_build_relation_keeps_original_archive(self):
+        page = publication_chain("owner", self.target, "Binär-Builds", 0, self.cancel)
+        self.lp.load.assert_called_once_with(self.selected.link)
+        self.record.getBuilds.assert_called_once_with()
+        self.record.getPublishedBinaries.assert_not_called()
+        self.assertEqual(page.rows[0].build_link, BASE + "build")
+        self.assertEqual(page.rows[0].cells[-1], "original-archive")
+        self.assertIn("kein Nachweis", page.summary)
+
+    def test_binary_history_keeps_build_identity(self):
+        page = publication_chain("owner", self.target, "Binärpublikationen", 0, self.cancel)
+        self.record.getPublishedBinaries.assert_called_once_with(active_binaries_only=False)
+        self.record.getBuilds.assert_not_called()
+        self.assertEqual(page.rows[0].cells[0], "different-binary")
+        self.assertEqual(page.rows[0].cells[3], "Superseded")
+        self.assertEqual(page.rows[0].cells[6], BASE + "build")
+
+    def test_pagination(self):
+        self.record.getBuilds.return_value = [self.build] * 51
+        page = publication_chain("owner", self.target, "Binär-Builds", 0, self.cancel)
+        self.assertEqual(len(page.rows), 50)
+        self.assertTrue(page.has_next)
+        page = publication_chain("owner", self.target, "Binär-Builds", 50, self.cancel)
+        self.assertEqual(len(page.rows), 1)
+        self.assertFalse(page.has_next)
+
+    def test_wrong_archive_or_version_not_followed(self):
+        self.record.archive_link = BASE + "other"
+        with self.assertRaises(RecipeChanged):
+            publication_chain("owner", self.target, "Binär-Builds", 0, self.cancel)
+        self.record.archive_link = BASE + "ppa"
+        self.record.source_package_version = "1.3"
+        with self.assertRaises(RecipeChanged):
+            publication_chain("owner", self.target, "Binärpublikationen", 0, self.cancel)
+        self.record.getBuilds.assert_not_called()
+        self.record.getPublishedBinaries.assert_not_called()
+
+    def test_cancel_before_network(self):
+        self.cancel.set()
+        with self.assertRaises(Cancelled):
+            publication_chain("owner", self.target, "Binär-Builds", 0, self.cancel)
+        self.session.assert_not_called()

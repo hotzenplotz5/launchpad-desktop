@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.15 – vollständiger Actions-Job-Log-Export.
+Aktueller Entwicklungsstand: 0.1.16 – direkte Paketkette für Quellpublikationen.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -198,6 +198,16 @@ Ziel erst nach vollständiger Übertragung. Fehler, Abbruch oder eine
 abweichende deklarierte Länge erhalten vorhandene Zieldateien. Private
 Logs werden nicht automatisch persistiert. Fünf isolierte Exporttests
 PASS; Qt- und Windows-/Live-Abnahme bleiben offen.
+
+## Paketkette (0.1.16)
+
+PPAs / Pakete → Quellpaket in der geladenen PPA auswählen → Paketkette.
+Die Ansicht folgt der konkreten Quellpublikations-ID zu ihren Binär-Builds
+und Binärpublikationen. Build-Archiv (auch bei kopierten Paketen), Version,
+Architektur, Status und API-Referenzen bleiben sichtbar. Die Binärpublikations-
+ansicht enthält auch historische Status; Zurück zu Quellpaketen kehrt zur
+ursprünglichen Seite zurück. Kein Rückschluss auf einen bestimmten
+Recipe-Build oder Git-Commit. 5 isolierte Tests PASS; Live-Abnahme offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

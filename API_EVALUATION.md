@@ -401,3 +401,18 @@ weitergeleiteten Request. Vollständiger Byte-Stream statt Vorschau.
 Numerische Content-Length muss bei vorhandener Angabe übereinstimmen;
 atomare Dateioperation bei erfolgreichem Abschluss. 5 isolierte Tests
 mit Mock-HTTP und lokalen Dateien PASS, Live-Export noch NOT_VERIFIED.
+
+
+## 0.1.16 – Quellpublikation, Builds und Binärpublikationen (2026-12-05)
+
+Offizielle devel-Referenz https://api.launchpad.net/devel.html#source_package_publishing_history,
+#binary_package_publishing_history, #source_package_recipe_build, #package_upload.
+Source-Publikation: archive_link, source_package_name/version, distro_series_link,
+pocket, status; getBuilds liefert Binär-Builds im Publikationskontext;
+getPublishedBinaries(active_binaries_only=False) alle zugehörigen Binär-
+Publikationen. BinaryPackagePublishingHistory.build_link verweist auf den
+produzierenden Build. Kopierte Pakete können aus anderem Build-Archiv stammen.
+SourcePackageRecipeBuild exportiert keinen direkten Source-Publikationslink;
+auch packageupload_link führt nicht zu einer dokumentierten Recipe-Build-
+Referenz. Keine Zuordnung allein aus Version, Paketname oder Zeitstempel.
+5 isolierte Tests PASS, neue Live-Abfragen nicht bestätigt.

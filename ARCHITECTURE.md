@@ -349,6 +349,16 @@ Ersatz nach Erfolg; kein stiller Teil-Export. Dialog hält Job-ID und Konto,
 Export läuft im bestehenden Worker; Konto-/Loginwechsel schließt den
 GitHub-Log-Dialog. 5 isolierte Dateitests PASS, Qt-/Live-Abnahme offen.
 
+### Direkte Paketkette 0.1.16
+
+publication_chain.py verwendet die kanonische ausgewählte Source-Publikation
+und deren getBuilds/getPublishedBinaries-Collections. Die DTOs und bestehende
+Worker-/Pagination-Logik bleiben gleich. Source-Identität und Archiv prüfen;
+Build-Archiv aus Build-Objekt statt Publikationsarchiv, Binärpublikation
+mit ihrer expliziten Build-Referenz. Keine Suche nach ähnlich benannten
+Paketen und keine nicht belegte Verbindung zum Recipe-Build. 5 isolierte
+Tests PASS, Gesamtregression und Live-/Qt-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

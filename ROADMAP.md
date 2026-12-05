@@ -615,6 +615,27 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: projektrelevante Binär-Build-/Publishing-Zuordnung, übrige
   LPD.6-Punkte und Abnahme der Actions-Integration.
 
+### LPD.6 – Direkte Paketkette (0.1.16)
+
+- PPAs / Pakete → Quellpublikation → Paketkette mit getrennten,
+  paginierten Ansichten der zugehörigen Binär-Builds und Binärpublikationen
+  (alle Status). Refresh, Rückkehr zur vorherigen Quellpaketseite,
+  vorhandene Build-Details/Logs in der Build-Ansicht.
+- Exakte Quellpublikations-ID, Archiv, Version, Serie und Pocket prüfen.
+  getBuilds und getPublishedBinaries(active_binaries_only=False) auf der
+  ausgewählten Publikation; Build-Archiv und build_link aus API-Daten,
+  Kopien nicht mit neu gebauten Paketen verwechseln. Keine Namensheuristik.
+- devel SourcePackageRecipeBuild exportiert keinen direkten Link auf
+  SourcePackagePublishingHistory oder gebauten Git-Commit. Paketkette
+  deshalb separat; automatische Recipe-Build-Zuordnung bleibt offen.
+- UNIT/CONTRACT=PASS: 5 isolierte Tests mit Mock-Adapter, exakte Git-Blobs
+  publication_chain.py 5391b71 und test_publication_chain.py bf77566.
+  Die 13 neuen Tests aus 0.1.14/15 erneut PASS im selben Harness.
+  Gesamtregression, Qt und Windows-/Live-Abnahme NOT_VERIFIED.
+  Kein produktiver Build oder Paket verändert.
+- Offen: durchgehende Recipe-Build-/Commit-Provenienz, weitere
+  Repository-zentrierte Integration, Projektassistent und UI.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

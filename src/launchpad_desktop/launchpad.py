@@ -1,4 +1,4 @@
-"""Public Launchpad adapter; all calls belong to the I/O worker."""
+"""Launchpad adapter; all calls belong to the I/O worker."""
 from dataclasses import dataclass
 from threading import Event
 
@@ -279,6 +279,7 @@ def set_recipe_target(account, request, cancelled, session_factory=None):
     if cancelled.is_set():
         raise Cancelled()
     attempted = False
+    failure = None
     try:
         with session_factory(account) as lp:
             recipe = lp.load(link)
@@ -293,9 +294,10 @@ def set_recipe_target(account, request, cancelled, session_factory=None):
             recipe.daily_build_archive = archive
             attempted = True
             recipe.lp_save()
-    except Exception:
+    except Exception as exc:
         if not attempted:
             raise
+        failure = exc
         # A transport error may occur after the server has committed the change.
         # Always read back once, never repeat the write.
     try:
@@ -304,5 +306,5 @@ def set_recipe_target(account, request, cancelled, session_factory=None):
     except Exception as exc:
         raise WriteUnconfirmed() from exc
     if actual != target:
-        raise WriteUnconfirmed()
+        raise WriteUnconfirmed() from failure
     return actual

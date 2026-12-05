@@ -49,6 +49,7 @@ class SourcePublication:
     series: str
     pocket: str
     status: str
+    link: str = ""
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,7 @@ def list_public_sources(account: str, ppa: str, offset: int,
         rows.append(SourcePublication(
             record.source_package_name, record.source_package_version,
             series.rstrip("/").rsplit("/", 1)[-1] if series else "",
-            record.pocket, record.status,
+            record.pocket, record.status, getattr(record, "self_link", ""),
         ))
     if cancelled.is_set():
         raise Cancelled()

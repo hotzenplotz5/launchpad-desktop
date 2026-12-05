@@ -542,6 +542,23 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
   Zuordnungen, belastbare Build-/Publishing-Provenienz, GitHub Actions,
   Projektassistent und UI-Modularisierung. LPD.6 bleibt IN_PROGRESS.
 
+### LPD.1/LPD.6 – Direkter Rezepteinstieg (0.1.12)
+
+- Maintainer-Screenshot 0.1.11: sechs öffentliche Rezepte nach vorheriger
+  Navigation sichtbar. Direkt nach App-Start bleibt die Rezeptliste laut
+  Maintainer dagegen leer; Windows-Ursache noch nicht abschließend belegt.
+- Im Code nachgewiesener Lebenszykluskonflikt: Navigation kann den
+  initialen PPA-/Credential-Worker abbrechen und seine kontoweiten
+  Resultate verwerfen. Konto vor erstem Navigationsevent initialisieren;
+  Navigation merkt die letzte Detailabfrage vor und lässt den laufenden
+  Bootstrap desselben Kontos abschließen. Keine zusätzlichen Worker.
+- Kontoweite Resultate nur bei identischem aktivem Konto und laufendem,
+  nicht abgebrochenem Bootstrap übernehmen; keine alte Detailantwort.
+  Rezeptansicht erhält expliziten Refresh und Fehlerzustand.
+- Drei Qt-Regressionsfälle mit simuliertem Worker (Direkteinstieg,
+  Wiederholung nach Fehler, Kontowechsel) ergänzt. Qt-/Windows-Ausführung
+  und vollständige Regression NOT_VERIFIED; keine Live-Mutation.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

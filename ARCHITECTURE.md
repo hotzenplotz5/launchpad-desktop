@@ -304,6 +304,17 @@ bleiben ausdrücklich unbekannt. Die aktuelle Ref-Gleichheit ist keine
 historische Build-Provenienz. 6 fokussierte isolierte Tests PASS; vollständige
 Regression, Qt-/Windows- und Live-Abnahme offen. Kein Architekturwechsel.
 
+### Start und Navigation 0.1.12
+
+Der Start initialisiert das gespeicherte Konto vor dem ersten UI-Event;
+I/O bleibt im vorhandenen Worker. Detailnavigation während eines laufenden
+Konto-Bootstraps desselben Kontos merkt die letzte Abfrage vor, ohne den
+Bootstrap zu verwerfen. Kontoweite PPA-/Cache-/Auth-Ergebnisse dürfen bei
+geänderter Detailgeneration nur vom noch aktiven, nicht abgebrochenen
+Bootstrap für dasselbe Konto stammen. Alte Detailresultate und Resultate
+anderer Konten bleiben verworfen. Ein Rezept-Refresh ermöglicht Wiederholung
+ohne Seitenwechsel. Drei Qt-Regressionsfälle ergänzt, Ausführung offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

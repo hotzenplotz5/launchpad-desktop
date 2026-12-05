@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.11 – lesende GitHub-Launchpad-Projektkette.
+Aktueller Entwicklungsstand: 0.1.12 – stabilerer direkter Rezepteinstieg.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -153,6 +153,14 @@ eindeutigen Nachweis unbekannt. Kein Schreibzugriff, kein Vollscan.
 Projektkette aktualisieren lädt die Auswahl erneut; Zurück zu Rezepten
 führt zur Liste. 6 fokussierte Mock-Tests PASS, vollständige Regression,
 Qt-/Windows-Runtime und Live-API dieses neuen Slices NOT_VERIFIED.
+
+## Direkter Rezepteinstieg (0.1.12)
+
+Nach Programmstart direkt links Rezepte wählen. Die Abfrage wird während
+des Konto-Bootstraps vorgemerkt und danach ausgeführt. Eine vorherige
+GitHub- oder PPA-Auswahl ist nicht erforderlich. Rezepte aktualisieren
+wiederholt die Leseabfrage ohne Seitenwechsel. Windows-Abnahme des Fixes
+steht aus; keine Änderungen an Launchpad oder GitHub durch diesen Ablauf.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

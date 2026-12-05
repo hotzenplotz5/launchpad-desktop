@@ -1,0 +1,105 @@
+"""Qt navigation regression: simulate worker completion without network."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from threading import Event
+from types import SimpleNamespace
+from unittest.mock import patch
+
+try:
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+except ImportError:
+    QApplication = None
+
+
+@unittest.skipIf(QApplication is None, "PySide6 unavailable")
+class StartupNavigationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        from launchpad_desktop.__main__ import MainWindow
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.settings = QSettings(str(Path(self.temp.name) / "settings.ini"),
+                                  QSettings.Format.IniFormat)
+        self.settings.setValue("account", "example")
+        self.started = []
+
+        def start(window):
+            if window.pending is None:
+                return
+            generation, account, target, offset, mode, _, _ = window.pending
+            window.pending = None
+            window.job = SimpleNamespace(generation=generation, account=account,
+                                         mode=mode, cancelled=Event())
+            self.started.append((mode, target, offset))
+
+        self.patcher = patch.object(MainWindow, "start_pending", start)
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+        self.window = MainWindow(None, self.settings)
+        self.addCleanup(self.close_window)
+
+    def close_window(self):
+        self.window.job = None
+        self.window.pending = None
+        self.window.close()
+        self.window.deleteLater()
+        self.app.processEvents()
+
+    def test_direct_recipe_navigation_keeps_bootstrap(self):
+        from launchpad_desktop.cache import Snapshot
+        from launchpad_desktop.launchpad import Archive, DetailPage, DetailRow
+        window = self.window
+        self.assertEqual(self.started, [("archives", None, 0)])
+        self.assertEqual(window.active_account, "example")
+        bootstrap = window.job
+        window.navigation.setCurrentRow(2)
+        self.assertFalse(bootstrap.cancelled.is_set())
+        self.assertEqual(window.pending[4], "recipes")
+        window.on_result(bootstrap.generation, "live",
+                         Snapshot((Archive("ppa", "PPA"),), "2026-12-05"))
+        window.on_result(bootstrap.generation, "auth_status", True)
+        self.assertEqual(window.table.rowCount(), 1)
+        self.assertTrue(window.authenticated)
+        self.assertEqual(window.navigation.currentRow(), 2)
+        self.assertIn("vorgemerkt", window.status.text())
+        window.on_finished(bootstrap.generation)
+        self.assertEqual(self.started[-1], ("recipes", None, 0))
+        page = DetailPage("Recipes", ("Name",), (DetailRow(("example-recipe",)),), 0, False)
+        window.on_result(window.job.generation, "detail", page)
+        self.assertEqual(window.sources.item(0, 0).text(), "example-recipe")
+        self.assertEqual(window.navigation.currentRow(), 2)
+
+    def test_retry_after_recipe_error_without_switching_views(self):
+        window = self.window
+        window.navigation.setCurrentRow(2)
+        window.on_finished(window.job.generation)
+        generation = window.job.generation
+        window.on_result(generation, "source_error", "HTTP 503")
+        window.on_finished(generation)
+        self.assertIn("Rezepte aktualisieren", window.detail_title.text())
+        self.assertEqual(window.recipes_button.text(), "Rezepte aktualisieren")
+        window.recipes_button.click()
+        self.assertEqual(self.started[-2:], [("recipes", None, 0), ("recipes", None, 0)])
+
+    def test_old_account_bootstrap_ignored(self):
+        from launchpad_desktop.cache import Snapshot
+        from launchpad_desktop.launchpad import Archive
+        window = self.window
+        old = window.job
+        window.account.setText("other")
+        window.refresh()
+        self.assertTrue(old.cancelled.is_set())
+        window.on_result(old.generation, "live",
+                         Snapshot((Archive("old", "Old"),), "2026-12-05"))
+        window.on_result(old.generation, "auth_status", True)
+        self.assertEqual(window.table.rowCount(), 0)
+        self.assertFalse(window.authenticated)
+        window.on_finished(old.generation)
+        self.assertEqual(window.job.account, "other")

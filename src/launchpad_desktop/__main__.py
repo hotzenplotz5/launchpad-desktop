@@ -356,7 +356,8 @@ class MainWindow(QMainWindow):
         self.build_interval.currentIndexChanged.connect(self.configure_build_monitor)
         self.configure_build_monitor()
         if self.account.text().strip():
-            QTimer.singleShot(0, self.refresh)
+            # Initialize the account and queue I/O before the first navigation event.
+            self.refresh()
 
     @Slot()
     def refresh(self):
@@ -442,7 +443,8 @@ class MainWindow(QMainWindow):
             widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
         for widget in (self.build_details, self.build_refresh, self.build_interval):
             widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
-        self.recipes_button.setVisible(mode in ("recipe_builds", "project_overview"))
+        self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
+        self.recipes_button.setText("Rezepte aktualisieren" if mode == "recipes" else "Zurück zu Rezepten")
         self.project_refresh.setVisible(mode == "project_overview")
         git = index == 6
         if git:
@@ -530,10 +532,17 @@ class MainWindow(QMainWindow):
         self.generation += 1
         self.pending = (self.generation, self.active_account, target, offset,
                         mode, source_name, build_state)
-        self.status.setText("GitHub-Abfrage läuft …" if mode.startswith("github_") else "Launchpad-Abfrage läuft …")
+        # An account bootstrap owns PPA/cache and credential state, not the
+        # selected detail view. Let it finish before executing the latest view.
+        bootstrapping = (self.job is not None and self.job.mode == "archives"
+                         and self.job.account == self.active_account
+                         and not self.job.cancelled.is_set())
+        self.status.setText("Kontodaten werden geladen · Ansicht vorgemerkt …" if bootstrapping else
+                            "GitHub-Abfrage läuft …" if mode.startswith("github_") else "Launchpad-Abfrage läuft …")
         self.update_page_buttons()
         if self.job is not None:
-            self.job.cancelled.set()
+            if not bootstrapping:
+                self.job.cancelled.set()
         else:
             self.start_pending()
 
@@ -1491,16 +1500,27 @@ class MainWindow(QMainWindow):
         job.signals.finished.connect(self.on_finished, Qt.ConnectionType.QueuedConnection)
         self.job = job
         self.pool.start(job)
+        if mode == "recipes":
+            self.status.setText("Rezepte werden geladen …")
         self.update_page_buttons()
 
     @Slot(int, str, object)
     def on_result(self, generation, kind, data):
-        if generation != self.generation or self.closing:
+        if self.closing:
+            return
+        # Navigation may supersede a detail generation, but account-wide
+        # bootstrap results remain valid for the same, still active account.
+        background_archive = (generation != self.generation and self.job is not None
+                              and self.job.generation == generation and self.job.mode == "archives"
+                              and self.job.account == self.active_account
+                              and not self.job.cancelled.is_set()
+                              and kind in ("copies_loaded", "cache", "live", "warning", "error", "auth_status", "auth_error"))
+        if generation != self.generation and not background_archive:
             return
         if kind == "copies_loaded":
             self.copy_results[self.active_account] = {r.request: r for r in data}
             self.render_copies()
-            if self.detail_query and self.detail_query[0] == "copies":
+            if not background_archive and self.detail_query and self.detail_query[0] == "copies":
                 self.status.setText("Lokal gespeicherte Aufträge geladen.")
             return
         if kind == "compare_choices":
@@ -1651,6 +1671,8 @@ class MainWindow(QMainWindow):
                 if seconds:
                     self.copy_timer.setInterval(seconds * self.monitor_backoff * 1000)
             self.status.setText(str(data))
+            if self.job is not None and self.job.mode == "recipes" and not self.detail_rows:
+                self.detail_title.setText("Rezepte konnten nicht geladen werden · Rezepte aktualisieren")
             if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect"):
                 QMessageBox.warning(self, "GitHub-Vorgang fehlgeschlagen", str(data))
             return
@@ -1738,11 +1760,15 @@ class MainWindow(QMainWindow):
             if str(data).startswith("Kopierstatus lokal"):
                 self.copy_store_warning = str(data)
             self.cache_warning = str(data)
-            self.status.setText(self.cache_warning)
+            if not background_archive:
+                self.status.setText(self.cache_warning)
             return
         if kind == "error":
             suffix = f" · Letzter Datenstand {self.data_stamp}" if self.data_stamp else ""
-            self.status.setText(str(data) + suffix)
+            if background_archive:
+                self.count.setText(str(data) + suffix)
+            else:
+                self.status.setText(str(data) + suffix)
             return
         self.data_stamp = data.fetched_at
         self.table.setRowCount(len(data.archives))
@@ -1751,7 +1777,10 @@ class MainWindow(QMainWindow):
             self.table.setItem(row, 1, QTableWidgetItem(archive.display_name))
         if self.table.currentRow() < 0 and self.table.rowCount():
             self.table.selectRow(0)
-        self.count.setText(f"{len(data.archives)} öffentliche PPAs · {self.active_account}")
+        self.count.setText(f"{len(data.archives)} öffentliche PPAs · {self.active_account}" +
+                           (" · Cache" if kind == "cache" else ""))
+        if background_archive:
+            return
         if kind == "cache":
             self.status.setText(f"Cache · Stand {data.fetched_at} · Aktualisierung läuft")
         else:

@@ -22,8 +22,8 @@ Installationssperre durch diese Roadmap.
 | LPD.0 | Projektgrundlage und API-Evaluation | IN_PROGRESS |
 | LPD.1 | Native App, Cache und Konto | IN_PROGRESS |
 | LPD.2 | PPAs und Paketübersicht | IN_PROGRESS |
-| LPD.3 | Build-Management und Logs | PLANNED |
-| LPD.4 | Rezepte und Git-Importe | PLANNED |
+| LPD.3 | Build-Management und Logs | IN_PROGRESS |
+| LPD.4 | Rezepte und Git-Importe | IN_PROGRESS |
 | LPD.5 | Erweiterte Paket-/PPA-Verwaltung | PLANNED |
 | LPD.6 | GitHub-Integration | PLANNED |
 | LPD.7 | Windows-Integration und Distribution | PLANNED |
@@ -162,6 +162,27 @@ beim Öffnen der Übersicht.
 Abnahme: realer Build und Log nachvollziehbar angezeigt; Fehleranalyse
 und Refresh blockieren die UI nicht. Mutierende Live-Tests nur im
 konkret genehmigten Umfang und mit Ergebnisnachweis.
+
+### LPD.3/LPD.4 erster lesender Slice – 0.1.2
+
+- Öffentliche Rezepte des Kontos unabhängig vom Published-Paketfilter:
+  Name, Daily-Ziel-PPA, Daily-Status, Versionsmuster, Änderungsdatum.
+- Ausgewähltes Rezept: Recipe-Build-Historie mit tatsächlichem
+  Build-Zustand, Serie, Zielarchiv und Zeitangaben.
+- Ausgewählte PPA: Binär-Build-Historie, optional exakter Source-Name
+  und serverseitiger Build-Zustandsfilter. Ungefiltert auch fehlgeschlagene,
+  laufende und noch nicht veröffentlichte Builds, sofern der API sichtbar.
+- Jede Liste seitenweise 50 Zeilen plus Lookahead, vorhandener I/O-Worker.
+- Öffentliche Logs auf Anforderung, Text/Gzip, maximal 2 MiB dekodierte
+  Vorschau, truncation explizit angezeigt; angezeigten Text oder Link
+  kopieren. Keine OAuth-Weitergabe. Keine produktive Mutation.
+- UNIT/CONTRACT=PASS: 15/15 Tests unter Python 3.13.5/Linux
+  (7 bestehende + 8 neue), sechs getestete Adapter-/Anwendungs-/Cache-/
+  Testdateien mit den Git-Blob-SHAs von 4ebeaccb abgeglichen.
+  Qt-Integration, Windows und Live-Abfrage 0.1.2 noch NOT_VERIFIED.
+- Offen: vollständiger Log-Export, Suche/Fehlerhervorhebung,
+  private Logs, Dashboard, automatisches Refresh, Recipe-Editor,
+  sichere OAuth-Integration und Schreiboperationen.
 
 ## LPD.4 – Source-Package-Rezepte und Git-Importe
 

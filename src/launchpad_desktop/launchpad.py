@@ -95,6 +95,7 @@ class DetailRow:
     log_url: str = ""
     build_link: str = ""
     build_kind: str = ""
+    repository_link: str = ""
 
 
 @dataclass(frozen=True)

@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.8 – eigene Git-Projekte, GitHub-Repositories und Branches.
+Aktueller Entwicklungsstand: 0.1.9 – GitHub-Repository-Beschreibungen und Repository-Erstellung.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -120,6 +120,22 @@ Name und URL vorbelegen; Projekt auswählen und ausdrücklich bestätigen.
 Private Quellen nicht als öffentliche Importe verwenden. Keine GitHub-Writes.
 10 neue fokussierte Tests PASS mit Mock-Transport/Store und Adapter-Harness;
 Windows-Keyring, echte GitHub-/Launchpad-Abfragen, Qt und Gesamtregression offen.
+
+## GitHub-Repository-Verwaltung (0.1.9)
+
+Git-Projekte → GitHub-Repositories. GitHub verbinden akzeptiert den
+vorhandenen optionalen Fine-grained PAT im lokalen maskierten Dialog.
+Für Beschreibung bearbeiten und Repository erstellen zusätzlich
+Administration: Read and write für die gewünschten Repositories bzw.
+die Erstellung freigeben. Ein zuvor rein lesender Token reicht dafür
+nicht. Öffentliche Listen bleiben ohne Token verfügbar.
+Beschreibung bearbeiten speichert nur die Beschreibung der ausgewählten
+Zeile. Repository erstellen legt nach ausdrücklicher Auswahl Name,
+Beschreibung, privat/öffentlich (Standard privat) und optionales README
+an. Danach Repository-Liste aktualisieren. Keine automatische Änderung
+anderer GitHub-Einstellungen oder Launchpad-Importe.
+18 fokussierte Tests PASS (8 neu); neue Windows-/Live-Schreibabnahme
+und Gesamtregression offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

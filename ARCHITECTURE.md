@@ -13,8 +13,8 @@ Akzeptanzfall und kein fest verdrahtetes Anwendungsprofil.
 Entwicklungsbaseline: CPython 3.14 (3.14.5 auf dem Maintainer-PC),
 launchpadlib 2.3.0 mit erfolgreicher öffentlicher Windows-Live-Abfrage.
 PySide6 6.11.3 als zunächst zu testende Qt-Version mit Python-3.14-Wheels,
-keyring für OAuth, stdlib sqlite3 und unittest. Qt und Credential Store
-sind noch nicht unter Windows abgenommen. Keine separate 3.12-Installation
+keyring für OAuth, stdlib sqlite3 und unittest. Qt-Start und öffentliche PPA-UI 0.1.0 wurden auf dem Maintainer-PC
+nachgewiesen; Credential Store noch nicht. Keine separate 3.12-Installation
 für den nachweislich funktionierenden API-Client erforderlich. PySide6 stellt
 Windows-x64-Wheels bereit; konkrete Windows-10/11- und Qt-Versionen
 im Runtime-Test prüfen. Kein Zwang zum jeweils neuesten Qt.
@@ -142,9 +142,16 @@ keine Veröffentlichung oder Installation auf Produktiv-PC durch Agent.
 
 - Erledigt: Python-3.14.5-Installation, launchpadlib 2.3.0 und öffentliche
   Profil-/PPA-Abfrage auf Windows (siehe API-Evaluation).
-- Qt-Start und Windows-Architektur praktisch prüfen.
+- Erledigt: sichtbarer Windows-Start 0.1.0 und öffentliche PPA-Liste
+  mit echten Live-Daten (Maintainer-Screenshot 2026-12-05).
+- Offline-Start, konkrete Windows-Architektur und Qt-Integration weiter prüfen.
 - Erledigt: OAuth-Token-Austausch und authentifizierte Identität.
 - Scope, sichere Speicherung und erneute Anmeldung prüfen.
 - Weitere API-Operationen einzeln gegen devel live bestätigen.
 - Konkrete Dependency-Versionen nach erfolgreichem Windows-Test festlegen.
-- Erste öffentliche PPA-UI implementiert; Qt- und Windows-Runtime noch nicht abgenommen.
+- 0.1.1 ergänzt die veröffentlichte Source-Package-Seitenansicht über
+  getPPAByName/getPublishedSources, 50 Einträge plus Lookahead.
+  Ein gemeinsamer I/O-Worker, Request-Generation und Cancel-Event
+  verhindern das Anzeigen überholter Detailergebnisse. Paketdaten sind
+  zunächst nur live; kein zusätzlicher persistenter Cache in diesem Slice.
+  Windows-/Live-Paketabnahme 0.1.1 offen.

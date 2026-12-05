@@ -1,6 +1,6 @@
 # LPD.0 – Launchpad API-Evaluation
 
-Stand 2026-12-05. Dokumentationsnachweis, kein Live-Testnachweis.
+Stand 2026-12-05. Dokumentationsnachweis und begrenzte Windows-Live-Evidenz (siehe unten).
 [Architektur](ARCHITECTURE.md) | [Roadmap](ROADMAP.md).
 
 ## Quellen und Versionsentscheidung
@@ -32,7 +32,7 @@ Operation mit ws.op; PATCH = dokumentierte beschreibbare Felder.
 Ö = öffentlich, soweit sichtbar; A = authentifiziert für private
 Daten oder Änderungen mit serverseitig passender Objektberechtigung.
 Jede Zeile ist DOKUMENTIERT, soweit kein offener Punkt genannt wird.
-Sämtliche Laufzeit-/Berechtigungsnachweise stehen noch aus.
+Laufzeitnachweise sind separat unten erfasst; nicht genannte Operationen bleiben NOT_VERIFIED.
 
 | Funktion | Version / Ressource / Methode | Relevante Felder oder Parameter | Zugriff / Readback |
 | --- | --- | --- | --- |
@@ -127,3 +127,22 @@ Keine produktiven Schreiboperationen durchgeführt.
   Anonymous-Login ohne Browserkennung zu imitieren; OAuth erst separat.
   Ursache des 403 und API-Zugriff über launchpadlib bleiben NOT_VERIFIED.
   Kein produktiver Schreibzugriff, kein Windows-/Router-Umbau.
+
+## Windows-Live-Test erfolgreich (2026-12-05, Maintainer-Ausgabe)
+
+- curl GET Profil 1.0 und devel: jeweils HTTP 200; Response-Inhalt
+  dabei nicht geprüft. Der PowerShell-403 bleibt als abweichender Befund.
+- Python 3.14.5, launchpadlib 2.3.0, lazr.restfulclient 4.1.0,
+  httplib2 0.32.1: Installation in Windows-venv erfolgreich.
+- Reguläres Launchpad.login_anonymously mit version='devel', timeout=30:
+  Profil hotzenplotz5 und zwei öffentliche PPAs erfolgreich gelesen:
+  vdr-suite (VDR-Suite – Ubuntu Packages), vdr-suite-daily
+  (VDR-Suite Daily Builds). Kein User-Agent-Override erforderlich.
+- Entscheidung: launchpadlib 2.3.0 und devel für den ersten produktiven
+  Adapter, Python 3.14 als getestete Entwicklungsbaseline. Die Matrix
+  dokumentiert weiterhin die dort genannten Versionsverträge; jede
+  Operation bei Umsetzung gegen devel prüfen. Keine parallele REST-API.
+- WINDOWS-RUNTIME=PASS nur für Python-Installation und Client-Probe;
+  LIVE-LAUNCHPAD=PASS nur für öffentliches Profil und PPA-Liste.
+  Qt, OAuth, Credential Store, private Archive und sämtliche Mutationen
+  bleiben NOT_VERIFIED. Kein Nachweis der Vollständigkeit privater PPAs.

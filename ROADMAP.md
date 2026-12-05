@@ -39,13 +39,13 @@ Zum Start sind alle Laufzeit- und Live-Nachweise NOT_VERIFIED.
 - [x] Privates Repository und main angelegt; Schreibzugriff bestätigt.
 - [x] Verbindliche AGENTS.md erstellt.
 - [x] Roadmap initial erstellt.
-- [ ] ARCHITECTURE.md mit Modulgrenzen, Datenfluss und Entscheidungen.
-- [ ] Offizielle API-Funktionsmatrix: Person, Archive/PPA, Publikationen,
+- [x] [ARCHITECTURE.md](ARCHITECTURE.md) mit Modulgrenzen, Datenfluss und Entscheidungen.
+- [x] [Offizielle API-Funktionsmatrix](API_EVALUATION.md): Person, Archive/PPA, Publikationen,
   Binary- und Recipe-Builds, Logs, Source-Package-Rezepte, Git-Importe,
   Paketkopien und PPA-Konfiguration. Pro Funktion API-Version, Methode,
   Felder, Berechtigung, Pagination, Fehler und Readback dokumentieren.
-- [ ] Lesender API-Smoke-Test unter Windows mit öffentlichem Profil
-  hotzenplotz5 und dessen tatsächlich abrufbaren PPAs.
+- [x] Lesenden Windows-API-Smoke-Test als [api-smoke.ps1](api-smoke.ps1) bereitgestellt.
+- [ ] Diesen Test unter Windows mit dem echten Profil und dessen PPAs ausführen.
 - [ ] launchpadlib unter Windows evaluieren: Installation, OAuth-Flow,
   Tokenablage, Timeouts und Fehler. Alternative direkte offizielle
   REST-Anbindung nur bei belegtem Bedarf. API 1.0 bevorzugen, beta/devel
@@ -54,8 +54,16 @@ Zum Start sind alle Laufzeit- und Live-Nachweise NOT_VERIFIED.
   Jüngste beobachtete 403-Webproblematik und 401 bei Token-Austausch
   als offene Diagnosefälle berücksichtigen, nicht als erwiesenen
   allgemeinen API-Defekt behandeln.
-- [ ] Python-Version und kompatible Abhängigkeiten festlegen; Teststruktur
-  und Windows-CI sinnvoll begründen, keine zusätzlichen Pflicht-Gates.
+- [x] Python-3.12-x64-Baseline, Dependency-Bereiche, Teststruktur und
+  Windows-CI-Strategie im Architekturvertrag festgelegt.
+- [x] Separaten [launchpadlib-Smoke-Test](launchpadlib_smoke.py) für
+  anonyme Abfragen und optionales Read-only OAuth bereitgestellt.
+- [ ] Konkrete Dependency-Versionen und Windows-/Credential-Store-Kompatibilität
+  nach realem Test bestätigen.
+
+Dokumentationsstand: API-Verträge geprüft, Live-/Windows-Evidenz weiterhin
+NOT_VERIFIED. Direkte JSON-Endpunkte waren über das Recherchewerkzeug nicht
+abrufbar; kein nachgewiesener API-Ausfall. Keine produktiven Mutationen.
 
 Abnahme: nachvollziehbare API-Matrix und echte lesende Windows-Abfrage,
 authentifizierter Zugriff separat belegt oder konkreter Restblocker

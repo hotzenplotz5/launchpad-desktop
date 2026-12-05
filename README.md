@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.2 – öffentliche PPA-, Quellpaket-, Rezept- und Build-Ansichten.
+Aktueller Entwicklungsstand: 0.1.3 – PPA-, Paket-, Rezept- und Build-Ansichten mit Daily-Ziel-PPA-Editor.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -27,9 +27,15 @@ Build-Log anzeigen lädt einen verfügbaren öffentlichen Log (Text/Gzip),
 mit Kopierfunktion und einer gekennzeichneten Vorschau bis 2 MiB.
 Die neuen Build- und Log-Abfragen sind lokal mit Testtransport getestet;
 die Windows-Live-Abnahme steht aus. Nach erfolgreicher Abfrage ist
-auch ein Offline-Start aus dem lokalen Cache möglich. Noch kein Installer,
-keine produktiven Schreiboperationen oder OAuth-Integration in der GUI.
-Die separate OAuth-Probe war erfolgreich; sichere Tokenablage steht aus.
+auch ein Offline-Start aus dem lokalen Cache möglich. Noch kein Installer. Über Anmelden die anwendungsspezifische
+OAuth-Berechtigung für öffentliche Änderungen erteilen. Gespeicherte
+Tokens werden beim nächsten Refresh aus dem Windows Credential Locker
+wiederverwendet. Lokal abmelden entfernt ausschließlich den lokalen
+Anwendungseintrag. Rezepte → Rezept auswählen → Rezeptdetails / Ziel-PPA:
+aktuelles Ziel prüfen; bei Bedarf neues öffentliches Ziel-PPA wählen und
+explizit speichern. Erst der bestätigte API-Readback aktualisiert die
+Rezeptzeile. Veröffentlichte Pakete werden dabei nicht verschoben.
+Windows-Live-Abnahme des neuen Logins, Token-Reuse und Rezept-Writes offen.
 Der optionale Windows-Credential-Store-Test verwendet keine echten Tokens:
 `python credential_store_smoke.py` (keyring muss installiert sein).
 

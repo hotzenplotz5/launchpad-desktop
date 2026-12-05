@@ -24,7 +24,7 @@ Installationssperre durch diese Roadmap.
 | LPD.2 | PPAs und Paketübersicht | IN_PROGRESS |
 | LPD.3 | Build-Management und Logs | IN_PROGRESS |
 | LPD.4 | Rezepte und Git-Importe | IN_PROGRESS |
-| LPD.5 | Erweiterte Paket-/PPA-Verwaltung | PLANNED |
+| LPD.5 | Erweiterte Paket-/PPA-Verwaltung | IN_PROGRESS |
 | LPD.6 | GitHub-Integration | PLANNED |
 | LPD.7 | Windows-Integration und Distribution | PLANNED |
 | LPD.8 | Abnahme und Release 1.0 | PLANNED |
@@ -253,6 +253,39 @@ dem bestätigten Remote-Ergebnis überein.
 
 Abnahme: korrekte Versionsvergleiche und verifizierte Remote-Operationen
 in autorisiertem Umfang; Fehler lassen unabhängige Ansichten nutzbar.
+
+### LPD.1/LPD.4/LPD.5 – Paketkopie und Rezeptbefehle (0.1.4)
+
+- Native Seitennavigation für PPAs/Pakete, Rezepte und Binär-Builds;
+  kontextabhängige Aktionen, bestehende PPA-Liste und Worker bleiben.
+- Ausgewählte Published-Quellveröffentlichung zwischen eigenen öffentlichen
+  PPAs kopieren: exakte Version, Quellserie/-pocket, Zielserie (Release),
+  optionale bereits gebaute Binärpakete. Zielserie aus Launchpad;
+  standardmäßig identisch, Binärkopie bei anderer Serie abgewählt.
+  Kein move, keine Löschung und keine automatischen Mehrfachkopien.
+- Asynchroner Auftrag und tatsächliche Veröffentlichung getrennt.
+  Ziel-Readback nach Name, Version, Serie, Pocket und Published-Status;
+  beim Binärtransfer zusätzlich Vergleich der zum Auftragszeitpunkt
+  veröffentlichten Binärpakete (Name, Version, Architektur).
+  Manueller Statusabruf in derselben App-Sitzung, pro Konto getrennt.
+  Keine Wiederholung eines noch angenommenen/unbestätigten identischen
+  Kopierauftrags; bereits publizierte Quelle nicht erneut kopieren.
+  Teilweise oder nicht nachweisbare Binärpublikation als solche melden.
+- Rezepttext editieren und separat vom Daily-Ziel speichern, Remote-Text
+  vor Änderung vergleichen und nach Änderung frisch lesen. Manueller
+  Recipe-Build für explizit gewähltes Ziel-PPA und Ubuntu-Serie (Release).
+  Kein automatischer Build nach Rezeptänderung.
+- UNIT/CONTRACT=PASS für 12 neue isolierte Tests mit Testtransport
+  (Python 3.13.5/Linux; operations.py und tests/test_operations.py
+  per Git-Blob-SHA abgeglichen, Adapter-Schnittstelle im lokalen
+  Test-Harness ersetzt). Erster Testlauf scheiterte an Mock-Signatur,
+  danach 12/12 erfolgreich. Gesamttestlauf auf dem kompletten
+  Checkout, Qt-Integration, Windows und Live-Schreibzugriff NOT_VERIFIED.
+- Offen: produktive Anmeldung und Token-Wiederverwendung, persistent
+  gespeicherte Kopieraufträge, automatischer Status-Refresh, Entfernen
+  veröffentlichter Pakete, weitere Recipe-Einstellungen/Erstellung.
+  MP3-Rezeptziel ist bereits korrekt; eine tatsächliche Kopie der
+  historischen Veröffentlichungen erfolgt nur auf Maintainer-Aktion.
 
 ## LPD.6 – GitHub-Integration
 

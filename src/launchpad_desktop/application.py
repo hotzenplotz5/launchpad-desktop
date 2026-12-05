@@ -53,3 +53,27 @@ def fetch_sources(account, ppa, offset, cancelled, publish, reader=list_public_s
     except Exception as exc:
         if not cancelled.is_set():
             publish("source_error", "Paketabfrage fehlgeschlagen: " + error_summary(exc))
+
+
+def fetch_detail(mode, account, target, offset, source_name, build_state, cancelled, publish):
+    from .launchpad import (
+        list_public_recipes, list_public_builds, list_public_recipe_builds, read_public_log,
+    )
+    try:
+        if mode == "recipes":
+            data = list_public_recipes(account, offset, cancelled)
+        elif mode == "builds":
+            data = list_public_builds(account, target, offset, cancelled, source_name, build_state)
+        elif mode == "recipe_builds":
+            data = list_public_recipe_builds(target, offset, cancelled)
+        elif mode == "log":
+            data = read_public_log(target, cancelled)
+        else:
+            raise ValueError("Unknown detail mode")
+        if not cancelled.is_set():
+            publish("log" if mode == "log" else "detail", data)
+    except Cancelled:
+        return
+    except Exception as exc:
+        if not cancelled.is_set():
+            publish("source_error", "Abfrage fehlgeschlagen: " + error_summary(exc))

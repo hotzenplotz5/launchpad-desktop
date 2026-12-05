@@ -267,3 +267,46 @@ def request_import(account, before, cancelled, session_factory=None):
             raise WriteUnconfirmed() from failure
         return ImportRequestResult(after, outcome)
     return ImportRequestResult(after, "accepted")
+
+
+@dataclass(frozen=True)
+class CreateImport:
+    project: str
+    name: str
+    url: str
+
+
+def create_import(account, request, cancelled, session_factory=None):
+    """Create a public Git-to-Git import in an explicitly selected project."""
+    parts = urlsplit(request.url)
+    if (parts.scheme not in ("http", "https", "git") or not parts.hostname
+            or parts.username or parts.password or parts.query or parts.fragment):
+        raise ValueError("An anonymous public Git URL is required")
+    factory = _session(session_factory)
+    _check(cancelled)
+    failure = None
+    created_link = ""
+    with factory(account) as lp:
+        person = lp.people[account]
+        project = lp.projects[request.project]
+        path = f"~{person.name}/{project.name}/+git/{request.name}"
+        if lp.git_repositories.getByPath(path=path) is not None:
+            raise RecipeChanged("Repository name already exists")
+        _check(cancelled)
+        try:
+            created = project.newCodeImport(owner=person, branch_name=request.name,
+                                           url=request.url, rcs_type="Git", target_rcs_type="Git")
+            created_link = _text(created.self_link)
+        except Exception as exc:
+            failure = exc
+    try:
+        with factory(account) as lp:
+            repo = lp.git_repositories.getByPath(path=path)
+            if repo is not None:
+                details = _import_details(lp, repo.self_link)
+                if (details.link and details.source_url == request.url
+                        and (not created_link or details.link == created_link)):
+                    return details
+    except Exception as exc:
+        raise WriteUnconfirmed() from exc
+    raise WriteUnconfirmed() from failure

@@ -695,6 +695,22 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: Qt-Abnahme, vollständige mehrquellige Rezeptprovenienz, weitere
   PPA-Verwaltung und UI-Modernisierung; LPD.6 IN_PROGRESS.
 
+### LPD.6 – UI-Modernisierung: Hilfe und kontextsensitive Ansichten (0.1.20)
+
+- Zentrale deutsche Mouseover-Hilfen für Navigation, Hauptaktionen,
+  Filter und Projektassistent; AccessibleDescription an Widgets,
+  kontextabhängige Texte für dynamische Aktionen. Kurze Angaben zu
+  Wirkung, Auswahl, Seitengrenzen und Remote-Mutationen.
+- Ansichtsaktionen getrennt von Bearbeitung/Konto/Verwaltung in zwei
+  Zeilen; Seiteneinleitung aus Navigationsmetadaten. PPA-Tabelle nur
+  in PPA-bezogenen Hauptansichten sichtbar, Auswahl wird nicht gelöscht.
+- UNIT=PASS: 3 isolierte Tests ohne Qt, exakte Git-Blobs ui_help.py
+  bf13989 und test_ui_help.py 8a85eba. 2 Offscreen-Qt-Tests ergänzt;
+  Ausführung, Gesamtregression, Windows/DPI NOT_VERIFIED (PySide6 fehlt).
+  Keine API-Änderung, keine produktive Mutation.
+- Offen: umfangreichere View-Modularisierung, Dashboard, weitere
+  PPA-Verwaltung und Windows-Integration. LPD.6 bleibt IN_PROGRESS.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

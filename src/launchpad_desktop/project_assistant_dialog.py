@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
 
 from .project_assistant import ProjectPlan, recipe_template
 from .recipe_admin import CreateRecipe, RecipeSettings
+from .ui_help import ASSISTANT_HELP, apply_help
 
 
 class ProjectAssistantDialog(QDialog):
@@ -75,6 +76,7 @@ class ProjectAssistantDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        apply_help(vars(self), ASSISTANT_HELP)
 
     def plan(self):
         return ProjectPlan(*(field.text().strip() for field in self.fields[:-1]))

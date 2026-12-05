@@ -1,0 +1,48 @@
+"""Offscreen UI integration tests, intentionally independent of live accounts."""
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase, skipIf
+
+try:
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+except ImportError:
+    QApplication = None
+
+
+@skipIf(QApplication is None, "PySide6 unavailable")
+class ContextViewTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        from launchpad_desktop.__main__ import MainWindow
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        settings = QSettings(str(Path(self.temp.name) / "settings.ini"), QSettings.Format.IniFormat)
+        self.window = MainWindow(None, settings)
+        self.addCleanup(self.window.close)
+
+    def test_ppa_table_only_in_relevant_views(self):
+        window = self.window
+        self.assertFalse(window.table.isHidden())
+        for mode in ("recipes", "github_private_runs", "repository_recipes", "copies", "source_chain_builds"):
+            window.set_view(mode)
+            self.assertTrue(window.table.isHidden(), mode)
+        window.set_view("sources")
+        self.assertFalse(window.table.isHidden())
+
+    def test_context_sensitive_help_matches_action(self):
+        window = self.window
+        window.set_view("recipes")
+        self.assertIn("erneut laden", window.recipes_button.toolTip())
+        window.set_view("project_overview")
+        self.assertIn("Zurück", window.recipes_button.toolTip())
+        window.set_view("github_private_workflows")
+        self.assertIn("starten", window.actions_command.toolTip())
+        window.set_view("github_private_runs")
+        self.assertIn("abbrechen", window.actions_command.toolTip())
+        self.assertEqual(window.actions_command.toolTip(), window.actions_command.accessibleDescription())

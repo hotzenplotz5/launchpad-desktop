@@ -394,6 +394,17 @@ benötigt ein vorhandenes Launchpad-Projekt und eine öffentliche Quelle.
 Vorlagentext ist editierbar, Daily-Builds bleiben aus. 7 isolierte Tests
 PASS, Dialogsyntax geprüft, Qt-/Windows-/Live-Abnahme offen.
 
+### UI-Hilfe und Ansichtsflächen 0.1.20
+
+ui_help.py kapselt die statischen und kontextabhängigen deutschen
+Hilfetexte und PPA-Sichtbarkeitsmetadaten ohne Qt-Abhängigkeit.
+Hauptfenster und Assistent wenden ToolTip und AccessibleDescription
+auf vorhandene Widgets an; Navigation verwendet dieselben Metadaten.
+Ansichts- und Verwaltungsaktionen in getrennten Layoutzeilen, PPA-
+Tabelle nur in den PPA-Hauptansichten sichtbar; Daten, Auswahl, Worker
+und API-Verträge bleiben unverändert. Drei isolierte Tests PASS,
+zwei Qt-Tests ergänzt, Qt-/Windows-Ausführung noch offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

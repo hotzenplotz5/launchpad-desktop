@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.19 – Projektassistent für öffentliche GitHub-Quellen.
+Aktueller Entwicklungsstand: 0.1.20 – kontextsensitive Oberfläche und Mouseover-Hilfe.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -251,6 +251,18 @@ expliziter Build-Auftrag und keine automatische Folgeerstellung. Bei Fehler
 oder ungewissem Auftrag Status neu prüfen; vorhandene Ressourcen nicht
 überschreiben. Der Assistent erstellt noch kein Launchpad-Projekt und
 keine PPA. Sieben isolierte Adaptertests PASS; Qt-/Windows-/Live-Abnahme offen.
+
+## Oberfläche und Mouseover-Hilfe (0.1.20)
+
+Navigation, Hauptfenster und Projektassistent erklären ihre wichtigsten
+Aktionen per Mouseover; die Texte dienen auch als AccessibleDescription.
+Kontextabhängige Schaltflächen wechseln ihren Hilfetext mit der Funktion.
+Ansichtsaktionen und Verwaltung sind auf zwei Leisten verteilt. Die PPA-
+Liste bleibt nur bei Dashboard, Quellpaketen, Binär-Builds und Binärpaketen
+sichtbar; die Auswahl bleibt beim Wechsel erhalten. Die übrigen Ansichten
+nutzen mehr Platz für ihre eigenen Daten. Drei isolierte Hilfetext-Tests
+PASS; zwei Qt-Integrationstests ergänzt, hier mangels PySide6 nicht ausgeführt.
+Windows-Darstellung, DPI und Gesamtregression noch zu prüfen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

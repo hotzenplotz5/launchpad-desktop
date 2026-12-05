@@ -20,7 +20,7 @@ Installationssperre durch diese Roadmap.
 | Phase | Ziel | Status |
 | --- | --- | --- |
 | LPD.0 | Projektgrundlage und API-Evaluation | IN_PROGRESS |
-| LPD.1 | Native App, Cache und Konto | PLANNED |
+| LPD.1 | Native App, Cache und Konto | IN_PROGRESS |
 | LPD.2 | PPAs und Paketübersicht | PLANNED |
 | LPD.3 | Build-Management und Logs | PLANNED |
 | LPD.4 | Rezepte und Git-Importe | PLANNED |
@@ -50,8 +50,9 @@ Zum Start sind alle Laufzeit- und Live-Nachweise NOT_VERIFIED.
   PowerShell Invoke-RestMethod 403 separat dokumentiert.
 - [x] launchpadlib 2.3.0 unter Python 3.14.5 installiert, anonymer Zugriff
   bestätigt. devel als erste produktive API-Version festgelegt.
-- [ ] OAuth-Flow, Tokenablage, Timeouts und Fehler separat evaluieren.
-- [ ] OAuth-Anmeldung und read-only Readback separat verifizieren.
+- [x] OAuth-Browserautorisierung, Token-Austausch und authentifizierte Identität erfolgreich.
+- [ ] Sichere Tokenablage, Wiederanmeldung, Scope und Logout separat prüfen.
+- [x] OAuth-Anmeldung und Identitäts-Readback (lp.me.name) verifiziert.
   Jüngste beobachtete 403-Webproblematik und 401 bei Token-Austausch
   als offene Diagnosefälle berücksichtigen, nicht als erwiesenen
   allgemeinen API-Defekt behandeln.
@@ -63,8 +64,8 @@ Zum Start sind alle Laufzeit- und Live-Nachweise NOT_VERIFIED.
   nach realem Test bestätigen.
 
 Evidenz: WINDOWS-RUNTIME=PASS für API-Client-Probe, LIVE-LAUNCHPAD=PASS
-für öffentliches Profil und PPA-Liste (Maintainer-Ausgabe). Qt, OAuth,
-Credential Store und weitere API-Funktionen noch NOT_VERIFIED.
+für öffentliches Profil und PPA-Liste (Maintainer-Ausgabe). OAuth-Identität ebenfalls PASS; Qt, Credential Store,
+Token-Wiederverwendung und weitere API-Funktionen noch NOT_VERIFIED.
 Keine produktiven Mutationen.
 
 Abnahme: nachvollziehbare API-Matrix und echte lesende Windows-Abfrage,
@@ -95,6 +96,16 @@ Primärquellen:
 
 Abnahme: App startet unter Windows auch bei Netzwerkausfall, reagiert
 weiter, zeigt nach erfolgreichem realem Abruf korrekt aktualisierte Daten.
+
+### LPD.1 erster vertikaler Slice – 0.1.0
+
+- Implementiert: native Qt-PPA-Ansicht, Kontoeingabe, ein I/O-Worker,
+  vollständige öffentliche PPA-Snapshots in SQLite, Refresh und Fehlererhalt.
+- UNIT/CONTRACT=PASS: vier fokussierte Tests unter Python 3.13.5/Linux,
+  getestete Dateien per Git-Blob-SHA gegen main f0541126 abgeglichen.
+- Qt-Integration, Windows-App-Start und Live-PPA-Abfrage aus der UI
+  NOT_VERIFIED. Produktive OAuth-Integration, Credential Store,
+  weitere Navigation und Paketansicht folgen. Kein neuer Gate.
 
 ## LPD.2 – PPA- und Paketübersicht
 

@@ -21,7 +21,7 @@ im Runtime-Test prüfen. Kein Zwang zum jeweils neuesten Qt.
 Windows-CI später für relevante Tests und Installer, keine neuen
 Branch-Protection- oder Installations-Gates.
 
-## Modulgrenzen (Zielstruktur, noch nicht implementiert)
+## Modulgrenzen (Zielstruktur; erster vertikaler Slice implementiert)
 
 ```text
 src/launchpad_desktop/
@@ -34,6 +34,9 @@ src/launchpad_desktop/
 tests/                   Unit, contract, integration
 ```
 
+Der erste Slice verwendet flache Module launchpad.py, cache.py,
+application.py und __main__.py; Aufteilung in Pakete erst bei fachlichem
+Bedarf. Ein begrenzter Qt-Threadpool führt Cache und API sequenziell aus.
 Module erst bei konkretem Bedarf anlegen, keine leeren Schichten.
 UI kennt weder rohe HTTP-URLs noch OAuth-Tokens. Ein Application Service
 besitzt den fachlichen Ablauf und entscheidet, wann der Adapter liest
@@ -140,8 +143,8 @@ keine Veröffentlichung oder Installation auf Produktiv-PC durch Agent.
 - Erledigt: Python-3.14.5-Installation, launchpadlib 2.3.0 und öffentliche
   Profil-/PPA-Abfrage auf Windows (siehe API-Evaluation).
 - Qt-Start und Windows-Architektur praktisch prüfen.
-- OAuth-Token-Austausch, sichere Speicherung und erneute Anmeldung prüfen.
+- Erledigt: OAuth-Token-Austausch und authentifizierte Identität.
+- Scope, sichere Speicherung und erneute Anmeldung prüfen.
 - Weitere API-Operationen einzeln gegen devel live bestätigen.
 - Konkrete Dependency-Versionen nach erfolgreichem Windows-Test festlegen.
-- Keine Produktimplementierung oder Runtime-Abnahme in diesem Dokument
-  behauptet.
+- Erste öffentliche PPA-UI implementiert; Qt- und Windows-Runtime noch nicht abgenommen.

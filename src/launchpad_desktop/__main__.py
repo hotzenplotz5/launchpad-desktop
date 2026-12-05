@@ -18,7 +18,7 @@ from .application import refresh_archives, fetch_sources, fetch_detail, account_
 from .cache import Cache
 from .launchpad import PAGE_SIZE
 from .operations import CopyRequest
-from .recipe_admin import RecipeSettings, CreateRecipe
+from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -274,6 +274,9 @@ class MainWindow(QMainWindow):
         self.git_path = QPushButton("Repository-Pfad öffnen")
         self.git_path.clicked.connect(self.open_import_path)
         row_actions.addWidget(self.git_path)
+        self.git_create = QPushButton("Git-Import erstellen")
+        self.git_create.clicked.connect(self.open_import_creation)
+        row_actions.addWidget(self.git_create)
         row_actions.addStretch()
         layout.addLayout(row_actions)
         self.recipe_actions = (history_button, edit_button, config_button, create_button, manual_build)
@@ -398,7 +401,7 @@ class MainWindow(QMainWindow):
         for widget in (self.build_details, self.build_refresh, self.build_interval):
             widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
         self.recipes_button.setVisible(mode == "recipe_builds")
-        for widget in (self.git_project, self.git_load, self.git_details, self.git_path):
+        for widget in (self.git_project, self.git_load, self.git_details, self.git_path, self.git_create):
             widget.setVisible(mode == "git_repositories")
         self.source_filter.setVisible(mode in ("builds", "binaries"))
         self.source_filter.setPlaceholderText("Exakter Binärpaketname (optional)" if mode == "binaries" else "Exakter Paketname (optional)")
@@ -471,7 +474,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import")
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -946,7 +949,40 @@ class MainWindow(QMainWindow):
         if ok and path.strip():
             self.enqueue_detail("import_path", path.strip())
 
-    def show_import_details(self, details, requested=False):
+    @Slot()
+    def open_import_creation(self):
+        if not self.authenticated:
+            self.status.setText("Zum Erstellen bitte zuerst anmelden.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Git-Import erstellen")
+        dialog.resize(640, 280)
+        layout = QVBoxLayout(dialog)
+        project = QLineEdit(self.git_project.text().strip())
+        name = QLineEdit()
+        url = QLineEdit()
+        url.setPlaceholderText("https://github.com/owner/repository.git")
+        for label, field in (("Launchpad-Projekt", project), ("Neuer Repository-Name", name),
+                             ("Öffentliche Git-Quell-URL ohne Zugangsdaten", url)):
+            layout.addWidget(QLabel(label))
+            layout.addWidget(field)
+        owner = QLabel("Eigentümer: " + self.active_account)
+        owner.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(owner)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        create = buttons.addButton("Import erstellen", QDialogButtonBox.ButtonRole.AcceptRole)
+        def update():
+            create.setEnabled(all(field.text().strip() for field in (project, name, url)))
+        for field in (project, name, url):
+            field.textChanged.connect(update)
+        update()
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.enqueue_detail("create_import", CreateImport(project.text().strip(), name.text().strip(), url.text().strip()))
+
+    def show_import_details(self, details, outcome=""):
         dialog = QDialog(self)
         dialog.setWindowTitle("Git-Importdetails")
         dialog.resize(780, 420)
@@ -962,13 +998,18 @@ class MainWindow(QMainWindow):
             "Repository-Link: " + details.web_link,
         )))
         layout.addWidget(fields, 1)
-        notice = QLabel("Anfrage angenommen oder bereits vorgemerkt. Ein erfolgreicher neuer Import ist noch nicht bestätigt."
-                        if requested else "Der Review-Status ist kein Nachweis für einen gerade laufenden Import.")
+        notices = {
+            "accepted": "Anfrage angenommen oder bereits vorgemerkt. Ein erfolgreicher neuer Import ist noch nicht bestätigt.",
+            "running": "HTTP 400: Import läuft bereits (CodeImportAlreadyRunning).",
+            "not_reviewed": "HTTP 400: Import nicht im Review-Status Reviewed (CodeImportNotInReviewedState).",
+            "created": "Import-Ressource von Launchpad bestätigt; Review und erfolgreicher Import sind davon getrennt.",
+        }
+        notice = QLabel(notices.get(outcome, "Der Review-Status ist kein Nachweis für einen gerade laufenden Import."))
         notice.setWordWrap(True)
         layout.addWidget(notice)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         request = buttons.addButton("Import anfordern", QDialogButtonBox.ButtonRole.ActionRole)
-        request.setEnabled(self.authenticated and bool(details.link) and details.review_status == "Reviewed" and not requested)
+        request.setEnabled(self.authenticated and bool(details.link) and details.review_status == "Reviewed" and outcome not in ("accepted", "running", "not_reviewed"))
         refresh = buttons.addButton("Status neu laden", QDialogButtonBox.ButtonRole.ActionRole)
         request.clicked.connect(lambda: dialog.done(2))
         refresh.clicked.connect(lambda: dialog.done(3))
@@ -1292,9 +1333,14 @@ class MainWindow(QMainWindow):
         if kind == "recipe_created":
             self.status.setText("Neues Rezept von Launchpad bestätigt: " + data + " · Rezeptliste neu laden.")
             return
-        if kind in ("import_details", "import_requested"):
-            self.status.setText("Importdetails geladen." if kind == "import_details" else "Importanfrage angenommen; Abschluss noch offen.")
-            self.show_import_details(data, requested=kind == "import_requested")
+        if kind in ("import_details", "import_created", "import_requested"):
+            if kind == "import_requested":
+                self.status.setText({"accepted": "Importanfrage angenommen; Abschluss noch offen.",
+                                     "running": "Import läuft bereits.", "not_reviewed": "Import noch nicht freigegeben."}[data.outcome])
+                self.show_import_details(data.details, data.outcome)
+            else:
+                self.status.setText("Import erstellt; erfolgreicher Import noch offen." if kind == "import_created" else "Importdetails geladen.")
+                self.show_import_details(data, "created" if kind == "import_created" else "")
             return
         if kind == "recipe_details":
             self.status.setText("Rezeptdetails geladen.")

@@ -81,6 +81,7 @@ class MainWindow(QMainWindow):
         self.detail_rows = ()
         self.source_rows = ()
         self.copy_results = {}
+        self.copy_store_warning = ""
         self.copy_rows = ()
         self.monitor_cursor = 0
         self.monitor_backoff = 1
@@ -384,6 +385,7 @@ class MainWindow(QMainWindow):
     def enqueue_detail(self, mode, target, offset=0, source_name="", build_state=""):
         if self.write_in_progress():
             return
+        self.copy_store_warning = ""
         self.generation += 1
         self.pending = (self.generation, self.active_account, target, offset,
                         mode, source_name, build_state)
@@ -835,6 +837,9 @@ class MainWindow(QMainWindow):
             return
         if kind == "source_removed":
             link, state = data
+            for index, row in enumerate(self.source_rows):
+                if row.link == link:
+                    self.sources.setItem(index, 4, QTableWidgetItem("Deleted" if state == "Deleted" else "Entfernung vorgemerkt"))
             self.status.setText("Entfernung bestätigt." if state == "Deleted" else "Entfernung vorgemerkt; Veröffentlichung erneut prüfen.")
             return
         if kind == "copy_choices":
@@ -860,7 +865,7 @@ class MainWindow(QMainWindow):
             text = messages.get(data.state, "Veröffentlichung noch nicht bestätigt.")
             if data.expected_binaries:
                 text += f" · Binärpakete: {len(data.expected_binaries) - len(data.missing_binaries)}/{len(data.expected_binaries)}"
-            self.status.setText(text)
+            self.status.setText(text + (" · " + self.copy_store_warning if self.copy_store_warning else ""))
             return
         if kind == "build_requested":
             self.status.setText("Build angefordert: " + data[1] + " · " + data[0])
@@ -947,6 +952,8 @@ class MainWindow(QMainWindow):
             self.status.setText("Live · Veröffentlichte Quellpakete")
             return
         if kind == "warning":
+            if str(data).startswith("Kopierstatus lokal"):
+                self.copy_store_warning = str(data)
             self.cache_warning = str(data)
             self.status.setText(self.cache_warning)
             return

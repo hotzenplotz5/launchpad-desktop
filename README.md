@@ -136,8 +136,10 @@ Zeile. Repository erstellen legt nach ausdrücklicher Auswahl Name,
 Beschreibung, privat/öffentlich (Standard privat) und optionales README
 an. Danach Repository-Liste aktualisieren. Keine automatische Änderung
 anderer GitHub-Einstellungen oder Launchpad-Importe.
-18 fokussierte Tests PASS (8 neu); neue Windows-/Live-Schreibabnahme
-und Gesamtregression offen.
+18 fokussierte Tests PASS (8 neu). Der Maintainer hat am 2026-12-05
+unter Windows mit 0.1.10 den GitHub-Beschreibungsworkflow erfolgreich
+abgenommen und die Änderung direkt auf GitHub bestätigt.
+Repository-Erstellung und Gesamtregression bleiben offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

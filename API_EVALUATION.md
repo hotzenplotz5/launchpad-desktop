@@ -334,4 +334,9 @@ sichtbarer Namenskonflikte; PATCH/POST-Antwort als bestätigte Ressource.
 Keine automatische Wiederholung bei ungewisser Antwort. Kein GitHub-Write
 als Nebeneffekt von Launchpad. 18 fokussierte Tests PASS (8 neu).
 Öffentliche GitHub-Liste 0.1.8 auf Windows bestätigt (13 Einträge);
-private Anmeldung und neue Schreiboperationen noch NOT_VERIFIED.
+private Repository-Liste und Repository-Erstellung noch NOT_VERIFIED.
+2026-12-05: Maintainer bestätigt GitHub-PAT-Anmeldung und die Änderung
+von hotzenplotz5/vdr-plugin-image-nex in 0.1.10, anschließend direkt
+auf GitHub sichtbar. WINDOWS-RUNTIME=PASS und LIVE-GITHUB=PASS für
+diesen konkreten Beschreibungsworkflow; kein Nachweis für andere Writes,
+Token-Persistenz nach Neustart oder vollständige Regression.

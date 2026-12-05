@@ -511,7 +511,12 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
   zusätzlich zur Statuszeile. Fehlerhinweise unterscheiden 401/403/404/
   422/429, ohne HTTP-Body oder Token auszugeben.
 - Keine Änderung am GitHub-Token oder produktiven Repository-Metadaten.
-  Windows-Live-Abnahme des Speicherns bleibt offen.
+  WINDOWS-RUNTIME=PASS und LIVE-GITHUB=PASS für den Beschreibungsworkflow
+  in 0.1.10 (Maintainer-Abnahme 2026-12-05): GitHub-Token eingerichtet,
+  Beschreibung von hotzenplotz5/vdr-plugin-image-nex über die App geändert
+  und anschließend direkt auf GitHub sichtbar bestätigt. Keine weitere
+  Testmutation. Repository-Erstellung, private Liste, Token-Reuse und
+  Gesamtregression bleiben NOT_VERIFIED.
 
 ## LPD.7 – Windows-Integration und Distribution
 

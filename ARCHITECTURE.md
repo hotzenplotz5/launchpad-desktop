@@ -286,7 +286,9 @@ Antworten nicht erneut senden. Bestehende Worker-/Generationslogik und
 Schreib-Lebenszyklus werden wiederverwendet; Beschreibung lokal nur in
 betroffener Zeile aktualisieren, nach Erstellung Liste manuell auffrischen.
 18 fokussierte Tests mit Mock-Transport/Store und Adapter-Harness PASS.
-Neue Qt-/Windows-/Live-Schreibabnahme und Gesamtregression offen.
+Windows-/Live-Schreibabnahme für Beschreibung in 0.1.10 am 2026-12-05
+vom Maintainer bestätigt, einschließlich Sichtprüfung auf GitHub.
+Repository-Erstellung, weitere Qt-Integration und Gesamtregression offen.
 
 ## Tests und Distribution
 

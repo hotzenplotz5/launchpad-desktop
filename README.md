@@ -159,8 +159,9 @@ Qt-/Windows-Runtime und Live-API dieses neuen Slices NOT_VERIFIED.
 Nach Programmstart direkt links Rezepte wählen. Die Abfrage wird während
 des Konto-Bootstraps vorgemerkt und danach ausgeführt. Eine vorherige
 GitHub- oder PPA-Auswahl ist nicht erforderlich. Rezepte aktualisieren
-wiederholt die Leseabfrage ohne Seitenwechsel. Windows-Abnahme des Fixes
-steht aus; keine Änderungen an Launchpad oder GitHub durch diesen Ablauf.
+wiederholt die Leseabfrage ohne Seitenwechsel. Direkter Rezepteinstieg
+unter Windows am 2026-12-05 vom Maintainer bestätigt. Keine Änderungen
+an Launchpad oder GitHub durch diesen Ablauf.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

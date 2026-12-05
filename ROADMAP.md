@@ -558,6 +558,10 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Drei Qt-Regressionsfälle mit simuliertem Worker (Direkteinstieg,
   Wiederholung nach Fehler, Kontowechsel) ergänzt. Qt-/Windows-Ausführung
   und vollständige Regression NOT_VERIFIED; keine Live-Mutation.
+- Maintainer-Abnahme 2026-12-05: direkter Klick auf Rezepte nach dem
+  Programmstart in 0.1.12 funktioniert. WINDOWS-RUNTIME=PASS und
+  LIVE-LAUNCHPAD=PASS für diesen lesenden Navigationsablauf. Keine
+  Aussage über den vollständigen Regressionstest oder Token-Reuse.
 
 ## LPD.7 – Windows-Integration und Distribution
 

@@ -313,7 +313,9 @@ Bootstrap zu verwerfen. Kontoweite PPA-/Cache-/Auth-Ergebnisse dürfen bei
 geänderter Detailgeneration nur vom noch aktiven, nicht abgebrochenen
 Bootstrap für dasselbe Konto stammen. Alte Detailresultate und Resultate
 anderer Konten bleiben verworfen. Ein Rezept-Refresh ermöglicht Wiederholung
-ohne Seitenwechsel. Drei Qt-Regressionsfälle ergänzt, Ausführung offen.
+ohne Seitenwechsel. Direkter Rezepteinstieg unter Windows in 0.1.12
+am 2026-12-05 vom Maintainer bestätigt. Drei Qt-Regressionsfälle ergänzt,
+separater Ausführungsnachweis bleibt offen.
 
 ## Tests und Distribution
 

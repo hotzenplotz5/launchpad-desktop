@@ -563,6 +563,23 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
   LIVE-LAUNCHPAD=PASS für diesen lesenden Navigationsablauf. Keine
   Aussage über den vollständigen Regressionstest oder Token-Reuse.
 
+### LPD.6 – GitHub Actions, lesender Slice (0.1.13)
+
+- Repository → Workflows → Runs → Jobs des expliziten Run-Versuchs.
+  50 Zeilen pro Seite, Link-Pagination, ausgewählte Ressource, Refresh,
+  Rücknavigation, Step-Status/Ergebnis und native Job-Log-Vorschau bis
+  2 MiB mit Suche/Kopieren; kein vollständiger Log-Export in diesem Slice.
+- GitHub-Run-HEAD und Launchpad-Build-Provenienz nicht vermischen.
+  Öffentliche und PAT-geschützte Ansichten nutzen bestehenden REST-
+  Adapter/Credential Store und gemeinsamen Worker. Actions: Read.
+  Token als unredirected header, keine private Log-Persistenz, kein POST.
+- UNIT/CONTRACT=PASS: 6 isolierte Mock-Tests mit Adapter-/DTO-Harness,
+  exakte Git-Blobs github_actions.py 8d3f16a und test_github_actions.py
+  c161e18. Gesamtregression, Qt-/Windows-Runtime und Live-GitHub für
+  neue Funktionen NOT_VERIFIED. Kein Produktiv-Workflow ausgelöst.
+- Offen: Actions-Dispatch/Retry/Cancel, vollständiger Actions-Log-Export,
+  projektrelevante Build-/Publishing-Zuordnung und übrige LPD.6-Punkte.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

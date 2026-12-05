@@ -99,6 +99,9 @@ class DetailRow:
     project_name: str = ""
     github_name: str = ""
     github_clone_url: str = ""
+    action_id: int = 0
+    action_attempt: int = 0
+    action_steps: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

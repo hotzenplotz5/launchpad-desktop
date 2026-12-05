@@ -71,7 +71,14 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
                                list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
-        if mode == "project_overview":
+        if mode in ("github_workflows", "github_private_workflows", "github_runs", "github_private_runs",
+                    "github_jobs", "github_private_jobs"):
+            from .github_actions import actions_page
+            data = actions_page(mode.rsplit("_", 1)[1], target, offset, cancelled)
+        elif mode == "github_job_log":
+            from .github_actions import read_job_log
+            data = read_job_log(target, cancelled)
+        elif mode == "project_overview":
             from .project_overview import project_overview
             data = project_overview(target, cancelled)
         elif mode == "owned_projects":
@@ -179,7 +186,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "import_details": "import_details", "import_path": "import_details",
                     "request_import": "import_requested", "create_import": "import_created",
                     "github_connect": "github_connected", "github_disconnect": "github_disconnected",
-                    "github_description": "github_description_saved", "github_create": "github_repository_created"}.get(mode, "detail")
+                    "github_description": "github_description_saved", "github_create": "github_repository_created",
+                    "github_job_log": "github_job_log"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return
@@ -208,6 +216,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     message += " · Token-Berechtigungen, Repository-Freigabe oder API-Limit prüfen."
                     if mode in ("github_description", "github_create"):
                         message += " Administration: Read and write erforderlich."
+                    elif mode.endswith(("_workflows", "_runs", "_jobs")) or mode == "github_job_log":
+                        message += " Actions: Read für dieses Repository prüfen."
                 elif status == 404:
                     message += " · Repository nicht gefunden oder für diesen Token nicht freigegeben."
                 elif status == 422:

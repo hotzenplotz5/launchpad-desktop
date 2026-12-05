@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.12 – stabilerer direkter Rezepteinstieg.
+Aktueller Entwicklungsstand: 0.1.13 – GitHub Actions lesend integriert.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -162,6 +162,20 @@ GitHub- oder PPA-Auswahl ist nicht erforderlich. Rezepte aktualisieren
 wiederholt die Leseabfrage ohne Seitenwechsel. Direkter Rezepteinstieg
 unter Windows am 2026-12-05 vom Maintainer bestätigt. Keine Änderungen
 an Launchpad oder GitHub durch diesen Ablauf.
+
+## GitHub Actions (0.1.13)
+
+Git-Projekte → GitHub-Repositories → Repository auswählen → GitHub Actions.
+Workflow auswählen und Runs anzeigen; anschließend Run auswählen und Jobs
+anzeigen. Doppelklick führt ebenfalls zur nächsten Ebene. Jobs beziehen
+sich auf den angezeigten Run-Versuch. Schritte anzeigen liest die bereits
+übermittelten Step-Daten; Job-Log anzeigen lädt auf Anforderung eine
+native Textvorschau bis 2 MiB mit Suche/Kopieren. Zurück und Aktualisieren
+bleiben innerhalb der Actions-Navigation. Öffentliche Daten ohne Token;
+für angemeldeten Zugriff muss der PAT Actions: Read für das Repository
+enthalten. Keine automatischen Schreiboperationen oder Log-Persistenz.
+6 isolierte Adaptertests PASS; Qt-, Windows- und Live-Abnahme offen.
+Dispatch, Retry/Cancel und vollständiger Actions-Log-Export folgen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

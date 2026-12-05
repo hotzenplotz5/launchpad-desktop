@@ -296,6 +296,24 @@ class MainWindow(QMainWindow):
         self.github_branches = QPushButton("Branches / Commits")
         self.github_branches.clicked.connect(self.open_github_branches)
         row_actions.addWidget(self.github_branches)
+        self.github_actions = QPushButton("GitHub Actions")
+        self.github_actions.clicked.connect(self.open_actions)
+        row_actions.addWidget(self.github_actions)
+        self.actions_next = QPushButton("Runs anzeigen")
+        self.actions_next.clicked.connect(self.open_actions_selection)
+        row_actions.addWidget(self.actions_next)
+        self.actions_back = QPushButton("Eine Ebene zurück")
+        self.actions_back.clicked.connect(self.back_actions)
+        row_actions.addWidget(self.actions_back)
+        self.actions_refresh = QPushButton("Actions aktualisieren")
+        self.actions_refresh.clicked.connect(self.refresh_actions)
+        row_actions.addWidget(self.actions_refresh)
+        self.actions_steps = QPushButton("Schritte anzeigen")
+        self.actions_steps.clicked.connect(self.show_actions_steps)
+        row_actions.addWidget(self.actions_steps)
+        self.actions_log = QPushButton("Job-Log anzeigen")
+        self.actions_log.clicked.connect(self.open_actions_log)
+        row_actions.addWidget(self.actions_log)
         self.github_edit = QPushButton("Beschreibung bearbeiten")
         self.github_edit.clicked.connect(self.edit_github_description)
         row_actions.addWidget(self.github_edit)
@@ -430,6 +448,10 @@ class MainWindow(QMainWindow):
 
     def set_view(self, mode):
         index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6, "github_private_repositories": 6, "github_private_branches": 6}.get(mode, 1)
+        action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
+        actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
+        if actions:
+            index = 6
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(index)
         self.navigation.blockSignals(previous)
@@ -449,11 +471,16 @@ class MainWindow(QMainWindow):
         git = index == 6
         if git:
             scope = {"github_branches": "github_repositories", "github_private_branches": "github_private_repositories"}.get(mode, mode)
+            if actions:
+                scope = "github_private_repositories" if mode.startswith("github_private_") else "github_repositories"
             previous = self.git_scope.blockSignals(True)
             self.git_scope.setCurrentIndex(self.git_scope.findData(scope))
             self.git_scope.blockSignals(previous)
         for widget in (self.git_scope, self.git_load, self.git_search, self.git_path, self.git_create):
             widget.setVisible(git)
+        if actions:
+            for widget in (self.git_load, self.git_path, self.git_create):
+                widget.hide()
         self.git_project.setVisible(mode == "git_repositories")
         github = mode.startswith("github_")
         self.github_owner.setVisible(github)
@@ -463,6 +490,13 @@ class MainWindow(QMainWindow):
         self.git_details.setVisible(mode in ("git_repositories", "personal_repositories"))
         self.git_open_project.setVisible(mode == "owned_projects")
         self.github_branches.setVisible(mode in ("github_repositories", "github_private_repositories"))
+        self.github_actions.setVisible(mode in ("github_repositories", "github_private_repositories"))
+        self.actions_next.setVisible(actions and action_kind in ("workflows", "runs"))
+        self.actions_next.setText("Runs anzeigen" if action_kind == "workflows" else "Jobs anzeigen")
+        self.actions_back.setVisible(actions)
+        self.actions_refresh.setVisible(actions)
+        self.actions_steps.setVisible(actions and action_kind == "jobs")
+        self.actions_log.setVisible(actions and action_kind == "jobs")
         self.github_edit.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.github_create.setVisible(mode in ("github_repositories", "github_private_repositories"))
         if not git:
@@ -1044,6 +1078,75 @@ class MainWindow(QMainWindow):
         else:
             self.request_detail("github_branches", row.github_name, 0)
 
+    @Slot()
+    def open_actions(self):
+        row = self.selected_detail()
+        if row is None or not row.github_name or not self.detail_query:
+            self.status.setText("Bitte ein GitHub-Repository auswählen.")
+            return
+        private = self.detail_query[0] == "github_private_repositories"
+        account = self.detail_query[1] if private else None
+        self.request_detail("github_private_workflows" if private else "github_workflows",
+                            (account, row.github_name), 0)
+
+    @Slot()
+    def open_actions_selection(self):
+        row = self.selected_detail()
+        if row is None or not row.action_id or not self.detail_query:
+            self.status.setText("Bitte einen Workflow oder Run auswählen.")
+            return
+        mode, target = self.detail_query[:2]
+        if mode.endswith("_workflows"):
+            self.request_detail(mode.removesuffix("_workflows") + "_runs", (*target, row.action_id), 0)
+        elif mode.endswith("_runs"):
+            self.request_detail(mode.removesuffix("_runs") + "_jobs", (*target, row.action_id, row.action_attempt), 0)
+
+    @Slot()
+    def back_actions(self):
+        if not self.detail_query:
+            return
+        mode, target = self.detail_query[:2]
+        if mode.endswith("_jobs"):
+            self.request_detail(mode.removesuffix("_jobs") + "_runs", target[:-2], 0)
+        elif mode.endswith("_runs"):
+            self.request_detail(mode.removesuffix("_runs") + "_workflows", target[:-1], 0)
+        elif mode.endswith("_workflows"):
+            self.request_detail("github_private_repositories" if target[0] else "github_repositories",
+                                target[0] or target[1].split("/", 1)[0], 0)
+
+    @Slot()
+    def refresh_actions(self):
+        if self.detail_query:
+            self.request_detail(*self.detail_query[:2], self.detail_offset)
+
+    @Slot()
+    def show_actions_steps(self):
+        row = self.selected_detail()
+        if row is None or not row.action_id:
+            self.status.setText("Bitte einen Job auswählen.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("GitHub Actions · Job-Schritte")
+        dialog.resize(780, 450)
+        layout = QVBoxLayout(dialog)
+        editor = QPlainTextEdit()
+        editor.setReadOnly(True)
+        editor.setPlainText("\n".join(row.action_steps) or "Keine Schritte in der API-Antwort.")
+        layout.addWidget(editor)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.exec()
+
+    @Slot()
+    def open_actions_log(self):
+        row = self.selected_detail()
+        if row is None or not row.action_id or not self.detail_query:
+            self.status.setText("Bitte einen Job auswählen.")
+            return
+        target = self.detail_query[1]
+        self.enqueue_detail("github_job_log", (target[0], target[1], row.action_id))
+
     @Slot(int, int)
     def open_git_selection(self, row, column):
         if self.navigation.currentRow() != 6 or not self.detail_query:
@@ -1053,6 +1156,10 @@ class MainWindow(QMainWindow):
             self.open_selected_project()
         elif mode in ("github_repositories", "github_private_repositories"):
             self.open_github_branches()
+        elif mode.startswith("github_") and mode.endswith(("_workflows", "_runs")):
+            self.open_actions_selection()
+        elif mode.startswith("github_") and mode.endswith("_jobs"):
+            self.show_actions_steps()
         elif mode in ("git_repositories", "personal_repositories"):
             self.open_import_details()
 
@@ -1139,7 +1246,7 @@ class MainWindow(QMainWindow):
             self.status.setText("Bitte GitHub-Kontonamen eingeben.")
             return
         token, ok = QInputDialog.getText(self, "GitHub verbinden",
-            "Fine-grained Personal Access Token (Metadata: Read; Contents: Read für Branches; Administration: Write für Repository-Verwaltung). "
+            "Fine-grained Personal Access Token (Metadata: Read; Contents: Read für Branches; Actions: Read für Workflows/Logs; Administration: Write für Repository-Verwaltung). "
             "Nur lokal eingeben, nicht in Chat oder Git. Zugriff auf gewünschte Repositories wählen.",
             QLineEdit.EchoMode.Password)
         if ok and token.strip():
@@ -1152,7 +1259,7 @@ class MainWindow(QMainWindow):
         if self.write_in_progress():
             return
         owner = self.github_owner.text().strip() or self.active_account
-        if self.detail_query and self.detail_query[0] in ("github_private_repositories", "github_private_branches"):
+        if self.detail_query and self.detail_query[0].startswith("github_private_"):
             target = self.detail_query[1]
             owner = target[0] if isinstance(target, tuple) else target
         if owner:
@@ -1445,9 +1552,9 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText(row.log_url)
         self.status.setText("Log-Link kopiert.")
 
-    def show_log(self, url, preview):
+    def show_log(self, url, preview, export_allowed=True):
         dialog = QDialog(self)
-        dialog.setWindowTitle("Launchpad Build-Log")
+        dialog.setWindowTitle("Launchpad Build-Log" if export_allowed else "GitHub Actions · Job-Log")
         dialog.resize(1000, 700)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Vorschau begrenzt auf 2 MiB" if preview.truncated else "Vollständiger geladener Log"))
@@ -1487,6 +1594,7 @@ class MainWindow(QMainWindow):
                 self.enqueue_detail("export_log", (url, path))
         export.clicked.connect(export_log)
         layout.addWidget(export)
+        export.setVisible(export_allowed)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.show()
 
@@ -1697,6 +1805,10 @@ class MainWindow(QMainWindow):
             return
         if kind == "log_exported":
             self.status.setText(f"Vollständiger Log gespeichert: {data[0]} · {data[1]} Bytes")
+            return
+        if kind == "github_job_log":
+            self.show_log("", data, export_allowed=False)
+            self.status.setText("GitHub-Job-Log geladen.")
             return
         if kind == "log":
             self.show_log(*data)

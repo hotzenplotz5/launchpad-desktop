@@ -317,6 +317,17 @@ ohne Seitenwechsel. Direkter Rezepteinstieg unter Windows in 0.1.12
 am 2026-12-05 vom Maintainer bestätigt. Drei Qt-Regressionsfälle ergänzt,
 separater Ausführungsnachweis bleibt offen.
 
+### GitHub Actions 0.1.13
+
+github_actions.py nutzt den vorhandenen REST-Adapter und kontogetrennten
+PAT. DetailRow enthält zusätzliche optionale Actions-ID, Versuch und
+Step-Zeilen. Die UI hält die explizite Repository-/Workflow-/Run-Auswahl
+im vorhandenen Detailquery; Seiten und Refresh nutzen denselben Worker.
+Jobs werden pro Run-Versuch gelesen. Logs nur bei Benutzeraktion, HTTPS-
+Textvorschau bis 2 MiB; Authorization ist nicht redirectbar. Keine
+Log-Persistenz, kein Export über den Launchpad-Logpfad, kein Write.
+6 isolierte Adaptertests PASS; Qt-/Windows-/Live-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

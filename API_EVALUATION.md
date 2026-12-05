@@ -358,3 +358,22 @@ Nur derselbe Branchname mit zwei vollständigen SHAs wird verglichen;
 keine Aussage zum tatsächlich vom Rezept gewählten oder gebauten Ref.
 Keine Authentifizierung für öffentliche Abfragen, kein Write. 6 isolierte
 Tests PASS; vollständige Regression und Live-Verträge NOT_VERIFIED.
+
+
+## 0.1.13 – GitHub Actions (2026-12-05)
+
+Offizielle GitHub-REST-Referenzen geprüft:
+- https://docs.github.com/en/rest/actions/workflows?apiVersion=2022-11-28
+- https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28
+- https://docs.github.com/en/rest/actions/workflow-jobs?apiVersion=2022-11-28
+GET /repos/{owner}/{repo}/actions/workflows (workflows),
+GET .../actions/workflows/{workflow_id}/runs (workflow_runs),
+GET .../actions/runs/{run_id}/attempts/{attempt_number}/jobs (jobs).
+Paginierte Collections in JSON-Objekten; Link rel=next. Workflow-ID,
+Run-ID, run_attempt, status/conclusion, head_sha und steps aus API.
+GET .../actions/jobs/{job_id}/logs liefert temporären Download-Redirect;
+Bearer nur am ursprünglichen API-Request, begrenzte Textvorschau.
+Fine-grained PAT Actions: Read für freigegebene private Repositories.
+Keine Annahme eines Launchpad-Build-Commits aus GitHub-Run-HEAD.
+6 isolierte Mock-Tests PASS, neue Live-Abfragen nicht bestätigt.
+Dispatch, Retry/Cancel und vollständiger Actions-Log-Export offen.

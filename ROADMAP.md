@@ -781,6 +781,28 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: Architektur-/Abhängigkeitsänderungen, PPA-übergreifende
   Buildübersicht, Mehrfachoperationen, gesonderte Lösch-Evaluation.
 
+### LPD.5 – Architekturen und Build-Abhängigkeiten (0.1.25)
+
+- Eigene PPA-Dialoge für aktive und verfügbare Prozessoren (inklusive
+  Hinweis auf eingeschränkte/nicht virtualisierte Optionen) und für
+  Abhängigkeiten: öffentliche Ubuntu-PPA hinzufügen (Release/main),
+  Pin-Priorität ändern und ausgewählte Abhängigkeit entfernen. Erste 50
+  Abhängigkeiten, weitere gekennzeichnet. Keine Änderung von Paketen.
+- setProcessors, getArchiveDependency, addArchiveDependency,
+  removeArchiveDependency, pin_priority via lp_save. Vorzustand und
+  Ziel-/Quellidentität prüfen, einmaliger Schreibaufruf und frisches
+  Readback. Keine implizite Wiederholung. Serverberechtigung bleibt
+  maßgeblich; Pinning betrifft ausschließlich die Build-Umgebung.
+- UNIT/CONTRACT=PASS: 6 neue + 6 Regressionstests im isolierten
+  Adapter-Harness (Python 3.13.5), Git-Blobs ppa_build_config.py 141bcdb,
+  test_ppa_build_config.py 127150f, unveränderte ppa_admin.py und Tests
+  abgeglichen. Mock-Aufrufe sind kein Live-Nachweis der Serialisierung
+  von Prozessorreferenzen oder der Schreiboperationen. Qt-/Windows-/
+  Live-Abnahme und volle Regression NOT_VERIFIED. Keine produktive
+  Mutation; LPD.5 bleibt IN_PROGRESS.
+- Offen: PPA-übergreifende Buildübersicht, Mehrfachoperationen,
+  weitere PPA-Lösch-Evaluation, vollständige Abhängigkeitsnavigation.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

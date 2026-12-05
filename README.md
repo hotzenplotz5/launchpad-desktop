@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.24 – öffentliche PPA-Erstellung und Einstellungen.
+Aktueller Entwicklungsstand: 0.1.25 – PPA-Architekturen und Build-Abhängigkeiten.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -311,6 +311,20 @@ abrufbarer Zustand ist keine leere Liste. Nach bestätigter Änderung die
 Kontodaten aktualisieren. Keine Änderung von Sichtbarkeit, Eigentümer oder
 PPA-URL, keine Löschung. Sechs isolierte Adaptertests PASS, Qt-/Windows-
 und Live-Abnahme sowie Gesamtregression offen.
+
+## PPA-Build-Konfiguration (0.1.25)
+
+PPA auswählen → Architekturen: aktuelle Auswahl und von Launchpad
+bekannte Prozessoren lesen, bei Anmeldung die Architekturmenge ändern.
+Abhängigkeiten: erste 50 Einträge mit Pocket, Komponente und Pin-Priorität
+anzeigen, eine öffentliche Ubuntu-PPA (owner/ppa, Release/main, Standard
+500) hinzufügen, ausgewählte Priorität ändern oder Abhängigkeit entfernen.
+Pinning wirkt nur auf die Launchpad-Build-Umgebung. Kein Paket wird
+entfernt oder explizit gebaut. Unbekannte oder veränderte Einträge werden
+nicht als bestätigter Schreibvorgang ausgegeben. Nach einmaligem Auftrag
+frisches Readback; keine automatische Wiederholung. Andere Pocket-/
+Komponentenänderungen und private Archive sind hier noch nicht vorgesehen.
+6 neue + 6 bestehende isolierte Adaptertests PASS; Qt und Live offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

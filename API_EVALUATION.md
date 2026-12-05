@@ -457,3 +457,20 @@ werden direkt aus den Dependency-Records gelesen. setProcessors(processors)
 und addArchiveDependency(dependency, pocket, component, pin_priority)
 sind dokumentiert, aber deren Schreibverträge noch nicht implementiert.
 Sechs isolierte Adaptertests PASS; keine produktive Mutation.
+
+
+## 0.1.25 – Architektur und Abhängigkeiten
+
+Offizielle devel-Referenz: https://api.launchpad.net/devel.html#archive,
+#archive_dependency, #processor und #processors. processors-Collection
+und getByName(name); Archive.setProcessors(processors) ersetzt die
+aktive Architekturmenge. getArchiveDependency(dependency),
+addArchiveDependency(dependency, pocket, component, pin_priority),
+removeArchiveDependency(dependency); archive_dependency.pin_priority
+ist schreibbar. Pocket und Komponente sind beim bestehenden Dependency-
+Record lesend. Bestätigung über frischen GET; tatsächliche Wire-
+Serialisierung und Berechtigungen noch nicht live bestätigt.
+Offizielles Beispiel/Pinning-Hinweise:
+https://blog.launchpad.net/general/introducing-ppa-dependency-pinning/
+Standard 500; betrifft Build-Umgebung, nicht die Rechner der Paketnutzer.
+6 neue und 6 bisherige PPA-Adaptertests mit Testdoubles PASS.

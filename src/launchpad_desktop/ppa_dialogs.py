@@ -1,7 +1,10 @@
 """Native PPA dialogs. No remote calls from the GUI thread."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout,
-                               QLabel, QLineEdit, QPlainTextEdit, QVBoxLayout)
+                               QLabel, QLineEdit, QPlainTextEdit, QVBoxLayout, QListWidget,
+                               QListWidgetItem, QInputDialog, QMessageBox, QPushButton, QHBoxLayout, QSpinBox)
+
+from .ppa_build_config import DependencyChange
 
 from .ppa_admin import PPASettings
 from .ui_help import set_help
@@ -88,10 +91,112 @@ def ppa_details_dialog(parent, account, info, authenticated):
             text += "\nWeitere Abhängigkeiten vorhanden (Vorschau der ersten 50)."
     dependencies.setPlainText(text)
     layout.addWidget(dependencies, 1)
-    layout.addWidget(_label("Architekturen und Abhängigkeiten sind in dieser Version nur lesbar. Name, Eigentümer und Sichtbarkeit bleiben unverändert."))
+    layout.addWidget(_label("Architekturen und Abhängigkeiten können über die separaten Schaltflächen der PPA-Liste geändert werden. Name, Eigentümer und Sichtbarkeit bleiben unverändert."))
     _buttons(dialog, layout, "Änderungen speichern" if authenticated else None)
     if authenticated and dialog.exec() == QDialog.DialogCode.Accepted:
         return PPASettings(title.text().strip(), description.toPlainText(), *(w.isChecked() for w in fields))
     if not authenticated:
         dialog.exec()
+    return None
+
+
+
+def architectures_dialog(parent, account, info, authenticated):
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("PPA-Build-Architekturen")
+    dialog.resize(640, 480)
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(_label(f"~{account}/{info.name} · Ubuntu · öffentlich"))
+    layout.addWidget(_label("Aktive Architekturen auswählen. Launchpad entscheidet über die tatsächliche Verfügbarkeit und Berechtigung."))
+    choices = dict(info.choices)
+    for name in info.enabled:
+        choices.setdefault(name, False)
+    listing = QListWidget()
+    for name, available in sorted(choices.items()):
+        item = QListWidgetItem(name + ("" if available else " · eingeschränkt oder nicht virtualisiert"))
+        item.setData(Qt.ItemDataRole.UserRole, name)
+        item.setCheckState(Qt.CheckState.Checked if name in info.enabled else Qt.CheckState.Unchecked)
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        listing.addItem(item)
+    listing.setEnabled(authenticated)
+    set_help(listing, "Die Auswahl ersetzt die aktivierte Architekturmenge der PPA; sie ist keine Anforderung einzelner Builds.")
+    layout.addWidget(listing, 1)
+    _buttons(dialog, layout, "Architekturen speichern" if authenticated else None)
+    if dialog.exec() == QDialog.DialogCode.Accepted and authenticated:
+        return tuple(sorted(listing.item(i).data(Qt.ItemDataRole.UserRole)
+                            for i in range(listing.count()) if listing.item(i).checkState() == Qt.CheckState.Checked))
+    return None
+
+
+def dependencies_dialog(parent, account, info, authenticated):
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("PPA-Build-Abhängigkeiten")
+    dialog.resize(900, 520)
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(_label(f"Ziel: ~{account}/{info.name} · Ubuntu · öffentlich"))
+    layout.addWidget(_label("Abhängigkeiten betreffen nur die Launchpad-Build-Umgebung, nicht APT auf deinem Rechner. Standardpriorität: 500."))
+    if info.dependencies is None:
+        layout.addWidget(_label("Abhängigkeiten konnten nicht gelesen werden. Ansicht erneut öffnen."))
+    if info.dependencies_more:
+        layout.addWidget(_label("Erste 50 Abhängigkeiten; weitere sind in dieser Vorschau nicht sichtbar."))
+    listing = QListWidget()
+    rows = info.dependencies or ()
+    for row in rows:
+        item = QListWidgetItem(" · ".join(row))
+        item.setToolTip(" | ".join(row))
+        listing.addItem(item)
+    layout.addWidget(listing, 1)
+    actions = QHBoxLayout()
+    for label, code, hint in (
+        ("Hinzufügen", 2, "Öffentliche Ubuntu-PPA als Build-Abhängigkeit hinzufügen (Release/main)."),
+        ("Priorität ändern", 3, "Pin-Priorität der ausgewählten Abhängigkeit ändern."),
+        ("Entfernen", 4, "Nur die ausgewählte Build-Abhängigkeit entfernen, keine Pakete löschen."),
+    ):
+        button = QPushButton(label)
+        button.setEnabled(authenticated and (code == 2 or bool(rows)))
+        set_help(button, hint)
+        if code != 2:
+            button.setEnabled(authenticated and listing.currentRow() >= 0)
+            listing.currentRowChanged.connect(lambda index, w=button: w.setEnabled(authenticated and index >= 0))
+        button.clicked.connect(lambda checked=False, result=code: dialog.done(result))
+        actions.addWidget(button)
+    layout.addLayout(actions)
+    _buttons(dialog, layout)
+    result = dialog.exec()
+    if not authenticated or result not in (2, 3, 4):
+        return None
+    if result == 2:
+        add = QDialog(parent)
+        add.setWindowTitle("Build-Abhängigkeit hinzufügen")
+        form = QFormLayout(add)
+        form.addRow(_label(f"Ziel: ~{account}/{info.name} · Pocket Release · Komponente main"))
+        source = QLineEdit()
+        source.setPlaceholderText("eigentümer/ppa")
+        priority = QSpinBox()
+        priority.setRange(-2147483648, 2147483647)
+        priority.setValue(500)
+        set_help(priority, "APT-Pin-Priorität im Launchpad-Build. Werte über 1000 können ältere Versionen bevorzugen.")
+        form.addRow("Quell-PPA", source)
+        form.addRow("Pin-Priorität", priority)
+        _buttons(add, form, "Abhängigkeit hinzufügen")
+        if add.exec() == QDialog.DialogCode.Accepted and source.text().strip():
+            return DependencyChange(info.name, info.link, "add", source.text().strip(), priority=priority.value())
+        return None
+    index = listing.currentRow()
+    if not 0 <= index < len(rows):
+        return None
+    row = rows[index]
+    if result == 3:
+        try:
+            current = int(row[3])
+        except ValueError:
+            QMessageBox.information(parent, "Pin-Priorität", "Aktuelle Priorität unbekannt; Ansicht erneut öffnen.")
+            return None
+        value, ok = QInputDialog.getInt(parent, "Pin-Priorität ändern", f"~{account}/{info.name}\n{row[0]}\nNeue Priorität",
+                                       current, -2147483648, 2147483647)
+        if ok and value != current:
+            return DependencyChange(info.name, info.link, "priority", row[0], priority=value, previous=row)
+    elif QMessageBox.question(parent, "Build-Abhängigkeit entfernen",
+                              f"~{account}/{info.name}\n{row[0]}\nNur diese Abhängigkeit entfernen?") == QMessageBox.StandardButton.Yes:
+        return DependencyChange(info.name, info.link, "remove", row[0], previous=row)
     return None

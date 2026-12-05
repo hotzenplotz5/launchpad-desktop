@@ -449,6 +449,18 @@ automatische Folgeaktion. Prozessoren und begrenzte Abhängigkeitsvorschau
 sind unabhängig von der Bearbeitung lesbar. Sechs isolierte Adaptertests
 PASS; Qt- und Live-Verträge offen.
 
+### PPA-Build-Konfiguration 0.1.25
+
+ppa_build_config.py nutzt die bestehenden PPA-Identitäts- und Sitzungs-
+helfer. ArchitectureInfo und DependencyChange transportieren explizite
+Auswahl und Vorzustand; ppa_dialogs.py erstellt DTOs, keine Netzwerk-
+zugriffe. Worker führt jeweils einen Schreibvorgang aus und liest den
+Remote-Zustand frisch. Prozessoren werden nach exaktem Namen aufgelöst;
+getArchiveDependency statt globaler Suche. Pin-Priorität ist eine
+Eigenschaft der Abhängigkeit, kein lokaler APT-Eingriff. Keine neuen
+Stores, kein automatisches Wiederholen. 12 isolierte Tests PASS; Live-
+Serialisierung und Qt-/Windows-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

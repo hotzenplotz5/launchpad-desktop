@@ -71,7 +71,16 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
                                list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
-        if mode == "ppa_details":
+        if mode == "ppa_architectures":
+            from .ppa_build_config import read_architectures
+            data = read_architectures(account, target, cancelled)
+        elif mode == "ppa_architectures_save":
+            from .ppa_build_config import save_architectures
+            data = save_architectures(account, target, cancelled)
+        elif mode == "ppa_dependency_change":
+            from .ppa_build_config import change_dependency
+            data = change_dependency(account, target, cancelled)
+        elif mode in ("ppa_details", "ppa_dependencies"):
             from .ppa_admin import read_ppa
             data = read_ppa(account, target, cancelled)
         elif mode in ("ppa_save", "ppa_create"):
@@ -218,7 +227,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "project_assistant_inspect": "project_assistant_status",
                     "project_assistant_write": "project_assistant_written",
                     "ppa_details": "ppa_details", "ppa_save": "ppa_written",
-                    "ppa_create": "ppa_written"}.get(mode, "detail")
+                    "ppa_create": "ppa_written", "ppa_architectures": "ppa_architectures",
+                    "ppa_dependencies": "ppa_dependencies", "ppa_architectures_save": "ppa_config_written",
+                    "ppa_dependency_change": "ppa_config_written"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return

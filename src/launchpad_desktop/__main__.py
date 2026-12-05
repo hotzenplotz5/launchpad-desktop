@@ -202,6 +202,14 @@ class MainWindow(QMainWindow):
         set_help(ppa_settings, "Einstellungen, Architekturen und Abhängigkeiten der gewählten öffentlichen PPA anzeigen.")
         ppa_settings.clicked.connect(self.open_ppa_settings)
         ppa_toolbar.addWidget(ppa_settings)
+        architectures = QPushButton("Architekturen")
+        set_help(architectures, "Aktive Build-Architekturen der PPA anzeigen und bei Anmeldung ändern.")
+        architectures.clicked.connect(lambda: self.open_ppa_configuration("ppa_architectures"))
+        ppa_toolbar.addWidget(architectures)
+        dependencies = QPushButton("Abhängigkeiten")
+        set_help(dependencies, "Build-Abhängigkeiten zwischen öffentlichen Ubuntu-PPAs und deren Pin-Prioritäten verwalten.")
+        dependencies.clicked.connect(lambda: self.open_ppa_configuration("ppa_dependencies"))
+        ppa_toolbar.addWidget(dependencies)
         ppa_create = QPushButton("PPA erstellen")
         set_help(ppa_create, "Eine neue öffentliche Ubuntu-PPA im angemeldeten Konto anlegen.")
         ppa_create.clicked.connect(self.open_ppa_creation)
@@ -560,13 +568,16 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def open_ppa_settings(self):
+        self.open_ppa_configuration("ppa_details")
+
+    def open_ppa_configuration(self, mode):
         if self.write_in_progress():
             return
         item = self.table.item(self.table.currentRow(), 0)
         if self.active_account is None or item is None:
             self.status.setText("Bitte eine PPA auswählen.")
             return
-        self.enqueue_detail("ppa_details", item.text())
+        self.enqueue_detail(mode, item.text())
 
     @Slot()
     def open_ppa_creation(self):
@@ -756,7 +767,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create")
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -2034,6 +2045,23 @@ class MainWindow(QMainWindow):
                 if dialog is not None:
                     dialog.show_message(str(data))
                 return
+        if kind == "ppa_architectures":
+            from .ppa_dialogs import architectures_dialog
+            self.status.setText("Build-Architekturen geladen.")
+            desired = architectures_dialog(self, self.active_account, data, self.authenticated)
+            if desired is not None and desired != data.enabled:
+                self.enqueue_detail("ppa_architectures_save", (data, desired))
+            return
+        if kind == "ppa_dependencies":
+            from .ppa_dialogs import dependencies_dialog
+            self.status.setText("PPA-Abhängigkeiten geladen.")
+            request = dependencies_dialog(self, self.active_account, data, self.authenticated)
+            if request is not None:
+                self.enqueue_detail("ppa_dependency_change", request)
+            return
+        if kind == "ppa_config_written":
+            self.status.setText("Build-Konfiguration von Launchpad bestätigt: " + data + " · Ansicht erneut öffnen.")
+            return
         if kind == "ppa_details":
             from .ppa_dialogs import ppa_details_dialog
             self.status.setText("PPA-Einstellungen geladen.")

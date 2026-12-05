@@ -290,6 +290,12 @@ class MainWindow(QMainWindow):
         self.github_branches = QPushButton("Branches / Commits")
         self.github_branches.clicked.connect(self.open_github_branches)
         row_actions.addWidget(self.github_branches)
+        self.github_edit = QPushButton("Beschreibung bearbeiten")
+        self.github_edit.clicked.connect(self.edit_github_description)
+        row_actions.addWidget(self.github_edit)
+        self.github_create = QPushButton("Repository erstellen")
+        self.github_create.clicked.connect(self.new_github_repository)
+        row_actions.addWidget(self.github_create)
         self.github_connect = QPushButton("GitHub verbinden")
         self.github_connect.clicked.connect(self.open_github_connection)
         row_actions.addWidget(self.github_connect)
@@ -448,6 +454,8 @@ class MainWindow(QMainWindow):
         self.git_details.setVisible(mode in ("git_repositories", "personal_repositories"))
         self.git_open_project.setVisible(mode == "owned_projects")
         self.github_branches.setVisible(mode in ("github_repositories", "github_private_repositories"))
+        self.github_edit.setVisible(mode in ("github_repositories", "github_private_repositories"))
+        self.github_create.setVisible(mode in ("github_repositories", "github_private_repositories"))
         if not git:
             for row in range(self.sources.rowCount()):
                 self.sources.setRowHidden(row, False)
@@ -523,11 +531,11 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import")
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
-            self.status.setText("Launchpad-Auftrag läuft. Ergebnis wird geprüft …")
+            self.status.setText("Schreibauftrag läuft. Ergebnis wird geprüft …")
         return busy
 
     @Slot()
@@ -1020,6 +1028,59 @@ class MainWindow(QMainWindow):
             self.open_import_details()
 
     @Slot()
+    def edit_github_description(self):
+        if self.write_in_progress():
+            return
+        row = self.selected_detail()
+        if row is None or not row.github_name:
+            self.status.setText("Bitte ein GitHub-Repository auswählen.")
+            return
+        previous = row.cells[1]
+        owner = row.github_name.split("/", 1)[0]
+        description, ok = QInputDialog.getText(self, "Beschreibung bearbeiten",
+            row.github_name + " · neue GitHub-Beschreibung", text=previous)
+        if ok and description != previous:
+            self.enqueue_detail("github_description", (owner, row.github_name, previous, description))
+
+    @Slot()
+    def new_github_repository(self):
+        if self.write_in_progress():
+            return
+        owner = self.github_owner.text().strip() or self.active_account
+        if not owner:
+            self.status.setText("Bitte GitHub-Konto angeben.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("GitHub-Repository erstellen")
+        layout = QVBoxLayout(dialog)
+        account = QLabel("Eigentümer: " + owner)
+        account.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(account)
+        name = QLineEdit()
+        description = QLineEdit()
+        layout.addWidget(QLabel("Repository-Name"))
+        layout.addWidget(name)
+        layout.addWidget(QLabel("Beschreibung"))
+        layout.addWidget(description)
+        visibility = QComboBox()
+        visibility.addItem("Privat", True)
+        visibility.addItem("Öffentlich", False)
+        layout.addWidget(QLabel("Sichtbarkeit"))
+        layout.addWidget(visibility)
+        init = QCheckBox("Mit README initialisieren")
+        layout.addWidget(init)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        create = buttons.addButton("Repository erstellen", QDialogButtonBox.ButtonRole.AcceptRole)
+        create.setEnabled(False)
+        name.textChanged.connect(lambda value: create.setEnabled(bool(value.strip())))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.enqueue_detail("github_create", (owner, name.text().strip(), description.text(),
+                                                 visibility.currentData(), init.isChecked()))
+
+    @Slot()
     def open_github_connection(self):
         if self.write_in_progress():
             return
@@ -1028,7 +1089,7 @@ class MainWindow(QMainWindow):
             self.status.setText("Bitte GitHub-Kontonamen eingeben.")
             return
         token, ok = QInputDialog.getText(self, "GitHub verbinden",
-            "Fine-grained Personal Access Token (Metadata: Read; für Branches ggf. Contents: Read). "
+            "Fine-grained Personal Access Token (Metadata: Read; Contents: Read für Branches; Administration: Write für Repository-Verwaltung). "
             "Nur lokal eingeben, nicht in Chat oder Git. Zugriff auf gewünschte Repositories wählen.",
             QLineEdit.EchoMode.Password)
         if ok and token.strip():
@@ -1459,6 +1520,25 @@ class MainWindow(QMainWindow):
                 self.status.setText(str(data))
             else:
                 self.auth_label.setText(str(data))
+            return
+        if kind == "github_description_saved":
+            full_name, description = data
+            rows = list(self.detail_rows)
+            for index, row in enumerate(rows):
+                if row.github_name == full_name:
+                    cells = list(row.cells)
+                    cells[1] = description
+                    rows[index] = replace(row, cells=tuple(cells))
+                    self.sources.setItem(index, 1, QTableWidgetItem(description))
+            self.detail_rows = tuple(rows)
+            self.filter_git_page()
+            self.status.setText("GitHub-Beschreibung bestätigt: " + full_name)
+            return
+        if kind == "github_repository_created":
+            full_name, private = data
+            self.status.setText("GitHub-Repository erstellt: " + full_name +
+                                (" (privat). " if private else " (öffentlich). ") +
+                                "Repository-Liste aktualisieren.")
             return
         if kind in ("github_connected", "github_disconnected"):
             self.github_owner.setText(data)

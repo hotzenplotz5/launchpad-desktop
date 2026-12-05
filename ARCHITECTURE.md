@@ -209,6 +209,27 @@ requestDeletion umfasst zugehörige Binärpakete, kein impliziter Move.
 8 isolierte Tests PASS; Gesamtregression und produktive Qt-/Windows-
 und Löschabnahme offen.
 
+### Build-Management 0.1.6
+
+build_management.py verwendet den bestehenden Launchpad-Adapter und
+Application-Service. Das Dashboard ruft für die ausgewählte PPA
+serverseitige Binär-Build-Zähler plus eine Build-Seite ab; kein Scan
+aller historischen Builds. Recipe-Builds bleiben getrennt. DetailRow
+enthält kanonischen Build-Link und Typ, DetailPage optionalen Summary-
+Text. BuildDetails enthält ausschließlich DTO-Werte. Retry/Cancel
+prüfen in authentifizierter Session dieselbe Build-ID, Typ, Archiv,
+Serie, Architektur und beobachteten Versuch sowie aktuelle Remote-
+Fähigkeit. Ein POST, anschließend frischer Readback. Unbestätigter
+Ausgang löst keine Wiederholung aus. Der bestehende Worker führt
+gezielte Lese- und Schreiboperationen aus. Ein Qt-Timer aktualisiert
+nur die sichtbare Build-Seite mit konfigurierbarem Intervall und Backoff.
+Log-Preview und vollständiger Export teilen denselben HTTPS/Gzip-
+Decoder. Export schreibt dekodierte Bytes in temporäre Datei am
+gewählten Ziel und ersetzt dieses atomar erst nach vollständigem
+Erfolg. Such-/Fehlerhervorhebung nur Anzeige, kein Statusbeweis.
+12 fokussierte Tests mit exakten Produkt- und Test-Blobs PASS;
+Qt-/Windows-/Live-Abnahme und Gesamtregression noch offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

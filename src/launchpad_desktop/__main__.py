@@ -370,6 +370,14 @@ class MainWindow(QMainWindow):
         self.build_refresh = QPushButton("Builds aktualisieren")
         self.build_refresh.clicked.connect(self.refresh_build_view)
         row_actions.addWidget(self.build_refresh)
+        self.multi_dashboard_button = QPushButton("Mehrere PPAs")
+        set_help(self.multi_dashboard_button, "Öffentliche PPAs für eine gemeinsame Build-Vorschau und Zählerübersicht auswählen.")
+        self.multi_dashboard_button.clicked.connect(self.open_multi_dashboard)
+        row_actions.addWidget(self.multi_dashboard_button)
+        self.single_dashboard_button = QPushButton("Einzel-PPA")
+        set_help(self.single_dashboard_button, "Zur vollständigen Build-Historie der gewählten einzelnen PPA zurückkehren.")
+        self.single_dashboard_button.clicked.connect(self.open_dashboard)
+        row_actions.addWidget(self.single_dashboard_button)
         self.build_interval = QComboBox()
         for label, seconds in (("Build-Auto: aus", 0), ("Build-Auto: 60 s", 60),
                                ("Build-Auto: 120 s", 120), ("Build-Auto: 300 s", 300)):
@@ -604,7 +612,7 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
-        index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6, "github_private_repositories": 6, "github_private_branches": 6}.get(mode, 1)
+        index = {"dashboard": 0, "dashboard_multi": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6, "github_private_repositories": 6, "github_private_branches": 6}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
         actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
         linked = mode in ("repository_recipes", "repository_recipe_project")
@@ -618,7 +626,9 @@ class MainWindow(QMainWindow):
         self.table.setVisible(mode in PPA_MODES)
         self.count.setVisible(mode in PPA_MODES)
         self.window_layout.set_ppa_visible(mode in PPA_MODES)
-        self.dashboard_panel.setVisible(mode == "dashboard")
+        self.dashboard_panel.setVisible(mode in ("dashboard", "dashboard_multi"))
+        self.multi_dashboard_button.setVisible(mode in ("dashboard", "dashboard_multi"))
+        self.single_dashboard_button.setVisible(mode == "dashboard_multi")
         apply_help(vars(self), dynamic_help(mode))
         for widget in self.recipe_actions:
             widget.setVisible(mode == "recipes")
@@ -632,10 +642,10 @@ class MainWindow(QMainWindow):
         self.chain_back.setVisible(chain)
         self.chain_refresh.setVisible(chain)
         for widget in self.log_actions:
-            widget.setVisible(mode in ("dashboard", "builds", "recipe_builds", "source_chain_builds"))
-        self.build_details.setVisible(mode in ("dashboard", "builds", "recipe_builds", "source_chain_builds"))
-        for widget in (self.build_refresh, self.build_interval):
-            widget.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
+            widget.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds", "source_chain_builds"))
+        self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds", "source_chain_builds"))
+        self.build_refresh.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds"))
+        self.build_interval.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
         self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
         self.recipes_button.setText("Rezepte aktualisieren" if mode == "recipes" else "Zurück zu Rezepten")
         self.project_refresh.setVisible(mode == "project_overview")
@@ -1859,8 +1869,56 @@ class MainWindow(QMainWindow):
         self.request_detail("dashboard", item.text(), 0)
 
     @Slot()
+    def open_multi_dashboard(self):
+        if self.write_in_progress() or not self.active_account:
+            return
+        names = [self.table.item(i, 0).text() for i in range(self.table.rowCount())
+                 if self.table.item(i, 0) is not None]
+        if not names:
+            self.status.setText("Bitte zuerst die PPA-Liste laden.")
+            return
+        previous = self.detail_query if self.detail_query and self.detail_query[0] == "dashboard_multi" else None
+        selected = set(previous[1] if previous else names)
+        dialog = QDialog(self)
+        dialog.setWindowTitle("PPA-übergreifendes Build-Dashboard")
+        dialog.resize(640, 500)
+        layout = QVBoxLayout(dialog)
+        title = QLabel("Öffentliche PPAs auswählen. Pro Seite fünf PPAs und bis zu zehn Builds je PPA. Zähler beziehen sich auf die angezeigte Gruppe; Statusfilter nur auf die Build-Liste.")
+        title.setWordWrap(True)
+        layout.addWidget(title)
+        listing = QListWidget()
+        for name in names:
+            item = QListWidgetItem(name)
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if name in selected else Qt.CheckState.Unchecked)
+            listing.addItem(item)
+        layout.addWidget(listing, 1)
+        filter_choice = QComboBox()
+        for i in range(self.state_filter.count()):
+            filter_choice.addItem(self.state_filter.itemText(i), self.state_filter.itemData(i))
+        filter_choice.setCurrentIndex(max(0, filter_choice.findData(previous[3] if previous else "")))
+        set_help(filter_choice, "Serverseitiger Filter der Build-Vorschau; die Gesamtzähler bleiben unverändert.")
+        layout.addWidget(filter_choice)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        buttons.addButton("Übersicht laden", QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            chosen = tuple(listing.item(i).data(Qt.ItemDataRole.UserRole) for i in range(listing.count())
+                           if listing.item(i).checkState() == Qt.CheckState.Checked)
+            if chosen:
+                self.request_detail("dashboard_multi", chosen, 0, "", filter_choice.currentData())
+            else:
+                self.status.setText("Mindestens eine PPA für die Übersicht auswählen.")
+
+    @Slot()
     def refresh_build_view(self):
-        if self.navigation.currentRow() == 0:
+        if self.detail_query and self.detail_query[0] == "dashboard_multi":
+            self.request_detail("dashboard_multi", self.detail_query[1], self.detail_offset,
+                                "", self.detail_query[3])
+        elif self.navigation.currentRow() == 0:
             self.open_dashboard()
         elif self.detail_query and self.detail_query[0] == "recipe_builds":
             self.request_detail(*self.detail_query[:2], self.detail_offset)
@@ -2216,7 +2274,7 @@ class MainWindow(QMainWindow):
             self.status.setText("Daily-Ziel von Launchpad bestätigt: " + target_name)
             return
         if kind == "source_error":
-            if self.job is not None and self.job.mode == "dashboard":
+            if self.job is not None and self.job.mode in ("dashboard", "dashboard_multi"):
                 self.dashboard_panel.mark_stale()
             if self.job is not None and self.job.mode in ("dashboard", "builds", "recipe_builds"):
                 self.build_backoff = min(8, self.build_backoff * 2)
@@ -2279,9 +2337,9 @@ class MainWindow(QMainWindow):
             self.detail_offset = data.offset
             self.detail_has_next = data.has_next
             self.detail_rows = data.rows
-            if data.dashboard_metrics is not None and self.job is not None and self.job.mode == "dashboard":
+            if data.dashboard_metrics is not None and self.job is not None and self.job.mode in ("dashboard", "dashboard_multi"):
                 self.dashboard_panel.show_metrics(data.dashboard_metrics)
-                self.description.clear()
+                self.description.setText(data.summary if self.job.mode == "dashboard_multi" else "")
             else:
                 self.description.setText(data.summary)
             if self.job is not None and self.job.mode in ("dashboard", "builds", "recipe_builds"):
@@ -2305,6 +2363,8 @@ class MainWindow(QMainWindow):
                     self.repo_mapping_save.setEnabled(True)
             if mode in ("project_overview", "repository_recipe_project"):
                 self.status.setText("Projektkette geladen · Nachweise und offene Zuordnungen beachten.")
+            elif mode == "dashboard_multi":
+                self.status.setText("PPA-Gruppenübersicht · Abfragehinweise und unbekannte Werte beachten · manuelle Aktualisierung")
             else:
                 self.status.setText("Live · " + provider)
             return

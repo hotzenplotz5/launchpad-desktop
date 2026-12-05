@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.25 – PPA-Architekturen und Build-Abhängigkeiten.
+Aktueller Entwicklungsstand: 0.1.26 – PPA-übergreifendes Build-Dashboard.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -325,6 +325,20 @@ nicht als bestätigter Schreibvorgang ausgegeben. Nach einmaligem Auftrag
 frisches Readback; keine automatische Wiederholung. Andere Pocket-/
 Komponentenänderungen und private Archive sind hier noch nicht vorgesehen.
 6 neue + 6 bestehende isolierte Adaptertests PASS; Qt und Live offen.
+
+## PPA-übergreifendes Build-Dashboard (0.1.26)
+
+Dashboard → Mehrere PPAs: öffentliche PPAs und optionalen Build-Status
+wählen. Pro Seite bis zu fünf PPAs, jeweils zehn Builds plus Lookahead.
+Zähler pro PPA und gemeinsame Karten für die sichtbare PPA-Gruppe (nicht
+für alle ausgewählten PPAs über mehrere Seiten). Der Statusfilter gilt
+nur für die Build-Liste, nicht für die Serverzähler. Fehlende Zähler
+bleiben unbekannt; ein Fehler in einem Archiv blendet andere nicht aus.
+Build-Details und Log-Aktionen verwenden die vorhandenen Referenzen.
+Zurück/Weiter wechselt die PPA-Gruppe, Builds aktualisieren lädt diese
+Gruppe neu, Einzel-PPA führt zur vollständigen Einzelhistorie. Die
+Mehr-PPA-Ansicht wird nur manuell aktualisiert. Sechs isolierte Tests
+PASS; Qt-/Windows-/Live-Abnahme offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

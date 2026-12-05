@@ -474,3 +474,13 @@ Offizielles Beispiel/Pinning-Hinweise:
 https://blog.launchpad.net/general/introducing-ppa-dependency-pinning/
 Standard 500; betrifft Build-Umgebung, nicht die Rechner der Paketnutzer.
 6 neue und 6 bisherige PPA-Adaptertests mit Testdoubles PASS.
+
+
+## 0.1.26 – PPA-übergreifendes Dashboard
+
+Offizielle devel-Referenz https://api.launchpad.net/devel.html#archive:
+getBuildCounters(include_needsbuild=True) und getBuildRecords(build_state)
+werden unverändert pro ausgewählter PPA genutzt. Zähler sind nicht auf
+Build-Statusfilter oder sichtbare Zeilen beschränkt. Keine neue Remote-
+Operation. Fünf Archive pro Seite, je zehn Build-Records plus Lookahead.
+Sechs isolierte Adaptertests PASS; keine neue Live-Abnahme.

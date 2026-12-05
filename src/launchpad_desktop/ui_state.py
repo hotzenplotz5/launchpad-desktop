@@ -33,7 +33,7 @@ COPY_STATES = {
 
 def status_category(mode, header, value):
     """Only classify documented status columns; never interpret names or descriptions."""
-    if mode in ("dashboard", "builds", "recipe_builds", "source_chain_builds") and header == "Build-Status":
+    if mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds", "source_chain_builds") and header == "Build-Status":
         states = BUILD_STATES
     elif mode in ("sources", "binaries", "source_chain_binaries") and header in ("Status", "Publikationsstatus"):
         states = PUBLICATION_STATES

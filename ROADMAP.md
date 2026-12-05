@@ -803,6 +803,23 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: PPA-übergreifende Buildübersicht, Mehrfachoperationen,
   weitere PPA-Lösch-Evaluation, vollständige Abhängigkeitsnavigation.
 
+### LPD.5 – PPA-übergreifendes Dashboard (0.1.26)
+
+- Explizite Auswahl öffentlicher PPAs, serverseitiger Build-Statusfilter,
+  je Seite bis fünf Archive und zehn Builds je Archiv plus Lookahead.
+  Zähler je PPA und aggregierte Karten für die sichtbare Gruppe, nicht
+  die gesamte Auswahl. Fehlende Zähler ergeben unbekannte Summen.
+- Teilfehler pro Archiv/Zähler/Build-Liste sichtbar; übrige Daten nutzbar.
+  Vorhandene Build-/Log-Referenzen, Worker, Statusindikatoren und
+  Pagination wiederverwendet. Manuelle Aktualisierung, kein zusätzlicher
+  automatischer Polling-Zyklus oder Vollscan der Historie.
+- UNIT/CONTRACT=PASS: sechs isolierte Tests Python 3.13.5, mit
+  Adapter-Harness und exakten Git-Blobs multi_dashboard.py a9bf85f,
+  test_multi_dashboard.py f39884b. Qt, Windows, Live und volle Regression
+  NOT_VERIFIED. Keine produktive Mutation. LPD.5 bleibt IN_PROGRESS.
+- Offen: Mehrfachoperationen, weitere PPA-Lösch-Evaluation, vollständige
+  Abhängigkeitsnavigation und Windows-Abnahme.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

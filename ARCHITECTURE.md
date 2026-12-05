@@ -461,6 +461,16 @@ Eigenschaft der Abhängigkeit, kein lokaler APT-Eingriff. Keine neuen
 Stores, kein automatisches Wiederholen. 12 isolierte Tests PASS; Live-
 Serialisierung und Qt-/Windows-Abnahme offen.
 
+### PPA-übergreifendes Dashboard 0.1.26
+
+multi_dashboard.py verwendet die bestehenden PPA-Identitätshelfer,
+getBuildCounters und getBuildRecords in einem Worker. DetailPage und
+DashboardMetrics bleiben unverändert. Gruppenweise Abfrage (fünf PPAs,
+zehn Builds je Archiv plus Lookahead), isolierte Fehlerbehandlung und
+unbekannte Summen bei fehlenden Werten. Kein persistenter Cache und keine
+zusätzliche automatische Abfrage. Sechs isolierte Tests PASS; Qt und
+Live-Integration offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

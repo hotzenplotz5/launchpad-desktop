@@ -10,7 +10,7 @@ NAV_HELP = (
     ("Git-Projekte", "Launchpad-Git-Importe, GitHub-Repositories und Actions verwalten."),
 )
 
-PPA_MODES = frozenset(("dashboard", "sources", "builds", "binaries"))
+PPA_MODES = frozenset(("dashboard", "dashboard_multi", "sources", "builds", "binaries"))
 
 MAIN_HELP = {
     "account": "Launchpad-Benutzername ohne ~. Enter lädt die öffentlichen PPAs des Kontos.",

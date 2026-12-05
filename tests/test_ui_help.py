@@ -32,7 +32,7 @@ class HelpTests(TestCase):
 
     def test_navigation_and_ppa_visibility(self):
         self.assertEqual(len(NAV_HELP), 7)
-        self.assertEqual(PPA_MODES, {"dashboard", "sources", "builds", "binaries"})
+        self.assertEqual(PPA_MODES, {"dashboard", "dashboard_multi", "sources", "builds", "binaries"})
         self.assertNotIn("recipes", PPA_MODES)
         self.assertNotIn("github_private_runs", PPA_MODES)
         self.assertNotIn("repository_recipes", PPA_MODES)

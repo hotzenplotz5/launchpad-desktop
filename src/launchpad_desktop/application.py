@@ -154,6 +154,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = request_import(account, target, cancelled)
         elif mode == "create_import":
             data = create_import(account, target, cancelled)
+        elif mode == "dashboard_multi":
+            from .multi_dashboard import multi_dashboard
+            data = multi_dashboard(account, target, offset, cancelled, build_state)
         elif mode == "dashboard":
             data = dashboard(account, target, offset, cancelled)
         elif mode == "build_details":

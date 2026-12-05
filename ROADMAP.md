@@ -467,6 +467,41 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
   GitHub Actions, anwendungsweite Suche und produktive Abnahme.
   Keine neue Repository- oder Launchpad-Mutation für die Tests.
 
+### LPD.6 – GitHub-Repository-Verwaltung (0.1.9)
+
+- Windows-Live-Evidenz 0.1.8: Maintainer-Screenshot vom 2026-12-05
+  zeigt 13 öffentliche GitHub-Repositories des Kontos hotzenplotz5
+  einschließlich Fork-/Sichtbarkeits-/Branch-/Push-Metadaten.
+  WINDOWS-RUNTIME=PASS und LIVE-GITHUB=PASS für diese öffentliche Liste;
+  private Liste, Branchdetails und Tokenablage nicht daraus ableiten.
+- Auf ausdrücklichen Maintainer-Wunsch: Beschreibung bearbeiten und
+  Repository erstellen in beiden GitHub-Repository-Ansichten.
+  Wiederverwendung des bestehenden GitHub-PAT und Credential-Store-Schlüssels;
+  /user-Identität vor Schreibzugriff erneut prüfen.
+- PATCH ändert ausschließlich description, zuvor aktuelle Beschreibung
+  und Zielidentität vergleichen. Bestätigte API-Repräsentation mit
+  Repository-ID, Name und Beschreibung prüfen; nur betroffene UI-Zeile
+  aktualisieren. Keine Änderung von Sichtbarkeit oder sonstigen Einstellungen.
+- POST /user/repos erstellt explizit gewähltes eigenes Repository
+  mit Name, Beschreibung, privat/öffentlich (privat voreingestellt)
+  und optionalem README. Existierender sichtbarer Name wird nicht
+  überschrieben; 404 ist kein Beweis, dass kein verborgenes Repo existiert,
+  GitHub bleibt für Konflikte autoritativ. API-Ergebnis mit ID, Name,
+  Beschreibung und Sichtbarkeit prüfen; neue Liste manuell aktualisieren.
+- Fine-grained PAT: Administration Read and write für beide Operationen,
+  ausgewählte Repository-Freigaben beachten; bisheriger Lesemodus bleibt.
+  Keine automatische Mutation, keine Löschfunktion oder GitHub-Änderung
+  als Nebeneffekt von Launchpad-Aktionen. Keine Wiederholung eines
+  ungewissen Schreibaufrufs. Keine produktive Test-Mutation.
+- UNIT/CONTRACT=PASS: 18/18 fokussierte Tests (8 neu, 10 Regression)
+  Python 3.13.5/Linux, Mock-Transport/Store und Adapter-Harness.
+  Exakte Git-Blobs git_discovery.py 55f7971, test_github_admin.py bca55d9
+  und test_git_discovery.py a4ae45f lokal abgeglichen.
+  Gesamtregression, Qt-Integration, Windows und produktive neue
+  GitHub-Schreiboperationen NOT_VERIFIED.
+- Offen bleiben private Windows-Anmeldung, Zuordnung Import/Rezept/Build,
+  GitHub Actions und allgemeine erweiterte PPA-Verwaltung.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

@@ -743,6 +743,23 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: weitere View-Modularisierung, PPA-Verwaltung und Windows-
   Integration. LPD.6 bleibt IN_PROGRESS; keine produktive Mutation.
 
+### LPD.6 – Tabellendarstellung und Auswahl (0.1.23)
+
+- ResultTable kapselt Rendering, Statusitems, lokale Spaltenbreiten und
+  Seitenfilter für Quellen, Detailansichten und Kopieraufträge. Breiten
+  je Modus/Spaltenschema, keine Inhaltsdaten in der Präferenz; Reset auf
+  automatische Breiten. Keine Sortierung, die DTO-Reihenfolge verändern
+  könnte. Auswahl über eindeutige IDs/Links oder CopyRequest statt Index;
+  bei fehlender/mehrdeutiger ID oder anderem Run-Versuch keine Auswahl.
+  PPA-Aktualisierung erhält die exakte ausgewählte PPA, sofern vorhanden.
+- UNIT=PASS: 6 isolierte Tests Python 3.13.5, exakt geprüfte Git-Blobs
+  table_state.py 625fa5b und test_table_state.py 3898454. Drei weitere
+  Offscreen-Tests implementiert. Qt-/Windows-/DPI-Abnahme und volle
+  Regression NOT_VERIFIED (PySide6/launchpadlib fehlen lokal, kein
+  direkter Checkout-Netzwerkzugriff). Keine neue API-Operation/Mutation.
+- Offen: weitere UI-Modularisierung, erweiterte PPA-Verwaltung und
+  Windows-Integration; LPD.6 IN_PROGRESS.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

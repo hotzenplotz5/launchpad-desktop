@@ -427,6 +427,16 @@ letzten sichtbaren Größenwert nicht überschreiben. Statusindikatoren
 leiten keinen zusätzlichen Remote-Zustand ab. Fünf isolierte Tests PASS;
 Qt-/Windows-/DPI-Abnahme offen.
 
+### Tabellendarstellung 0.1.23
+
+table_state.py definiert stabile Darstellungsidentitäten, eindeutige
+Wiederherstellung und versionierte Schema-Schlüssel für Spaltenbreiten.
+ui_tables.py kapselt die Qt-Tabellenbefüllung und den Seitenfilter, ohne
+DTO-Reihenfolge oder Aktionsziele zu ändern. MainWindow bleibt Owner der
+fachlichen Auswahl und Worker-Abfragen. Nur Darstellungspräferenzen in
+QSettings. Unbekannte oder nicht eindeutige Identitäten werden nicht
+wiederhergestellt. Sechs isolierte Tests PASS; Qt-/Windows-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

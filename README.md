@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.22 – flexible Fensteraufteilung und Statusindikatoren.
+Aktueller Entwicklungsstand: 0.1.23 – individuelle Tabellenspalten und stabile Auswahl.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -287,6 +287,18 @@ GitHub-Runs/Jobs zeigen zusätzlich zum unveränderten Text farbige Punkte
 mit Mouseover-Hilfe. Unbekannte Zustände und normale Paketnamen werden
 nicht eingefärbt. GitHub completed ist kein Erfolgsnachweis. Fünf isolierte
 Tests PASS; Qt-/Windows-/DPI-Abnahme und Gesamtregression offen.
+
+## Tabellenspalten und Auswahl (0.1.23)
+
+Ergebnisspalten lassen sich am Tabellenkopf verschieben in der Breite;
+die Breiten werden pro Ansichtsart und Spaltenschema gespeichert. Spalten
+zurücksetzen stellt automatische Breiten wieder her. Aktualisierungen
+behalten eine eindeutig identifizierte Auswahl bei, auch bei geänderter
+Reihenfolge. Fehlende/mehrdeutige IDs oder geänderte Run-Versuche lassen
+keine automatische Ersatzauswahl zu. Tabellen ohne stabile Referenz
+stellen die Auswahl nicht wieder her. Die Reihenfolge der DTOs und
+bestehende Seiten-/Filterlogik bleiben erhalten. Sechs isolierte Tests
+PASS; drei zusätzliche Qt-Tests implementiert, hier nicht ausgeführt.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

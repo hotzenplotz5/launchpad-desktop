@@ -25,6 +25,8 @@ from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, apply_help, dynamic_help, s
 from .dashboard_metrics import THEMES, theme_preference
 from .ui_appearance import DashboardPanel, apply_theme, decorate_navigation
 from .ui_layout import WindowLayout, status_item
+from .ui_tables import ResultTable
+from .table_state import detail_identity, unique_index
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -224,6 +226,10 @@ class MainWindow(QMainWindow):
         self.next_button.clicked.connect(lambda: self.turn_page(1))
         detail_controls.addWidget(self.previous_button)
         detail_controls.addWidget(self.next_button)
+        reset_columns = QPushButton("Spalten zurücksetzen")
+        set_help(reset_columns, "Spaltenbreiten dieser Ansicht auf automatische Werte zurücksetzen.")
+        reset_columns.clicked.connect(lambda: self.result_table.reset_widths())
+        detail_controls.addWidget(reset_columns)
         layout.addLayout(detail_controls)
         build_controls = QHBoxLayout()
         recipes_button = QPushButton("Rezepte")
@@ -447,8 +453,7 @@ class MainWindow(QMainWindow):
         self.sources.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.sources.setAlternatingRowColors(True)
         self.sources.verticalHeader().hide()
-        self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        self.sources.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.result_table = ResultTable(self.sources, settings)
         self.sources.cellDoubleClicked.connect(self.open_git_selection)
         layout.addWidget(self.sources, 2)
         self.update_page_buttons()
@@ -522,7 +527,7 @@ class MainWindow(QMainWindow):
         self.copy_rows = ()
         self.detail_offset = 0
         self.detail_has_next = False
-        self.sources.setRowCount(0)
+        self.result_table.clear()
         self.description.clear()
         self.detail_title.setText("Veröffentlichte Quellpakete")
         self.update_page_buttons()
@@ -930,7 +935,6 @@ class MainWindow(QMainWindow):
     def render_copies(self):
         if self.detail_query is None or self.detail_query[0] != "copies":
             return
-        current = self.selected_copy()
         results = self.copy_results.get(self.active_account, {})
         self.copy_rows = tuple(results.values())
         self.detail_rows = ()
@@ -939,23 +943,17 @@ class MainWindow(QMainWindow):
         self.detail_offset = 0
         self.description.setText("Lokal gespeicherte Aufträge; Zeitstempel bezeichnet letzte bestätigte Abfrage. Automatik liest nur.")
         self.detail_title.setText(f"Kopieraufträge · {len(self.copy_rows)} Einträge")
-        self.sources.clearContents()
-        headers = ["Paket", "Version", "Quelle", "Ziel", "Status", "Binärpakete", "Letzte Prüfung"]
-        self.sources.setColumnCount(len(headers))
-        self.sources.setHorizontalHeaderLabels(headers)
-        self.sources.setRowCount(len(self.copy_rows))
-        for index, result in enumerate(self.copy_rows):
+        headers = ("Paket", "Version", "Quelle", "Ziel", "Status", "Binärpakete", "Letzte Prüfung")
+        values = []
+        for result in self.copy_rows:
             r = result.request
             expected = len(result.expected_binaries)
             count = f"{expected-len(result.missing_binaries)}/{expected}" if expected else "unbekannt" if r.include_binaries else "nicht angefordert"
-            values = (r.name, r.version, f"{r.source}/{r.from_series}", f"{r.target}/{r.to_series}",
-                      self.copy_label(result), count, result.checked_at or "nicht geprüft")
-            for column, value in enumerate(values):
-                self.sources.setItem(index, column, status_item("copies", headers[column], value,
-                                     result.state if column == 4 else None))
-            if current is not None and current.request == r:
-                self.sources.selectRow(index)
-        self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            values.append((r.name, r.version, f"{r.source}/{r.from_series}", f"{r.target}/{r.to_series}",
+                           self.copy_label(result), count, result.checked_at or "nicht geprüft"))
+        self.result_table.render("copies", headers, values,
+                                 [r.request for r in self.copy_rows],
+                                 [r.state for r in self.copy_rows])
 
     @staticmethod
     def copy_label(result):
@@ -1551,14 +1549,7 @@ class MainWindow(QMainWindow):
     def filter_git_page(self):
         if self.navigation.currentRow() != 6:
             return
-        query = self.git_search.text().strip().casefold()
-        for index, row in enumerate(self.detail_rows):
-            visible = not query or any(query in cell.casefold() for cell in row.cells)
-            self.sources.setRowHidden(index, not visible)
-        current = self.sources.currentRow()
-        if current >= 0 and self.sources.isRowHidden(current):
-            self.sources.clearSelection()
-            self.sources.setCurrentCell(-1, -1)
+        self.result_table.filter_page(self.git_search.text(), [row.cells for row in self.detail_rows])
 
     @Slot()
     def open_git_project(self):
@@ -2211,7 +2202,6 @@ class MainWindow(QMainWindow):
             self.status.setText("Build-Log geladen.")
             return
         if kind == "detail":
-            selected = self.selected_detail()
             self.source_rows = ()
             self.detail_offset = data.offset
             self.detail_has_next = data.has_next
@@ -2226,17 +2216,9 @@ class MainWindow(QMainWindow):
                 seconds = self.build_interval.currentData()
                 if seconds:
                     self.build_timer.setInterval(seconds * 1000)
-            self.sources.clearContents()
-            self.sources.setColumnCount(len(data.headers))
-            self.sources.setHorizontalHeaderLabels(data.headers)
-            self.sources.setRowCount(len(data.rows))
             mode = self.job.mode if self.job is not None else ""
-            for row, record in enumerate(data.rows):
-                for column, value in enumerate(record.cells):
-                    self.sources.setItem(row, column, status_item(mode, data.headers[column], value))
-                if selected is not None and selected.build_link and selected.build_link == record.build_link:
-                    self.sources.selectRow(row)
-            self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
+                                     [detail_identity(mode, r) for r in data.rows])
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             if self.navigation.currentRow() == 6:
                 self.filter_git_page()
@@ -2249,9 +2231,6 @@ class MainWindow(QMainWindow):
                     self.repo_mapping_candidate = ((self.active_account, parent[1], github), data.repository_link)
                     self.repo_mapping_save.setEnabled(True)
             if mode in ("project_overview", "repository_recipe_project"):
-                self.sources.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-                self.sources.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-                self.sources.resizeRowsToContents()
                 self.status.setText("Projektkette geladen · Nachweise und offene Zuordnungen beachten.")
             else:
                 self.status.setText("Live · " + provider)
@@ -2259,18 +2238,12 @@ class MainWindow(QMainWindow):
         if kind == "sources":
             self.detail_rows = ()
             self.source_rows = data.rows
-            self.sources.clearContents()
-            self.sources.setColumnCount(5)
-            self.sources.setHorizontalHeaderLabels(["Quellpaket", "Version", "Ubuntu-Serie", "Pocket", "Status"])
-            self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-            self.sources.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
             self.detail_offset = data.offset
             self.detail_has_next = data.has_next
             self.description.setText(data.description)
-            self.sources.setRowCount(len(data.rows))
-            for row, publication in enumerate(data.rows):
-                for column, value in enumerate((publication.name, publication.version, publication.series, publication.pocket, publication.status)):
-                    self.sources.setItem(row, column, status_item("sources", "Status" if column == 4 else "", value))
+            self.result_table.render("sources", ("Quellpaket", "Version", "Ubuntu-Serie", "Pocket", "Status"),
+                                     [(p.name, p.version, p.series, p.pocket, p.status) for p in data.rows],
+                                     [p.link or None for p in data.rows])
             self.detail_title.setText(f"{self.detail_ppa} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             self.status.setText("Live · Veröffentlichte Quellpakete")
             return
@@ -2289,12 +2262,22 @@ class MainWindow(QMainWindow):
                 self.status.setText(str(data) + suffix)
             return
         self.data_stamp = data.fetched_at
+        previous_ppa = self.table.item(self.table.currentRow(), 0)
+        previous_name = previous_ppa.text() if previous_ppa is not None else None
+        self.table.clearSelection()
+        self.table.setCurrentCell(-1, -1)
         self.table.setRowCount(len(data.archives))
         for row, archive in enumerate(data.archives):
             self.table.setItem(row, 0, QTableWidgetItem(archive.name))
             self.table.setItem(row, 1, QTableWidgetItem(archive.display_name))
-        if self.table.currentRow() < 0 and self.table.rowCount():
+        selected_ppa = unique_index([a.name for a in data.archives], previous_name)
+        if selected_ppa is not None:
+            self.table.selectRow(selected_ppa)
+        elif previous_name is None and self.table.rowCount():
             self.table.selectRow(0)
+        else:
+            self.table.clearSelection()
+            self.table.setCurrentCell(-1, -1)
         self.count.setText(f"{len(data.archives)} öffentliche PPAs · {self.active_account}" +
                            (" · Cache" if kind == "cache" else ""))
         if background_archive:

@@ -1,0 +1,130 @@
+import io
+import json
+from threading import Event
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import HTTPRedirectHandler
+
+from launchpad_desktop.launchpad import Cancelled, PAGE_SIZE
+from launchpad_desktop.git_discovery import (
+    GITHUB_SERVICE, GitHubAccountMismatch, GitHubLoginRequired,
+    _github_token, connect_github, forget_github, github_branches,
+    github_repositories, owned_projects, personal_repositories,
+)
+
+
+class Response(io.BytesIO):
+    def __init__(self, value, link=""):
+        super().__init__(json.dumps(value).encode())
+        self.headers = {"Link": link}
+
+
+def repository(name="test/example", private=False):
+    return dict(full_name=name, private=private, description="Example", default_branch="main",
+                fork=True, archived=False, pushed_at="2026-12-05", clone_url="https://github.com/" + name + ".git")
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_owned_projects_are_paged(self):
+        person = Mock()
+        person.getOwnedProjects.return_value = [SimpleNamespace(name=f"project-{i}", title="Project", summary=None)
+                                                for i in range(PAGE_SIZE + 1)]
+        lp = SimpleNamespace(people={"test": person})
+        with patch("launchpad_desktop.git_discovery.public_session", return_value=lp):
+            first = owned_projects("test", 0, Event())
+            last = owned_projects("test", PAGE_SIZE, Event())
+        self.assertEqual(len(first.rows), PAGE_SIZE)
+        self.assertTrue(first.has_next)
+        self.assertFalse(last.has_next)
+        self.assertEqual(last.rows[0].project_name, f"project-{PAGE_SIZE}")
+
+    def test_personal_repo_keeps_import_resource_link(self):
+        person = object()
+        resource = SimpleNamespace(unique_name="~test/+git/example", repository_type="Imported",
+                                   default_branch="refs/heads/main", date_last_modified="today", self_link="api-link")
+        repos = Mock()
+        repos.getRepositories.return_value = [resource]
+        lp = SimpleNamespace(people={"test": person}, git_repositories=repos)
+        with patch("launchpad_desktop.git_discovery.public_session", return_value=lp):
+            result = personal_repositories("test", 0, Event())
+        repos.getRepositories.assert_called_once_with(target=person)
+        self.assertEqual(result.rows[0].repository_link, "api-link")
+
+    def test_public_repositories_use_one_page_without_token(self):
+        with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response(
+                [repository(), repository("test/private", True), repository("other/example")],
+                '<https://api.github.com/users/test/repos?page=3>; rel="next"')) as network:
+            result = github_repositories("test", PAGE_SIZE, Event())
+        request = network.call_args.args[0]
+        self.assertEqual(urlsplit(request.full_url).path, "/users/test/repos")
+        self.assertEqual(parse_qs(urlsplit(request.full_url).query)["page"], ["2"])
+        self.assertIsNone(request.get_header("Authorization"))
+        self.assertTrue(result.has_next)
+        self.assertEqual(len(result.rows), 1)
+        self.assertEqual(result.rows[0].github_clone_url, "https://github.com/test/example.git")
+        self.assertEqual(result.rows[0].cells[3:5], ("Fork", "Öffentlich"))
+
+    def test_private_repositories_use_separate_token_and_never_prepare_public_import(self):
+        with patch("launchpad_desktop.git_discovery._github_token", return_value="dummy") as token, patch(
+                "launchpad_desktop.git_discovery.urlopen", return_value=Response(
+                    [repository("test/private", True), repository("other/private", True)])) as network:
+            result = github_repositories("test", 0, Event(), authenticated=True)
+        token.assert_called_once_with("test")
+        request = network.call_args.args[0]
+        self.assertEqual(urlsplit(request.full_url).path, "/user/repos")
+        self.assertEqual(request.get_header("Authorization"), "Bearer dummy")
+        self.assertEqual(len(result.rows), 1)
+        self.assertEqual(result.rows[0].cells[4], "Privat")
+        self.assertEqual(result.rows[0].github_clone_url, "")
+
+    def test_branch_head_is_mapped_and_no_repository_fanout(self):
+        with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response(
+                [dict(name="main", commit={"sha": "abc"}, protected=True)])) as network:
+            page = github_branches("test/example", 0, Event())
+        self.assertEqual(page.rows[0].cells, ("main", "abc", "Ja"))
+        self.assertEqual(urlsplit(network.call_args.args[0].full_url).path, "/repos/test/example/branches")
+        network.assert_called_once()
+
+    def test_credentials_not_forwarded_on_redirect(self):
+        store = Mock()
+        with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response({"login": "test"})) as network:
+            connect_github("TEST", "dummy", Event(), store)
+        request = network.call_args.args[0]
+        redirect = HTTPRedirectHandler().redirect_request(request, None, 302, "Found", {}, "https://example.org/")
+        self.assertIsNone(redirect.get_header("Authorization"))
+        store.set_password.assert_called_once_with(GITHUB_SERVICE, "test", "dummy")
+
+    def test_wrong_identity_is_not_saved(self):
+        store = Mock()
+        with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response({"login": "other"})):
+            with self.assertRaises(GitHubAccountMismatch):
+                connect_github("test", "dummy", Event(), store)
+        store.set_password.assert_not_called()
+
+    def test_missing_token_and_local_logout(self):
+        store = Mock()
+        store.get_password.return_value = None
+        with self.assertRaises(GitHubLoginRequired):
+            _github_token("test", store)
+        store.get_password.return_value = "dummy"
+        self.assertEqual(forget_github("TEST", Event(), store), "test")
+        store.delete_password.assert_called_once_with(GITHUB_SERVICE, "test")
+
+    def test_cancelled_before_network(self):
+        cancelled = Event()
+        cancelled.set()
+        with patch("launchpad_desktop.git_discovery.urlopen") as network:
+            with self.assertRaises(Cancelled):
+                github_repositories("test", 0, cancelled)
+            network.assert_not_called()
+
+    def test_error_response_is_not_empty_success(self):
+        with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response({"message": "error"})):
+            with self.assertRaises(ValueError):
+                github_repositories("test", 0, Event())
+
+
+if __name__ == "__main__":
+    unittest.main()

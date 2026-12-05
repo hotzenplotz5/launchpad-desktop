@@ -180,6 +180,10 @@ class MainWindow(QMainWindow):
                       "Cancelling build", "Cancelled build", "Gathering build output"):
             self.state_filter.addItem(state, state)
         build_controls.addWidget(self.state_filter)
+        self.binary_status = QComboBox()
+        for state in ("Published", "Pending", "Superseded", "Deleted", "Obsolete", ""):
+            self.binary_status.addItem(state or "Alle Publikationszustände", state)
+        build_controls.addWidget(self.binary_status)
         layout.addLayout(build_controls)
         row_actions = QHBoxLayout()
         history_button = QPushButton("Rezept-Builds anzeigen")
@@ -197,7 +201,7 @@ class MainWindow(QMainWindow):
         copy_status = QPushButton("Kopierstatus prüfen")
         copy_status.clicked.connect(self.open_copy_status)
         row_actions.addWidget(copy_status)
-        compare = QPushButton("PPA-Version vergleichen")
+        compare = QPushButton("Veröffentlichungen vergleichen")
         compare.clicked.connect(self.open_comparison)
         row_actions.addWidget(compare)
         remove = QPushButton("Paket entfernen")
@@ -334,6 +338,7 @@ class MainWindow(QMainWindow):
         self.source_filter.setVisible(mode in ("builds", "binaries"))
         self.source_filter.setPlaceholderText("Exakter Binärpaketname (optional)" if mode == "binaries" else "Exakter Paketname (optional)")
         self.binary_refresh.setVisible(mode == "binaries")
+        self.binary_status.setVisible(mode == "binaries")
         for widget in (self.order_refresh, self.order_details, self.monitor_interval):
             widget.setVisible(mode == "copies")
 
@@ -530,7 +535,7 @@ class MainWindow(QMainWindow):
         if item is None:
             self.status.setText("Bitte eine PPA auswählen.")
             return
-        self.request_detail("binaries", item.text(), 0, self.source_filter.text().strip())
+        self.request_detail("binaries", item.text(), 0, self.source_filter.text().strip(), self.binary_status.currentData())
 
     @Slot()
     def open_comparison(self):
@@ -635,7 +640,7 @@ class MainWindow(QMainWindow):
         missing = set(result.missing_binaries)
         lines = ["Erwartete Binärpakete (beobachtete Quellpublikation):"]
         if not expected:
-            lines.append("Keine erwarteten Binärpakete ermittelt; Vollständigkeit nicht belegt.")
+            lines.append("Keine erwarteten Binärpakete ermittelt; Vollständigkeit nicht belegt." if r.include_binaries else "Binärpakete wurden nicht zum Vergleich ausgewählt.")
         for row in sorted(expected):
             lines.append(" | ".join(row) + (" | noch nicht als Published bestätigt" if row in missing else " | Published"))
         lines.append("\nBeobachtete Ziel-Binärpublikationen:")

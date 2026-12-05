@@ -1033,14 +1033,35 @@ class MainWindow(QMainWindow):
             return
         row = self.selected_detail()
         if row is None or not row.github_name:
-            self.status.setText("Bitte ein GitHub-Repository auswählen.")
+            QMessageBox.information(self, "Beschreibung bearbeiten", "Bitte zuerst ein GitHub-Repository auswählen.")
             return
         previous = row.cells[1]
         owner = row.github_name.split("/", 1)[0]
-        description, ok = QInputDialog.getText(self, "Beschreibung bearbeiten",
-            row.github_name + " · neue GitHub-Beschreibung", text=previous)
-        if ok and description != previous:
-            self.enqueue_detail("github_description", (owner, row.github_name, previous, description))
+        dialog = QDialog(self)
+        dialog.setWindowTitle("GitHub-Beschreibung bearbeiten")
+        dialog.resize(640, 250)
+        layout = QVBoxLayout(dialog)
+        title = QLabel(row.github_name)
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(title)
+        editor = QPlainTextEdit(previous)
+        layout.addWidget(editor)
+        remaining = QLabel()
+        layout.addWidget(remaining)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        save = buttons.addButton("Beschreibung speichern", QDialogButtonBox.ButtonRole.AcceptRole)
+        def update():
+            value = editor.toPlainText().strip()
+            count = 350 - len(value)
+            remaining.setText(f"{count} Zeichen verbleibend" if count >= 0 else f"{-count} Zeichen zu viel")
+            save.setEnabled(count >= 0 and value != previous)
+        editor.textChanged.connect(update)
+        update()
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.enqueue_detail("github_description", (owner, row.github_name, previous, editor.toPlainText().strip()))
 
     @Slot()
     def new_github_repository(self):
@@ -1533,12 +1554,14 @@ class MainWindow(QMainWindow):
             self.detail_rows = tuple(rows)
             self.filter_git_page()
             self.status.setText("GitHub-Beschreibung bestätigt: " + full_name)
+            QMessageBox.information(self, "Beschreibung gespeichert", "GitHub hat die Beschreibung bestätigt:\n" + full_name)
             return
         if kind == "github_repository_created":
             full_name, private = data
             self.status.setText("GitHub-Repository erstellt: " + full_name +
                                 (" (privat). " if private else " (öffentlich). ") +
                                 "Repository-Liste aktualisieren.")
+            QMessageBox.information(self, "Repository erstellt", self.status.text())
             return
         if kind in ("github_connected", "github_disconnected"):
             self.github_owner.setText(data)
@@ -1608,6 +1631,8 @@ class MainWindow(QMainWindow):
                 if seconds:
                     self.copy_timer.setInterval(seconds * self.monitor_backoff * 1000)
             self.status.setText(str(data))
+            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect"):
+                QMessageBox.warning(self, "GitHub-Vorgang fehlgeschlagen", str(data))
             return
         if kind == "build_details":
             self.status.setText("Build-Details geladen.")

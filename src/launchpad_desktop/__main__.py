@@ -113,6 +113,7 @@ class MainWindow(QMainWindow):
         self.open_button.clicked.connect(self.open_packages)
         detail_controls.addWidget(self.open_button)
         self.detail_title = QLabel("Veröffentlichte Quellpakete")
+        self.detail_title.setTextFormat(Qt.TextFormat.PlainText)
         detail_controls.addWidget(self.detail_title, 1)
         self.previous_button = QPushButton("Zurück")
         self.next_button = QPushButton("Weiter")
@@ -237,7 +238,7 @@ class MainWindow(QMainWindow):
             self.clear_details()
             self.detail_query = query
             self.detail_ppa = target if mode == "sources" else None
-        self.detail_title.setText(f"Lade {mode} · Seite {offset // PAGE_SIZE + 1} …")
+            self.detail_title.setText("Lade neue Ansicht …")
         self.enqueue_detail(mode, target, offset, source_name, build_state)
 
     def enqueue_detail(self, mode, target, offset=0, source_name="", build_state=""):

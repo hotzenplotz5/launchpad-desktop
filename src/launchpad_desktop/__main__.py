@@ -8,13 +8,14 @@ from PySide6.QtCore import QObject, QRunnable, QSettings, QStandardPaths, QThrea
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog,
 )
 
 from . import __version__
 from .application import refresh_archives, fetch_sources, fetch_detail, account_action
 from .cache import Cache
 from .launchpad import PAGE_SIZE
+from .operations import CopyRequest
 
 
 class WorkerSignals(QObject):
@@ -74,14 +75,24 @@ class MainWindow(QMainWindow):
         self.detail_ppa = None
         self.detail_query = None
         self.detail_rows = ()
+        self.source_rows = ()
+        self.copy_results = {}
         self.detail_offset = 0
         self.detail_has_next = False
         self.setWindowTitle(f"Launchpad Desktop {__version__}")
         self.resize(1160, 800)
 
         central = QWidget()
-        layout = QVBoxLayout(central)
-        layout.setContentsMargins(24, 24, 24, 24)
+        outer = QHBoxLayout(central)
+        self.navigation = QListWidget()
+        self.navigation.addItems(["PPAs / Pakete", "Rezepte", "Binär-Builds"])
+        self.navigation.setFixedWidth(170)
+        self.navigation.setCurrentRow(0)
+        outer.addWidget(self.navigation)
+        content = QWidget()
+        outer.addWidget(content, 1)
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(14)
         title = QLabel("Launchpad Desktop")
         font = title.font()
@@ -169,6 +180,15 @@ class MainWindow(QMainWindow):
         edit_button = QPushButton("Rezeptdetails / Ziel-PPA")
         edit_button.clicked.connect(self.open_recipe_editor)
         row_actions.addWidget(edit_button)
+        manual_build = QPushButton("Build anfordern")
+        manual_build.clicked.connect(self.open_build_request)
+        row_actions.addWidget(manual_build)
+        copy_package = QPushButton("Paket kopieren")
+        copy_package.clicked.connect(self.open_copy)
+        row_actions.addWidget(copy_package)
+        copy_status = QPushButton("Kopierstatus prüfen")
+        copy_status.clicked.connect(self.open_copy_status)
+        row_actions.addWidget(copy_status)
         log_button = QPushButton("Build-Log anzeigen")
         log_button.clicked.connect(self.open_log)
         row_actions.addWidget(log_button)
@@ -177,6 +197,12 @@ class MainWindow(QMainWindow):
         row_actions.addWidget(copy_button)
         row_actions.addStretch()
         layout.addLayout(row_actions)
+        self.recipe_actions = (history_button, edit_button, manual_build)
+        self.package_actions = (self.open_button, copy_package, copy_status)
+        self.build_filters = (self.source_filter, self.state_filter, builds_button)
+        self.log_actions = (log_button, copy_button)
+        recipes_button.hide()
+        self.navigation.currentRowChanged.connect(self.navigate)
         self.description = QLabel()
         self.description.setTextFormat(Qt.TextFormat.PlainText)
         self.description.setWordWrap(True)
@@ -195,6 +221,7 @@ class MainWindow(QMainWindow):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.setCentralWidget(central)
+        self.set_view("sources")
         if self.account.text().strip():
             QTimer.singleShot(0, self.refresh)
 
@@ -220,6 +247,7 @@ class MainWindow(QMainWindow):
             self.auth_label.setText("Nicht angemeldet")
         self.active_account = account
         self.clear_details()
+        self.set_view("sources")
         self.cache_warning = None
         self.status.setText("Aktualisiere öffentliche PPA-Daten …")
         self.pending = (self.generation, account, None, 0, "archives", "", "")
@@ -232,6 +260,7 @@ class MainWindow(QMainWindow):
         self.detail_ppa = None
         self.detail_query = None
         self.detail_rows = ()
+        self.source_rows = ()
         self.detail_offset = 0
         self.detail_has_next = False
         self.sources.setRowCount(0)
@@ -253,6 +282,36 @@ class MainWindow(QMainWindow):
             return
         self.request_sources(item.text(), 0)
 
+    def set_view(self, mode):
+        index = 1 if mode in ("recipes", "recipe_builds") else 2 if mode == "builds" else 0
+        previous = self.navigation.blockSignals(True)
+        self.navigation.setCurrentRow(index)
+        self.navigation.blockSignals(previous)
+        for widget in self.recipe_actions:
+            widget.setVisible(mode == "recipes")
+        for widget in self.package_actions:
+            widget.setVisible(mode == "sources")
+        for widget in self.build_filters:
+            widget.setVisible(mode == "builds")
+        for widget in self.log_actions:
+            widget.setVisible(mode in ("builds", "recipe_builds"))
+
+    @Slot(int)
+    def navigate(self, index):
+        if self.write_in_progress():
+            self.set_view(self.detail_query[0] if self.detail_query else "sources")
+            return
+        mode = ("sources", "recipes", "builds")[index]
+        self.set_view(mode)
+        if index == 1:
+            self.request_detail("recipes", None, 0)
+        elif index == 0:
+            self.open_packages()
+        else:
+            self.open_builds()
+        if self.detail_query and self.detail_query[0] != mode:
+            self.clear_details()
+
     def request_sources(self, ppa, offset):
         self.request_detail("sources", ppa, offset)
 
@@ -262,6 +321,7 @@ class MainWindow(QMainWindow):
         if self.active_account is None:
             self.status.setText("Bitte zuerst ein Launchpad-Konto laden.")
             return
+        self.set_view(mode)
         query = (mode, target, source_name, build_state)
         if query != self.detail_query:
             self.clear_details()
@@ -284,10 +344,11 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        busy = ((self.job is not None and self.job.mode == "recipe_save")
-                or (self.pending is not None and self.pending[4] == "recipe_save"))
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build")
+        busy = ((self.job is not None and self.job.mode in writes)
+                or (self.pending is not None and self.pending[4] in writes))
         if busy:
-            self.status.setText("Rezeptänderung läuft. Ergebnis wird geprüft …")
+            self.status.setText("Launchpad-Auftrag läuft. Ergebnis wird geprüft …")
         return busy
 
     @Slot()
@@ -350,6 +411,105 @@ class MainWindow(QMainWindow):
         self.request_detail("recipe_builds", row.recipe_link, 0)
 
     @Slot()
+    def open_copy(self):
+        if not self.authenticated:
+            self.status.setText("Zum Kopieren bitte zuerst anmelden.")
+            return
+        row = self.sources.currentRow()
+        if self.detail_ppa is None or not 0 <= row < len(self.source_rows):
+            self.status.setText("Bitte ein veröffentlichtes Quellpaket auswählen.")
+            return
+        self.enqueue_detail("copy_choices", (self.detail_ppa, self.source_rows[row]))
+
+    def show_copy_dialog(self, selection, choices):
+        source, publication = selection
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Paket kopieren")
+        layout = QVBoxLayout(dialog)
+        summary = QLabel(f"{publication.name} · {publication.version}\nQuelle: {source} / {publication.series} / {publication.pocket}")
+        summary.setTextFormat(Qt.TextFormat.PlainText)
+        summary.setWordWrap(True)
+        layout.addWidget(summary)
+        target = QComboBox()
+        target.addItems([a for a in choices.archives if a != source])
+        layout.addWidget(QLabel("Ziel-PPA"))
+        layout.addWidget(target)
+        series = QComboBox()
+        series.addItems(list(dict.fromkeys((publication.series, *choices.series))))
+        layout.addWidget(QLabel("Zielserie (Pocket: Release)"))
+        layout.addWidget(series)
+        binaries = QCheckBox("Bereits gebaute Binärpakete mitkopieren")
+        binaries.setChecked(True)
+        series.currentTextChanged.connect(lambda value: binaries.setChecked(value == publication.series))
+        layout.addWidget(binaries)
+        notice = QLabel("Bei anderer Ubuntu-Serie können Binärpakete inkompatibel sein. Die Quelle bleibt unverändert. Veröffentlichung separat prüfen.")
+        notice.setWordWrap(True)
+        layout.addWidget(notice)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        submit = buttons.addButton("Kopierauftrag senden", QDialogButtonBox.ButtonRole.AcceptRole)
+        submit.setEnabled(target.count() > 0)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.enqueue_detail("copy_package", CopyRequest(
+                source, target.currentText(), publication.name, publication.version,
+                publication.series, series.currentText(), publication.pocket, binaries.isChecked()))
+
+    @Slot()
+    def open_copy_status(self):
+        results = self.copy_results.get(self.active_account, {})
+        if not results:
+            self.status.setText("Noch kein Kopierauftrag in dieser Sitzung.")
+            return
+        items = list(results)
+        labels = [f"{r.name} {r.version} · {r.source}/{r.from_series} → {r.target}/{r.to_series}" for r in items]
+        label, ok = QInputDialog.getItem(self, "Kopierstatus", "Auftrag auswählen", labels, 0, False)
+        if ok:
+            self.enqueue_detail("check_copy", results[items[labels.index(label)]])
+
+    @Slot()
+    def open_build_request(self):
+        row = self.selected_detail()
+        if row is None or not row.recipe_link:
+            self.status.setText("Bitte ein Rezept auswählen.")
+            return
+        if not self.authenticated:
+            self.status.setText("Zum Starten eines Builds bitte zuerst anmelden.")
+            return
+        self.enqueue_detail("build_choices", row)
+
+    def show_build_dialog(self, row, choices):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Recipe-Build anfordern")
+        layout = QVBoxLayout(dialog)
+        title = QLabel(row.cells[0])
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(title)
+        target = QComboBox()
+        target.addItems(choices.archives)
+        target.setCurrentIndex(target.findText(row.cells[1]))
+        series = QComboBox()
+        series.addItems(choices.series)
+        series.setCurrentIndex(-1)
+        layout.addWidget(QLabel("Ziel-PPA"))
+        layout.addWidget(target)
+        layout.addWidget(QLabel("Ubuntu-Serie (Pocket: Release)"))
+        layout.addWidget(series)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        submit = buttons.addButton("Build anfordern", QDialogButtonBox.ButtonRole.AcceptRole)
+        def update():
+            submit.setEnabled(target.currentIndex() >= 0 and series.currentIndex() >= 0)
+        target.currentIndexChanged.connect(update)
+        series.currentIndexChanged.connect(update)
+        update()
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.enqueue_detail("request_build", (row.recipe_link, target.currentText(), series.currentText()))
+
+    @Slot()
     def open_recipe_editor(self):
         row = self.selected_detail()
         if row is None or not row.recipe_link:
@@ -378,10 +538,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(QLabel("Neues Daily-Ziel-PPA:"))
         layout.addWidget(combo)
         editor = QPlainTextEdit(details.text)
-        editor.setReadOnly(True)
-        layout.addWidget(QLabel("Rezepttext (in dieser Version nur lesend)"))
+        editor.setReadOnly(not self.authenticated)
+        layout.addWidget(QLabel("Rezepttext"))
         layout.addWidget(editor, 1)
-        notice = QLabel("Nur das Daily-Ziel wird geändert. Bereits veröffentlichte Pakete bleiben im bisherigen PPA.")
+        notice = QLabel("Ziel und Rezepttext werden separat gespeichert. Bereits veröffentlichte Pakete bleiben unverändert.")
         notice.setWordWrap(True)
         layout.addWidget(notice)
         if not self.authenticated:
@@ -390,12 +550,21 @@ class MainWindow(QMainWindow):
         save = buttons.addButton("Ziel-PPA speichern", QDialogButtonBox.ButtonRole.AcceptRole)
         def update_save():
             save.setEnabled(self.authenticated and combo.currentData() != details.current_target)
+        save_text = buttons.addButton("Rezepttext speichern", QDialogButtonBox.ButtonRole.ActionRole)
+        def update_text():
+            save_text.setEnabled(self.authenticated and editor.toPlainText() != details.text)
         combo.currentIndexChanged.connect(update_save)
+        editor.textChanged.connect(update_text)
+        save_text.clicked.connect(lambda: dialog.done(2))
         update_save()
+        update_text()
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
+        result = dialog.exec()
+        if result == 2:
+            self.enqueue_detail("recipe_text", (details.link, details.text, editor.toPlainText()))
+        elif result == QDialog.DialogCode.Accepted:
             target = combo.currentData()
             if self.authenticated and target and target != details.current_target:
                 self.enqueue_detail("recipe_save", (details.link, details.current_target, target))
@@ -450,6 +619,31 @@ class MainWindow(QMainWindow):
     def on_result(self, generation, kind, data):
         if generation != self.generation or self.closing:
             return
+        if kind == "copy_choices":
+            self.show_copy_dialog(*data)
+            return
+        if kind == "build_choices":
+            self.show_build_dialog(*data)
+            return
+        if kind == "copy_result":
+            self.copy_results.setdefault(self.active_account, {})[data.request] = data
+            messages = {
+                "accepted": "Kopierauftrag angenommen. Veröffentlichung noch nicht bestätigt.",
+                "unconfirmed": "Kopierauftrag unbestätigt. Status prüfen, nicht erneut senden.",
+                "published": "Ausgewählte Veröffentlichung im Ziel bestätigt.",
+                "source_published": "Quellpaket veröffentlicht; Binärpakete noch nicht vollständig bestätigt.",
+            }
+            text = messages.get(data.state, "Veröffentlichung noch nicht bestätigt.")
+            if data.expected_binaries:
+                text += f" · Binärpakete: {len(data.expected_binaries) - len(data.missing_binaries)}/{len(data.expected_binaries)}"
+            self.status.setText(text)
+            return
+        if kind == "build_requested":
+            self.status.setText("Build angefordert: " + data[1] + " · " + data[0])
+            return
+        if kind == "text_saved":
+            self.status.setText("Rezepttext von Launchpad bestätigt. Rezeptliste bei Bedarf neu laden.")
+            return
         if kind == "auth_status":
             self.authenticated = bool(data)
             self.auth_label.setText("Angemeldet: " + self.active_account if data else "Nicht angemeldet")
@@ -489,6 +683,7 @@ class MainWindow(QMainWindow):
             self.status.setText("Build-Log geladen.")
             return
         if kind == "detail":
+            self.source_rows = ()
             self.detail_offset = data.offset
             self.detail_has_next = data.has_next
             self.detail_rows = data.rows
@@ -506,6 +701,7 @@ class MainWindow(QMainWindow):
             return
         if kind == "sources":
             self.detail_rows = ()
+            self.source_rows = data.rows
             self.sources.clearContents()
             self.sources.setColumnCount(5)
             self.sources.setHorizontalHeaderLabels(["Quellpaket", "Version", "Ubuntu-Serie", "Pocket", "Status"])

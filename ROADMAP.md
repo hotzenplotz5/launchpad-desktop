@@ -675,6 +675,26 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: mehrere gespeicherte Ziele je Repository, Projektassistent,
   weitere PPA-Verwaltung und UI-Modernisierung; LPD.6 IN_PROGRESS.
 
+### LPD.6 – Projektassistent (0.1.19)
+
+- Gemeinsame native Maske: explizite GitHub-Identität, bestehendes
+  Launchpad-Projekt, Importname, Rezeptname, Beschreibung, PPA/Serien,
+  editierbarer einfacher Rezeptvorschlag. Auswahl aus GitHub-Liste
+  vorbelegen. Statusprüfung ohne Mutation, getrennte Befunde je Ressource.
+- Drei separate Erstellungsaktionen über vorhandene Adapter/Worker.
+  Öffentliches GitHub-Repo mit README ausdrücklich beschriftet; keine
+  automatische Sichtbarkeitsänderung. Öffentliche Quellidentität und
+  Import-Rückreferenz prüfen. Bestehende Namen nicht überschreiben;
+  ungewisse Ergebnisse nicht automatisch wiederholen. Keine Daily-Builds
+  oder Build-Anforderung durch den Assistenten. Keine neue PPA und kein
+  neues Launchpad-Projekt in diesem Slice.
+- UNIT/CONTRACT=PASS: 7 isolierte Tests mit Adapter-Doubles, Python 3.13;
+  Git-Blobs project_assistant.py a1a0435, test_project_assistant.py
+  b264c21. Neue Dialogdatei Syntax geprüft; Qt, Windows, vollständige
+  Regression und Live-Abnahme NOT_VERIFIED. Keine produktive Testmutation.
+- Offen: Qt-Abnahme, vollständige mehrquellige Rezeptprovenienz, weitere
+  PPA-Verwaltung und UI-Modernisierung; LPD.6 IN_PROGRESS.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

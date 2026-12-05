@@ -383,6 +383,17 @@ aktueller Worker/Generation bestimmen das gültige Ergebnis. Der gemerkte
 Link wird beim Aufruf erneut gelesen und geprüft. 11 isolierte Tests
 PASS, Qt-/Windows-/Live-Abnahme offen.
 
+### Projektassistent 0.1.19
+
+project_assistant.py komponiert bestehende GitHub-/Launchpad-Adapter für
+explizite Einzelaktionen und lesende Statusprüfung; kein zweiter Schreib-
+Owner, keine automatische Folgeoperation. project_assistant_dialog.py ist
+native UI ohne Netzwerkzugriff. MainWindow nutzt bestehende Generation,
+Worker und Schreibauftragslogik und zeigt Befunde getrennt. Der Assistent
+benötigt ein vorhandenes Launchpad-Projekt und eine öffentliche Quelle.
+Vorlagentext ist editierbar, Daily-Builds bleiben aus. 7 isolierte Tests
+PASS, Dialogsyntax geprüft, Qt-/Windows-/Live-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

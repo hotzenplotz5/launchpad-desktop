@@ -428,3 +428,17 @@ auf. code_import.git_repository_link, url, review_status und date_last_successfu
 prüfen den Importbezug; kein dokumentierter globaler Lookup nach Import-URL.
 Nur öffentliche Launchpad-Daten, keine GitHub-Tokenweitergabe. 6 isolierte
 Tests PASS, neue Live-Abfragen nicht bestätigt.
+
+
+## 0.1.19 – Projektassistent (2026-12-05)
+
+Keine neue Schreib-API: Wiederverwendung von GitHub-Repository-Erstellung,
+Launchpad newCodeImport und createRecipe samt bestehendem Readback.
+Status: öffentliche GET /repos/{owner}/{repo}, Launchpad-Projekt,
+getByPath(path), code_import-Rückreferenz, getRecipe(name), Basisrepository,
+vorhandene PPA-/Serien-Optionen. GitHub-404 ist kein Existenzbeweis.
+Editierbare Git-Rezeptvorlage nach offizieller Launchpad-Dokumentation:
+https://ubuntu.com/docs/launchpad/user/explanation/packaging/packaging/
+und https://ubuntu.com/docs/launchpad/user/how-to/source-package-recipe/.
+Format 0.4, deb-version und lp:-Repository-Pfad; kein Nachweis gültiger
+Debian-Paketierung. 7 isolierte Tests PASS; keine produktive Mutation.

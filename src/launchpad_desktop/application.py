@@ -71,7 +71,13 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
                                list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
-        if mode in ("github_workflows", "github_private_workflows", "github_runs", "github_private_runs",
+        if mode == "project_assistant_inspect":
+            from .project_assistant import inspect_project
+            data = inspect_project(account, target, cancelled)
+        elif mode == "project_assistant_write":
+            from .project_assistant import execute_project_step
+            data = execute_project_step(account, target, cancelled)
+        elif mode in ("github_workflows", "github_private_workflows", "github_runs", "github_private_runs",
                     "github_jobs", "github_private_jobs"):
             from .github_actions import actions_page
             data = actions_page(mode.rsplit("_", 1)[1], target, offset, cancelled)
@@ -202,7 +208,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "github_description": "github_description_saved", "github_create": "github_repository_created",
                     "github_job_log": "github_job_log", "github_job_log_export": "github_job_log_exported",
                     "github_dispatch": "github_action_accepted",
-                    "github_run_command": "github_action_accepted"}.get(mode, "detail")
+                    "github_run_command": "github_action_accepted",
+                    "project_assistant_inspect": "project_assistant_status",
+                    "project_assistant_write": "project_assistant_written"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return

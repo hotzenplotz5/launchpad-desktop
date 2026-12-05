@@ -105,6 +105,7 @@ class MainWindow(QMainWindow):
         self.detail_has_next = False
         self.github_log_dialog = None
         self.repo_mapping_candidate = None
+        self.project_assistant_dialog = None
         self.setWindowTitle(f"Launchpad Desktop {__version__}")
         self.resize(1160, 800)
 
@@ -151,6 +152,9 @@ class MainWindow(QMainWindow):
         cancel_button = QPushButton("Anmeldung abbrechen")
         cancel_button.clicked.connect(self.cancel_login)
         auth_controls.addWidget(cancel_button)
+        project_assistant_button = QPushButton("Projektassistent")
+        project_assistant_button.clicked.connect(self.open_project_assistant)
+        auth_controls.addWidget(project_assistant_button)
         layout.addLayout(auth_controls)
 
         self.count = QLabel("Noch keine Daten geladen")
@@ -648,7 +652,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command")
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command", "project_assistant_write")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -1374,6 +1378,39 @@ class MainWindow(QMainWindow):
             self.enqueue_detail("github_description", (owner, row.github_name, previous, editor.toPlainText().strip()))
 
     @Slot()
+    def open_project_assistant(self):
+        if self.write_in_progress():
+            return
+        if not self.active_account:
+            self.status.setText("Bitte zuerst ein Launchpad-Konto laden.")
+            return
+        if self.project_assistant_dialog is not None:
+            self.project_assistant_dialog.raise_()
+            return
+        if ((self.job is not None and self.job.mode.startswith("project_assistant_"))
+                or (self.pending is not None and self.pending[4].startswith("project_assistant_"))):
+            self.status.setText("Projektassistent: vorherige Abfrage läuft noch.")
+            return
+        from .project_assistant_dialog import ProjectAssistantDialog
+        row = self.selected_detail()
+        owner = self.github_owner.text().strip() or self.active_account
+        repository = ""
+        if row and row.github_name:
+            owner, repository = row.github_name.split("/", 1)
+        project = row.project_name if row and row.project_name else self.git_project.text().strip()
+        def submit(step, plan, payload):
+            if step == "inspect":
+                self.enqueue_detail("project_assistant_inspect", plan)
+            else:
+                self.enqueue_detail("project_assistant_write", (plan, step, payload))
+        dialog = ProjectAssistantDialog(self.active_account, owner, repository, project, submit, self)
+        self.project_assistant_dialog = dialog
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.finished.connect(lambda: setattr(self, "project_assistant_dialog", None)
+                                if self.project_assistant_dialog is dialog else None)
+        dialog.open()
+
+    @Slot()
     def new_github_repository(self):
         if self.write_in_progress():
             return
@@ -1894,6 +1931,18 @@ class MainWindow(QMainWindow):
                               and kind in ("copies_loaded", "cache", "live", "warning", "error", "auth_status", "auth_error"))
         if generation != self.generation and not background_archive:
             return
+        if self.job is not None and self.job.mode.startswith("project_assistant_"):
+            dialog = self.project_assistant_dialog
+            if kind == "project_assistant_status":
+                self.status.setText("Projektstatus geladen.")
+                if dialog is not None:
+                    dialog.show_status(data)
+                return
+            if kind in ("project_assistant_written", "source_error"):
+                self.status.setText(str(data))
+                if dialog is not None:
+                    dialog.show_message(str(data))
+                return
         if kind == "copies_loaded":
             self.copy_results[self.active_account] = {r.request: r for r in data}
             self.render_copies()
@@ -2185,6 +2234,9 @@ class MainWindow(QMainWindow):
 
     @Slot(int)
     def on_finished(self, generation):
+        if (self.job is not None and self.job.mode.startswith("project_assistant_")
+                and self.project_assistant_dialog is not None):
+            self.project_assistant_dialog.busy(False)
         self.job = None
         if self.closing:
             QTimer.singleShot(0, self.close)

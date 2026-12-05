@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.18 – lokal korrigierbare Repository-Zuordnungen.
+Aktueller Entwicklungsstand: 0.1.19 – Projektassistent für öffentliche GitHub-Quellen.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -234,6 +234,23 @@ sein; der tatsächliche Importbefund wird bei jedem Aufruf frisch geprüft.
 Nur ein öffentlich aufgelöster Launchpad-Link als lokale Einstellung,
 kein Token, kein privater Repository-Klarname im Zuordnungsschlüssel.
 11 isolierte Tests PASS (6 Regression, 5 neu); Qt-/Windows-Abnahme offen.
+
+## Projektassistent (0.1.19)
+
+Projektassistent oben in der Anwendung öffnet eine gemeinsame Maske für
+GitHub-Repository, vorhandenes Launchpad-Projekt, Git-Import und Rezept.
+Eine gewählte GitHub-Zeile belegt Eigentümer/Name vor. Status prüfen liest
+bestehende Ressourcen und lädt eigene PPAs/aktive Ubuntu-Serien. Die drei
+Erstellungsaktionen sind separat und verwenden die vorhandenen Adapter.
+Ein neues Repository wird hier ausdrücklich öffentlich und mit README
+initialisiert. Andere Repository-Typen bleiben in der normalen GitHub-
+Verwaltung verfügbar. Für den Import muss die Quelle öffentlich bestätigt
+sein. Der einfache editierbare Git-Rezeptvorschlag ist kein Packaging-Test;
+Ziel-PPA/Serien und Rezepttext prüfen. Daily-Builds bleiben aus, kein
+expliziter Build-Auftrag und keine automatische Folgeerstellung. Bei Fehler
+oder ungewissem Auftrag Status neu prüfen; vorhandene Ressourcen nicht
+überschreiben. Der Assistent erstellt noch kein Launchpad-Projekt und
+keine PPA. Sieben isolierte Adaptertests PASS; Qt-/Windows-/Live-Abnahme offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

@@ -1,9 +1,10 @@
-"""Account-scoped Launchpad discovery and read-only GitHub REST access."""
+"""Account-scoped Launchpad discovery and GitHub REST access."""
 import json
+from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-from .launchpad import Cancelled, DetailPage, DetailRow, PAGE_SIZE, _page, _text, public_session
+from .launchpad import Cancelled, DetailPage, DetailRow, PAGE_SIZE, RecipeChanged, WriteUnconfirmed, _page, _text, public_session
 
 
 def _check(cancelled):
@@ -45,15 +46,17 @@ class GitHubAccountMismatch(Exception):
     pass
 
 
-def _github_get(path, cancelled, params=None, token=None):
+def _github_get(path, cancelled, params=None, token=None, *, method="GET", body=None):
     """Fixed GitHub API origin. Bearer header is never copied to redirects."""
     _check(cancelled)
     url = "https://api.github.com" + path
     if params:
         url += "?" + urlencode(params)
-    request = Request(url, headers={"Accept": "application/vnd.github+json",
+    request = Request(url, method=method, data=json.dumps(body).encode("utf-8") if body is not None else None, headers={"Accept": "application/vnd.github+json",
                                    "X-GitHub-Api-Version": "2022-11-28",
                                    "User-Agent": "Launchpad-Desktop"})
+    if body is not None:
+        request.add_header("Content-Type", "application/json")
     if token:
         request.add_unredirected_header("Authorization", "Bearer " + token)
     with urlopen(request, timeout=30) as response:
@@ -154,3 +157,75 @@ def github_branches(full_name, offset, cancelled, account=None):
     return DetailPage(f"{full_name} · GitHub-Branches",
                       ("Branch", "HEAD-Commit", "Geschützt"), tuple(rows), offset, has_next,
                       "GitHub-Branch-HEADs; kein Nachweis des von Launchpad gebauten Commits.")
+
+
+class GitHubRepositoryExists(Exception):
+    pass
+
+
+def _repo_path(full_name):
+    owner, name = full_name.split("/")
+    return "/repos/" + quote(owner, safe="") + "/" + quote(name, safe="")
+
+
+def _verified_token(owner, cancelled):
+    token = _github_token(owner)
+    identity, _ = _github_get("/user", cancelled, token=token)
+    if identity["login"].casefold() != owner.casefold():
+        raise GitHubAccountMismatch()
+    return token
+
+
+def _write(path, cancelled, token, method, body):
+    # No automatic repeat after an uncertain network response.
+    try:
+        result, _ = _github_get(path, cancelled, token=token, method=method, body=body)
+    except HTTPError as exc:
+        if exc.code in (400, 401, 403, 404, 409, 422, 429):
+            raise
+        raise WriteUnconfirmed() from exc
+    except Exception as exc:
+        raise WriteUnconfirmed() from exc
+    return result
+
+
+def update_github_description(owner, full_name, previous, description, cancelled):
+    if full_name.split("/")[0].casefold() != owner.casefold():
+        raise GitHubAccountMismatch()
+    token = _verified_token(owner, cancelled)
+    path = _repo_path(full_name)
+    current, _ = _github_get(path, cancelled, token=token)
+    if current["full_name"].casefold() != full_name.casefold():
+        raise RecipeChanged()
+    actual = _text(current.get("description"))
+    if actual == description:
+        return full_name, description
+    if actual != previous:
+        raise RecipeChanged()
+    result = _write(path, cancelled, token, "PATCH", {"description": description})
+    if (result.get("id") != current["id"] or
+            result.get("full_name", "").casefold() != full_name.casefold() or
+            _text(result.get("description")) != description):
+        raise WriteUnconfirmed()
+    return full_name, description
+
+
+def create_github_repository(owner, name, description, private, auto_init, cancelled):
+    token = _verified_token(owner, cancelled)
+    full_name = owner + "/" + name
+    path = _repo_path(full_name)
+    try:
+        _github_get(path, cancelled, token=token)
+    except HTTPError as exc:
+        if exc.code != 404:
+            raise
+    else:
+        raise GitHubRepositoryExists()
+    result = _write("/user/repos", cancelled, token, "POST",
+                    {"name": name, "description": description,
+                     "private": private, "auto_init": auto_init})
+    if (not result.get("id") or result.get("full_name", "").casefold() != full_name.casefold()
+            or result.get("private") is not private
+            or _text(result.get("description")) != description):
+        raise WriteUnconfirmed()
+    return result["full_name"], private

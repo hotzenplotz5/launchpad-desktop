@@ -272,6 +272,36 @@ dem bestätigten Remote-Ergebnis überein.
   lokale Abmeldung und autorisierte Rezeptänderung prüfen. Pakete
   kopieren und entfernen bleiben separate LPD.5-Operationen.
 
+### LPD.4 – Recipe-Administration und Git-Importe (0.1.7)
+
+- Daily-Einstellungen mit Beschreibung, Daily-Schalter, aktuellen
+  Ziel-PPA, Versionsmuster und Mehrfachauswahl der Ubuntu-Serien.
+  Aktive Serien aus der API; bereits konfigurierte ältere Serien bleiben
+  auswählbar. Ziel-PPA und Rezepttext weiterhin separat editierbar.
+- Neue Rezepte mit explizitem Namen, Beschreibung, vollständigem
+  Rezepttext, Serien und optionalem Daily-Ziel erstellen. Existierende
+  Namen nicht überschreiben. Readback über Person.getRecipe, keine
+  automatische Wiederholung bei ungewissem POST.
+- Git-Importe: projektbezogene paginierte Git-Repositories oder exakter
+  Repository-Pfad; Basis-Repository direkt aus Recipe-Einstellungen
+  öffnen. Review-Status, Quell-URL, letzter erfolgreicher Import und
+  Standardbranch anzeigen. Review-Status ist kein Laufzeitstatus.
+- Import anfordern mittels requestImport; 400 AlreadyRunning bzw.
+  NotInReviewedState gesondert darstellen. Git-zu-Git-Import für ein
+  explizit gewähltes Projekt und Konto erstellen (newCodeImport),
+  Remote-Ressource und Quell-URL danach lesen. Importanlage ist kein
+  Nachweis erfolgreichen Imports. Keine produktive Mutation durch Agent.
+- UNIT/CONTRACT=PASS: 14/14 neue isolierte Tests mit Python 3.13.5/Linux.
+  Exakte Git-Blobs recipe_admin.py 893b07d und test_recipe_admin.py
+  000d331; lokaler Harness stellt die benötigte Adapter-Schnittstelle
+  bereit, Mock-Transport. Gesamtregression, Qt-Integration, Windows und
+  echte neue API-Abfragen/Mutationen NOT_VERIFIED.
+- Offen: produktive Abnahme einschließlich realer distroseries-
+  Serialisierung, vollständige Recipe-Verwaltung (kein exportiertes
+  DELETE in devel), konto-/projektübergreifende Importübersicht und
+  gegebenenfalls weitere dokumentierte Importzustände. LPD.4 bleibt
+  IN_PROGRESS. Keine zusätzliche Freigabesperre.
+
 ## LPD.5 – Erweiterte Paket- und PPA-Verwaltung
 
 - Paketversionen zwischen PPAs und Ubuntu-Serien mit Debian-

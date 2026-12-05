@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.5 – Binärpakete, persistente Kopieraufträge und Publikationsvergleich.
+Aktueller Entwicklungsstand: 0.1.6 – Build-Dashboard, Build-Verwaltung und vollständiger Log-Export.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -70,6 +70,20 @@ sind auf Windows noch nicht abgenommen. 12 neue isolierte Tests PASS.
 
 8 neue isolierte Tests PASS. Vollständiger Regressionstest und neue
 Windows-/Live-Abnahme stehen aus.
+
+## Build-Management (0.1.6)
+
+Dashboard öffnen, PPA auswählen und Builds aktualisieren: serverseitige
+Binär-Build-Zähler und paginierte Liste. Die Recipe-Build-Historie bleibt
+unter Rezepte separat. Build-Details zeigt die ausgewählte Build-Ressource,
+Zeiten, Status und Link. Angemeldet sind Wiederholen und Abbrechen möglich,
+wenn Launchpad die jeweilige Aktion für diesen Build unterstützt.
+Nur nach ausdrücklicher Auswahl; bestätigter Zustand wird neu gelesen.
+Auto-Refresh für sichtbare Build-Seite: 60/120/300 s oder aus. Build-Log
+anzeigen: Suche und heuristische Hervorhebung; vollständigen öffentlichen
+Log unabhängig von der Vorschau als Datei exportieren. Keine produktive
+Build-Änderung für Tests durchgeführt. 12 neue fokussierte Tests PASS;
+Qt, Windows-Live-Abnahme und Gesamtregression stehen aus.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

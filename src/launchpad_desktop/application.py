@@ -66,7 +66,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                              compare_publications, list_binary_publications, remove_publication)
     from .build_management import dashboard, read_build, change_build
     from .git_discovery import (owned_projects, personal_repositories, github_repositories, github_branches,
-                                connect_github, forget_github, GitHubLoginRequired, GitHubAccountMismatch)
+                                connect_github, forget_github, GitHubLoginRequired, GitHubAccountMismatch,
+                                update_github_description, create_github_repository, GitHubRepositoryExists)
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
                                list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
@@ -87,6 +88,10 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = connect_github(*target, cancelled)
         elif mode == "github_disconnect":
             data = forget_github(target, cancelled)
+        elif mode == "github_description":
+            data = update_github_description(*target, cancelled)
+        elif mode == "github_create":
+            data = create_github_repository(*target, cancelled)
         elif mode == "recipe_config":
             data = recipe_config(account, target, cancelled)
         elif mode == "recipe_options":
@@ -170,14 +175,17 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "save_recipe_config": "recipe_config_saved", "create_recipe": "recipe_created",
                     "import_details": "import_details", "import_path": "import_details",
                     "request_import": "import_requested", "create_import": "import_created",
-                    "github_connect": "github_connected", "github_disconnect": "github_disconnected"}.get(mode, "detail")
+                    "github_connect": "github_connected", "github_disconnect": "github_disconnected",
+                    "github_description": "github_description_saved", "github_create": "github_repository_created"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return
     except GitHubLoginRequired:
-        publish("source_error", "Kein GitHub-Zugang gespeichert. Öffentlich auswählen oder GitHub verbinden.")
+        publish("source_error", "Kein GitHub-Zugang gespeichert. Bitte GitHub verbinden.")
     except GitHubAccountMismatch:
         publish("source_error", "GitHub-Token gehört zu einem anderen Konto. Nicht gespeichert.")
+    except GitHubRepositoryExists:
+        publish("source_error", "Das GitHub-Repository existiert bereits. Es wurde nichts neu erstellt.")
     except NameAlreadyUsed:
         publish("source_error", "Der gewählte Name existiert bereits. Es wurde nichts neu erstellt.")
     except RecipeChanged:

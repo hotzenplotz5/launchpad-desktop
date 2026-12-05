@@ -88,9 +88,12 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .publication_chain import publication_chain
             kind = "Binär-Builds" if mode == "source_chain_builds" else "Binärpublikationen"
             data = publication_chain(account, target, kind, offset, cancelled)
-        elif mode == "project_overview":
+        elif mode == "repository_recipes":
+            from .repository_links import repository_recipes
+            data = repository_recipes(target[0], offset, cancelled)
+        elif mode in ("project_overview", "repository_recipe_project"):
             from .project_overview import project_overview
-            data = project_overview(target, cancelled)
+            data = project_overview(target[0] if mode == "repository_recipe_project" else target, cancelled)
         elif mode == "owned_projects":
             data = owned_projects(account, offset, cancelled)
         elif mode == "personal_repositories":

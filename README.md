@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.16 – direkte Paketkette für Quellpublikationen.
+Aktueller Entwicklungsstand: 0.1.17 – repositorybezogene Rezeptübersicht.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -208,6 +208,19 @@ Architektur, Status und API-Referenzen bleiben sichtbar. Die Binärpublikations-
 ansicht enthält auch historische Status; Zurück zu Quellpaketen kehrt zur
 ursprünglichen Seite zurück. Kein Rückschluss auf einen bestimmten
 Recipe-Build oder Git-Commit. 5 isolierte Tests PASS; Live-Abnahme offen.
+
+## Repositorybezogene Rezepte (0.1.17)
+
+Git-Projekte → Launchpad-Git-Repository auswählen → Zugehörige Rezepte.
+Die direkte Repository-Collection liefert auch assoziierte Rezepte anderer
+Eigentümer und unterscheidet Basisrepository und weitere Assoziationen.
+Bei einem ausgewählten GitHub-Repository führt dieselbe Aktion über einen
+manuell eingegebenen Launchpad-Repository-Pfad zur Prüfung der Import-URL.
+Eine nicht bestätigte Zuordnung wird ausdrücklich gekennzeichnet; die Liste
+zeigt weiterhin die tatsächlichen Launchpad-Rezepte. Projektkette öffnet
+das gewählte Rezept; Zurück führt zur ursprünglichen Repository-Seite.
+Keine automatische globale Suche, keine dauerhafte manuelle Zuordnung,
+keine Mutation. Sechs isolierte Tests PASS; Windows-/Live-Abnahme offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

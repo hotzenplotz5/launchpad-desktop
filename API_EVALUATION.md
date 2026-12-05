@@ -416,3 +416,15 @@ SourcePackageRecipeBuild exportiert keinen direkten Source-Publikationslink;
 auch packageupload_link führt nicht zu einer dokumentierten Recipe-Build-
 Referenz. Keine Zuordnung allein aus Version, Paketname oder Zeitstempel.
 5 isolierte Tests PASS, neue Live-Abfragen nicht bestätigt.
+
+
+## 0.1.17 – Repositorybezogene Rezepte (2026-12-05)
+
+Offizielle devel-Referenz: https://api.launchpad.net/devel.html#git_repository,
+#git_repositories, #code_import und #source_package_recipe. git_repository
+exportiert recipes_collection_link als assoziierte Rezepte; base_git_repository_link
+am Rezept ist der Basisnachweis. getByPath(path) löst explizite Repository-Pfade
+auf. code_import.git_repository_link, url, review_status und date_last_successful
+prüfen den Importbezug; kein dokumentierter globaler Lookup nach Import-URL.
+Nur öffentliche Launchpad-Daten, keine GitHub-Tokenweitergabe. 6 isolierte
+Tests PASS, neue Live-Abfragen nicht bestätigt.

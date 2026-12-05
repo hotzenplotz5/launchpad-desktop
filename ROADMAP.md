@@ -636,6 +636,25 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: durchgehende Recipe-Build-/Commit-Provenienz, weitere
   Repository-zentrierte Integration, Projektassistent und UI.
 
+### LPD.6 – Repositorybezogene Rezepte (0.1.17)
+
+- Direkte git_repository.recipes-Collection mit Basis-/weiterer
+  Assoziation, Eigentümer, Daily-Ziel und Versionsmuster. 50 Zeilen
+  plus Lookahead, kein Rezept-N+1 und kein globaler Scan.
+- GitHub-Auswahl erlaubt expliziten Launchpad-Pfad (getByPath) oder
+  kanonischen devel-Link. Import-URL und code_import.git_repository_link
+  prüfen, Abweichung kennzeichnen und tatsächliche LP-Rezepte nutzbar
+  lassen. Keine Namensheuristik, keine dauerhafte manuelle Zuordnung.
+- Rezept-Projektkette mit Rücknavigation in Repository-Rezeptseite,
+  Refresh und Rückkehr zur vorherigen Repository-Listenseite.
+- UNIT/CONTRACT=PASS: 6 isolierte Mock-Tests Python 3.13.5 mit Adapter-
+  Harness, exakte Git-Blobs repository_links.py 46f8265 und
+  test_repository_links.py 040bf3f. Gesamtregression, Qt, Windows-
+  Runtime und Live-Abfrage NOT_VERIFIED. Keine produktive Mutation.
+- Offen: persistente korrigierbare Zuordnungen, Projektassistent,
+  vollständige mehrquellige Rezeptprovenienz, weitere PPA-Verwaltung
+  und UI-Modernisierung. LPD.6 bleibt IN_PROGRESS.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

@@ -1,0 +1,74 @@
+from threading import Event
+from types import SimpleNamespace as NS
+from unittest import TestCase
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
+
+from launchpad_desktop.launchpad import Cancelled
+from launchpad_desktop.repository_links import repository_recipes
+
+BASE = "https://api.launchpad.net/devel/"
+
+
+class RepositoryLinksTests(TestCase):
+    def setUp(self):
+        self.cancel = Event()
+        self.repo = NS(self_link=BASE+"repo", unique_name="~owner/project/+git/source",
+                       code_import_link=BASE+"import", recipes=[])
+        self.recipe = NS(name="different-name", owner_link=BASE+"~other", base_git_repository_link=self.repo.self_link,
+                         daily_build_archive_link=BASE+"archive", build_daily=True,
+                         deb_version_template="{git-commit}", self_link=BASE+"recipe")
+        self.repo.recipes = [self.recipe]
+        self.entry = NS(git_repository_link=self.repo.self_link, url="https://github.com/Owner/Source.git",
+                        review_status="Reviewed", date_last_successful="2026-12-05")
+        self.lp = NS(load=Mock(side_effect={self.repo.self_link:self.repo, self.repo.code_import_link:self.entry}.__getitem__),
+                     git_repositories=NS(getByPath=Mock(return_value=self.repo)))
+        p = patch("launchpad_desktop.repository_links.public_session", return_value=self.lp)
+        self.session = p.start()
+        self.addCleanup(p.stop)
+
+    def test_exact_import_and_direct_recipe_collection(self):
+        page = repository_recipes((self.repo.self_link, "owner/source"), 0, self.cancel)
+        self.assertIn("Import-URL stimmt überein", page.summary)
+        self.assertEqual(page.rows[0].cells[2], "Basisrepository")
+        self.assertEqual(page.rows[0].recipe_link, self.recipe.self_link)
+        self.assertEqual(self.lp.load.call_count, 2)
+        self.lp.git_repositories.getByPath.assert_not_called()
+
+    def test_manual_path_different_names_and_other_base(self):
+        self.recipe.base_git_repository_link = BASE+"other"
+        page = repository_recipes(("lp:~owner/project/+git/source", "owner/different"), 0, self.cancel)
+        self.lp.git_repositories.getByPath.assert_called_once_with(path="~owner/project/+git/source")
+        self.assertIn("NICHT BESTÄTIGT", page.summary)
+        self.assertEqual(page.rows[0].cells[2], "Assoziiert (nicht als Basis belegt)")
+
+    def test_pagination_without_recipe_detail_calls(self):
+        self.repo.recipes = [self.recipe] * 51
+        page = repository_recipes((self.repo.self_link, ""), 0, self.cancel)
+        self.assertEqual(len(page.rows), 50)
+        self.assertTrue(page.has_next)
+        page = repository_recipes((self.repo.self_link, ""), 50, self.cancel)
+        self.assertEqual(len(page.rows), 1)
+        self.assertFalse(page.has_next)
+        self.assertEqual(self.lp.load.call_count, 4)
+
+    def test_import_error_does_not_hide_recipes(self):
+        self.lp.load.side_effect = [self.repo, HTTPError("https://example.test/", 403, "Forbidden", {}, None)]
+        page = repository_recipes((self.repo.self_link, "owner/source"), 0, self.cancel)
+        self.assertIn("HTTP 403", page.summary)
+        self.assertIn("NICHT BESTÄTIGT", page.summary)
+        self.assertEqual(len(page.rows), 1)
+
+    def test_import_back_reference_and_empty_collection(self):
+        self.entry.git_repository_link = BASE+"other"
+        self.repo.recipes = []
+        page = repository_recipes((self.repo.self_link, "owner/source"), 0, self.cancel)
+        self.assertIn("NICHT BESTÄTIGT", page.summary)
+        self.assertEqual(page.rows, ())
+        self.assertFalse(page.has_next)
+
+    def test_cancel_before_network(self):
+        self.cancel.set()
+        with self.assertRaises(Cancelled):
+            repository_recipes((self.repo.self_link, ""), 0, self.cancel)
+        self.session.assert_not_called()

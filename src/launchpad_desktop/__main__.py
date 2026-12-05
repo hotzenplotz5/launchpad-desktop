@@ -349,6 +349,18 @@ class MainWindow(QMainWindow):
         self.git_details = QPushButton("Importdetails")
         self.git_details.clicked.connect(self.open_import_details)
         row_actions.addWidget(self.git_details)
+        self.repo_recipes = QPushButton("Zugehörige Rezepte")
+        self.repo_recipes.clicked.connect(self.open_repository_recipes)
+        row_actions.addWidget(self.repo_recipes)
+        self.repo_recipe_chain = QPushButton("Projektkette")
+        self.repo_recipe_chain.clicked.connect(self.open_repository_recipe_chain)
+        row_actions.addWidget(self.repo_recipe_chain)
+        self.repo_recipe_back = QPushButton("Eine Ebene zurück")
+        self.repo_recipe_back.clicked.connect(self.back_repository_recipes)
+        row_actions.addWidget(self.repo_recipe_back)
+        self.repo_recipe_refresh = QPushButton("Aktualisieren")
+        self.repo_recipe_refresh.clicked.connect(self.refresh_repository_recipes)
+        row_actions.addWidget(self.repo_recipe_refresh)
         self.git_path = QPushButton("Repository-Pfad öffnen")
         self.git_path.clicked.connect(self.open_import_path)
         row_actions.addWidget(self.git_path)
@@ -472,7 +484,8 @@ class MainWindow(QMainWindow):
         index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6, "github_private_repositories": 6, "github_private_branches": 6}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
         actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
-        if actions:
+        linked = mode in ("repository_recipes", "repository_recipe_project")
+        if actions or linked:
             index = 6
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(index)
@@ -497,7 +510,7 @@ class MainWindow(QMainWindow):
         self.recipes_button.setText("Rezepte aktualisieren" if mode == "recipes" else "Zurück zu Rezepten")
         self.project_refresh.setVisible(mode == "project_overview")
         git = index == 6
-        if git:
+        if git and not linked:
             scope = {"github_branches": "github_repositories", "github_private_branches": "github_private_repositories"}.get(mode, mode)
             if actions:
                 scope = "github_private_repositories" if mode.startswith("github_private_") else "github_repositories"
@@ -506,9 +519,16 @@ class MainWindow(QMainWindow):
             self.git_scope.blockSignals(previous)
         for widget in (self.git_scope, self.git_load, self.git_search, self.git_path, self.git_create):
             widget.setVisible(git)
-        if actions:
+        if actions or linked:
             for widget in (self.git_load, self.git_path, self.git_create):
                 widget.hide()
+        if linked:
+            self.git_scope.hide()
+        self.repo_recipes.setVisible(mode in ("git_repositories", "personal_repositories",
+                                             "github_repositories", "github_private_repositories"))
+        self.repo_recipe_chain.setVisible(mode == "repository_recipes")
+        self.repo_recipe_back.setVisible(linked)
+        self.repo_recipe_refresh.setVisible(linked)
         self.git_project.setVisible(mode == "git_repositories")
         github = mode.startswith("github_")
         self.github_owner.setVisible(github)
@@ -1298,6 +1318,8 @@ class MainWindow(QMainWindow):
             self.show_actions_steps()
         elif mode in ("git_repositories", "personal_repositories"):
             self.open_import_details()
+        elif mode == "repository_recipes":
+            self.open_repository_recipe_chain()
 
     @Slot()
     def edit_github_description(self):
@@ -1436,6 +1458,57 @@ class MainWindow(QMainWindow):
             return
         self.settings.setValue("git_project", project)
         self.request_detail("git_repositories", project, 0)
+
+    @Slot()
+    def open_repository_recipes(self):
+        if self.write_in_progress() or not self.detail_query:
+            return
+        row = self.selected_detail()
+        if row is None:
+            self.status.setText("Bitte ein Git-Repository auswählen.")
+            return
+        mode, target = self.detail_query[:2]
+        if mode not in ("git_repositories", "personal_repositories", "github_repositories", "github_private_repositories"):
+            return
+        source = row.repository_link
+        github = row.github_name
+        if github:
+            source, ok = QInputDialog.getText(self, "Launchpad-Zuordnung prüfen",
+                "Launchpad-Repository-Pfad zum ausgewählten GitHub-Repository eingeben, z. B. ~owner/project/+git/name. "
+                "Die Zuordnung wird anhand der Import-URL geprüft, nicht anhand des Namens.")
+            if not ok or not source.strip():
+                return
+        if not source:
+            self.status.setText("Keine Launchpad-Repository-Referenz vorhanden.")
+            return
+        selection = (source.strip(), github)
+        parent = (mode, target, self.detail_offset)
+        self.request_detail("repository_recipes", (selection, parent), 0)
+
+    @Slot()
+    def open_repository_recipe_chain(self):
+        if not self.detail_query or self.detail_query[0] != "repository_recipes":
+            return
+        row = self.selected_detail()
+        if row is None or not row.recipe_link:
+            self.status.setText("Bitte ein assoziiertes Rezept auswählen.")
+            return
+        self.request_detail("repository_recipe_project", (row.recipe_link, self.detail_query[1], self.detail_offset), 0)
+
+    @Slot()
+    def back_repository_recipes(self):
+        if not self.detail_query:
+            return
+        mode, target = self.detail_query[:2]
+        if mode == "repository_recipe_project":
+            self.request_detail("repository_recipes", target[1], target[2])
+        elif mode == "repository_recipes":
+            self.request_detail(*target[1])
+
+    @Slot()
+    def refresh_repository_recipes(self):
+        if self.detail_query and self.detail_query[0] in ("repository_recipes", "repository_recipe_project"):
+            self.request_detail(*self.detail_query[:2], self.detail_offset)
 
     @Slot()
     def open_import_details(self):
@@ -2000,7 +2073,7 @@ class MainWindow(QMainWindow):
             mode = self.job.mode if self.job is not None else ""
             provider = ("GitHub · angemeldeter Zugriff" if mode.startswith("github_private_") else
                         "Öffentliche GitHub-Daten" if mode.startswith("github_") else "Öffentliche Launchpad-Daten")
-            if mode == "project_overview":
+            if mode in ("project_overview", "repository_recipe_project"):
                 self.sources.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
                 self.sources.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
                 self.sources.resizeRowsToContents()

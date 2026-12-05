@@ -359,6 +359,18 @@ mit ihrer expliziten Build-Referenz. Keine Suche nach ähnlich benannten
 Paketen und keine nicht belegte Verbindung zum Recipe-Build. 5 isolierte
 Tests PASS, Gesamtregression und Live-/Qt-Abnahme offen.
 
+### Repositorybezogene Rezepte 0.1.17
+
+repository_links.py liest ein ausgewähltes Launchpad-Git-Repository
+und dessen recipes-Collection, optional den expliziten Code-Import.
+Eine GitHub-Auswahl kann den erwarteten Repository-Namen mitgeben;
+Import-Rückreferenz und normalisierte öffentliche Import-URL liefern
+Nachweis bzw. klaren Hinweis auf fehlende Zuordnung. Kein Scan, kein
+privater Cache und kein neuer Store. Bestehende DetailPage-DTOs,
+Generation und Worker; Detailquery hält Rücksprungkontext. Die
+Rezeptassoziation beweist weder einen historischen Ref noch einen
+gebauten Commit. 6 isolierte Tests PASS, Qt-/Windows-/Live-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

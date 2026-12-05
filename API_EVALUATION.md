@@ -146,3 +146,18 @@ Keine produktiven Schreiboperationen durchgeführt.
   LIVE-LAUNCHPAD=PASS nur für öffentliches Profil und PPA-Liste.
   Qt, OAuth, Credential Store, private Archive und sämtliche Mutationen
   bleiben NOT_VERIFIED. Kein Nachweis der Vollständigkeit privater PPAs.
+
+## OAuth-Live-Test (2026-12-05, Maintainer-Ausgabe)
+
+- Offizieller login_with-Aufruf unter Windows mit devel erfolgreich:
+  OAUTH=PASS, lp.me.name=hotzenplotz5. Browserautorisierung in Edge
+  abgeschlossen, Token-Austausch und authentifizierte Identität bestätigt.
+- Autorisierungsseite meldete DESKTOP_INTEGRATION, obwohl der Test
+  READ_PUBLIC angefordert hatte. Tatsächlich gewährter Scope ist nicht
+  abschließend verifiziert; keine Behauptung eines ausschließlich lesenden
+  Tokens. Keine produktiven Schreiboperationen durchgeführt.
+- Token oder Autorisierungs-URL werden nicht dokumentiert oder in Git
+  gespeichert. Credential-Store-Persistenz, Wiederanmeldung und Logout
+  bleiben NOT_VERIFIED. Qt-Version/Startausgabe noch nicht vorgelegt.
+- Öffentliche UI kann unabhängig davon umgesetzt werden; produktive
+  OAuth-Integration erst mit separatem Credential-Store-Nachweis.

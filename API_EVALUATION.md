@@ -108,3 +108,22 @@ Live-Evidenz: direkter Zugriff auf die JSON-Endpunkte des Benutzerprofils
 und der PPAs war aus dem verwendeten Web-Recherchewerkzeug nicht möglich.
 Das ist kein nachgewiesener Launchpad-HTTP-Fehler. Windows-Test steht aus.
 Keine produktiven Schreiboperationen durchgeführt.
+
+## Windows-Erstbefund (2026-12-05, Maintainer-Ausgabe)
+
+- Windows-PowerShell Invoke-RestMethod GET /1.0/~hotzenplotz5: HTTP 403.
+- PPA-Liste wurde deshalb nicht abgefragt; nachfolgender leerer URI ist
+  ein Folgefehler, kein separater API-Befund.
+- Python 3.14.5 und Git 2.54.0.windows.1 vorhanden.
+- launchpadlib ab 2.2 unterstützt laut PyPI-Changelog Python 3.14.
+  Zunächst vorhandenes Python isoliert testen, keine zusätzliche
+  Python-Installation allein wegen der bisherigen 3.12-Baseline.
+- Offizielle aktuelle launchpadlib-Dokumentation empfiehlt devel ohne
+  besondere Kompatibilitätsanforderung:
+  https://ubuntu.com/docs/launchpad/user/explanation/launchpad-api/launchpadlib/
+  Daher beide Versionen lesend vergleichen und Versionsentscheidung anhand
+  des realen Ergebnisses treffen, nicht automatisch bei Schreibfehlern wechseln.
+- Nächste Diagnose: normaler curl-API-GET und regulärer launchpadlib-
+  Anonymous-Login ohne Browserkennung zu imitieren; OAuth erst separat.
+  Ursache des 403 und API-Zugriff über launchpadlib bleiben NOT_VERIFIED.
+  Kein produktiver Schreibzugriff, kein Windows-/Router-Umbau.

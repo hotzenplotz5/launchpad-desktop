@@ -112,6 +112,7 @@ class DetailPage:
     offset: int
     has_next: bool
     summary: str = ""
+    repository_link: str = ""
 
 
 BUILD_HEADERS = ("Paket / Build", "Version", "Ubuntu-Serie", "Architektur", "Build-Status", "Erstellt", "Ziel-PPA")

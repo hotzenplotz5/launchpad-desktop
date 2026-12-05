@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.17 – repositorybezogene Rezeptübersicht.
+Aktueller Entwicklungsstand: 0.1.18 – lokal korrigierbare Repository-Zuordnungen.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -221,6 +221,19 @@ zeigt weiterhin die tatsächlichen Launchpad-Rezepte. Projektkette öffnet
 das gewählte Rezept; Zurück führt zur ursprünglichen Repository-Seite.
 Keine automatische globale Suche, keine dauerhafte manuelle Zuordnung,
 keine Mutation. Sechs isolierte Tests PASS; Windows-/Live-Abnahme offen.
+
+## Repository-Zuordnungen merken (0.1.18)
+
+In der GitHub-Repository-Liste Zugehörige Rezepte wählen, beim ersten Mal
+Launchpad-Pfad eingeben. Nach der Abfrage Zuordnung merken wählen. Beim
+nächsten Öffnen wird das gespeicherte Ziel direkt verwendet. Zuordnung
+ändern öffnet die Pfadeingabe mit gespeichertem Wert; neues Ziel laden
+und erneut merken oder leeres Feld + OK zum Vergessen. Die lokale Auswahl
+ist kein Provenienznachweis und kann auch eine bewusst manuelle Zuordnung
+sein; der tatsächliche Importbefund wird bei jedem Aufruf frisch geprüft.
+Nur ein öffentlich aufgelöster Launchpad-Link als lokale Einstellung,
+kein Token, kein privater Repository-Klarname im Zuordnungsschlüssel.
+11 isolierte Tests PASS (6 Regression, 5 neu); Qt-/Windows-Abnahme offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

@@ -655,6 +655,26 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
   vollständige mehrquellige Rezeptprovenienz, weitere PPA-Verwaltung
   und UI-Modernisierung. LPD.6 bleibt IN_PROGRESS.
 
+### LPD.6 – Korrigierbare lokale Zuordnungen (0.1.18)
+
+- GitHub-Repository → Zugehörige Rezepte verwendet gemerkten
+  Launchpad-Link. Explizites Zuordnung merken nach öffentlicher API-
+  Auflösung; Zuordnung ändern mit vorbelegtem Pfad, erneutes Merken
+  ersetzt die Auswahl, leere Eingabe vergisst sie lokal.
+- QSettings als vorhandener Präferenzspeicher, kontogetrennter SHA-256-
+  Schlüssel (Launchpad-Konto, GitHub-Konto, Repository), Wert ausschließlich
+  kanonischer öffentlicher Launchpad-Git-Link. Kein GitHub-Token oder
+  gespeicherter API-Befund. Ein Hash ist keine Verschlüsselung.
+- Manuelle Auswahl und bestätigte Import-URL bleiben getrennt. Live-
+  Zuordnung wird bei jeder Abfrage erneut geprüft. Keine Remote-Mutation.
+- UNIT/CONTRACT=PASS: 11 isolierte Tests (6 Regression, 5 neue
+  Präferenztests), Python 3.13.5, Adapter-Harness/Settings-Testdouble;
+  repository_preferences.py ad7534b, test_repository_preferences.py
+  6cdeccd, repository_links.py e2ede86, test_repository_links.py 10065d0.
+  Qt-/Windows-Runtime, Gesamtregression und Live-Abnahme NOT_VERIFIED.
+- Offen: mehrere gespeicherte Ziele je Repository, Projektassistent,
+  weitere PPA-Verwaltung und UI-Modernisierung; LPD.6 IN_PROGRESS.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

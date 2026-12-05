@@ -20,6 +20,7 @@ from .cache import Cache
 from .launchpad import PAGE_SIZE
 from .operations import CopyRequest
 from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
+from .repository_preferences import read_association, save_association, forget_association
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -103,6 +104,7 @@ class MainWindow(QMainWindow):
         self.detail_offset = 0
         self.detail_has_next = False
         self.github_log_dialog = None
+        self.repo_mapping_candidate = None
         self.setWindowTitle(f"Launchpad Desktop {__version__}")
         self.resize(1160, 800)
 
@@ -352,6 +354,13 @@ class MainWindow(QMainWindow):
         self.repo_recipes = QPushButton("Zugehörige Rezepte")
         self.repo_recipes.clicked.connect(self.open_repository_recipes)
         row_actions.addWidget(self.repo_recipes)
+        self.repo_mapping_edit = QPushButton("Zuordnung ändern")
+        self.repo_mapping_edit.clicked.connect(self.open_repository_mapping)
+        row_actions.addWidget(self.repo_mapping_edit)
+        self.repo_mapping_save = QPushButton("Zuordnung merken")
+        self.repo_mapping_save.setEnabled(False)
+        self.repo_mapping_save.clicked.connect(self.remember_repository_mapping)
+        row_actions.addWidget(self.repo_mapping_save)
         self.repo_recipe_chain = QPushButton("Projektkette")
         self.repo_recipe_chain.clicked.connect(self.open_repository_recipe_chain)
         row_actions.addWidget(self.repo_recipe_chain)
@@ -443,6 +452,8 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def clear_details(self):
+        self.repo_mapping_candidate = None
+        self.repo_mapping_save.setEnabled(False)
         self.detail_ppa = None
         self.detail_query = None
         self.detail_rows = ()
@@ -526,6 +537,8 @@ class MainWindow(QMainWindow):
             self.git_scope.hide()
         self.repo_recipes.setVisible(mode in ("git_repositories", "personal_repositories",
                                              "github_repositories", "github_private_repositories"))
+        self.repo_mapping_edit.setVisible(mode in ("github_repositories", "github_private_repositories"))
+        self.repo_mapping_save.setVisible(mode == "repository_recipes")
         self.repo_recipe_chain.setVisible(mode == "repository_recipes")
         self.repo_recipe_back.setVisible(linked)
         self.repo_recipe_refresh.setVisible(linked)
@@ -608,6 +621,9 @@ class MainWindow(QMainWindow):
             self.detail_query = query
             self.detail_ppa = target if mode == "sources" else None
             self.detail_title.setText("Lade neue Ansicht …")
+        if mode == "repository_recipes":
+            self.repo_mapping_candidate = None
+            self.repo_mapping_save.setEnabled(False)
         self.enqueue_detail("load_copies" if mode == "copies" else mode, target, offset, source_name, build_state)
 
     def enqueue_detail(self, mode, target, offset=0, source_name="", build_state=""):
@@ -1461,6 +1477,13 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def open_repository_recipes(self):
+        self._open_repository_recipes(edit=False)
+
+    @Slot()
+    def open_repository_mapping(self):
+        self._open_repository_recipes(edit=True)
+
+    def _open_repository_recipes(self, edit):
         if self.write_in_progress() or not self.detail_query:
             return
         row = self.selected_detail()
@@ -1473,17 +1496,41 @@ class MainWindow(QMainWindow):
         source = row.repository_link
         github = row.github_name
         if github:
-            source, ok = QInputDialog.getText(self, "Launchpad-Zuordnung prüfen",
-                "Launchpad-Repository-Pfad zum ausgewählten GitHub-Repository eingeben, z. B. ~owner/project/+git/name. "
-                "Die Zuordnung wird anhand der Import-URL geprüft, nicht anhand des Namens.")
-            if not ok or not source.strip():
-                return
+            identity = (self.active_account, target, github)
+            saved = read_association(self.settings, identity)
+            source = saved
+            if edit or not saved:
+                source, ok = QInputDialog.getText(self, "Launchpad-Zuordnung prüfen",
+                    "Launchpad-Repository-Pfad, z. B. ~owner/project/+git/name. "
+                    "Die Import-URL wird geprüft. Leeres Feld + OK vergisst die lokale Zuordnung.",
+                    QLineEdit.EchoMode.Normal, saved)
+                if not ok:
+                    return
+                if not source.strip():
+                    forget_association(self.settings, identity)
+                    self.status.setText("Lokale Zuordnung vergessen. Remote-Daten unverändert.")
+                    return
         if not source:
             self.status.setText("Keine Launchpad-Repository-Referenz vorhanden.")
             return
         selection = (source.strip(), github)
         parent = (mode, target, self.detail_offset)
         self.request_detail("repository_recipes", (selection, parent), 0)
+
+    @Slot()
+    def remember_repository_mapping(self):
+        if self.write_in_progress() or not self.detail_query or self.detail_query[0] != "repository_recipes":
+            return
+        if self.repo_mapping_candidate is None:
+            self.status.setText("Bitte zuerst die Launchpad-Zuordnung laden.")
+            return
+        identity, link = self.repo_mapping_candidate
+        try:
+            save_association(self.settings, identity, link)
+        except Exception as exc:
+            self.status.setText("Lokale Zuordnung konnte nicht gespeichert werden: " + type(exc).__name__)
+            return
+        self.status.setText("Lokale Auswahl gespeichert. Import-URL wird bei jedem Aufruf erneut geprüft.")
 
     @Slot()
     def open_repository_recipe_chain(self):
@@ -2073,6 +2120,12 @@ class MainWindow(QMainWindow):
             mode = self.job.mode if self.job is not None else ""
             provider = ("GitHub · angemeldeter Zugriff" if mode.startswith("github_private_") else
                         "Öffentliche GitHub-Daten" if mode.startswith("github_") else "Öffentliche Launchpad-Daten")
+            if mode == "repository_recipes" and self.detail_query and self.detail_query[0] == mode:
+                selection, parent = self.detail_query[1]
+                github = selection[1]
+                if github and data.repository_link:
+                    self.repo_mapping_candidate = ((self.active_account, parent[1], github), data.repository_link)
+                    self.repo_mapping_save.setEnabled(True)
             if mode in ("project_overview", "repository_recipe_project"):
                 self.sources.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
                 self.sources.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)

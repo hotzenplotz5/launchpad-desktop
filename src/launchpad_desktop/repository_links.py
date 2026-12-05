@@ -71,4 +71,4 @@ def repository_recipes(selection, offset, cancelled):
 
     page = _page(repo.recipes, offset, cancelled, row, name + " · Assoziierte Rezepte",
                  ("Rezept", "Eigentümer (API)", "Beziehung", "Daily-Ziel-PPA (API)", "Daily", "Versionsmuster"))
-    return replace(page, summary="\n".join(notes))
+    return replace(page, summary="\n".join(notes), repository_link=link)

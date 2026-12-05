@@ -32,6 +32,7 @@ class RepositoryLinksTests(TestCase):
         self.assertIn("Import-URL stimmt überein", page.summary)
         self.assertEqual(page.rows[0].cells[2], "Basisrepository")
         self.assertEqual(page.rows[0].recipe_link, self.recipe.self_link)
+        self.assertEqual(page.repository_link, self.repo.self_link)
         self.assertEqual(self.lp.load.call_count, 2)
         self.lp.git_repositories.getByPath.assert_not_called()
 

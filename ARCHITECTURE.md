@@ -371,6 +371,18 @@ Generation und Worker; Detailquery hält Rücksprungkontext. Die
 Rezeptassoziation beweist weder einen historischen Ref noch einen
 gebauten Commit. 6 isolierte Tests PASS, Qt-/Windows-/Live-Abnahme offen.
 
+### Lokale Repository-Zuordnungen 0.1.18
+
+repository_preferences.py verwaltet eine explizite Benutzerpräferenz pro
+Launchpad-/GitHub-Konto und Repository in QSettings. Schlüssel als Hash,
+Wert nur öffentlich aufgelöster kanonischer Launchpad-Git-Link. Kein
+Token und keine Speicherung des geprüften Importzustands. DetailPage
+transportiert den aufgelösten Repository-Link. Die UI speichert nur nach
+Benutzeraktion und verwirft den Speicherkandidaten bei Ansichtwechsel;
+aktueller Worker/Generation bestimmen das gültige Ergebnis. Der gemerkte
+Link wird beim Aufruf erneut gelesen und geprüft. 11 isolierte Tests
+PASS, Qt-/Windows-/Live-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

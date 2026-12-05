@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.7 – Daily-Einstellungen, Rezepterstellung und Git-Importe.
+Aktueller Entwicklungsstand: 0.1.8 – eigene Git-Projekte, GitHub-Repositories und Branches.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -97,6 +97,29 @@ Review-Status und letzte erfolgreiche Import sind getrennte Angaben.
 Keine Recipe-Löschung über die nicht exportierte devel-Operation.
 14 neue isolierte Tests PASS; Windows-/Live-Abnahme und Gesamtregression
 stehen aus.
+
+## Meine Git-Projekte (0.1.8)
+
+Links Git-Projekte öffnen. Standardmäßig erscheinen eigene sichtbare
+Launchpad-Projekte; Doppelklick öffnet das ausgewählte Projekt. Im Auswahlfeld
+persönliche Launchpad-Repositories, Repositories eines Projekts oder
+GitHub-Repositories (öffentlich/angemeldet) auswählen. GitHub-Kontoname
+standardmäßig aus Launchpad-Konto, separat änderbar. Suche filtert die
+aktuelle Seite; Weiter/Zurück wechselt die Seite. Branches / Commits zeigt
+HEAD-SHAs, nicht automatisch den Launchpad-Build-Commit.
+
+Für private eigene GitHub-Repositories optional im GitHub-Konto einen
+Fine-grained Personal Access Token erstellen (https://github.com/settings/personal-access-tokens/new),
+gewünschte Repositories freigeben, Metadata: Read, für Branches Contents:
+Read. Nur in GitHub verbinden im lokalen maskierten App-Dialog eingeben,
+niemals in Chat oder Git. Identität wird vor Ablage im Windows Credential
+Locker geprüft. GitHub lokal abmelden entfernt diesen lokalen Eintrag;
+Launchpad-OAuth bleibt unverändert. Public funktioniert auch ohne Token.
+Eine öffentliche GitHub-Quelle kann den Git-Import-erstellen-Dialog mit
+Name und URL vorbelegen; Projekt auswählen und ausdrücklich bestätigen.
+Private Quellen nicht als öffentliche Importe verwenden. Keine GitHub-Writes.
+10 neue fokussierte Tests PASS mit Mock-Transport/Store und Adapter-Harness;
+Windows-Keyring, echte GitHub-/Launchpad-Abfragen, Qt und Gesamtregression offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

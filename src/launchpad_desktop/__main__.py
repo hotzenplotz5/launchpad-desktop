@@ -202,7 +202,8 @@ class MainWindow(QMainWindow):
         for label, mode in (("Meine Launchpad-Projekte", "owned_projects"),
                             ("Persönliche Launchpad-Repositories", "personal_repositories"),
                             ("Repositories eines Projekts", "git_repositories"),
-                            ("GitHub-Repositories (öffentlich)", "github_repositories")):
+                            ("GitHub-Repositories (öffentlich)", "github_repositories"),
+                            ("GitHub-Repositories (angemeldet)", "github_private_repositories")):
             self.git_scope.addItem(label, mode)
         build_controls.addWidget(self.git_scope)
         self.github_owner = QLineEdit(str(settings.value("github_owner", "")))
@@ -289,6 +290,12 @@ class MainWindow(QMainWindow):
         self.github_branches = QPushButton("Branches / Commits")
         self.github_branches.clicked.connect(self.open_github_branches)
         row_actions.addWidget(self.github_branches)
+        self.github_connect = QPushButton("GitHub verbinden")
+        self.github_connect.clicked.connect(self.open_github_connection)
+        row_actions.addWidget(self.github_connect)
+        self.github_disconnect = QPushButton("GitHub lokal abmelden")
+        self.github_disconnect.clicked.connect(self.disconnect_github)
+        row_actions.addWidget(self.github_disconnect)
         self.git_details = QPushButton("Importdetails")
         self.git_details.clicked.connect(self.open_import_details)
         row_actions.addWidget(self.git_details)
@@ -409,7 +416,7 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
-        index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6}.get(mode, 1)
+        index = {"dashboard": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6, "github_private_repositories": 6, "github_private_branches": 6}.get(mode, 1)
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(index)
         self.navigation.blockSignals(previous)
@@ -426,17 +433,21 @@ class MainWindow(QMainWindow):
         self.recipes_button.setVisible(mode == "recipe_builds")
         git = index == 6
         if git:
-            scope = "github_repositories" if mode == "github_branches" else mode
+            scope = {"github_branches": "github_repositories", "github_private_branches": "github_private_repositories"}.get(mode, mode)
             previous = self.git_scope.blockSignals(True)
             self.git_scope.setCurrentIndex(self.git_scope.findData(scope))
             self.git_scope.blockSignals(previous)
         for widget in (self.git_scope, self.git_load, self.git_search, self.git_path, self.git_create):
             widget.setVisible(git)
         self.git_project.setVisible(mode == "git_repositories")
-        self.github_owner.setVisible(mode in ("github_repositories", "github_branches"))
+        github = mode.startswith("github_")
+        self.github_owner.setVisible(github)
+        self.github_connect.setVisible(github)
+        self.github_disconnect.setVisible(github)
+        self.git_load.setText("Zurück zu Repositories" if mode in ("github_branches", "github_private_branches") else "Aktualisieren")
         self.git_details.setVisible(mode in ("git_repositories", "personal_repositories"))
         self.git_open_project.setVisible(mode == "owned_projects")
-        self.github_branches.setVisible(mode == "github_repositories")
+        self.github_branches.setVisible(mode in ("github_repositories", "github_private_repositories"))
         if not git:
             for row in range(self.sources.rowCount()):
                 self.sources.setRowHidden(row, False)
@@ -965,7 +976,7 @@ class MainWindow(QMainWindow):
         self.set_view(mode)
         if mode == "git_repositories":
             self.open_git_project()
-        elif mode == "github_repositories":
+        elif mode in ("github_repositories", "github_private_repositories"):
             owner = self.github_owner.text().strip() or self.active_account
             if owner:
                 self.github_owner.setText(owner)
@@ -991,7 +1002,10 @@ class MainWindow(QMainWindow):
         if row is None or not row.github_name:
             self.status.setText("Bitte ein GitHub-Repository auswählen.")
             return
-        self.request_detail("github_branches", row.github_name, 0)
+        if self.detail_query and self.detail_query[0] == "github_private_repositories":
+            self.request_detail("github_private_branches", (self.detail_query[1], row.github_name), 0)
+        else:
+            self.request_detail("github_branches", row.github_name, 0)
 
     @Slot(int, int)
     def open_git_selection(self, row, column):
@@ -1000,10 +1014,41 @@ class MainWindow(QMainWindow):
         mode = self.detail_query[0]
         if mode == "owned_projects":
             self.open_selected_project()
-        elif mode == "github_repositories":
+        elif mode in ("github_repositories", "github_private_repositories"):
             self.open_github_branches()
         elif mode in ("git_repositories", "personal_repositories"):
             self.open_import_details()
+
+    @Slot()
+    def open_github_connection(self):
+        if self.write_in_progress():
+            return
+        owner = self.github_owner.text().strip() or self.active_account
+        if not owner:
+            self.status.setText("Bitte GitHub-Kontonamen eingeben.")
+            return
+        token, ok = QInputDialog.getText(self, "GitHub verbinden",
+            "Fine-grained Personal Access Token (Metadata: Read; für Branches ggf. Contents: Read). "
+            "Nur lokal eingeben, nicht in Chat oder Git. Zugriff auf gewünschte Repositories wählen.",
+            QLineEdit.EchoMode.Password)
+        if ok and token.strip():
+            self.github_owner.setText(owner)
+            self.settings.setValue("github_owner", owner)
+            self.enqueue_detail("github_connect", (owner, token.strip()))
+
+    @Slot()
+    def disconnect_github(self):
+        if self.write_in_progress():
+            return
+        owner = self.github_owner.text().strip() or self.active_account
+        if self.detail_query and self.detail_query[0] in ("github_private_repositories", "github_private_branches"):
+            target = self.detail_query[1]
+            owner = target[0] if isinstance(target, tuple) else target
+        if owner:
+            self.clear_details()
+            self.github_owner.setText(owner)
+            self.set_view("github_repositories")
+            self.enqueue_detail("github_disconnect", owner)
 
     def filter_git_page(self):
         if self.navigation.currentRow() != 6:
@@ -1062,6 +1107,9 @@ class MainWindow(QMainWindow):
         dialog.resize(640, 280)
         layout = QVBoxLayout(dialog)
         selected = self.selected_detail()
+        if selected and selected.github_name and not selected.github_clone_url:
+            self.status.setText("Private GitHub-Repositories können nicht als öffentlicher Git-Import verwendet werden.")
+            return
         project = QLineEdit(selected.project_name if selected and selected.project_name else self.git_project.text().strip())
         name = QLineEdit(selected.github_name.rsplit("/", 1)[-1] if selected and selected.github_name else "")
         url = QLineEdit(selected.github_clone_url if selected and selected.github_name else "")
@@ -1411,6 +1459,11 @@ class MainWindow(QMainWindow):
                 self.status.setText(str(data))
             else:
                 self.auth_label.setText(str(data))
+            return
+        if kind in ("github_connected", "github_disconnected"):
+            self.github_owner.setText(data)
+            self.settings.setValue("github_owner", data)
+            self.request_detail("github_private_repositories" if kind == "github_connected" else "github_repositories", data, 0)
             return
         if kind == "recipe_options":
             self.status.setText("Rezeptoptionen geladen.")

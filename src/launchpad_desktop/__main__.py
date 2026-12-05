@@ -159,7 +159,7 @@ class MainWindow(QMainWindow):
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().hide()
         layout.addWidget(self.table, 1)
-        self.table.cellDoubleClicked.connect(lambda row, column: self.open_packages())
+        self.table.cellDoubleClicked.connect(lambda row, column: self.open_selected_ppa())
         detail_controls = QHBoxLayout()
         self.open_button = QPushButton("Pakete anzeigen")
         self.open_button.clicked.connect(self.open_packages)
@@ -342,6 +342,17 @@ class MainWindow(QMainWindow):
         self.previous_button.setEnabled(not busy and self.detail_query is not None and self.detail_offset > 0)
         self.next_button.setEnabled(not busy and self.detail_query is not None and self.detail_has_next)
 
+    def open_selected_ppa(self):
+        mode = self.navigation.currentRow()
+        if mode == 0:
+            self.open_dashboard()
+        elif mode == 3:
+            self.open_builds()
+        elif mode == 4:
+            self.open_binaries()
+        else:
+            self.open_packages()
+
     @Slot()
     def open_packages(self):
         row = self.table.currentRow()
@@ -436,7 +447,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "export_log")
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -937,8 +948,10 @@ class MainWindow(QMainWindow):
             if query and not editor.find(query):
                 editor.moveCursor(QTextCursor.MoveOperation.Start)
                 if not editor.find(query):
+                    next_match.setText("Kein Treffer – erneut suchen")
                     search.setToolTip("Kein Treffer im angezeigten Log")
                     return
+            next_match.setText("Weiter suchen")
             search.setToolTip("")
         search.returnPressed.connect(find)
         next_match.clicked.connect(find)

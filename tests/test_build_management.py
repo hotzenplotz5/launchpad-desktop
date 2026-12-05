@@ -1,0 +1,162 @@
+from contextlib import contextmanager
+from email.message import Message
+import gzip
+import io
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from launchpad_desktop.build_management import _details, change_build, dashboard, read_build
+from launchpad_desktop.launchpad import Cancelled, PAGE_SIZE, RecipeChanged, WriteUnconfirmed, export_public_log, read_public_log
+
+ROOT = "https://api.launchpad.net/devel/~test/+archive/ubuntu/daily"
+LINK = ROOT + "/+build/123"
+LOG = "https://launchpad.net/log"
+
+
+def build(state="Failed to build", kind="binary", **overrides):
+    fields = dict(resource_type_link="https://api.launchpad.net/devel/#" +
+                  ("build" if kind == "binary" else "source_package_recipe_build"),
+                  self_link=LINK, title="Example build", archive_link=ROOT,
+                  source_package_name="example", source_package_version="1",
+                  distro_series_link="https://api.launchpad.net/devel/ubuntu/noble",
+                  arch_tag="amd64", buildstate=state, datecreated="2026-12-05",
+                  date_started="start", datebuilt="finish", duration="10 seconds",
+                  web_link="https://launchpad.net/example", build_log_url=LOG,
+                  upload_log_url=None, can_be_retried=state == "Failed to build",
+                  can_be_cancelled=state == "Currently building")
+    fields.update(overrides)
+    return Mock(**fields)
+
+
+def sessions(*builds):
+    clients = iter(builds)
+
+    @contextmanager
+    def factory(account):
+        yield Mock(load=Mock(return_value=next(clients)))
+    return factory
+
+
+class BuildManagementTests(unittest.TestCase):
+    def test_dashboard_uses_server_counters_and_one_page(self):
+        archive = Mock()
+        archive.getBuildCounters.return_value = dict(total=350, pending=5, failed=4, succeeded=340)
+        archive.getBuildRecords.return_value = [build() for _ in range(PAGE_SIZE + 1)]
+        client = SimpleNamespace(people={"test": Mock(getPPAByName=Mock(return_value=archive))})
+        with patch("launchpad_desktop.build_management.public_session", return_value=client):
+            page = dashboard("test", "daily", 0, Event())
+        archive.getBuildCounters.assert_called_once_with(include_needsbuild=True)
+        archive.getBuildRecords.assert_called_once_with()
+        self.assertIn("Gesamt: 350", page.summary)
+        self.assertIn("Überholt: unbekannt", page.summary)
+        self.assertEqual(len(page.rows), PAGE_SIZE)
+        self.assertTrue(page.has_next)
+        self.assertEqual(page.rows[0].build_link, LINK)
+
+    def test_recipe_details_distinguish_source_build(self):
+        with patch("launchpad_desktop.build_management.public_session",
+                   return_value=Mock(load=Mock(return_value=build(kind="recipe")))):
+            details = read_build(LINK, "recipe", Event())
+        self.assertEqual(details.architecture, "Quellpaket")
+        self.assertEqual(details.kind, "recipe")
+        self.assertTrue(details.can_retry)
+
+    def test_retry_once_and_readback(self):
+        old = build()
+        new = build("Needs building", date_started=None, datebuilt=None, build_log_url=None)
+        result = change_build("test", (_details(old, "binary", LINK), "retry"),
+                              Event(), sessions(old, new))
+        old.retry.assert_called_once_with()
+        self.assertEqual(result.state, "Needs building")
+        self.assertEqual(result.log_url, "")
+
+    def test_recipe_cancel_readback(self):
+        old = build("Currently building", "recipe")
+        new = build("Cancelling build", "recipe")
+        result = change_build("test", (_details(old, "recipe", LINK), "cancel"),
+                              Event(), sessions(old, new))
+        old.cancel.assert_called_once_with()
+        self.assertEqual(result.state, "Cancelling build")
+
+    def test_stale_attempt_does_not_mutate(self):
+        old = build()
+        current = build("Currently building")
+        with self.assertRaises(RecipeChanged):
+            change_build("test", (_details(old, "binary", LINK), "retry"),
+                         Event(), sessions(current))
+        current.retry.assert_not_called()
+
+    def test_unavailable_action_does_not_mutate(self):
+        old = build(can_be_retried=False)
+        with self.assertRaises(RecipeChanged):
+            change_build("test", (_details(old, "binary", LINK), "retry"),
+                         Event(), sessions(old))
+        old.retry.assert_not_called()
+
+    def test_lost_response_is_not_retried(self):
+        old = build()
+        old.retry.side_effect = TimeoutError()
+        with self.assertRaises(WriteUnconfirmed):
+            change_build("test", (_details(old, "binary", LINK), "retry"),
+                         Event(), sessions(old, build()))
+        old.retry.assert_called_once()
+
+    def test_timeout_after_cancel_can_be_confirmed(self):
+        old = build("Currently building")
+        old.cancel.side_effect = TimeoutError()
+        result = change_build("test", (_details(old, "binary", LINK), "cancel"),
+                              Event(), sessions(old, build("Cancelled build")))
+        old.cancel.assert_called_once()
+        self.assertEqual(result.state, "Cancelled build")
+
+    def test_resource_type_mismatch_is_rejected(self):
+        with self.assertRaises(ValueError):
+            _details(build(kind="recipe"), "binary", LINK)
+
+
+class Response(io.BytesIO):
+    def __init__(self, data):
+        super().__init__(data)
+        self.headers = Message()
+        self.headers["Content-Type"] = "application/octet-stream"
+
+    def geturl(self):
+        return LOG
+
+
+class ExportTests(unittest.TestCase):
+    def test_full_export_is_not_limited_to_preview(self):
+        raw = b"build log\n" * 300000
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "build.log"
+            with patch("urllib.request.urlopen", return_value=Response(gzip.compress(raw))):
+                self.assertTrue(read_public_log(LOG, Event()).truncated)
+            with patch("urllib.request.urlopen", return_value=Response(gzip.compress(raw))):
+                self.assertEqual(export_public_log(LOG, path, Event()), (str(path), len(raw)))
+            self.assertEqual(path.read_bytes(), raw)
+
+    def test_failed_export_preserves_original(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "build.log"
+            path.write_bytes(b"old")
+            with patch("urllib.request.urlopen", return_value=Response(gzip.compress(b"new")[:-5])):
+                with self.assertRaises(EOFError):
+                    export_public_log(LOG, path, Event())
+            self.assertEqual(path.read_bytes(), b"old")
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_cancelled_export_does_not_open_network(self):
+        cancelled = Event()
+        cancelled.set()
+        with patch("urllib.request.urlopen") as network:
+            with self.assertRaises(Cancelled):
+                export_public_log(LOG, "unused", cancelled)
+            network.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

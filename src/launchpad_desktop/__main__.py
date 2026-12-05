@@ -7,10 +7,11 @@ from PySide6.QtCore import QObject, QRunnable, QSettings, QStandardPaths, QThrea
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QComboBox, QDialog, QPlainTextEdit,
 )
 
 from . import __version__
-from .application import refresh_archives, fetch_sources
+from .application import refresh_archives, fetch_sources, fetch_detail
 from .cache import Cache
 from .launchpad import PAGE_SIZE
 
@@ -21,13 +22,17 @@ class WorkerSignals(QObject):
 
 
 class RefreshJob(QRunnable):
-    def __init__(self, generation, account, cache, ppa=None, offset=0):
+    def __init__(self, generation, account, cache, ppa=None, offset=0,
+                 mode='sources', source_name='', build_state=''):
         super().__init__()
         self.generation = generation
         self.account = account
         self.cache = cache
         self.ppa = ppa
         self.offset = offset
+        self.mode = mode
+        self.source_name = source_name
+        self.build_state = build_state
         self.cancelled = Event()
         self.signals = WorkerSignals()
 
@@ -35,10 +40,13 @@ class RefreshJob(QRunnable):
         try:
             def publish(kind, data):
                 self.signals.result.emit(self.generation, kind, data)
-            if self.ppa is None:
+            if self.mode == "archives":
                 refresh_archives(self.account, self.cache, self.cancelled, publish)
-            else:
+            elif self.mode == "sources":
                 fetch_sources(self.account, self.ppa, self.offset, self.cancelled, publish)
+            else:
+                fetch_detail(self.mode, self.account, self.ppa, self.offset,
+                             self.source_name, self.build_state, self.cancelled, publish)
         finally:
             self.signals.finished.emit(self.generation)
 
@@ -58,6 +66,8 @@ class MainWindow(QMainWindow):
         self.data_stamp = None
         self.cache_warning = None
         self.detail_ppa = None
+        self.detail_query = None
+        self.detail_rows = ()
         self.detail_offset = 0
         self.detail_has_next = False
         self.setWindowTitle(f"Launchpad Desktop {__version__}")
@@ -106,11 +116,43 @@ class MainWindow(QMainWindow):
         detail_controls.addWidget(self.detail_title, 1)
         self.previous_button = QPushButton("Zurück")
         self.next_button = QPushButton("Weiter")
-        self.previous_button.clicked.connect(lambda: self.request_sources(self.detail_ppa, max(0, self.detail_offset - PAGE_SIZE)))
-        self.next_button.clicked.connect(lambda: self.request_sources(self.detail_ppa, self.detail_offset + PAGE_SIZE))
+        self.previous_button.clicked.connect(lambda: self.turn_page(-1))
+        self.next_button.clicked.connect(lambda: self.turn_page(1))
         detail_controls.addWidget(self.previous_button)
         detail_controls.addWidget(self.next_button)
         layout.addLayout(detail_controls)
+        build_controls = QHBoxLayout()
+        recipes_button = QPushButton("Rezepte")
+        recipes_button.clicked.connect(lambda: self.request_detail("recipes", None, 0))
+        build_controls.addWidget(recipes_button)
+        builds_button = QPushButton("Binär-Builds")
+        builds_button.clicked.connect(self.open_builds)
+        build_controls.addWidget(builds_button)
+        self.source_filter = QLineEdit()
+        self.source_filter.setPlaceholderText("Exakter Paketname (optional)")
+        self.source_filter.returnPressed.connect(self.open_builds)
+        build_controls.addWidget(self.source_filter, 1)
+        self.state_filter = QComboBox()
+        self.state_filter.addItem("Alle Build-Zustände", "")
+        for state in ("Needs building", "Successfully built", "Failed to build",
+                      "Dependency wait", "Chroot problem", "Build for superseded Source",
+                      "Currently building", "Failed to upload", "Uploading build",
+                      "Cancelling build", "Cancelled build", "Gathering build output"):
+            self.state_filter.addItem(state, state)
+        build_controls.addWidget(self.state_filter)
+        layout.addLayout(build_controls)
+        row_actions = QHBoxLayout()
+        history_button = QPushButton("Rezept-Builds anzeigen")
+        history_button.clicked.connect(self.open_recipe_builds)
+        row_actions.addWidget(history_button)
+        log_button = QPushButton("Build-Log anzeigen")
+        log_button.clicked.connect(self.open_log)
+        row_actions.addWidget(log_button)
+        copy_button = QPushButton("Log-Link kopieren")
+        copy_button.clicked.connect(self.copy_log_link)
+        row_actions.addWidget(copy_button)
+        row_actions.addStretch()
+        layout.addLayout(row_actions)
         self.description = QLabel()
         self.description.setTextFormat(Qt.TextFormat.PlainText)
         self.description.setWordWrap(True)
@@ -140,7 +182,7 @@ class MainWindow(QMainWindow):
             return
         self.account.setText(account)
         self.settings.setValue("account", account)
-        if self.job is not None and self.job.ppa is None and account == self.active_account and self.pending is None:
+        if self.job is not None and self.job.mode == "archives" and account == self.active_account and self.pending is None:
             return  # Coalesce duplicate refreshes, keep the UI responsive.
         self.generation += 1
         if account != self.active_account:
@@ -152,7 +194,7 @@ class MainWindow(QMainWindow):
         self.clear_details()
         self.cache_warning = None
         self.status.setText("Aktualisiere öffentliche PPA-Daten …")
-        self.pending = (self.generation, account, None, 0)
+        self.pending = (self.generation, account, None, 0, "archives", "", "")
         if self.job is not None:
             self.job.cancelled.set()
         else:
@@ -160,6 +202,8 @@ class MainWindow(QMainWindow):
 
     def clear_details(self):
         self.detail_ppa = None
+        self.detail_query = None
+        self.detail_rows = ()
         self.detail_offset = 0
         self.detail_has_next = False
         self.sources.setRowCount(0)
@@ -169,8 +213,8 @@ class MainWindow(QMainWindow):
 
     def update_page_buttons(self):
         busy = self.job is not None or self.pending is not None
-        self.previous_button.setEnabled(not busy and self.detail_ppa is not None and self.detail_offset > 0)
-        self.next_button.setEnabled(not busy and self.detail_ppa is not None and self.detail_has_next)
+        self.previous_button.setEnabled(not busy and self.detail_query is not None and self.detail_offset > 0)
+        self.next_button.setEnabled(not busy and self.detail_query is not None and self.detail_has_next)
 
     @Slot()
     def open_packages(self):
@@ -182,27 +226,99 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def request_sources(self, ppa, offset):
-        if ppa is None or self.active_account is None:
+        self.request_detail("sources", ppa, offset)
+
+    def request_detail(self, mode, target, offset, source_name="", build_state=""):
+        if self.active_account is None:
+            self.status.setText("Bitte zuerst ein Launchpad-Konto laden.")
             return
-        if ppa != self.detail_ppa:
+        query = (mode, target, source_name, build_state)
+        if query != self.detail_query:
             self.clear_details()
-            self.detail_ppa = ppa
-            self.detail_title.setText(f"{ppa} · Quellpakete")
+            self.detail_query = query
+            self.detail_ppa = target if mode == "sources" else None
+        self.detail_title.setText(f"Lade {mode} · Seite {offset // PAGE_SIZE + 1} …")
+        self.enqueue_detail(mode, target, offset, source_name, build_state)
+
+    def enqueue_detail(self, mode, target, offset=0, source_name="", build_state=""):
         self.generation += 1
-        self.pending = (self.generation, self.active_account, ppa, offset)
-        self.status.setText(f"Lade Quellpakete aus {ppa} …")
+        self.pending = (self.generation, self.active_account, target, offset,
+                        mode, source_name, build_state)
+        self.status.setText("Launchpad-Abfrage läuft …")
         self.update_page_buttons()
         if self.job is not None:
             self.job.cancelled.set()
         else:
             self.start_pending()
 
+    def turn_page(self, direction):
+        if self.detail_query is None:
+            return
+        mode, target, source_name, build_state = self.detail_query
+        self.request_detail(mode, target, max(0, self.detail_offset + direction * PAGE_SIZE),
+                            source_name, build_state)
+
+    @Slot()
+    def open_builds(self):
+        item = self.table.item(self.table.currentRow(), 0)
+        if item is None:
+            self.status.setText("Bitte eine PPA auswählen.")
+            return
+        self.request_detail("builds", item.text(), 0,
+                            self.source_filter.text().strip(), self.state_filter.currentData())
+
+    def selected_detail(self):
+        row = self.sources.currentRow()
+        return self.detail_rows[row] if 0 <= row < len(self.detail_rows) else None
+
+    @Slot()
+    def open_recipe_builds(self):
+        row = self.selected_detail()
+        if row is None or not row.recipe_link:
+            self.status.setText("Bitte ein Rezept in der Rezeptliste auswählen.")
+            return
+        self.request_detail("recipe_builds", row.recipe_link, 0)
+
+    @Slot()
+    def open_log(self):
+        row = self.selected_detail()
+        if row is None or not row.log_url:
+            self.status.setText("Für die ausgewählte Zeile ist kein Log verfügbar.")
+            return
+        self.enqueue_detail("log", row.log_url)
+
+    @Slot()
+    def copy_log_link(self):
+        row = self.selected_detail()
+        if row is None or not row.log_url:
+            self.status.setText("Für die ausgewählte Zeile ist kein Log verfügbar.")
+            return
+        QApplication.clipboard().setText(row.log_url)
+        self.status.setText("Log-Link kopiert.")
+
+    def show_log(self, preview):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Launchpad Build-Log")
+        dialog.resize(1000, 700)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Vorschau begrenzt auf 2 MiB" if preview.truncated else "Vollständiger geladener Log"))
+        editor = QPlainTextEdit()
+        editor.setReadOnly(True)
+        editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        editor.setPlainText(preview.text)
+        layout.addWidget(editor)
+        copy_button = QPushButton("Angezeigten Log kopieren")
+        copy_button.clicked.connect(lambda: QApplication.clipboard().setText(editor.toPlainText()))
+        layout.addWidget(copy_button)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.show()
+
     def start_pending(self):
         if self.pending is None or self.closing:
             return
-        generation, account, ppa, offset = self.pending
+        generation, account, ppa, offset, mode, source_name, build_state = self.pending
         self.pending = None
-        job = RefreshJob(generation, account, self.cache, ppa, offset)
+        job = RefreshJob(generation, account, self.cache, ppa, offset, mode, source_name, build_state)
         job.signals.result.connect(self.on_result, Qt.ConnectionType.QueuedConnection)
         job.signals.finished.connect(self.on_finished, Qt.ConnectionType.QueuedConnection)
         self.job = job
@@ -216,7 +332,33 @@ class MainWindow(QMainWindow):
         if kind == "source_error":
             self.status.setText(str(data))
             return
+        if kind == "log":
+            self.show_log(data)
+            self.status.setText("Build-Log geladen.")
+            return
+        if kind == "detail":
+            self.detail_offset = data.offset
+            self.detail_has_next = data.has_next
+            self.detail_rows = data.rows
+            self.description.clear()
+            self.sources.clearContents()
+            self.sources.setColumnCount(len(data.headers))
+            self.sources.setHorizontalHeaderLabels(data.headers)
+            self.sources.setRowCount(len(data.rows))
+            for row, record in enumerate(data.rows):
+                for column, value in enumerate(record.cells):
+                    self.sources.setItem(row, column, QTableWidgetItem(value))
+            self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
+            self.status.setText("Live · Öffentliche Launchpad-Daten")
+            return
         if kind == "sources":
+            self.detail_rows = ()
+            self.sources.clearContents()
+            self.sources.setColumnCount(5)
+            self.sources.setHorizontalHeaderLabels(["Quellpaket", "Version", "Ubuntu-Serie", "Pocket", "Status"])
+            self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            self.sources.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
             self.detail_offset = data.offset
             self.detail_has_next = data.has_next
             self.description.setText(data.description)

@@ -1,0 +1,229 @@
+# Launchpad Desktop – Roadmap
+
+Stand: 2026-12-05 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
+
+## Produktziel
+
+Schnelle native Windows-Anwendung für die tägliche Ubuntu-Paketentwicklung:
+PPAs, Source-Package-Rezepte, Git-Importe, Builds, Logs und veröffentlichte
+Pakete zentral verwalten. Primärer Nutzer: Maintainer hotzenplotz5,
+insbesondere seine VDR-bezogenen PPAs, ohne Kopplung an VDR-Suite.
+Launchpad bleibt die fachliche Autorität. Kein eingebettetes Webfrontend,
+kein Ersatzserver, kein verpflichtendes GitHub-Konto für die App.
+
+Verbindlich: [AGENTS.md](AGENTS.md). Alle Phasen auf main, ohne künstliche
+Stopps zwischen genehmigten Arbeitsschritten. Keine zusätzliche CI- oder
+Installationssperre durch diese Roadmap.
+
+## Status und Evidenz
+
+| Phase | Ziel | Status |
+| --- | --- | --- |
+| LPD.0 | Projektgrundlage und API-Evaluation | IN_PROGRESS |
+| LPD.1 | Native App, Cache und Konto | PLANNED |
+| LPD.2 | PPAs und Paketübersicht | PLANNED |
+| LPD.3 | Build-Management und Logs | PLANNED |
+| LPD.4 | Rezepte und Git-Importe | PLANNED |
+| LPD.5 | Erweiterte Paket-/PPA-Verwaltung | PLANNED |
+| LPD.6 | GitHub-Integration | PLANNED |
+| LPD.7 | Windows-Integration und Distribution | PLANNED |
+| LPD.8 | Abnahme und Release 1.0 | PLANNED |
+
+Statuswerte: PLANNED, IN_PROGRESS, IMPLEMENTED, ACCEPTED, BLOCKED.
+IMPLEMENTED bedeutet nicht automatisch ACCEPTED. Testnachweise separat:
+UNIT/CONTRACT, PRODUCTION-INTEGRATION, CI, WINDOWS-RUNTIME, LIVE-LAUNCHPAD.
+Zum Start sind alle Laufzeit- und Live-Nachweise NOT_VERIFIED.
+
+## LPD.0 – Projektgrundlage und technische API-Evaluation
+
+- [x] Privates Repository und main angelegt; Schreibzugriff bestätigt.
+- [x] Verbindliche AGENTS.md erstellt.
+- [x] Roadmap initial erstellt.
+- [ ] ARCHITECTURE.md mit Modulgrenzen, Datenfluss und Entscheidungen.
+- [ ] Offizielle API-Funktionsmatrix: Person, Archive/PPA, Publikationen,
+  Binary- und Recipe-Builds, Logs, Source-Package-Rezepte, Git-Importe,
+  Paketkopien und PPA-Konfiguration. Pro Funktion API-Version, Methode,
+  Felder, Berechtigung, Pagination, Fehler und Readback dokumentieren.
+- [ ] Lesender API-Smoke-Test unter Windows mit öffentlichem Profil
+  hotzenplotz5 und dessen tatsächlich abrufbaren PPAs.
+- [ ] launchpadlib unter Windows evaluieren: Installation, OAuth-Flow,
+  Tokenablage, Timeouts und Fehler. Alternative direkte offizielle
+  REST-Anbindung nur bei belegtem Bedarf. API 1.0 bevorzugen, beta/devel
+  nur für konkret erforderliche und dokumentierte Operationen.
+- [ ] OAuth-Anmeldung und read-only Readback separat verifizieren.
+  Jüngste beobachtete 403-Webproblematik und 401 bei Token-Austausch
+  als offene Diagnosefälle berücksichtigen, nicht als erwiesenen
+  allgemeinen API-Defekt behandeln.
+- [ ] Python-Version und kompatible Abhängigkeiten festlegen; Teststruktur
+  und Windows-CI sinnvoll begründen, keine zusätzlichen Pflicht-Gates.
+
+Abnahme: nachvollziehbare API-Matrix und echte lesende Windows-Abfrage,
+authentifizierter Zugriff separat belegt oder konkreter Restblocker
+dokumentiert. Nicht unterstützte Schreibfunktionen werden nicht erfunden.
+
+Primärquellen:
+- https://api.launchpad.net/1.0.html
+- https://api.launchpad.net/beta.html
+- https://api.launchpad.net/devel/
+- https://documentation.ubuntu.com/launchpadlib/
+- https://documentation.ubuntu.com/launchpad/
+
+## LPD.1 – Anwendungsgrundgerüst
+
+- Python/PySide6, Windows 10/11 x64 als Ziel (Kompatibilität verifizieren).
+- Native Hauptnavigation: Dashboard, PPAs, Rezepte, Builds, Pakete, Logs,
+  Git-Importe, Meldungen, Einstellungen.
+- API-Adapter hinter einem klaren Anwendungsvertrag; Qt-Worker für I/O,
+  Datenmodelle für Tabellen, SQLite als kontogetrennter lokaler Cache.
+- Öffentliche Lesefunktionen ohne OAuth, soweit API-seitig möglich.
+  Offizieller OAuth-Ablauf, sichere Tokenablage im Windows Credential Store,
+  Abmelden, Kontowechsel und klare Authentifizierungsfehler.
+- Konfigurierbarer Account, Deutsch und Englisch vorbereiten, Systemtheme,
+  native Tastaturbedienung und skalierbare Schrift.
+- Sofortiger Start aus Cache, Hintergrund-Refresh, sichtbarer Datenstand;
+  weder Netzwerkwarten im UI-Thread noch Demo-Daten im Produktivmodus.
+
+Abnahme: App startet unter Windows auch bei Netzwerkausfall, reagiert
+weiter, zeigt nach erfolgreichem realem Abruf korrekt aktualisierte Daten.
+
+## LPD.2 – PPA- und Paketübersicht
+
+- Eigene und bei Bedarf ausgewählte weitere PPAs, Detailansicht mit
+  Beschreibung, Veröffentlichungsstatus und Architekturen.
+- Source-/Binary-Pakete, Versionen, Ubuntu-Serie, Pocket und Publishing-
+  Status. Suche, Filter, Sortierung, Pagination und gezielter Refresh.
+- Ubuntu-Serien dynamisch aus Launchpad beziehen, nicht resolute oder
+  einzelne Architekturen fest einprogrammieren.
+- Relevante VDR-PPAs als echte Benutzerfavoriten, nicht als Systemvorgabe.
+
+Abnahme: reale PPA- und Paketlisten stimmen für ausgewählte Stichproben
+mit Launchpad überein; keine vollständige Abfrage aller Paketdetails
+beim Öffnen der Übersicht.
+
+## LPD.3 – Build-Management und Log-Viewer
+
+- Dashboard mit echten Build-Zuständen: wartend, laufend, erfolgreich,
+  fehlgeschlagen und weitere tatsächlich dokumentierte Zustände.
+- Source-Package-Recipe-Builds und Binary-Builds auseinanderhalten und
+  miteinander verknüpfen, soweit API-seitig nachweisbar.
+- Build-Liste mit PPA, Paket, Version, Serie, Architektur, Zeit und
+  Status; Detailansicht, gezielte Aktualisierung und Copy-Link.
+- Build-Logs bedarfsgerecht laden, komprimierte Logs unterstützen,
+  große Dateien effizient lesen, Suche und Fehler hervorheben.
+  Log-Ausschnitte oder vollständigen Log per Zwischenablage kopieren,
+  Export lokal auf Wunsch; keine automatische Übermittlung an Dritte.
+- Retry/Cancel und manuelles Request-Build, soweit jeweilige Operation
+  und Berechtigung verifiziert. Konkrete Ziele anzeigen, ungewisse
+  Mutationen per Readback klären, niemals blind wiederholen.
+- Unterstützten Push prüfen; andernfalls begrenzte konfigurierbare
+  Aktualisierung aktiver Builds mit Backoff und manueller Alternative.
+
+Abnahme: realer Build und Log nachvollziehbar angezeigt; Fehleranalyse
+und Refresh blockieren die UI nicht. Mutierende Live-Tests nur im
+konkret genehmigten Umfang und mit Ergebnisnachweis.
+
+## LPD.4 – Source-Package-Rezepte und Git-Importe
+
+- Rezepte auflisten, Details, Texteditor, Quell- und Packaging-Refs,
+  Versionsmuster, Ziel-PPA, Ubuntu-Serien und automatische Builds.
+- Erstellen, Bearbeiten und manuelles Anstoßen von Rezepten nach
+  bestätigter API-Unterstützung; keine erfundene lokale Rezeptgrammatik.
+- Git-Importe und Importstatus anzeigen; unterstützte Importoperationen
+  einschließlich Fehlerauswertung und Readback integrieren.
+- Änderungen an Rezepten verständlich darstellen und speichern.
+
+Abnahme: vorhandenes reales Rezept und zugehöriger Import werden korrekt
+dargestellt; autorisierte Änderung bzw. Build-Anforderung stimmt mit
+dem bestätigten Remote-Ergebnis überein.
+
+## LPD.5 – Erweiterte Paket- und PPA-Verwaltung
+
+- Paketversionen zwischen PPAs und Ubuntu-Serien mit Debian-
+  Versionssemantik vergleichen.
+- Unterstützte Paketkopien inklusive Zielserie und Binary-Option,
+  PPA-Abhängigkeiten, Architekturen und PPA-Einstellungen.
+- Erstellung und Löschung nur nach API-Evaluation und konkreter
+  Nutzeraktion, keine automatischen Änderungen produktiver Archive.
+- Asynchrone Publishing-/Copy-Jobs bis zum tatsächlichen Ergebnis verfolgen.
+- Paket- und Rezeptoperationen, die nicht offiziell verfügbar sind,
+  klar als nicht unterstützt dokumentieren.
+
+Abnahme: korrekte Versionsvergleiche und verifizierte Remote-Operationen
+in autorisiertem Umfang; Fehler lassen unabhängige Ansichten nutzbar.
+
+## LPD.6 – GitHub-Integration
+
+- Optionale Repository-Zuordnungen aus Recipe-/Import-Quellen; manuell
+  korrigierbar, keine hart codierten VDR-Repositories.
+- Verknüpfungen zu Commits, Branches und GitHub Actions; Commit-Provenienz
+  eines Builds nur bei nachweisbarer Zuordnung anzeigen.
+- Öffentliche GitHub-Daten zunächst lesend; separate offizielle
+  Authentifizierung für private Quellen evaluieren, keine Tokenvermischung.
+- Keine automatische GitHub-Mutation als Nebeneffekt von Launchpad-Aktionen.
+
+Abnahme: ein reales Rezept lässt sich nachvollziehbar seinem GitHub-
+Repository und, soweit nachweisbar, dem Build-Quellstand zuordnen.
+
+## LPD.7 – Windows-Integration und Distribution
+
+- Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,
+  konfigurierbares Monitoring; kein ungefragter Autostart.
+- Installer-Technik anhand echter Windows-Kompatibilität auswählen
+  (z.B. PyInstaller plus geeigneter Installer, zunächst Vorschlag).
+- Reproduzierbarer Windows-Build, Versionsidentität und nachvollziehbare
+  Release-Artefakte. Keine zusätzlichen Schutz-/Installationsgates.
+- Benutzerbezogene Installation, Upgrade, Deinstallation; Einstellungen
+  und Cache erhalten bzw. nur auf ausdrücklichen Wunsch entfernen.
+- Update-Konzept für das private Repository ohne eingebettete Tokens.
+  Keine Veröffentlichung ohne Maintainer-Entscheidung.
+
+Abnahme: Installation und Upgrade auf unterstütztem Windows tatsächlich
+getestet, inklusive OAuth, Cache, UI und Deinstallation.
+
+## LPD.8 – Release 1.0 und Gesamt-Abnahme
+
+- Durchgängige reale Workflows vom Start über PPA/Recipe/Build bis
+  Log und Publishing-Status, einschließlich Fehler und Offline-Nutzung.
+- Performance messen: Kaltstart, Warmstart, PPA-Ansicht, Build-Liste,
+  große Logs, Refresh während Navigation; realistische Daten, keine
+  künstlichen Performance-Gates.
+- Readme, Benutzeranleitung, Architektur, bekannte API-Einschränkungen,
+  Datenschutz-/Tokenablage und reproduzierbare Build-Anleitung.
+- Evidenzmatrix und gezielte Regressionen für jede Kernfunktion.
+- Lizenz und mögliche öffentliche Freigabe mit Maintainer abstimmen;
+  bis dahin privates Repository beibehalten.
+
+Abnahme: keine bekannten Fehler, die den vereinbarten Kernworkflow
+verhindern; offene Einschränkungen ausdrücklich dokumentieren.
+Release und öffentliche Veröffentlichung sind getrennte Entscheidungen.
+
+## Architekturleitplanken (Detailvertrag folgt in LPD.0)
+
+```text
+Qt Views / Models
+        |
+Application Services
+        |---------------------- SQLite Cache
+        |
+Launchpad Adapter ---- OAuth / Windows Credential Store
+        |
+Official Launchpad API
+```
+
+Alle Remote-Operationen außerhalb des GUI-Threads. UI rendert nur bestätigte
+bzw. gekennzeichnete Cache-Daten. Eine fachliche Aktion, ein Owner.
+GitHub-Integration optional und separat. Keine eigenen Hintergrundserver,
+keine Webview als primäre GUI, keine Pflicht-Cloud oder Telemetrie.
+
+## Bewusst nicht im initialen Umfang
+
+Vollständiger Ersatz aller Launchpad-Funktionen (Bugtracker,
+Übersetzungen, Blueprint-Verwaltung), lokaler Debian-Paketbuild,
+automatisches Publizieren aus GitHub, automatisches Löschen von Paketen,
+eigener Launchpad-Server oder VDR-Integration. Erweiterung nur auf Auftrag.
+
+## Nachweisführung
+
+Phasenstatus bei sinnvollem Meilenstein aktualisieren. Commit-SHA,
+Testumfang und echte Live-/Windows-Evidenz getrennt erfassen.
+Keine künstlichen Folgecommits zum Erzeugen eines grünen CI-Status.

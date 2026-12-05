@@ -92,6 +92,8 @@ class DetailRow:
     cells: tuple[str, ...]
     recipe_link: str = ""
     log_url: str = ""
+    build_link: str = ""
+    build_kind: str = ""
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,7 @@ class DetailPage:
     rows: tuple[DetailRow, ...]
     offset: int
     has_next: bool
+    summary: str = ""
 
 
 BUILD_HEADERS = ("Paket / Build", "Version", "Ubuntu-Serie", "Architektur", "Build-Status", "Erstellt", "Ziel-PPA")
@@ -154,28 +157,32 @@ def list_public_builds(account, ppa, offset, cancelled, source_name="", build_st
         filters["build_state"] = build_state
     builds = archive.getBuildRecords(**filters)
 
-    def row(build):
-        return DetailRow((
-            _text(build.source_package_name), _text(build.source_package_version),
-            _tail(build.distro_series_link), _text(build.arch_tag),
-            _text(build.buildstate), _text(build.datecreated), ppa,
-        ), log_url=_text(build.build_log_url or build.upload_log_url))
+    return _page(builds, offset, cancelled, lambda build: binary_build_row(build, ppa),
+                 f"{ppa} · Binär-Builds", BUILD_HEADERS)
 
-    return _page(builds, offset, cancelled, row, f"{ppa} · Binär-Builds", BUILD_HEADERS)
+
+def binary_build_row(build, ppa):
+    return DetailRow((
+        _text(build.source_package_name), _text(build.source_package_version),
+        _tail(build.distro_series_link), _text(build.arch_tag),
+        _text(build.buildstate), _text(build.datecreated), ppa,
+    ), log_url=_text(build.build_log_url or build.upload_log_url),
+        build_link=_text(getattr(build, "self_link", "")), build_kind="binary")
 
 
 def list_public_recipe_builds(recipe_link, offset, cancelled):
     if cancelled.is_set():
         raise Cancelled()
     lp = public_session()
-    recipe = lp.load(recipe_link)
+    recipe = lp.load(_api_link(recipe_link))
 
     def row(build):
         return DetailRow((
             _text(build.title), _tail(build.distro_series_link),
             _tail(build.archive_link), _text(build.buildstate),
             _text(build.datecreated), _text(build.datebuilt),
-        ), log_url=_text(build.build_log_url or build.upload_log_url))
+        ), log_url=_text(build.build_log_url or build.upload_log_url),
+            build_link=_text(getattr(build, "self_link", "")), build_kind="recipe")
 
     return _page(recipe.builds, offset, cancelled, row,
                  f"{recipe.name} · Rezept-Builds",

@@ -66,7 +66,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         if mode == "recipe_details":
             data = read_recipe_details(account, target, cancelled)
         elif mode == "recipe_save":
-            data = set_recipe_target(account, target, cancelled)
+            data = (target[0], set_recipe_target(account, target, cancelled))
         elif mode == "recipes":
             data = list_public_recipes(account, offset, cancelled)
         elif mode == "builds":
@@ -84,8 +84,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         return
     except RecipeChanged:
         publish("source_error", "Rezept wurde inzwischen geändert. Bitte Details erneut laden.")
-    except WriteUnconfirmed:
-        publish("source_error", "Änderung nicht bestätigt. Rezeptziel neu laden; nicht blind erneut speichern.")
+    except WriteUnconfirmed as exc:
+        reason = " · " + error_summary(exc.__cause__) if exc.__cause__ else ""
+        publish("source_error", "Änderung nicht bestätigt. Rezeptziel neu laden; nicht blind erneut speichern." + reason)
     except Exception as exc:
         if not cancelled.is_set():
             publish("source_error", "Abfrage fehlgeschlagen: " + error_summary(exc))

@@ -57,19 +57,34 @@ def fetch_sources(account, ppa, offset, cancelled, publish, reader=list_public_s
             publish("source_error", "Paketabfrage fehlgeschlagen: " + error_summary(exc))
 
 
-def fetch_detail(mode, account, target, offset, source_name, build_state, cancelled, publish):
+def fetch_detail(mode, account, target, offset, source_name, build_state, cancelled, publish, cache=None):
     from .launchpad import (
         list_public_recipes, list_public_builds, list_public_recipe_builds, read_public_log,
         read_recipe_details, set_recipe_target, RecipeChanged, WriteUnconfirmed,
     )
-    from .operations import read_choices, copy_package, check_copy, save_recipe_text, request_recipe_build
+    from .operations import (read_choices, copy_package, check_copy, save_recipe_text, request_recipe_build,
+                             compare_publications, list_binary_publications, remove_publication)
     try:
-        if mode == "copy_choices":
+        if mode == "load_copies":
+            data = cache.load_copies(account)
+        elif mode == "compare_choices":
+            data = (target, read_choices(account, cancelled))
+        elif mode == "compare_copy":
+            data = compare_publications(account, target, cancelled)
+        elif mode == "binaries":
+            data = list_binary_publications(account, target, offset, cancelled, source_name)
+        elif mode == "remove_source":
+            data = (target[1].link, remove_publication(account, target, cancelled))
+        elif mode == "copy_choices":
             data = (target, read_choices(account, cancelled))
         elif mode == "build_choices":
             data = (target, read_choices(account, cancelled))
         elif mode == "copy_package":
-            data = copy_package(account, target, cancelled)
+            previous = next((r for r in cache.load_copies(account) if r.request == target), None) if cache else None
+            if previous is not None and previous.state in ("accepted", "unconfirmed", "source_published"):
+                data = check_copy(account, previous, cancelled)
+            else:
+                data = copy_package(account, target, cancelled, record_intent=(lambda r: cache.save_copy(account, r)) if cache else None)
         elif mode == "check_copy":
             data = check_copy(account, target, cancelled)
         elif mode == "recipe_text":
@@ -90,11 +105,18 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = read_public_log(target, cancelled)
         else:
             raise ValueError("Unknown detail mode")
+        if mode in ("copy_package", "check_copy") and cache is not None:
+            try:
+                cache.save_copy(account, data)
+            except Exception as exc:
+                publish("warning", "Kopierstatus lokal nicht gespeichert: " + error_summary(exc))
         if not cancelled.is_set():
             kind = {"log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
                     "copy_choices": "copy_choices", "build_choices": "build_choices",
                     "copy_package": "copy_result", "check_copy": "copy_result",
-                    "recipe_text": "text_saved", "request_build": "build_requested"}.get(mode, "detail")
+                    "recipe_text": "text_saved", "request_build": "build_requested",
+                    "load_copies": "copies_loaded", "compare_choices": "compare_choices",
+                    "compare_copy": "comparison", "remove_source": "source_removed"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return

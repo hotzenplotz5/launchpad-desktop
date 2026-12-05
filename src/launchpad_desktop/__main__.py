@@ -1,5 +1,6 @@
 """Native composition root and first real PPA workflow."""
 import sys
+from dataclasses import replace
 from pathlib import Path
 from threading import Event
 
@@ -7,7 +8,7 @@ from PySide6.QtCore import QObject, QRunnable, QSettings, QStandardPaths, QThrea
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QMessageBox,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox,
 )
 
 from . import __version__
@@ -68,7 +69,6 @@ class MainWindow(QMainWindow):
         self.active_account = None
         self.authenticated = False
         self.closing = False
-        self.reload_recipe_list = False
         self.data_stamp = None
         self.cache_warning = None
         self.detail_ppa = None
@@ -465,9 +465,17 @@ class MainWindow(QMainWindow):
             self.show_recipe_editor(data)
             return
         if kind == "recipe_saved":
-            self.status.setText("Daily-Ziel von Launchpad bestätigt.")
-            if self.detail_query is not None and self.detail_query[0] == "recipes":
-                self.reload_recipe_list = True
+            link, target = data
+            target_name = target.rstrip("/").rsplit("/", 1)[-1]
+            rows = list(self.detail_rows)
+            for index, row in enumerate(rows):
+                if row.recipe_link == link:
+                    cells = (row.cells[0], target_name, *row.cells[2:4], "Neu laden")
+                    rows[index] = replace(row, cells=cells)
+                    self.sources.setItem(index, 1, QTableWidgetItem(target_name))
+                    self.sources.setItem(index, 4, QTableWidgetItem("Neu laden"))
+            self.detail_rows = tuple(rows)
+            self.status.setText("Daily-Ziel von Launchpad bestätigt: " + target_name)
             return
         if kind == "source_error":
             self.status.setText(str(data))
@@ -535,10 +543,6 @@ class MainWindow(QMainWindow):
         if self.closing:
             QTimer.singleShot(0, self.close)
         else:
-            if self.reload_recipe_list:
-                self.reload_recipe_list = False
-                if self.detail_query is not None and self.detail_query[0] == "recipes":
-                    self.request_detail("recipes", None, self.detail_offset)
             self.start_pending()
             self.update_page_buttons()
 

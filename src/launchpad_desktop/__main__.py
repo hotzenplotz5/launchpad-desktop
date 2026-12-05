@@ -7,11 +7,11 @@ from PySide6.QtCore import QObject, QRunnable, QSettings, QStandardPaths, QThrea
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
-    QComboBox, QDialog, QPlainTextEdit,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QMessageBox,
 )
 
 from . import __version__
-from .application import refresh_archives, fetch_sources, fetch_detail
+from .application import refresh_archives, fetch_sources, fetch_detail, account_action
 from .cache import Cache
 from .launchpad import PAGE_SIZE
 
@@ -42,6 +42,10 @@ class RefreshJob(QRunnable):
                 self.signals.result.emit(self.generation, kind, data)
             if self.mode == "archives":
                 refresh_archives(self.account, self.cache, self.cancelled, publish)
+                if not self.cancelled.is_set():
+                    account_action("resume", self.account, self.cancelled, publish)
+            elif self.mode in ("login", "logout"):
+                account_action(self.mode, self.account, self.cancelled, publish)
             elif self.mode == "sources":
                 fetch_sources(self.account, self.ppa, self.offset, self.cancelled, publish)
             else:
@@ -62,7 +66,9 @@ class MainWindow(QMainWindow):
         self.pending = None
         self.generation = 0
         self.active_account = None
+        self.authenticated = False
         self.closing = False
+        self.reload_recipe_list = False
         self.data_stamp = None
         self.cache_warning = None
         self.detail_ppa = None
@@ -83,7 +89,7 @@ class MainWindow(QMainWindow):
         font.setBold(True)
         title.setFont(font)
         layout.addWidget(title)
-        layout.addWidget(QLabel("Meine PPAs · Öffentlicher API-Zugriff"))
+        layout.addWidget(QLabel("Meine PPAs · Öffentliche Listen und angemeldete Rezeptverwaltung"))
 
         controls = QHBoxLayout()
         controls.addWidget(QLabel("Launchpad-Konto:"))
@@ -95,6 +101,20 @@ class MainWindow(QMainWindow):
         button.clicked.connect(self.refresh)
         controls.addWidget(button)
         layout.addLayout(controls)
+        auth_controls = QHBoxLayout()
+        self.auth_label = QLabel("Nicht angemeldet")
+        self.auth_label.setTextFormat(Qt.TextFormat.PlainText)
+        auth_controls.addWidget(self.auth_label, 1)
+        login_button = QPushButton("Anmelden")
+        login_button.clicked.connect(self.sign_in)
+        auth_controls.addWidget(login_button)
+        logout_button = QPushButton("Lokal abmelden")
+        logout_button.clicked.connect(lambda: self.account_command("logout"))
+        auth_controls.addWidget(logout_button)
+        cancel_button = QPushButton("Anmeldung abbrechen")
+        cancel_button.clicked.connect(self.cancel_login)
+        auth_controls.addWidget(cancel_button)
+        layout.addLayout(auth_controls)
 
         self.count = QLabel("Noch keine Daten geladen")
         layout.addWidget(self.count)
@@ -146,6 +166,9 @@ class MainWindow(QMainWindow):
         history_button = QPushButton("Rezept-Builds anzeigen")
         history_button.clicked.connect(self.open_recipe_builds)
         row_actions.addWidget(history_button)
+        edit_button = QPushButton("Rezeptdetails / Ziel-PPA")
+        edit_button.clicked.connect(self.open_recipe_editor)
+        row_actions.addWidget(edit_button)
         log_button = QPushButton("Build-Log anzeigen")
         log_button.clicked.connect(self.open_log)
         row_actions.addWidget(log_button)
@@ -177,6 +200,8 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def refresh(self):
+        if self.write_in_progress():
+            return
         account = self.account.text().strip().removeprefix("~").lower()
         if not account:
             self.status.setText("Bitte einen Launchpad-Benutzernamen eingeben.")
@@ -191,6 +216,8 @@ class MainWindow(QMainWindow):
             self.count.setText("Noch keine Daten für dieses Konto geladen")
         if account != self.active_account:
             self.data_stamp = None
+            self.authenticated = False
+            self.auth_label.setText("Nicht angemeldet")
         self.active_account = account
         self.clear_details()
         self.cache_warning = None
@@ -230,6 +257,8 @@ class MainWindow(QMainWindow):
         self.request_detail("sources", ppa, offset)
 
     def request_detail(self, mode, target, offset, source_name="", build_state=""):
+        if self.write_in_progress():
+            return
         if self.active_account is None:
             self.status.setText("Bitte zuerst ein Launchpad-Konto laden.")
             return
@@ -242,6 +271,8 @@ class MainWindow(QMainWindow):
         self.enqueue_detail(mode, target, offset, source_name, build_state)
 
     def enqueue_detail(self, mode, target, offset=0, source_name="", build_state=""):
+        if self.write_in_progress():
+            return
         self.generation += 1
         self.pending = (self.generation, self.active_account, target, offset,
                         mode, source_name, build_state)
@@ -251,6 +282,40 @@ class MainWindow(QMainWindow):
             self.job.cancelled.set()
         else:
             self.start_pending()
+
+    def write_in_progress(self):
+        busy = ((self.job is not None and self.job.mode == "recipe_save")
+                or (self.pending is not None and self.pending[4] == "recipe_save"))
+        if busy:
+            self.status.setText("Rezeptänderung läuft. Ergebnis wird geprüft …")
+        return busy
+
+    @Slot()
+    def sign_in(self):
+        self.account_command("login")
+
+    def account_command(self, mode):
+        if self.write_in_progress():
+            return
+        account = self.account.text().strip().removeprefix("~").lower()
+        if not account or account != self.active_account:
+            self.status.setText("Bitte zuerst das gewünschte Konto aktualisieren.")
+            return
+        self.enqueue_detail(mode, None)
+        if mode == "login":
+            self.status.setText("Anmeldung läuft. Falls nötig, Zugriff im Browser genehmigen.")
+
+    @Slot()
+    def cancel_login(self):
+        if self.pending is not None and self.pending[4] == "login":
+            self.pending = None
+            self.generation += 1
+            self.status.setText("Anmeldung abgebrochen.")
+        elif self.job is not None and self.job.mode == "login":
+            self.job.cancelled.set()
+            self.generation += 1
+            self.status.setText("Anmeldung abgebrochen.")
+        self.update_page_buttons()
 
     def turn_page(self, direction):
         if self.detail_query is None:
@@ -279,6 +344,57 @@ class MainWindow(QMainWindow):
             self.status.setText("Bitte ein Rezept in der Rezeptliste auswählen.")
             return
         self.request_detail("recipe_builds", row.recipe_link, 0)
+
+    @Slot()
+    def open_recipe_editor(self):
+        row = self.selected_detail()
+        if row is None or not row.recipe_link:
+            self.status.setText("Bitte ein Rezept in der Rezeptliste auswählen.")
+            return
+        self.enqueue_detail("recipe_details", row.recipe_link)
+
+    def show_recipe_editor(self, details):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Rezeptdetails / Daily-Ziel-PPA")
+        dialog.resize(780, 560)
+        layout = QVBoxLayout(dialog)
+        title = QLabel(details.name)
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(title)
+        old = QLabel("Bisheriges Daily-Ziel: " + (details.current_target or "Keines"))
+        old.setTextFormat(Qt.TextFormat.PlainText)
+        old.setWordWrap(True)
+        layout.addWidget(old)
+        layout.addWidget(QLabel("Daily-Build aktiv: " + ("Ja" if details.daily else "Nein")))
+        combo = QComboBox()
+        combo.addItem("Ziel unverändert lassen", details.current_target)
+        for target in details.targets:
+            if target.link != details.current_target:
+                combo.addItem(target.name, target.link)
+        layout.addWidget(QLabel("Neues Daily-Ziel-PPA:"))
+        layout.addWidget(combo)
+        editor = QPlainTextEdit(details.text)
+        editor.setReadOnly(True)
+        layout.addWidget(QLabel("Rezepttext (in dieser Version nur lesend)"))
+        layout.addWidget(editor, 1)
+        notice = QLabel("Nur das Daily-Ziel wird geändert. Bereits veröffentlichte Pakete bleiben im bisherigen PPA.")
+        notice.setWordWrap(True)
+        layout.addWidget(notice)
+        if not self.authenticated:
+            layout.addWidget(QLabel("Zum Speichern zuerst über Anmelden verbinden."))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        save = buttons.addButton("Ziel-PPA speichern", QDialogButtonBox.ButtonRole.AcceptRole)
+        def update_save():
+            save.setEnabled(self.authenticated and combo.currentData() != details.current_target)
+        combo.currentIndexChanged.connect(update_save)
+        update_save()
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            target = combo.currentData()
+            if self.authenticated and target and target != details.current_target:
+                self.enqueue_detail("recipe_save", (details.link, details.current_target, target))
 
     @Slot()
     def open_log(self):
@@ -329,6 +445,29 @@ class MainWindow(QMainWindow):
     @Slot(int, str, object)
     def on_result(self, generation, kind, data):
         if generation != self.generation or self.closing:
+            return
+        if kind == "auth_status":
+            self.authenticated = bool(data)
+            self.auth_label.setText("Angemeldet: " + self.active_account if data else "Nicht angemeldet")
+            if self.job is not None and self.job.mode in ("login", "logout"):
+                self.status.setText("Anmeldung bestätigt." if data else "Lokal abgemeldet. Serverberechtigung bleibt bestehen.")
+            return
+        if kind == "auth_error":
+            self.authenticated = False
+            self.auth_label.setText("Anmeldung nicht bestätigt")
+            if self.job is not None and self.job.mode in ("login", "logout"):
+                self.status.setText(str(data))
+            else:
+                self.auth_label.setText(str(data))
+            return
+        if kind == "recipe_details":
+            self.status.setText("Rezeptdetails geladen.")
+            self.show_recipe_editor(data)
+            return
+        if kind == "recipe_saved":
+            self.status.setText("Daily-Ziel von Launchpad bestätigt.")
+            if self.detail_query is not None and self.detail_query[0] == "recipes":
+                self.reload_recipe_list = True
             return
         if kind == "source_error":
             self.status.setText(str(data))
@@ -396,10 +535,17 @@ class MainWindow(QMainWindow):
         if self.closing:
             QTimer.singleShot(0, self.close)
         else:
+            if self.reload_recipe_list:
+                self.reload_recipe_list = False
+                if self.detail_query is not None and self.detail_query[0] == "recipes":
+                    self.request_detail("recipes", None, self.detail_offset)
             self.start_pending()
             self.update_page_buttons()
 
     def closeEvent(self, event):
+        if self.write_in_progress():
+            event.ignore()
+            return
         if self.job is not None:
             self.closing = True
             self.pending = None

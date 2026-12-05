@@ -1,0 +1,110 @@
+# LPD.0 – Launchpad API-Evaluation
+
+Stand 2026-12-05. Dokumentationsnachweis, kein Live-Testnachweis.
+[Architektur](ARCHITECTURE.md) | [Roadmap](ROADMAP.md).
+
+## Quellen und Versionsentscheidung
+
+- [REST 1.0](https://api.launchpad.net/1.0.html)
+- [REST beta](https://api.launchpad.net/beta.html)
+- [REST devel](https://api.launchpad.net/devel.html)
+- [Offizieller Python-Client](https://ubuntu.com/docs/launchpad/user/how-to/launchpadlib/using-launchpadlib/)
+- [Python API Beispiele](https://ubuntu.com/docs/launchpad/user/how-to/launchpadlib/python-api/)
+- [launchpadlib 2.2.0](https://pypi.org/project/launchpadlib/2.2.0/)
+- [Qt Windows-Pakete](https://pypi.org/project/PySide6/)
+- [keyring](https://keyring.readthedocs.io/en/stable/)
+- [Archive-Webhooks](https://blog.launchpad.net/general/introducing-webhooks-for-package-uploads-in-ppas)
+- [Release Notes](https://ubuntu.com/docs/launchpad/release-notes/)
+
+1.0 dokumentiert viele Kernoperationen, aber nicht alle benötigten
+Schreiboperationen; Referenz nennt historischen Lifecycle 2015.
+Erreichbare Dokumentation ist nicht gleich produktiver API-Verfügbarkeit.
+devel enthält weitere Methoden, kann sich aber ändern. Adapter kapselt
+Versionsunterschiede. beta ist historischer Vertrag und kein automatischer
+Fallback. Für die unten mit devel markierten Operationen wurde devel
+als nachgewiesene Dokumentationsbasis gewählt; beta-Verfügbarkeit nicht
+abschließend geprüft. Keine automatische Versionsänderung bei Schreibfehlern.
+
+## Funktionsmatrix
+
+Notationen: GET = Ressource/Collection lesen; GET/POST op = Named
+Operation mit ws.op; PATCH = dokumentierte beschreibbare Felder.
+Ö = öffentlich, soweit sichtbar; A = authentifiziert für private
+Daten oder Änderungen mit serverseitig passender Objektberechtigung.
+Jede Zeile ist DOKUMENTIERT, soweit kein offener Punkt genannt wird.
+Sämtliche Laufzeit-/Berechtigungsnachweise stehen noch aus.
+
+| Funktion | Version / Ressource / Methode | Relevante Felder oder Parameter | Zugriff / Readback |
+| --- | --- | --- | --- |
+| Konto | 1.0 person GET /~name; lp.me bei OAuth | name, display_name, self_link | Ö/A; Identität vergleichen |
+| PPAs | 1.0 person GET ppas_collection_link | archive name, displayname, self_link | Ö/A; paginierte Liste |
+| PPA-Details | 1.0 archive GET | description, displayname, dependencies_collection_link | Ö/A; Ressource |
+| Ubuntu-Serien | 1.0 distribution GET series_collection_link | Serie und self_link | Ö/A; Collection |
+| Source-Pakete | 1.0 archive GET op getPublishedSources | source_name, version, distro_series, status | Ö/A; Collection |
+| Binary-Pakete | 1.0 archive GET op getPublishedBinaries | binary_name, distro_arch_series, version, status | Ö/A; Collection |
+| Binär-Builds | 1.0 archive GET op getBuildRecords | build_state, pocket, source_name; buildstate, datecreated | Ö/A; Collection |
+| Build-Detail | 1.0 build GET | self_link, buildstate, can_be_retried, datebuilt | Ö/A; einzelner Build |
+| Build-Logs | 1.0 build/recipe_build GET, anschließend Log-URL | build_log_url, upload_log_url (falls vorhanden) | Ö/A; tatsächlicher Download; null = kein Log |
+| Rezepte | 1.0 person recipes_collection_link GET; tatsächlichen Link prüfen | name, recipe_text, deb_version_template, daily_build_archive_link | Ö/A; Collection |
+| Recipe-Builds | 1.0 source_package_recipe builds_collection_link / pending_builds_collection_link GET | buildstate, last_build_link am Rezept, self_link | Ö/A; Collection |
+| Recipe-Build starten | 1.0 recipe POST op requestBuild | archive, distroseries, pocket | A; zurückgegebene Recipe-Build-Ressource und Zustand |
+| Daily-Build manuell | 1.0 recipe POST op performDailyBuild | keine zusätzlichen Parameter | A; Rezept und neue Builds nachlesen |
+| Rezept bearbeiten | 1.0 recipe POST op setRecipeText | recipe_text | A; Text erneut lesen |
+| Daily-Einstellungen | 1.0 recipe PATCH | daily_build_archive_link; weitere beschreibbare Felder einzeln prüfen | A; PATCH-Readback; distroseries in 1.0 read-only, Änderungsweg offen |
+| Rezept erstellen | 1.0 person POST op createRecipe | name, description, distroseries, recipe_text; optional build_daily, daily_build_archive | A; 201 Location lesen |
+| Binär-Build Retry | 1.0 build POST op retry | keine; can_be_retried als Remote-Fakt | A; erneute Build-Ressource, alte Loghistorie kann verloren gehen |
+| Build Cancel | devel build/recipe_build POST op cancel | keine; can_be_cancelled als Remote-Fakt | A; Status Cancelling/Cancelled abgleichen |
+| Recipe-Build Retry | Operation pro Ressourcentyp nochmals prüfen | can_be_retried allein beweist keine exportierte Methode | A; OFFEN |
+| Git-Import-Details | 1.0 git_repository GET code_import_link; code_import GET | date_last_successful, Importzustand und Quell-URL je Repräsentation | Ö/A; konkrete Ressource |
+| Import anstoßen | 1.0 code_import POST op requestImport | keine; dokumentierte Reviewed-/AlreadyRunning-Fehler | A; Importstatus erneut lesen |
+| Import erstellen | 1.0 dokumentierte Projekt-/Package-Operation newCodeImport | owner, branch_name, url, rcs_type, target_rcs_type | A; 201 Location; persönlicher Git-Import-Pfad noch offen |
+| PPA erstellen | 1.0 person POST op createPPA | name, description, displayname, distribution, private | A; 201 Location |
+| Paket kopieren | devel Ziel-archive POST op copyPackage | from_archive, source_name, version, to_pocket; optional from_series, to_series, include_binaries | A; asynchron, getPublishedSources am Ziel; move nicht automatisch verwenden |
+| PPA-Abhängigkeit lesen | 1.0 archive dependencies_collection_link GET | dependency-Objekt | Ö/A; Collection |
+| PPA-Abhängigkeit hinzufügen | devel archive POST op addArchiveDependency | dependency, pocket, component, pin_priority | A; Collection nachlesen |
+| PPA-Einstellungen | 1.0 archive PATCH | description, displayname; andere Felder separat prüfen | A; Ressource nachlesen |
+| Paket löschen | devel publishing record POST op requestDeletion | removal_comment | A; Status nachlesen, destruktiver Live-Test nicht genehmigt |
+| Weitere PPA-/Recipe-Lösch-, Architektur- und Serienänderungen | OFFEN | konkrete API-Operation vor Implementierung bestimmen | A; kein Web-Scraping-Fallback |
+
+## Querschnittsvertrag
+
+- Collections sind paginiert; entries und next_collection_link
+  auswerten, total_size nicht mit lokal geladenen Zeilen verwechseln.
+  Listen zunächst seitenweise, Detaildaten nur bei Bedarf. Abgebrochene
+  oder fehlerhafte Seitenfolge ist keine vollständige Liste.
+- Verweise aus API-Repräsentationen verwenden; keine URL aus Anzeigenamen
+  für Mutationen konstruieren. API-Versionen und Linkziele abgleichen.
+- Binär-Build, Recipe-Build und Veröffentlichung sind separat.
+  Buildzustände nicht auf Erfolg/Fehler reduzieren: auch wartend,
+  Abhängigkeit, Upload, Abbruch, superseded und unbekannte Zustände.
+  Rohwert erhalten; UI-Übersetzung separat.
+- Logs können fehlen oder komprimiert sein; kein automatischer Massendownload.
+  Private Logs benötigen tatsächlichen Autorisierungsweg, noch zu testen.
+- 401/403 als Auth-/Zugriffsfehler, nicht als leere Liste; 429 und 5xx
+  mit zurückhaltendem Refresh behandeln. Bei 400/409 tatsächliche
+  API-Fehlermeldung auswerten. Statuscodes sind allgemeine HTTP-
+  Behandlung, nicht pauschal versprochene Ergebnisse jeder Operation.
+- Änderungen nur nach Nutzeraktion mit vorhandenen Launchpad-Rechten.
+  Nicht autorisierte Rechte werden nicht aus UI-Feldern abgeleitet.
+  Keine automatische Wiederholung eines POST nach Timeout.
+- Webhooks für PPA-Uploads/Binärbuild-Ereignisse sind dokumentiert, benötigen
+  einen erreichbaren Empfänger. Direkter SSE-/WebSocket-Feed für die
+  native Desktop-App nicht nachgewiesen. Kein eigener Empfänger-Server;
+  begrenzte konfigurierbare Hintergrundabfragen für aktive Builds.
+
+## Windows- und OAuth-Evaluation
+
+Python 3.12 x64 als Entwicklungsbaseline; PySide6 und launchpadlib
+Versionen gemäß Architektur. Offizielle launchpadlib-Dokumentation
+beschreibt anonymous und OAuth desktop login. Ab 2.2 ist der
+anwendungsspezifische Consumer und allow_access_levels laut Changelog
+korrigiert. keyring unterstützt Windows Credential Locker; konkreter
+Backend-, Token-Roundtrip und Logout müssen real getestet werden.
+OAuth-Browserautorisierung kann unabhängig vom REST-Lesezugriff an
+der beobachteten 403-Webproblematik scheitern; früherer 401-Token-
+Austausch ist ebenfalls nicht geklärt. Keine Zugangsdaten in Diagnoseausgaben.
+
+Live-Evidenz: direkter Zugriff auf die JSON-Endpunkte des Benutzerprofils
+und der PPAs war aus dem verwendeten Web-Recherchewerkzeug nicht möglich.
+Das ist kein nachgewiesener Launchpad-HTTP-Fehler. Windows-Test steht aus.
+Keine produktiven Schreiboperationen durchgeführt.

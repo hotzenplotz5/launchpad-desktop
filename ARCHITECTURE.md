@@ -166,6 +166,26 @@ Klick aus dem API-gelieferten HTTPS-Link ohne OAuth-Credentials,
 Text/Gzip, klar gekennzeichnete maximal 2 MiB große Vorschau.
 Vollständiger Export, private Logs und echte Qt-/Live-Abnahme offen.
 
+### Verwaltungsworkflow 0.1.4
+
+operations.py erweitert den bestehenden Launchpad-Adapter um die expliziten
+Kopier-, Textänderungs- und Build-Anforderungen. Der gemeinsame Worker
+führt sie aus; keine zweite API-Implementierung. CopyRequest/CopyResult
+sind unveränderliche DTOs. Ein Copy-Auftrag referenziert eine exakte
+Published-Quellveröffentlichung. Ziel-PPA und aktive Ubuntu-Serien werden
+aus Launchpad gelesen. copyPackage mit move=False; Annahme ist kein
+Publikationsnachweis. Frische Zielabfrage und, bei ausgewählter
+Binärkopie, Vergleich der beobachteten veröffentlichten Binärsignaturen.
+Statusabruf manuell; pro Konto gehaltene Aufträge nur im Arbeitsspeicher
+der App-Sitzung. Kein automatischer Retry eines ungewissen POST.
+Rezepttext separat mit lp_save() und frischem Readback; requestBuild
+liefert die konkrete Build-Ressource und Zustand. Bei ungewissem Build-
+Ausgang Pending-Info lesen und keine automatische Wiederholung.
+Navigation links schaltet kontextbezogene Aktionen um. Keine
+Mutation bei Navigation, keine automatische Paketentfernung.
+12 isolierte Contract-Tests PASS, vollständiger Checkout-Test,
+Qt-/Windows- und Live-Schreibabnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

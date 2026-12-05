@@ -62,8 +62,21 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         list_public_recipes, list_public_builds, list_public_recipe_builds, read_public_log,
         read_recipe_details, set_recipe_target, RecipeChanged, WriteUnconfirmed,
     )
+    from .operations import read_choices, copy_package, check_copy, save_recipe_text, request_recipe_build
     try:
-        if mode == "recipe_details":
+        if mode == "copy_choices":
+            data = (target, read_choices(account, cancelled))
+        elif mode == "build_choices":
+            data = (target, read_choices(account, cancelled))
+        elif mode == "copy_package":
+            data = copy_package(account, target, cancelled)
+        elif mode == "check_copy":
+            data = check_copy(account, target, cancelled)
+        elif mode == "recipe_text":
+            data = save_recipe_text(account, target, cancelled)
+        elif mode == "request_build":
+            data = request_recipe_build(account, target, cancelled)
+        elif mode == "recipe_details":
             data = read_recipe_details(account, target, cancelled)
         elif mode == "recipe_save":
             data = (target[0], set_recipe_target(account, target, cancelled))
@@ -78,15 +91,18 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         else:
             raise ValueError("Unknown detail mode")
         if not cancelled.is_set():
-            kind = {"log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved"}.get(mode, "detail")
+            kind = {"log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
+                    "copy_choices": "copy_choices", "build_choices": "build_choices",
+                    "copy_package": "copy_result", "check_copy": "copy_result",
+                    "recipe_text": "text_saved", "request_build": "build_requested"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return
     except RecipeChanged:
-        publish("source_error", "Rezept wurde inzwischen geändert. Bitte Details erneut laden.")
+        publish("source_error", "Remote-Daten wurden inzwischen geändert. Bitte Details erneut laden.")
     except WriteUnconfirmed as exc:
         reason = " · " + error_summary(exc.__cause__) if exc.__cause__ else ""
-        publish("source_error", "Änderung nicht bestätigt. Rezeptziel neu laden; nicht blind erneut speichern." + reason)
+        publish("source_error", "Änderung nicht bestätigt. Remote-Status neu laden; nicht blind erneut ausführen." + reason)
     except Exception as exc:
         if not cancelled.is_set():
             publish("source_error", "Abfrage fehlgeschlagen: " + error_summary(exc))

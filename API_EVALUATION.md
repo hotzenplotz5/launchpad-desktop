@@ -161,3 +161,20 @@ Keine produktiven Schreiboperationen durchgeführt.
   bleiben NOT_VERIFIED. Qt-Version/Startausgabe noch nicht vorgelegt.
 - Öffentliche UI kann unabhängig davon umgesetzt werden; produktive
   OAuth-Integration erst mit separatem Credential-Store-Nachweis.
+
+## Erste native Windows-Abnahme und Source-Package-Slice (2026-12-05)
+
+Maintainer-Screenshot: Launchpad Desktop 0.1.0 zeigt beide öffentlichen
+PPAs und einen Live-Zeitstempel. Windows-UI-Start und produktiver öffentlicher
+PPA-Abruf bestätigt; keine Aussage über Offline-Verhalten oder Token-Reuse.
+
+0.1.1 verwendet die dokumentierten devel-Methoden person.getPPAByName
+und archive.getPublishedSources(status=Published). Felder der Source-
+Publishing-Ressource: source_package_name, source_package_version,
+distro_series_link, pocket, status. lazr.restfulclient Collection-Slicing
+für jeweils 50 Einträge plus Lookahead. Die Serie wird aus dem API-Link
+abgeleitet, ohne pro Zeile eine zusätzliche Anfrage auszulösen.
+Quellen: https://api.launchpad.net/devel.html und
+https://documentation.ubuntu.com/launchpad-lazrrestfulclient/collections.html
+Unit-/Contract-Tests mit Test-Transport erfolgreich; Windows-Live-Test
+für diese neue Operation noch offen. Keine Mutation.

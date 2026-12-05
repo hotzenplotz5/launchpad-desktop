@@ -257,3 +257,24 @@ Binärpakete; exakte self_link/Archiv/Serie/Version/Pocket-Prüfung vor POST,
 danach Status und vorgemerkte Entfernung frisch lesen. Keine automatische
 Löschung. 8 isolierte Tests erfolgreich; echte neue Windows-/Live-Aufrufe
 und Gesamtregression offen. Kein produktiver Write durch Agenten.
+
+## 0.1.6 – Dashboard, Retry/Cancel und Log-Export (2026-12-05)
+
+Aktuell geprüfte devel-Dokumentation:
+https://api.launchpad.net/devel.html#archive,
+https://api.launchpad.net/devel.html#build und
+https://api.launchpad.net/devel.html#source_package_recipe_build.
+Archive.getBuildCounters(include_needsbuild=True) dokumentiert total,
+pending, failed, succeeded und superseded. Die Gruppen enthalten nicht
+notwendig alle Übergangszustände; fehlende Werte werden nicht als 0
+interpretiert. getBuildRecords liefert separate paginierte Binär-Builds.
+Sowohl build als auch source_package_recipe_build exportieren retry
+und cancel sowie can_be_retried/can_be_cancelled. Retry setzt den
+Build zurück, dabei kann alte Historie verloren gehen; cancel kann
+zunächst Cancelling build ergeben. Frischer Readback bestätigt nur
+beobachteten Zustand, nicht einen zukünftigen erfolgreichen Build.
+Build-ID und Resource-Typ aus API-Ressource, keine konstruierte URL.
+Öffentliche Log-URLs werden ohne OAuth über den vorhandenen HTTPS-
+Decoder geladen, Vorschau begrenzt, Export vollständig in Datei.
+12 fokussierte Tests mit exakten Git-Blobs PASS; neue produktive
+Live-Aufrufe und Qt/Windows-Runtime noch NOT_VERIFIED.

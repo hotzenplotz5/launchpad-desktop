@@ -319,3 +319,19 @@ Contents Read für Branch-Liste. Zugriff nur auf freigegebene Repositories.
 GitHub-Version 2022-11-28; per_page=50, page und Link rel=next. Kein
 Token auf öffentliche Abfrage, kein Authorization-Header bei Redirect.
 10 fokussierte isolierte Tests PASS; echte Live- und Windows-Abnahme offen.
+
+## 0.1.9 – GitHub Repository-Verwaltung (2026-12-05)
+
+Offizielle REST-Referenz https://docs.github.com/en/rest/repos/repos
+und https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens.
+PATCH /repos/{owner}/{repo} mit description (Administration write).
+POST /user/repos mit name, description, private, auto_init
+(Administration write; weitere von GitHub angebotene Berechtigungssets
+sind nicht Voraussetzung dieses Clients). Fine-grained PAT muss für
+das Ziel die erforderlichen Freigaben haben. GET /user zur Identitäts-
+prüfung, GET /repos/{owner}/{repo} zur Prüfung des Ausgangswerts bzw.
+sichtbarer Namenskonflikte; PATCH/POST-Antwort als bestätigte Ressource.
+Keine automatische Wiederholung bei ungewisser Antwort. Kein GitHub-Write
+als Nebeneffekt von Launchpad. 18 fokussierte Tests PASS (8 neu).
+Öffentliche GitHub-Liste 0.1.8 auf Windows bestätigt (13 Einträge);
+private Anmeldung und neue Schreiboperationen noch NOT_VERIFIED.

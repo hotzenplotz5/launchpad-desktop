@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.14 – GitHub Actions mit manuellen Befehlen.
+Aktueller Entwicklungsstand: 0.1.15 – vollständiger Actions-Job-Log-Export.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -188,6 +188,16 @@ Befehl erneut geprüft; Annahme ist kein Abschluss. Für Schreibbefehle ist
 Actions: Write erforderlich. Älterer Versuch öffnet die Jobs eines
 gewählten historischen Versuchs. 8 isolierte Befehls-Tests PASS; UI,
 Transportintegration, vollständige Regression und Live-Writes offen.
+
+## Vollständiger GitHub-Job-Log (0.1.15)
+
+Job-Log anzeigen → Vollständigen Log exportieren … speichert den gesamten
+Log des geöffneten Jobs, unabhängig von der 2-MiB-Vorschau. Zielpfad ist
+explizit wählbar. Export streamt in eine temporäre Datei und ersetzt das
+Ziel erst nach vollständiger Übertragung. Fehler, Abbruch oder eine
+abweichende deklarierte Länge erhalten vorhandene Zieldateien. Private
+Logs werden nicht automatisch persistiert. Fünf isolierte Exporttests
+PASS; Qt- und Windows-/Live-Abnahme bleiben offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

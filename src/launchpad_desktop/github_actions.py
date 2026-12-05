@@ -1,4 +1,5 @@
 """Read GitHub Actions through the existing account-scoped REST adapter."""
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
@@ -76,7 +77,8 @@ def actions_page(kind, target, offset, cancelled):
     return DetailPage(repository + " · " + title, headers, tuple(rows), offset, more, note)
 
 
-def read_job_log(target, cancelled):
+@contextmanager
+def _open_job_log(target, cancelled):
     account, repository, job = target
     _check(cancelled)
     token = _github_token(account) if account else None
@@ -88,7 +90,45 @@ def read_job_log(target, cancelled):
     with urlopen(request, timeout=30) as response:
         if urlsplit(response.geturl()).scheme != "https" or response.headers.get_content_type() == "text/html":
             raise ValueError("Expected HTTPS job log")
+        yield response
+
+
+def read_job_log(target, cancelled):
+    with _open_job_log(target, cancelled) as response:
         data = response.read(LOG_PREVIEW_BYTES + 1)
     _check(cancelled)
     return LogPreview(data[:LOG_PREVIEW_BYTES].decode("utf-8", errors="replace"),
                       len(data) > LOG_PREVIEW_BYTES)
+
+
+def export_job_log(target, destination, cancelled):
+    """Stream the full job log without persisting an implicit private cache."""
+    from pathlib import Path
+    from tempfile import NamedTemporaryFile
+    import os
+
+    _check(cancelled)
+    destination = Path(destination)
+    temporary = None
+    size = 0
+    try:
+        with _open_job_log(target, cancelled) as response:
+            expected = response.headers.get("Content-Length")
+            with NamedTemporaryFile(dir=destination.parent, prefix=".github-job-log-",
+                                    delete=False) as output:
+                temporary = Path(output.name)
+                while True:
+                    _check(cancelled)
+                    chunk = response.read(64 * 1024)
+                    if not chunk:
+                        break
+                    output.write(chunk)
+                    size += len(chunk)
+            if isinstance(expected, str) and expected.isdecimal() and size != int(expected):
+                raise OSError("Incomplete job log response")
+        _check(cancelled)
+        os.replace(temporary, destination)
+        return str(destination), size
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)

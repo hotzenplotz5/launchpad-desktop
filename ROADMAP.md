@@ -598,6 +598,23 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: vollständiger Actions-Log-Export, Zuordnung von Launchpad-
   Binär-Builds/Veröffentlichungen, übrige LPD.6-Punkte.
 
+### LPD.6 – Actions-Job-Log-Export (0.1.15)
+
+- Vollständiger Log eines explizit geöffneten Jobs als Datei, gemeinsamer
+  autorisierter Downloadpfad für Vorschau und Export. Stream 64 KiB,
+  Prüfung der deklarierten Content-Length, atomarer Zielersatz und
+  Aufräumen bei Fehler/Abbruch. Kein automatischer privater Log-Cache.
+- GitHub-Log-Dialog wird bei Kontowechsel, neuer GitHub-Anmeldung oder
+  lokaler GitHub-Abmeldung geschlossen. Exportziel und Job bleiben an
+  die ursprüngliche Dialogauswahl gebunden.
+- UNIT/CONTRACT=PASS: 5 isolierte Exporttests mit Mock-Transport und
+  tatsächlichen lokalen Dateien; Git-Blobs github_actions.py 155dfb4 und
+  test_actions_log_export.py e616e64. Befehls-Tests aus 0.1.14 erneut
+  8/8 PASS im gleichen Harness. Vollständige Regression, Qt,
+  WINDOWS-RUNTIME und LIVE-GITHUB weiterhin NOT_VERIFIED.
+- Offen: projektrelevante Binär-Build-/Publishing-Zuordnung, übrige
+  LPD.6-Punkte und Abnahme der Actions-Integration.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

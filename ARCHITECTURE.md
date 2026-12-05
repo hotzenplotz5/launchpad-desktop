@@ -339,6 +339,16 @@ und HTTP-Annahme bleiben getrennt, kein automatisches Wiederholen.
 UI verwendet die bestehende Schreibauftragslogik und zeigt Rückmeldung.
 8 isolierte Tests PASS; Transportintegration und Qt noch nicht geprüft.
 
+### Actions-Job-Log-Export 0.1.15
+
+Vorschau und vollständiger Export verwenden denselben account-scoped
+Job-Log-Download in github_actions.py. Export streamt die unveränderten
+Bytes mit 64-KiB-Leseoperationen und prüft bei vorhandener numerischer
+Content-Length die Länge. Temporäre Datei im Zielverzeichnis und atomarer
+Ersatz nach Erfolg; kein stiller Teil-Export. Dialog hält Job-ID und Konto,
+Export läuft im bestehenden Worker; Konto-/Loginwechsel schließt den
+GitHub-Log-Dialog. 5 isolierte Dateitests PASS, Qt-/Live-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

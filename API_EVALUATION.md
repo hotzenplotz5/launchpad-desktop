@@ -391,3 +391,13 @@ Actions: Write und bestehende Nutzeridentität; Readback über GET Run.
 409/422 sind keine erfolgreiche Mutation. Keine Aussage über Abschluss
 nur aufgrund von 2xx. Keine produktive Mutation durch den Agenten.
 8 isolierte Befehls-Tests PASS; reale Transport- und Live-Verträge offen.
+
+
+## 0.1.15 – vollständiger Actions-Job-Log (2026-12-05)
+
+Derselbe dokumentierte GET .../actions/jobs/{job_id}/logs wie 0.1.13,
+frische temporäre Download-Weiterleitung, kein Bearer-Header am
+weitergeleiteten Request. Vollständiger Byte-Stream statt Vorschau.
+Numerische Content-Length muss bei vorhandener Angabe übereinstimmen;
+atomare Dateioperation bei erfolgreichem Abschluss. 5 isolierte Tests
+mit Mock-HTTP und lokalen Dateien PASS, Live-Export noch NOT_VERIFIED.

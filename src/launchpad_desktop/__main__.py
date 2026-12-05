@@ -102,6 +102,7 @@ class MainWindow(QMainWindow):
         self.build_backoff = 1
         self.detail_offset = 0
         self.detail_has_next = False
+        self.github_log_dialog = None
         self.setWindowTitle(f"Launchpad Desktop {__version__}")
         self.resize(1160, 800)
 
@@ -398,6 +399,8 @@ class MainWindow(QMainWindow):
             return  # Coalesce duplicate refreshes, keep the UI responsive.
         self.generation += 1
         if account != self.active_account:
+            if self.github_log_dialog is not None:
+                self.github_log_dialog.close()
             self.table.setRowCount(0)
             self.count.setText("Noch keine Daten für dieses Konto geladen")
         if account != self.active_account:
@@ -1336,6 +1339,8 @@ class MainWindow(QMainWindow):
             "Nur lokal eingeben, nicht in Chat oder Git. Zugriff auf gewünschte Repositories wählen.",
             QLineEdit.EchoMode.Password)
         if ok and token.strip():
+            if self.github_log_dialog is not None:
+                self.github_log_dialog.close()
             self.github_owner.setText(owner)
             self.settings.setValue("github_owner", owner)
             self.enqueue_detail("github_connect", (owner, token.strip()))
@@ -1349,6 +1354,8 @@ class MainWindow(QMainWindow):
             target = self.detail_query[1]
             owner = target[0] if isinstance(target, tuple) else target
         if owner:
+            if self.github_log_dialog is not None:
+                self.github_log_dialog.close()
             self.clear_details()
             self.github_owner.setText(owner)
             self.set_view("github_repositories")
@@ -1638,9 +1645,15 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText(row.log_url)
         self.status.setText("Log-Link kopiert.")
 
-    def show_log(self, url, preview, export_allowed=True):
+    def show_log(self, url, preview, github_target=None):
         dialog = QDialog(self)
-        dialog.setWindowTitle("Launchpad Build-Log" if export_allowed else "GitHub Actions · Job-Log")
+        if github_target is not None:
+            if self.github_log_dialog is not None:
+                self.github_log_dialog.close()
+            self.github_log_dialog = dialog
+            dialog.finished.connect(lambda: setattr(self, "github_log_dialog", None)
+                                    if self.github_log_dialog is dialog else None)
+        dialog.setWindowTitle("GitHub Actions · Job-Log" if github_target is not None else "Launchpad Build-Log")
         dialog.resize(1000, 700)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Vorschau begrenzt auf 2 MiB" if preview.truncated else "Vollständiger geladener Log"))
@@ -1675,12 +1688,15 @@ class MainWindow(QMainWindow):
         layout.addWidget(copy_button)
         export = QPushButton("Vollständigen Log exportieren …")
         def export_log():
-            path, _ = QFileDialog.getSaveFileName(dialog, "Vollständigen Log speichern", "build.log", "Log (*.log);;Alle Dateien (*)")
+            filename = f"github-job-{github_target[2]}.log" if github_target is not None else "build.log"
+            path, _ = QFileDialog.getSaveFileName(dialog, "Vollständigen Log speichern", filename, "Log (*.log);;Alle Dateien (*)")
             if path:
-                self.enqueue_detail("export_log", (url, path))
+                if github_target is not None:
+                    self.enqueue_detail("github_job_log_export", (github_target, path))
+                else:
+                    self.enqueue_detail("export_log", (url, path))
         export.clicked.connect(export_log)
         layout.addWidget(export)
-        export.setVisible(export_allowed)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.show()
 
@@ -1867,7 +1883,7 @@ class MainWindow(QMainWindow):
             self.status.setText(str(data))
             if self.job is not None and self.job.mode == "recipes" and not self.detail_rows:
                 self.detail_title.setText("Rezepte konnten nicht geladen werden · Rezepte aktualisieren")
-            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect", "github_dispatch", "github_run_command"):
+            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect", "github_dispatch", "github_run_command", "github_job_log_export"):
                 QMessageBox.warning(self, "GitHub-Vorgang fehlgeschlagen", str(data))
             return
         if kind == "build_details":
@@ -1889,6 +1905,10 @@ class MainWindow(QMainWindow):
             self.detail_rows = tuple(rows)
             self.status.setText("Build-Zustand von Launchpad bestätigt: " + data.state)
             return
+        if kind == "github_job_log_exported":
+            self.status.setText(f"Vollständiger GitHub-Job-Log gespeichert: {data[0]} · {data[1]} Bytes")
+            QMessageBox.information(self, "GitHub-Log gespeichert", self.status.text())
+            return
         if kind == "log_exported":
             self.status.setText(f"Vollständiger Log gespeichert: {data[0]} · {data[1]} Bytes")
             return
@@ -1897,7 +1917,8 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "GitHub Actions", data)
             return
         if kind == "github_job_log":
-            self.show_log("", data, export_allowed=False)
+            target, preview = data
+            self.show_log("", preview, github_target=target)
             self.status.setText("GitHub-Job-Log geladen.")
             return
         if kind == "log":

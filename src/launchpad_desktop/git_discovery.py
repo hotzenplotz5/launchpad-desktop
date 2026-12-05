@@ -46,7 +46,7 @@ class GitHubAccountMismatch(Exception):
     pass
 
 
-def _github_get(path, cancelled, params=None, token=None, *, method="GET", body=None):
+def _github_get(path, cancelled, params=None, token=None, *, method="GET", body=None, accepted_statuses=None):
     """Fixed GitHub API origin. Bearer header is never copied to redirects."""
     _check(cancelled)
     url = "https://api.github.com" + path
@@ -60,7 +60,13 @@ def _github_get(path, cancelled, params=None, token=None, *, method="GET", body=
     if token:
         request.add_unredirected_header("Authorization", "Bearer " + token)
     with urlopen(request, timeout=30) as response:
-        values = json.load(response)
+        if accepted_statuses is not None:
+            # Commands may return an empty body; never treat a redirected GET as acceptance.
+            if response.geturl() != url or response.status not in accepted_statuses:
+                raise WriteUnconfirmed()
+            values = response.status
+        else:
+            values = json.load(response)
         next_page = any('rel="next"' in entry for entry in response.headers.get("Link", "").split(","))
     _check(cancelled)
     return values, next_page

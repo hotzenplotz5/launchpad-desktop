@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.13 – GitHub Actions lesend integriert.
+Aktueller Entwicklungsstand: 0.1.14 – GitHub Actions mit manuellen Befehlen.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -176,6 +176,18 @@ für angemeldeten Zugriff muss der PAT Actions: Read für das Repository
 enthalten. Keine automatischen Schreiboperationen oder Log-Persistenz.
 6 isolierte Adaptertests PASS; Qt-, Windows- und Live-Abnahme offen.
 Dispatch, Retry/Cancel und vollständiger Actions-Log-Export folgen.
+
+## GitHub-Actions-Befehle (0.1.14)
+
+Workflow markieren und Workflow starten wählen. Branch oder Tag eingeben;
+optionale Inputs als JSON-Objekt, z. B. {} für Standardwerte. GitHub entscheidet,
+ob der Workflow workflow_dispatch unterstützt. In der Run-Liste startet
+Run-Aktion für abgeschlossene Runs die Wiederholung fehlgeschlagener Jobs,
+für nicht abgeschlossene Runs den Abbruch. Ziel und Versuch werden vor dem
+Befehl erneut geprüft; Annahme ist kein Abschluss. Für Schreibbefehle ist
+Actions: Write erforderlich. Älterer Versuch öffnet die Jobs eines
+gewählten historischen Versuchs. 8 isolierte Befehls-Tests PASS; UI,
+Transportintegration, vollständige Regression und Live-Writes offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

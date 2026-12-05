@@ -1,5 +1,6 @@
 """Native composition root and first real PPA workflow."""
 import sys
+import json
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -302,6 +303,12 @@ class MainWindow(QMainWindow):
         self.actions_next = QPushButton("Runs anzeigen")
         self.actions_next.clicked.connect(self.open_actions_selection)
         row_actions.addWidget(self.actions_next)
+        self.actions_command = QPushButton("Workflow starten")
+        self.actions_command.clicked.connect(self.open_actions_command)
+        row_actions.addWidget(self.actions_command)
+        self.actions_attempt = QPushButton("Älterer Versuch")
+        self.actions_attempt.clicked.connect(self.open_actions_attempt)
+        row_actions.addWidget(self.actions_attempt)
         self.actions_back = QPushButton("Eine Ebene zurück")
         self.actions_back.clicked.connect(self.back_actions)
         row_actions.addWidget(self.actions_back)
@@ -493,6 +500,9 @@ class MainWindow(QMainWindow):
         self.github_actions.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.actions_next.setVisible(actions and action_kind in ("workflows", "runs"))
         self.actions_next.setText("Runs anzeigen" if action_kind == "workflows" else "Jobs anzeigen")
+        self.actions_command.setVisible(actions and action_kind in ("workflows", "runs"))
+        self.actions_command.setText("Workflow starten" if action_kind == "workflows" else "Run-Aktion")
+        self.actions_attempt.setVisible(actions and action_kind == "runs")
         self.actions_back.setVisible(actions)
         self.actions_refresh.setVisible(actions)
         self.actions_steps.setVisible(actions and action_kind == "jobs")
@@ -581,7 +591,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create")
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -1100,6 +1110,82 @@ class MainWindow(QMainWindow):
             self.request_detail(mode.removesuffix("_workflows") + "_runs", (*target, row.action_id), 0)
         elif mode.endswith("_runs"):
             self.request_detail(mode.removesuffix("_runs") + "_jobs", (*target, row.action_id, row.action_attempt), 0)
+
+    @Slot()
+    def open_actions_command(self):
+        if self.write_in_progress() or not self.detail_query:
+            return
+        row = self.selected_detail()
+        if row is None or not row.action_id:
+            self.status.setText("Bitte einen Workflow oder Run auswählen.")
+            return
+        mode, target = self.detail_query[:2]
+        if not mode.startswith("github_"):
+            return
+        repository = target[1]
+        owner = target[0] or repository.split("/", 1)[0]
+        if mode.endswith("_workflows"):
+            dialog = QDialog(self)
+            dialog.setWindowTitle("GitHub-Workflow starten")
+            dialog.resize(520, 360)
+            layout = QVBoxLayout(dialog)
+            label = QLabel(repository + " · " + row.cells[0] + " · Actions: Write erforderlich")
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setWordWrap(True)
+            layout.addWidget(label)
+            layout.addWidget(QLabel("Branch oder Tag"))
+            ref = QLineEdit()
+            ref.setPlaceholderText("z. B. main")
+            layout.addWidget(ref)
+            layout.addWidget(QLabel("Optionale Workflow-Inputs als JSON-Objekt ({} für Standardwerte)"))
+            inputs = QPlainTextEdit("{}")
+            layout.addWidget(inputs, 1)
+            error = QLabel()
+            error.setWordWrap(True)
+            layout.addWidget(error)
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+            start = buttons.addButton("Workflow starten", QDialogButtonBox.ButtonRole.AcceptRole)
+            def validate():
+                try:
+                    value = json.loads(inputs.toPlainText())
+                    valid = isinstance(value, dict) and all(type(v) in (str, bool, int, float) for v in value.values())
+                except ValueError:
+                    valid = False
+                error.setText("" if valid else "Ein JSON-Objekt mit Text-, Zahlen- oder Wahrheitswerten eingeben.")
+                start.setEnabled(bool(ref.text().strip()) and valid)
+            ref.textChanged.connect(validate)
+            inputs.textChanged.connect(validate)
+            validate()
+            buttons.accepted.connect(dialog.accept)
+            buttons.rejected.connect(dialog.reject)
+            layout.addWidget(buttons)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.enqueue_detail("github_dispatch", (owner, repository, row.action_id,
+                                    ref.text().strip(), json.loads(inputs.toPlainText())))
+        elif mode.endswith("_runs"):
+            status, conclusion = row.cells[4:6]
+            label = "Fehlgeschlagene Jobs wiederholen" if status == "completed" else "Run abbrechen"
+            command = "rerun-failed-jobs" if status == "completed" else "cancel"
+            answer = QMessageBox.question(self, label,
+                repository + " · Run " + str(row.action_id) + " · Versuch " + str(row.action_attempt) +
+                "\n" + row.cells[0] + "\n" + label + "?")
+            if answer == QMessageBox.StandardButton.Yes:
+                self.enqueue_detail("github_run_command", (owner, repository, target[2], row.action_id,
+                                    row.action_attempt, status, conclusion, command))
+
+    @Slot()
+    def open_actions_attempt(self):
+        if not self.detail_query or not self.detail_query[0].endswith("_runs"):
+            return
+        row = self.selected_detail()
+        if row is None or row.action_attempt < 1:
+            self.status.setText("Bitte einen Run auswählen.")
+            return
+        attempt, ok = QInputDialog.getInt(self, "Run-Versuch", "Ausführungsversuch",
+                                          row.action_attempt, 1, row.action_attempt)
+        if ok:
+            mode, target = self.detail_query[:2]
+            self.request_detail(mode.removesuffix("_runs") + "_jobs", (*target, row.action_id, attempt), 0)
 
     @Slot()
     def back_actions(self):
@@ -1781,7 +1867,7 @@ class MainWindow(QMainWindow):
             self.status.setText(str(data))
             if self.job is not None and self.job.mode == "recipes" and not self.detail_rows:
                 self.detail_title.setText("Rezepte konnten nicht geladen werden · Rezepte aktualisieren")
-            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect"):
+            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect", "github_dispatch", "github_run_command"):
                 QMessageBox.warning(self, "GitHub-Vorgang fehlgeschlagen", str(data))
             return
         if kind == "build_details":
@@ -1805,6 +1891,10 @@ class MainWindow(QMainWindow):
             return
         if kind == "log_exported":
             self.status.setText(f"Vollständiger Log gespeichert: {data[0]} · {data[1]} Bytes")
+            return
+        if kind == "github_action_accepted":
+            self.status.setText(data)
+            QMessageBox.information(self, "GitHub Actions", data)
             return
         if kind == "github_job_log":
             self.show_log("", data, export_allowed=False)

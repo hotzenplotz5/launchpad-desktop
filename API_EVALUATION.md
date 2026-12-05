@@ -377,3 +377,17 @@ Fine-grained PAT Actions: Read für freigegebene private Repositories.
 Keine Annahme eines Launchpad-Build-Commits aus GitHub-Run-HEAD.
 6 isolierte Mock-Tests PASS, neue Live-Abfragen nicht bestätigt.
 Dispatch, Retry/Cancel und vollständiger Actions-Log-Export offen.
+
+
+## 0.1.14 – Actions-Befehle (2026-12-05)
+
+Offizielle REST-Dokumentation: https://docs.github.com/en/rest/actions/workflows?apiVersion=2022-11-28
+und https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28.
+POST .../actions/workflows/{workflow_id}/dispatches mit ref und optionalen
+inputs (204 leer, 200 mit Run-Details laut aktueller Referenz). Die App
+setzt return_run_details nicht voraus; keine Zuordnung über ähnliche Runs.
+POST .../actions/runs/{run_id}/rerun-failed-jobs (201) und /cancel (202).
+Actions: Write und bestehende Nutzeridentität; Readback über GET Run.
+409/422 sind keine erfolgreiche Mutation. Keine Aussage über Abschluss
+nur aufgrund von 2xx. Keine produktive Mutation durch den Agenten.
+8 isolierte Befehls-Tests PASS; reale Transport- und Live-Verträge offen.

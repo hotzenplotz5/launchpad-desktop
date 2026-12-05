@@ -580,6 +580,24 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: Actions-Dispatch/Retry/Cancel, vollständiger Actions-Log-Export,
   projektrelevante Build-/Publishing-Zuordnung und übrige LPD.6-Punkte.
 
+### LPD.6 – GitHub Actions Befehle (0.1.14)
+
+- Expliziter Workflow-Dispatch mit Branch/Tag und optionalen JSON-Inputs;
+  serverseitige Unterstützung von workflow_dispatch und Berechtigungen
+  bleiben autoritativ. Run-Aktion für Wiederholung fehlgeschlagener Jobs
+  und regulären Abbruch; keine Force-Cancel-Funktion. Ältere Run-Versuche
+  explizit auswählbar. Bestehende PAT-Anmeldung mit Actions: Write.
+- Identitäts- und Zustandsprüfung vor POST, einmaliger Aufruf, HTTP-
+  Annahme vom tatsächlichen Run-Zustand getrennt. Leere Erfolgsantworten
+  werden vom bestehenden Transport unterstützt. Readback bei Run-Befehlen,
+  ungewisse Ergebnisse nicht wiederholen. Keine produktive Testmutation.
+- UNIT/CONTRACT=PASS: 8 isolierte Befehls-Tests mit Mock-Transport und
+  Adapter-Harness, Git-Blobs actions_commands.py c5c9340 und
+  test_actions_commands.py 11dcd5c. Neue Transportintegration, Qt,
+  Gesamtregression und Windows-/Live-Abnahme NOT_VERIFIED.
+- Offen: vollständiger Actions-Log-Export, Zuordnung von Launchpad-
+  Binär-Builds/Veröffentlichungen, übrige LPD.6-Punkte.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

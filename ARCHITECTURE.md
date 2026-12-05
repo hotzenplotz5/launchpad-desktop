@@ -328,6 +328,17 @@ Textvorschau bis 2 MiB; Authorization ist nicht redirectbar. Keine
 Log-Persistenz, kein Export über den Launchpad-Logpfad, kein Write.
 6 isolierte Adaptertests PASS; Qt-/Windows-/Live-Abnahme offen.
 
+### Actions-Befehle 0.1.14
+
+actions_commands.py kapselt Dispatch, Retry fehlgeschlagener Jobs und
+regulären Cancel im vorhandenen Worker. Der bestehende GitHub-Transport
+kann explizit erwartete HTTP-Statuscodes ohne JSON-Body zurückgeben;
+abweichende Antwort/Redirect ist kein bestätigter Auftrag. Vor Run-POST
+werden ID, Workflow, Versuch, Status und Ergebnis erneut geprüft. Readback
+und HTTP-Annahme bleiben getrennt, kein automatisches Wiederholen.
+UI verwendet die bestehende Schreibauftragslogik und zeigt Rückmeldung.
+8 isolierte Tests PASS; Transportintegration und Qt noch nicht geprüft.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

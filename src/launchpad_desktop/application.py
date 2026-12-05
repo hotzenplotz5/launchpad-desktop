@@ -75,6 +75,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "github_jobs", "github_private_jobs"):
             from .github_actions import actions_page
             data = actions_page(mode.rsplit("_", 1)[1], target, offset, cancelled)
+        elif mode in ("github_dispatch", "github_run_command"):
+            from .actions_commands import dispatch_workflow, change_run
+            data = (dispatch_workflow if mode == "github_dispatch" else change_run)(target, cancelled)
         elif mode == "github_job_log":
             from .github_actions import read_job_log
             data = read_job_log(target, cancelled)
@@ -187,7 +190,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "request_import": "import_requested", "create_import": "import_created",
                     "github_connect": "github_connected", "github_disconnect": "github_disconnected",
                     "github_description": "github_description_saved", "github_create": "github_repository_created",
-                    "github_job_log": "github_job_log"}.get(mode, "detail")
+                    "github_job_log": "github_job_log", "github_dispatch": "github_action_accepted",
+                    "github_run_command": "github_action_accepted"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return
@@ -216,12 +220,16 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     message += " · Token-Berechtigungen, Repository-Freigabe oder API-Limit prüfen."
                     if mode in ("github_description", "github_create"):
                         message += " Administration: Read and write erforderlich."
+                    elif mode in ("github_dispatch", "github_run_command"):
+                        message += " Actions: Write für dieses Repository prüfen."
                     elif mode.endswith(("_workflows", "_runs", "_jobs")) or mode == "github_job_log":
                         message += " Actions: Read für dieses Repository prüfen."
                 elif status == 404:
                     message += " · Repository nicht gefunden oder für diesen Token nicht freigegeben."
                 elif status == 422:
-                    message += " · GitHub hat die Eingaben abgelehnt. Name oder Beschreibung prüfen."
+                    message += (" · GitHub hat die Eingaben abgelehnt. Workflow-Ref und Inputs bzw. Run-Zustand prüfen."
+                                if mode in ("github_dispatch", "github_run_command") else
+                                " · GitHub hat die Eingaben abgelehnt. Name oder Beschreibung prüfen.")
                 elif status == 429:
                     message += " · API-Limit erreicht."
             publish("source_error", message)

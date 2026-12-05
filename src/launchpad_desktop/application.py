@@ -195,7 +195,23 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         publish("source_error", "Änderung nicht bestätigt. Remote-Status neu laden; nicht blind erneut ausführen." + reason)
     except Exception as exc:
         if not cancelled.is_set():
-            publish("source_error", "Abfrage fehlgeschlagen: " + error_summary(exc))
+            message = "Abfrage fehlgeschlagen: " + error_summary(exc)
+            if mode.startswith("github_"):
+                status = getattr(exc, "code", None)
+                message = "GitHub-Vorgang fehlgeschlagen: " + error_summary(exc)
+                if status == 401:
+                    message += " · Token ungültig oder abgelaufen. GitHub erneut verbinden."
+                elif status == 403:
+                    message += " · Token-Berechtigungen, Repository-Freigabe oder API-Limit prüfen."
+                    if mode in ("github_description", "github_create"):
+                        message += " Administration: Read and write erforderlich."
+                elif status == 404:
+                    message += " · Repository nicht gefunden oder für diesen Token nicht freigegeben."
+                elif status == 422:
+                    message += " · GitHub hat die Eingaben abgelehnt. Name oder Beschreibung prüfen."
+                elif status == 429:
+                    message += " · API-Limit erreicht."
+            publish("source_error", message)
 
 
 def account_action(mode, account, cancelled, publish):

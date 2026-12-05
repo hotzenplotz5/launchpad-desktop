@@ -299,3 +299,23 @@ project.newCodeImport(owner, branch_name, url, rcs_type=Git,
 target_rcs_type=Git) liefert code_import. Readback über dokumentierten
 Repository-Pfad und code_import_link; kein Nachweis erfolgreicher Ausführung.
 14 isolierte Tests PASS; Live-Aufrufe, Qt und Gesamtregression offen.
+
+## 0.1.8 – Kontobezogene Git-Projekte und GitHub (2026-12-05)
+
+Launchpad devel: https://api.launchpad.net/devel.html#person und
+https://api.launchpad.net/devel.html#git_repositories.
+Person.getOwnedProjects() liefert Projekte des Kontos bzw. seiner Teams.
+getRepositories(target=person) liefert persönliche Git-Repositories,
+getRepositories(target=project) die Repositories des jeweiligen Projekts.
+Keine allgemeine owner-weite Repository-API behauptet.
+GitHub: https://docs.github.com/en/rest/repos/repos,
+https://docs.github.com/en/rest/branches/branches,
+https://docs.github.com/en/rest/users/users.
+GET /users/{username}/repos (type=owner) öffentlich, GET /user/repos
+(affiliation=owner, visibility=all) mit optionalem PAT; GET /user
+prüft Identität. GET /repos/{owner}/{repo}/branches liefert Branch-HEAD
+und protected. Fine-grained PAT: Metadata Read für Repo-Liste,
+Contents Read für Branch-Liste. Zugriff nur auf freigegebene Repositories.
+GitHub-Version 2022-11-28; per_page=50, page und Link rel=next. Kein
+Token auf öffentliche Abfrage, kein Authorization-Header bei Redirect.
+10 fokussierte isolierte Tests PASS; echte Live- und Windows-Abnahme offen.

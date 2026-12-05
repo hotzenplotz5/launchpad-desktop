@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.4 – Seitennavigation, Paketkopie, Rezepttext und manuelle Builds.
+Aktueller Entwicklungsstand: 0.1.5 – Binärpakete, persistente Kopieraufträge und Publikationsvergleich.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -45,13 +45,31 @@ Links PPAs / Pakete auswählen, gewünschte PPA und Published-Quellpaket
 markieren, dann Paket kopieren. Ziel-PPA und Serie explizit wählen;
 Binärpakete optional. Die Quelle bleibt unverändert. Kopierstatus prüfen
 fragt die Zielpublikation und ggf. die beobachteten Binärpakete ab.
-Aufträge werden nur während der App-Sitzung pro Konto gehalten.
+Neue Aufträge werden ab 0.1.5 pro Konto lokal in SQLite gespeichert.
 Ein angenommener Auftrag ist noch kein veröffentlichtes Paket.
 In Rezepte kann der Rezepttext separat vom Daily-Ziel gespeichert oder
 über Build anfordern ein Build für ein gewähltes PPA und eine gewählte
 Ubuntu-Serie ausgelöst werden. Keine automatische Mutation.
 Der angemeldete Schreibzugriff, neue Qt-Navigation und Live-Operationen
 sind auf Windows noch nicht abgenommen. 12 neue isolierte Tests PASS.
+
+## Binärpakete und Kopieraufträge (0.1.5)
+
+- Binärpakete: PPA auswählen, Binärpaketname optional eingeben,
+  Publikationsstatus auswählen und Binärpakete laden anklicken.
+- Kopieraufträge: gespeicherte Aufträge mit Status und letzter Prüfung;
+  Auftrag prüfen oder Binärstatus anzeigen. Automatik 60/120/300 s oder aus.
+- Bereits vor 0.1.5 ausgeführte Kopien sind nicht als Aufträge gespeichert.
+  Stattdessen im ursprünglichen PPA das konkrete Quellpaket auswählen,
+  Veröffentlichungen vergleichen, Ziel-PPA und Serie wählen und Nur
+  vergleichen anklicken. Das ist rein lesend, keine erneute Kopie.
+- Paket entfernen: ausgewählte Quellveröffentlichung inklusive ihrer
+  Binärpakete; exaktes PPA/Version/Serie prüfen, Begründung und Aktion
+  bestätigen. Keine automatische Entfernung; Live-Löschung noch offen.
+  Vor Entfernen der MP3-Quelle zuerst Ziel-Binärpublikation prüfen.
+
+8 neue isolierte Tests PASS. Vollständiger Regressionstest und neue
+Windows-/Live-Abnahme stehen aus.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

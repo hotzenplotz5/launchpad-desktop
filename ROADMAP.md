@@ -225,8 +225,16 @@ dem bestätigten Remote-Ergebnis überein.
 - UNIT/CONTRACT=PASS: 27/27 Tests auf Python 3.13.5/Linux
   (15 bestehende + 12 neue). Adapter, Application-Service, Auth-Modul,
   Cache und vier Testdateien per Git-Blob-SHA gegen main abgeglichen.
-  Keine echte Windows-Credential-Store- oder OAuth-Prüfung 0.1.3;
-  Qt-Integration und produktive Rezeptänderung NOT_VERIFIED.
+  WINDOWS-RUNTIME=PASS und LIVE-LAUNCHPAD=PASS für den lesenden
+  Rezeptlisten- und Detailworkflow 0.1.3 (Maintainer-Screenshot
+  2026-12-05: sechs öffentliche Rezepte; vdr-plugin-mp3-daily mit
+  Daily-Ziel vdr-suite-daily, build_daily aktiv, Quellbranch master,
+  Änderungszeit 2026-12-05 06:46 UTC). Das zuvor vermutete falsche
+  Rezeptziel ist bereits korrigiert; historische Veröffentlichungen
+  in vdr-suite sind separat zu betrachten. Kein Rezept-Write nötig.
+  Screenshot zeigt Nicht angemeldet; Credential Store, Token-Reuse,
+  OAuth in 0.1.3, vollständige Qt-Integration und produktiver Write
+  bleiben NOT_VERIFIED.
 - Nächste Schritte: Windows-Live-Anmeldung, Wiederanmeldung, Scope,
   lokale Abmeldung und autorisierte Rezeptänderung prüfen. Pakete
   kopieren und entfernen bleiben separate LPD.5-Operationen.

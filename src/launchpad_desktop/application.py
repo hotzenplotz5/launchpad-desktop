@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from threading import Event
 
 from .cache import Cache, Snapshot
-from .launchpad import Cancelled, list_public_archives
+from .launchpad import Cancelled, list_public_archives, list_public_sources
 
 
 def error_summary(exc: Exception) -> str:
@@ -41,3 +41,15 @@ def refresh_archives(account: str, cache: Cache, cancelled: Event, publish,
         publish("warning", "Cache konnte nicht gespeichert werden: " + error_summary(exc))
     if not cancelled.is_set():
         publish("live", snapshot)
+
+
+def fetch_sources(account, ppa, offset, cancelled, publish, reader=list_public_sources):
+    try:
+        page = reader(account, ppa, offset, cancelled)
+        if not cancelled.is_set():
+            publish("sources", page)
+    except Cancelled:
+        return
+    except Exception as exc:
+        if not cancelled.is_set():
+            publish("source_error", "Paketabfrage fehlgeschlagen: " + error_summary(exc))

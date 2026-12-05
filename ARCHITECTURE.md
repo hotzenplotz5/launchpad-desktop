@@ -249,6 +249,27 @@ lokale zweite Autorität und keine automatischen POST-Wiederholungen.
 14 isolierte Tests PASS; vollständige Regression, Qt/Windows und
 Live-Abnahme offen.
 
+### Kontobezogene Git-Übersicht 0.1.8
+
+git_discovery.py ergänzt die bestehende Projekt-/Importverwaltung mit
+Person.getOwnedProjects und persönlichen Git-Repositories via
+getRepositories(target=person). Fremdprojekt-Repositories werden nicht
+durch Vollscan gesucht. Projektbezogene Abfrage bleibt im vorhandenen
+recipe_admin.py. GitHub als zusätzliche externe Quelle verwendet die
+offizielle REST-API, GET mit fester API-Origin, API-Version 2022-11-28,
+50 Zeilen pro Seite und Link-Header; Branches erst auf Auswahl.
+Öffentlicher Zugriff benötigt keinen GitHub-Token. Für private eigene
+Repositories optional Fine-grained PAT, Identitätsabgleich über /user,
+separater Windows Credential Locker Service pro GitHub-Konto. Keine
+Weitergabe von Authorization bei HTTP-Redirect, keine GitHub-Mutation,
+kein privater Cache. Lokale Abmeldung löscht nur den GitHub-Token.
+UI nutzt die vorhandene DetailPage, Navigation, Worker und Generation;
+lokaler Filter nur auf aktueller Seite. Öffentliche Clone-URL füllt
+den vorhandenen expliziten Importdialog vor; keine private Clone-URL
+an Launchpad übergeben. HEAD-SHA ist kein Build-Provenienznachweis.
+10 fokussierte Tests mit Mock-Transport/Store und Adapter-Harness PASS;
+Windows-/Qt-/Live-Abnahme und vollständige Regression ausstehend.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

@@ -132,9 +132,14 @@ beim Öffnen der Übersicht.
   50 Einträge pro Seite, ein Eintrag Lookahead, bestehender I/O-Worker.
 - UNIT/CONTRACT=PASS: sieben fokussierte Tests auf Linux/Python 3.13.5
   (vier bestehende und drei neue), Adapter und Testdateien per Git-Blob
-  abgeglichen. Qt-/Windows-Integration und Live-Paketabfrage 0.1.1
-  NOT_VERIFIED; Binärpakete, weitere Filter, Architekturen und Paket-Cache
-  folgen. Keine produktiven Schreiboperationen.
+  abgeglichen. WINDOWS-RUNTIME=PASS und LIVE-LAUNCHPAD=PASS für die
+  öffentliche Source-Ansicht 0.1.1 (Maintainer-Screenshot 2026-12-05:
+  vdr-suite-daily, acht Published-Einträge). Andere Seiten, Binärpakete,
+  weitere Filter, Architekturen und Paket-Cache noch NOT_VERIFIED.
+  Fehlendes vdr-plugin-mp3 ist in dieser Ansicht kein Nachweis eines
+  fehlenden Rezepts oder eines fehlgeschlagenen Builds: Published ist
+  absichtlich der aktuelle Filter. Build-/Recipe-Ansichten folgen.
+  Keine produktiven Schreiboperationen.
 
 ## LPD.3 – Build-Management und Log-Viewer
 

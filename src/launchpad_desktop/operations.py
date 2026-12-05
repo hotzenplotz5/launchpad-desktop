@@ -73,6 +73,8 @@ def _copy_status(lp, request, expected, state):
     series = lp.distributions["ubuntu"].getSeries(name_or_version=request.to_series)
     publication = _publication(target, series, request.name, request.version, "Release")
     if publication is None:
+        if state in ("published", "source_published"):
+            state = "not_published"
         return CopyResult(request, state, expected, expected)
     if not request.include_binaries:
         return CopyResult(request, "published")
@@ -162,5 +164,10 @@ def request_recipe_build(account, request, cancelled, session_factory=None):
             build = recipe.requestBuild(archive=archive, distroseries=series, pocket="Release")
             return str(build.self_link), str(build.buildstate)
         except Exception as exc:
-            # A response can be lost after creation. Inspect history; do not retry.
+            # Read pending requests without repeating the POST. A matching build
+            # cannot be attributed to this request without a returned identity.
+            try:
+                recipe.getPendingBuildInfo()
+            except Exception:
+                pass
             raise WriteUnconfirmed() from exc

@@ -115,7 +115,7 @@ def copy_package(account, request, cancelled, session_factory=None, record_inten
         expected = _binaries(publication) if request.include_binaries else ()
         initial = _copy_status(lp, request, expected, "not_published")
         if initial.state in ("published", "source_published"):
-            return initial
+            return replace(initial, checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
         _check(cancelled)
         state = "accepted"
         if record_intent is not None:

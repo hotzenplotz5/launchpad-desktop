@@ -65,10 +65,19 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     from .operations import (read_choices, copy_package, check_copy, save_recipe_text, request_recipe_build,
                              compare_publications, list_binary_publications, remove_publication)
     from .build_management import dashboard, read_build, change_build
+    from .git_discovery import owned_projects, personal_repositories, github_repositories, github_branches
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
                                list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
-        if mode == "recipe_config":
+        if mode == "owned_projects":
+            data = owned_projects(account, offset, cancelled)
+        elif mode == "personal_repositories":
+            data = personal_repositories(account, offset, cancelled)
+        elif mode == "github_repositories":
+            data = github_repositories(target, offset, cancelled)
+        elif mode == "github_branches":
+            data = github_branches(target, offset, cancelled)
+        elif mode == "recipe_config":
             data = recipe_config(account, target, cancelled)
         elif mode == "recipe_options":
             data = recipe_options(account, cancelled)

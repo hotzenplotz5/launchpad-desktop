@@ -340,6 +340,18 @@ in autorisiertem Umfang; Fehler lassen unabhängige Ansichten nutzbar.
   vdr-suite und vdr-suite-daily vergleichen; vdr-plugin-mp3 und
   vdr-plugin-mplayer in der Binärpaketansicht nachprüfen.
   Erst nach bestätigter Zielpublikation über Quell-Entfernung entscheiden.
+- WINDOWS-RUNTIME=PASS und LIVE-LAUNCHPAD=PASS für den lesenden
+  Publikationsvergleich 0.1.5 (Maintainer-Screenshot 2026-12-05):
+  vdr-suite/resolute → vdr-suite-daily/resolute, Source vdr-plugin-mp3,
+  Version 0.10.5+snapshot+daily3+202612050554+r411+gff16b3c~ubuntu26.04.1;
+  beide beobachteten Binärpakete vdr-plugin-mp3 und vdr-plugin-mplayer
+  amd64 stimmen in Name, Version, Architektur und Published-Status
+  überein. Zusammen mit 0.1.4-Auftragsannahme und Source-Readback ist
+  dieser produktive Kopierworkflow abgenommen. Keine Aussage über
+  noble, Persistenz neuer Aufträge, automatischen Refresh oder Löschung.
+  MP3-Beispiel abgeschlossen; weitere Entwicklung wieder am allgemeinen
+  Produktziel ausrichten, insbesondere LPD.3 Build-Management.
+
 
 ## LPD.6 – GitHub-Integration
 

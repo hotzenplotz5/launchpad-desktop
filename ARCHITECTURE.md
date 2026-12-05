@@ -230,6 +230,25 @@ Erfolg. Such-/Fehlerhervorhebung nur Anzeige, kein Statusbeweis.
 12 fokussierte Tests mit exakten Produkt- und Test-Blobs PASS;
 Qt-/Windows-/Live-Abnahme und Gesamtregression noch offen.
 
+### Rezept- und Importverwaltung 0.1.7
+
+recipe_admin.py ergänzt die bestehenden Recipe-Text-/Ziel-Operationen
+um Beschreibung, build_daily und distroseries. Die DTOs enthalten
+kanonische Serienlinks und die beobachtete Zielzuordnung. Ein PATCH
+ändert nur die ausgewählten Einstellungen; neue Rezepte werden mittels
+Person.createRecipe angelegt und per getRecipe nachgelesen. Bestehende
+Namen werden nicht ersetzt. Serienreferenzen als Liste von API-Links;
+die Produktionsserialisierung ist noch live zu verifizieren.
+Projektbezogene Git-Repositories werden paginiert über getRepositories
+geladen, alternativ getByPath. Importdetails nur auf Anforderung über
+code_import_link, kein N+1-Detailabruf. requestImport und project.newCodeImport
+nutzen die bestehende OAuth-Session und den gemeinsamen Worker.
+Der Review-Status ist kein Laufzeitstatus; angenommene Anfragen oder
+angelegte Ressourcen bestätigen keinen erfolgreichen Import. Keine
+lokale zweite Autorität und keine automatischen POST-Wiederholungen.
+14 isolierte Tests PASS; vollständige Regression, Qt/Windows und
+Live-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

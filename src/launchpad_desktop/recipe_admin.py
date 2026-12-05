@@ -39,6 +39,7 @@ class RecipeConfig:
     options: RecipeOptions
     base_repository: str
     version_template: str
+    current_target: str
 
 
 @dataclass(frozen=True)
@@ -81,7 +82,8 @@ def recipe_config(account, link, cancelled):
     options = _options(lp, account, cancelled)
     _check(cancelled)
     return RecipeConfig(recipe.self_link, recipe.name, settings, options,
-                        _text(recipe.base_git_repository_link), _text(recipe.deb_version_template))
+                        _text(recipe.base_git_repository_link), _text(recipe.deb_version_template),
+                        _text(recipe.daily_build_archive_link))
 
 
 def save_recipe_settings(account, request, cancelled, session_factory=None):
@@ -93,6 +95,8 @@ def save_recipe_settings(account, request, cancelled, session_factory=None):
     with factory(account) as lp:
         recipe = lp.load(link)
         actual = _settings(recipe)
+        if _text(recipe.daily_build_archive_link) != before.current_target:
+            raise RecipeChanged()
         if actual == desired:
             return desired
         if actual != before.settings:
@@ -110,11 +114,16 @@ def save_recipe_settings(account, request, cancelled, session_factory=None):
             failure = exc
     try:
         with factory(account) as lp:
-            if _settings(lp.load(link)) == desired:
+            recipe = lp.load(link)
+            if _settings(recipe) == desired and _text(recipe.daily_build_archive_link) == before.current_target:
                 return desired
     except Exception as exc:
         raise WriteUnconfirmed() from exc
     raise WriteUnconfirmed() from failure
+
+
+class NameAlreadyUsed(Exception):
+    """The selected remote name already exists; no creation attempted."""
 
 
 def _get_recipe(person, name):
@@ -133,7 +142,7 @@ def create_recipe(account, request, cancelled, session_factory=None):
     with factory(account) as lp:
         person = lp.people[account]
         if _get_recipe(person, request.name) is not None:
-            raise RecipeChanged("Recipe name already exists")
+            raise NameAlreadyUsed()
         target = lp.load(_api_link(request.target)) if request.target else None
         series = list(_series_links(request.settings.series))
         _check(cancelled)
@@ -244,6 +253,7 @@ def request_import(account, before, cancelled, session_factory=None):
     with factory(account) as lp:
         actual = _import_details(lp, before.repository)
         if (not actual.link or actual.link != before.link
+                or actual.source_url != before.source_url
                 or actual.review_status != "Reviewed"):
             raise RecipeChanged("Import no longer in reviewed state")
         entry = lp.load(_api_link(actual.link))
@@ -291,7 +301,7 @@ def create_import(account, request, cancelled, session_factory=None):
         project = lp.projects[request.project]
         path = f"~{person.name}/{project.name}/+git/{request.name}"
         if lp.git_repositories.getByPath(path=path) is not None:
-            raise RecipeChanged("Repository name already exists")
+            raise NameAlreadyUsed()
         _check(cancelled)
         try:
             created = project.newCodeImport(owner=person, branch_name=request.name,

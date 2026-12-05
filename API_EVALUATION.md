@@ -49,7 +49,7 @@ Laufzeitnachweise sind separat unten erfasst; nicht genannte Operationen bleiben
 | Recipe-Builds | 1.0 source_package_recipe builds_collection_link / pending_builds_collection_link GET | buildstate, last_build_link am Rezept, self_link | Ö/A; Collection |
 | Recipe-Build starten | 1.0 recipe POST op requestBuild | archive, distroseries, pocket | A; zurückgegebene Recipe-Build-Ressource und Zustand |
 | Daily-Build manuell | 1.0 recipe POST op performDailyBuild | keine zusätzlichen Parameter | A; Rezept und neue Builds nachlesen |
-| Rezept bearbeiten | 1.0 recipe POST op setRecipeText | recipe_text | A; Text erneut lesen |
+| Rezept bearbeiten | devel recipe PATCH | recipe_text (writeable) | A; Text erneut lesen |
 | Daily-Einstellungen | 1.0 recipe PATCH | daily_build_archive_link; weitere beschreibbare Felder einzeln prüfen | A; PATCH-Readback; distroseries in 1.0 read-only, Änderungsweg offen |
 | Rezept erstellen | 1.0 person POST op createRecipe | name, description, distroseries, recipe_text; optional build_daily, daily_build_archive | A; 201 Location lesen |
 | Binär-Build Retry | 1.0 build POST op retry | keine; can_be_retried als Remote-Fakt | A; erneute Build-Ressource, alte Loghistorie kann verloren gehen |
@@ -217,3 +217,26 @@ Windows Credential Locker mit angefordertem WRITE_PUBLIC, Identitäts-
 Readback vor Speicherung und jeder Mutation. 27 lokale Tests PASS,
 aber neue Scope-Autorisierung, Windows-Keyring, Token-Reuse und echter
 PATCH/Readback weiterhin NOT_VERIFIED. Kein produktiver Write ausgeführt.
+
+## 0.1.4 – Paketkopie, Rezepttext und manuelle Builds (2026-12-05)
+
+Aktuell geprüft: https://api.launchpad.net/devel.html#archive und
+https://api.launchpad.net/devel.html#source_package_publishing_history,
+https://api.launchpad.net/devel.html#source_package_recipe,
+https://api.launchpad.net/devel.html#distro_series.
+copyPackage akzeptiert from_archive, source_name, version, from_series,
+from_pocket, to_series, to_pocket, include_binaries und move. Ausführung
+asynchron; Zielstatus über getPublishedSources mit exaktem Namen, Version,
+distro_series, Pocket und Published. getPublishedBinaries auf der
+Source-Publishing-Ressource liefert die Binärpublikationen, aus denen die
+App die veröffentlichten Signaturen vergleicht. Ein leerer Binärsatz ist
+kein Nachweis für eine vollständige Binärkopie. Der aktuell sichtbare
+Quell-/Binärsatz, nicht der Erfolg eines internen Copy-Jobs, wird belegt.
+Rezepttext ist in devel writeable; setRecipeText ist dort nicht exportiert.
+requestBuild fordert archive, distroseries und pocket und liefert eine
+source_package_recipe_build-Repräsentation. getPendingBuildInfo dient als
+zusätzliche lesende Diagnose bei ungewissem Ausgang, nicht als eindeutiger
+Nachweis eines eigenen POST. Keine automatische Wiederholung. Scope,
+Windows-Tokenablage und produktive Writes weiterhin NOT_VERIFIED.
+12 isolierte Tests auf dem exakten neuen Modul und Test-Blob erfolgreich;
+kein Gesamt- oder Qt-Test in dieser Umgebung.

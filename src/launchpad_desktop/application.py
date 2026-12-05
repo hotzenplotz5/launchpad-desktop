@@ -85,7 +85,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 data = check_copy(account, previous, cancelled)
             else:
                 data = copy_package(account, target, cancelled, record_intent=(lambda r: cache.save_copy(account, r)) if cache else None)
-        elif mode == "check_copy":
+        elif mode in ("check_copy", "monitor_copy"):
             data = check_copy(account, target, cancelled)
         elif mode == "recipe_text":
             data = save_recipe_text(account, target, cancelled)
@@ -105,7 +105,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = read_public_log(target, cancelled)
         else:
             raise ValueError("Unknown detail mode")
-        if mode in ("copy_package", "check_copy") and cache is not None:
+        if mode in ("copy_package", "check_copy", "monitor_copy") and cache is not None:
             try:
                 cache.save_copy(account, data)
             except Exception as exc:
@@ -113,7 +113,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         if not cancelled.is_set():
             kind = {"log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
                     "copy_choices": "copy_choices", "build_choices": "build_choices",
-                    "copy_package": "copy_result", "check_copy": "copy_result",
+                    "copy_package": "copy_result", "check_copy": "copy_result", "monitor_copy": "copy_result",
                     "recipe_text": "text_saved", "request_build": "build_requested",
                     "load_copies": "copies_loaded", "compare_choices": "compare_choices",
                     "compare_copy": "comparison", "remove_source": "source_removed"}.get(mode, "detail")

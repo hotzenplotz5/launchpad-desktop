@@ -303,6 +303,44 @@ in autorisiertem Umfang; Fehler lassen unabhängige Ansichten nutzbar.
   Nächster Slice: konkrete Binärstatus und persistente Auftragsübersicht.
 
 
+### LPD.2/LPD.5 – Binärpublikationen und persistente Kopieraufträge (0.1.5)
+
+- Eigene Binärpaketansicht: Name, Version, Ubuntu-Serie, Zielarchitektur,
+  Pocket, tatsächlicher Publikationsstatus; exakter Namensfilter und
+  Published/Pending/Superseded/Deleted/Obsolete/alle; 50 Zeilen plus Lookahead.
+- Kopierresultate im vorhandenen SQLite-Cache nach Konto, API-Version
+  und vollständigem Request-Key speichern. Vor POST unbestätigten
+  Intent mit beobachtetem Binärsatz speichern, nach Readback aktualisieren.
+  Aufträge werden beim Kontoladen wiederhergestellt. Kein automatischer
+  erneuter POST. Speicherung fehlgeschlagen: Fehler anzeigen; keine
+  Bestätigung einer dauerhaft gespeicherten Operation vortäuschen.
+- Eigene Kopierauftragsansicht mit Quelle/Ziel/Serie/Version, Binärzählung,
+  fehlenden und beobachteten Binärsignaturen samt Pending/Published,
+  letztem Prüftimestamp. Automatik liest nur einen offenen Auftrag pro
+  Intervall, bei angemeldetem Konto und freiem Worker; 60 s voreingestellt,
+  120/300 s oder aus wählbar, Fehler-Backoff bis Faktor 8. Kein eigener
+  Server und keine neuen Threads. Manuelles Prüfen unabhängig davon.
+- Bestehende Veröffentlichungen (auch aus 0.1.4) rein lesend vergleichen.
+  Frühere rein flüchtige Copy-Intents sind nicht rekonstruierbar; aktueller
+  Quell-Binärsatz ist eine heutige Beobachtung, nicht die ursprüngliche
+  Auftragsliste. Nicht ermittelte Binärsignaturen bleiben unbekannt.
+- Explizites Entfernen einer ausgewählten Source-Publikation inklusive
+  ihrer Binärpakete: PPA, Serie, Pocket, Version und kanonischen
+  Publikationslink im Worker abgleichen, requestDeletion mit Begründung,
+  frisches Readback, Deleted bzw. Entfernung vorgemerkt unterscheiden.
+  Keine automatische Löschung, kein Move, kein Live-Delete-Test.
+- UNIT/CONTRACT=PASS: 8/8 neue isolierte Tests auf Python 3.13.5/Linux,
+  exakte Git-Blobs operations.py 94a2b31, cache.py 3a43468,
+  tests/test_copy_tracking.py 5657f4d. Lokaler Harness stellt die
+  Launchpad-Adapter-Schnittstelle bereit; keine echte HTTP-/Qt-Abnahme.
+  Gesamtregression, Qt-Navigation, Windows-Persistenz, automatischer
+  Refresh und produktiver Lösch-/Binärstatus-Readback NOT_VERIFIED.
+  Keine Remote-Mutation durch den Agenten.
+- Nächste Abnahme: vorhandene MP3-Veröffentlichung resolute zwischen
+  vdr-suite und vdr-suite-daily vergleichen; vdr-plugin-mp3 und
+  vdr-plugin-mplayer in der Binärpaketansicht nachprüfen.
+  Erst nach bestätigter Zielpublikation über Quell-Entfernung entscheiden.
+
 ## LPD.6 – GitHub-Integration
 
 - Optionale Repository-Zuordnungen aus Recipe-/Import-Quellen; manuell

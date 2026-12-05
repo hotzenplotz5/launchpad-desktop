@@ -727,6 +727,22 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
   ergänzt/erweitert, vollständige Qt-/Windows-/Live-Abnahme offen.
   Keine produktive Mutation. LPD.6 bleibt IN_PROGRESS.
 
+### LPD.6 – Flexible Fensteraufteilung und Statusindikatoren (0.1.22)
+
+- Zwei native Qt-Splitter, Fenstergeometrie und positive Größenpaare
+  in QSettings; ausgeblendete PPA-Fläche überschreibt nicht die letzte
+  sichtbare Aufteilung. Keine Änderungen an Konten oder Cache-Daten.
+- Statusmarkierungen ausschließlich für bekannte Zustände in expliziten
+  Statusspalten: Build, Publikation, Kopierauftrag, GitHub-Run/-Job.
+  Originaltext, ergänzende AccessibleDescription und Mouseover bleiben;
+  unbekannte Zustände ohne Klassifikation. Keine neue Remote-Abfrage.
+- UNIT=PASS: 5 isolierte Tests Python 3.13, exakte Git-Blobs ui_state.py
+  2b4096f und test_ui_state.py e3a0f8d. Zwei zusätzliche Offscreen-Tests
+  implementiert, Qt-Ausführung mangels PySide6 NOT_VERIFIED. Windows,
+  DPI, Gesamtregression und Live-Abnahme weiterhin offen.
+- Offen: weitere View-Modularisierung, PPA-Verwaltung und Windows-
+  Integration. LPD.6 bleibt IN_PROGRESS; keine produktive Mutation.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

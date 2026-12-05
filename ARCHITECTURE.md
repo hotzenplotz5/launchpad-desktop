@@ -416,6 +416,17 @@ zurück und kennzeichnet fehlgeschlagene Aktualisierung. Keine zusätzliche
 Remote-Abfrage; Plattformstil bestimmt die Unterstützung der Designwahl.
 Vier isolierte Tests PASS; Adapter-/Qt-/Windows-Ausführung noch offen.
 
+### Fensteraufteilung und Statusindikatoren 0.1.22
+
+ui_state.py definiert ausschließlich Präsentationsklassifikation für
+bekannte Statusspalten sowie die Validierung lokaler Splitter-Präferenzen.
+ui_layout.py kapselt QSettings-Geometrie, Splitter-Größen und Statusitems
+mit farbigem Icon/Originaltext. MainWindow nutzt weiterhin dieselben
+Widgets, Aktionen, DTOs und Worker. Ausgeblendete PPA-Fläche darf den
+letzten sichtbaren Größenwert nicht überschreiben. Statusindikatoren
+leiten keinen zusätzlichen Remote-Zustand ab. Fünf isolierte Tests PASS;
+Qt-/Windows-/DPI-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

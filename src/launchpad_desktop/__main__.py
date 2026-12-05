@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, QRunnable, QSettings, QStandardPaths, QThrea
 from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
-    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
     QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem,
 )
 
@@ -24,6 +24,7 @@ from .repository_preferences import read_association, save_association, forget_a
 from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, apply_help, dynamic_help, set_help
 from .dashboard_metrics import THEMES, theme_preference
 from .ui_appearance import DashboardPanel, apply_theme, decorate_navigation
+from .ui_layout import WindowLayout, status_item
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -114,6 +115,9 @@ class MainWindow(QMainWindow):
 
         central = QWidget()
         outer = QHBoxLayout(central)
+        self.navigation_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.navigation_splitter.setChildrenCollapsible(False)
+        outer.addWidget(self.navigation_splitter)
         self.navigation = QListWidget()
         self.navigation.addItems([label for label, _ in NAV_HELP])
         for i, (_, hint) in enumerate(NAV_HELP):
@@ -121,12 +125,13 @@ class MainWindow(QMainWindow):
             item.setToolTip(hint)
             item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, hint)
         self.navigation.setMinimumWidth(190)
-        self.navigation.setMaximumWidth(240)
+        self.navigation.setMaximumWidth(360)
         decorate_navigation(self.navigation)
         self.navigation.setCurrentRow(1)
-        outer.addWidget(self.navigation)
+        self.navigation_splitter.addWidget(self.navigation)
         content = QWidget()
-        outer.addWidget(content, 1)
+        self.navigation_splitter.addWidget(content)
+        self.navigation_splitter.setStretchFactor(1, 1)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(14)
@@ -181,8 +186,15 @@ class MainWindow(QMainWindow):
         auth_controls.addWidget(project_assistant_button)
         layout.addLayout(auth_controls)
 
+        self.ppa_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.ppa_splitter.setChildrenCollapsible(False)
+        layout.addWidget(self.ppa_splitter, 1)
+        self.ppa_pane = QWidget()
+        ppa_layout = QVBoxLayout(self.ppa_pane)
+        ppa_layout.setContentsMargins(0, 0, 0, 0)
+        self.ppa_splitter.addWidget(self.ppa_pane)
         self.count = QLabel("Noch keine Daten geladen")
-        layout.addWidget(self.count)
+        ppa_layout.addWidget(self.count)
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels(["PPA", "Bezeichnung"])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -191,8 +203,14 @@ class MainWindow(QMainWindow):
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().hide()
-        layout.addWidget(self.table, 1)
+        ppa_layout.addWidget(self.table, 1)
         self.table.cellDoubleClicked.connect(lambda row, column: self.open_selected_ppa())
+        details_pane = QWidget()
+        self.ppa_splitter.addWidget(details_pane)
+        self.ppa_splitter.setStretchFactor(1, 1)
+        layout = QVBoxLayout(details_pane)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
         detail_controls = QHBoxLayout()
         self.open_button = QPushButton("Pakete anzeigen")
         self.open_button.clicked.connect(self.open_packages)
@@ -439,6 +457,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.status)
         apply_help({**vars(self), **locals()}, MAIN_HELP)
         self.setCentralWidget(central)
+        self.window_layout = WindowLayout(self, settings, self.navigation_splitter, self.ppa_splitter, self.ppa_pane)
         self.set_view("sources")
         self.copy_timer = QTimer(self)
         self.copy_timer.timeout.connect(self.monitor_copies)
@@ -547,6 +566,7 @@ class MainWindow(QMainWindow):
         self.page_heading.setText(label + " · " + hint)
         self.table.setVisible(mode in PPA_MODES)
         self.count.setVisible(mode in PPA_MODES)
+        self.window_layout.set_ppa_visible(mode in PPA_MODES)
         self.dashboard_panel.setVisible(mode == "dashboard")
         apply_help(vars(self), dynamic_help(mode))
         for widget in self.recipe_actions:
@@ -931,7 +951,8 @@ class MainWindow(QMainWindow):
             values = (r.name, r.version, f"{r.source}/{r.from_series}", f"{r.target}/{r.to_series}",
                       self.copy_label(result), count, result.checked_at or "nicht geprüft")
             for column, value in enumerate(values):
-                self.sources.setItem(index, column, QTableWidgetItem(value))
+                self.sources.setItem(index, column, status_item("copies", headers[column], value,
+                                     result.state if column == 4 else None))
             if current is not None and current.request == r:
                 self.sources.selectRow(index)
         self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
@@ -2004,7 +2025,8 @@ class MainWindow(QMainWindow):
             link, state = data
             for index, row in enumerate(self.source_rows):
                 if row.link == link:
-                    self.sources.setItem(index, 4, QTableWidgetItem("Deleted" if state == "Deleted" else "Entfernung vorgemerkt"))
+                    self.sources.setItem(index, 4, status_item("sources", "Status",
+                                         "Deleted" if state == "Deleted" else "Entfernung vorgemerkt"))
             self.status.setText("Entfernung bestätigt." if state == "Deleted" else "Entfernung vorgemerkt; Veröffentlichung erneut prüfen.")
             return
         if kind == "copy_choices":
@@ -2163,7 +2185,8 @@ class MainWindow(QMainWindow):
                         cells[5] = data.finished
                         self.sources.setItem(index, 5, QTableWidgetItem(data.finished))
                     rows[index] = replace(row, cells=tuple(cells), log_url=data.log_url)
-                    self.sources.setItem(index, column, QTableWidgetItem(data.state))
+                    mode = self.detail_query[0] if self.detail_query else ""
+                    self.sources.setItem(index, column, status_item(mode, "Build-Status", data.state))
             self.detail_rows = tuple(rows)
             self.status.setText("Build-Zustand von Launchpad bestätigt: " + data.state)
             return
@@ -2207,16 +2230,16 @@ class MainWindow(QMainWindow):
             self.sources.setColumnCount(len(data.headers))
             self.sources.setHorizontalHeaderLabels(data.headers)
             self.sources.setRowCount(len(data.rows))
+            mode = self.job.mode if self.job is not None else ""
             for row, record in enumerate(data.rows):
                 for column, value in enumerate(record.cells):
-                    self.sources.setItem(row, column, QTableWidgetItem(value))
+                    self.sources.setItem(row, column, status_item(mode, data.headers[column], value))
                 if selected is not None and selected.build_link and selected.build_link == record.build_link:
                     self.sources.selectRow(row)
             self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             if self.navigation.currentRow() == 6:
                 self.filter_git_page()
-            mode = self.job.mode if self.job is not None else ""
             provider = ("GitHub · angemeldeter Zugriff" if mode.startswith("github_private_") else
                         "Öffentliche GitHub-Daten" if mode.startswith("github_") else "Öffentliche Launchpad-Daten")
             if mode == "repository_recipes" and self.detail_query and self.detail_query[0] == mode:
@@ -2247,7 +2270,7 @@ class MainWindow(QMainWindow):
             self.sources.setRowCount(len(data.rows))
             for row, publication in enumerate(data.rows):
                 for column, value in enumerate((publication.name, publication.version, publication.series, publication.pocket, publication.status)):
-                    self.sources.setItem(row, column, QTableWidgetItem(str(value)))
+                    self.sources.setItem(row, column, status_item("sources", "Status" if column == 4 else "", value))
             self.detail_title.setText(f"{self.detail_ppa} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             self.status.setText("Live · Veröffentlichte Quellpakete")
             return
@@ -2298,6 +2321,8 @@ class MainWindow(QMainWindow):
         if self.write_in_progress():
             event.ignore()
             return
+        if not self.closing:
+            self.window_layout.save()
         if self.job is not None:
             self.closing = True
             self.pending = None

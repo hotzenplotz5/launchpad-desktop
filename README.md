@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.21 – Designauswahl und Build-Dashboard.
+Aktueller Entwicklungsstand: 0.1.22 – flexible Fensteraufteilung und Statusindikatoren.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -276,6 +276,17 @@ Stand bleibt bei Aktualisierungsfehler als solcher gekennzeichnet; bei
 Kontextwechsel werden die Zähler zurückgesetzt. Keine zusätzliche API-
 Abfrage. Vier isolierte Tests PASS, Qt-Syntax geprüft; Qt-/Windows-
 Abnahme und vollständige Regression offen.
+
+## Fensteraufteilung und Statusindikatoren (0.1.22)
+
+Navigation und PPA-/Ergebnisbereich sind per Trennlinie verstellbar.
+Fensterposition/-größe und beide Aufteilungen werden lokal gespeichert;
+bei ausgeblendeter PPA-Liste bleibt die letzte sichtbare Aufteilung
+erhalten. Statusspalten für Builds, Publikationen, Kopieraufträge und
+GitHub-Runs/Jobs zeigen zusätzlich zum unveränderten Text farbige Punkte
+mit Mouseover-Hilfe. Unbekannte Zustände und normale Paketnamen werden
+nicht eingefärbt. GitHub completed ist kein Erfolgsnachweis. Fünf isolierte
+Tests PASS; Qt-/Windows-/DPI-Abnahme und Gesamtregression offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

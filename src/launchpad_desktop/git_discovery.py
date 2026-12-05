@@ -1,4 +1,4 @@
-"""Account-scoped Launchpad discovery and read-only public GitHub REST access."""
+"""Account-scoped Launchpad discovery and read-only GitHub REST access."""
 import json
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -34,50 +34,118 @@ def personal_repositories(account, offset, cancelled):
         ("Repository", "Typ", "Standardbranch", "Geändert"))
 
 
-def _github_page(path, offset, cancelled, extra=None):
-    """Fixed public GitHub origin; one API page, no credentials or fan-out."""
+GITHUB_SERVICE = "Launchpad Desktop / GitHub / metadata-read"
+
+
+class GitHubLoginRequired(Exception):
+    pass
+
+
+class GitHubAccountMismatch(Exception):
+    pass
+
+
+def _github_get(path, cancelled, params=None, token=None):
+    """Fixed GitHub API origin. Bearer header is never copied to redirects."""
+    _check(cancelled)
+    url = "https://api.github.com" + path
+    if params:
+        url += "?" + urlencode(params)
+    request = Request(url, headers={"Accept": "application/vnd.github+json",
+                                   "X-GitHub-Api-Version": "2022-11-28",
+                                   "User-Agent": "Launchpad-Desktop"})
+    if token:
+        request.add_unredirected_header("Authorization", "Bearer " + token)
+    with urlopen(request, timeout=30) as response:
+        values = json.load(response)
+        next_page = any('rel="next"' in entry for entry in response.headers.get("Link", "").split(","))
+    _check(cancelled)
+    return values, next_page
+
+
+def _github_store(store):
+    if store is not None:
+        return store
+    from .auth import windows_store
+    return windows_store()
+
+
+def connect_github(owner, token, cancelled, store=None):
+    owner = owner.casefold()
+    if not owner or not token.strip():
+        raise ValueError("GitHub account and token are required")
+    identity, _ = _github_get("/user", cancelled, token=token)
+    if identity["login"].casefold() != owner:
+        raise GitHubAccountMismatch()
+    _check(cancelled)
+    _github_store(store).set_password(GITHUB_SERVICE, owner, token)
+    return owner
+
+
+def forget_github(owner, cancelled, store=None):
+    _check(cancelled)
+    store = _github_store(store)
+    owner = owner.casefold()
+    if store.get_password(GITHUB_SERVICE, owner) is not None:
+        store.delete_password(GITHUB_SERVICE, owner)
+    return owner
+
+
+def _github_token(owner, store=None):
+    token = _github_store(store).get_password(GITHUB_SERVICE, owner.casefold())
+    if not token:
+        raise GitHubLoginRequired()
+    return token
+
+
+def _github_page(path, offset, cancelled, extra=None, token=None):
+    """One bounded API page, no fan-out."""
     _check(cancelled)
     if offset < 0 or offset % PAGE_SIZE:
         raise ValueError("Invalid page offset")
     params = dict(per_page=PAGE_SIZE, page=offset // PAGE_SIZE + 1)
     params.update(extra or {})
-    request = Request("https://api.github.com" + path + "?" + urlencode(params),
-                      headers={"Accept": "application/vnd.github+json",
-                               "X-GitHub-Api-Version": "2022-11-28",
-                               "User-Agent": "Launchpad-Desktop"})
-    with urlopen(request, timeout=30) as response:
-        values = json.load(response)
-        next_page = any('rel="next"' in entry for entry in response.headers.get("Link", "").split(","))
-    _check(cancelled)
+    values, next_page = _github_get(path, cancelled, params, token)
     if not isinstance(values, list):
         raise ValueError("Expected GitHub collection")
     return values, next_page
 
 
-def github_repositories(owner, offset, cancelled):
-    values, has_next = _github_page("/users/" + quote(owner, safe="") + "/repos",
-                                    offset, cancelled, {"type": "owner", "sort": "full_name",
-                                                        "direction": "asc"})
+def github_repositories(owner, offset, cancelled, authenticated=False):
+    if authenticated:
+        token = _github_token(owner)
+        values, has_next = _github_page("/user/repos", offset, cancelled,
+                                       {"affiliation": "owner", "visibility": "all",
+                                        "sort": "full_name", "direction": "asc"}, token)
+    else:
+        values, has_next = _github_page("/users/" + quote(owner, safe="") + "/repos",
+                                        offset, cancelled, {"type": "owner", "sort": "full_name",
+                                                            "direction": "asc"})
     rows = []
     for value in values:
         _check(cancelled)
-        if value["private"]:
+        if value["private"] and not authenticated:
+            continue
+        if value["full_name"].split("/", 1)[0].casefold() != owner.casefold():
             continue
         rows.append(DetailRow((
             value["full_name"], _text(value.get("description")),
             _text(value.get("default_branch")), "Fork" if value["fork"] else "Eigenständig",
+            "Privat" if value["private"] else "Öffentlich",
             "Archiviert" if value["archived"] else "Aktiv", _text(value.get("pushed_at")),
-        ), github_name=value["full_name"], github_clone_url=value["clone_url"]))
-    return DetailPage(f"{owner} · Öffentliche GitHub-Repositories",
-                      ("Repository", "Beschreibung", "Standardbranch", "Typ", "Status", "Letzter Push"),
-                      tuple(rows), offset, has_next,
-                      "Nur öffentliche Repositories dieses Eigentümers; private Repositories benötigen einen separaten GitHub-Zugang.")
+        ), github_name=value["full_name"], github_clone_url="" if value["private"] else value["clone_url"]))
+    scope = "Freigegebene eigene" if authenticated else "Öffentliche"
+    note = ("Nur für den gespeicherten Token freigegebene Repositories; keine privaten Daten im Cache."
+            if authenticated else "Nur öffentliche Repositories dieses Eigentümers.")
+    return DetailPage(f"{owner} · {scope} GitHub-Repositories",
+                      ("Repository", "Beschreibung", "Standardbranch", "Typ", "Sichtbarkeit", "Status", "Letzter Push"),
+                      tuple(rows), offset, has_next, note)
 
 
-def github_branches(full_name, offset, cancelled):
+def github_branches(full_name, offset, cancelled, account=None):
     owner, name = full_name.split("/")
     path = "/repos/" + quote(owner, safe="") + "/" + quote(name, safe="") + "/branches"
-    values, has_next = _github_page(path, offset, cancelled)
+    values, has_next = _github_page(path, offset, cancelled, token=_github_token(account) if account else None)
     rows = []
     for value in values:
         _check(cancelled)

@@ -1580,7 +1580,10 @@ class MainWindow(QMainWindow):
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             if self.navigation.currentRow() == 6:
                 self.filter_git_page()
-            self.status.setText("Live · Öffentliche GitHub-Daten" if self.job is not None and self.job.mode.startswith("github_") else "Live · Öffentliche Launchpad-Daten")
+            mode = self.job.mode if self.job is not None else ""
+            provider = ("GitHub · angemeldeter Zugriff" if mode.startswith("github_private_") else
+                        "Öffentliche GitHub-Daten" if mode.startswith("github_") else "Öffentliche Launchpad-Daten")
+            self.status.setText("Live · " + provider)
             return
         if kind == "sources":
             self.detail_rows = ()

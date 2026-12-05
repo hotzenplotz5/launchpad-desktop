@@ -502,6 +502,17 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen bleiben private Windows-Anmeldung, Zuordnung Import/Rezept/Build,
   GitHub Actions und allgemeine erweiterte PPA-Verwaltung.
 
+### LPD.6 – GitHub-Speicherrückmeldung (0.1.10)
+
+- Maintainer meldet nicht gespeicherte Beschreibung ohne sichtbare
+  Fehlermeldung. Ursache des Remote-Fehlers noch nicht nachgewiesen.
+- Beschreibungsdialog mit sichtbarem 350-Zeichen-Zähler und expliziter
+  Speicheraktion; Erfolg und Fehler der GitHub-Schreibaktionen als Dialog
+  zusätzlich zur Statuszeile. Fehlerhinweise unterscheiden 401/403/404/
+  422/429, ohne HTTP-Body oder Token auszugeben.
+- Keine Änderung am GitHub-Token oder produktiven Repository-Metadaten.
+  Windows-Live-Abnahme des Speicherns bleibt offen.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

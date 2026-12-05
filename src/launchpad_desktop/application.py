@@ -72,7 +72,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "compare_copy":
             data = compare_publications(account, target, cancelled)
         elif mode == "binaries":
-            data = list_binary_publications(account, target, offset, cancelled, source_name)
+            data = list_binary_publications(account, target, offset, cancelled, source_name, build_state)
         elif mode == "remove_source":
             data = (target[1].link, remove_publication(account, target, cancelled))
         elif mode == "copy_choices":

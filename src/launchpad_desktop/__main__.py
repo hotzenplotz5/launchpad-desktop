@@ -301,6 +301,10 @@ class MainWindow(QMainWindow):
         if not account or account != self.active_account:
             self.status.setText("Bitte zuerst das gewünschte Konto aktualisieren.")
             return
+        if mode == "login" and ((self.pending is not None and self.pending[4] == "login")
+                or (self.job is not None and self.job.mode == "login" and not self.job.cancelled.is_set())):
+            self.status.setText("Anmeldung läuft bereits.")
+            return
         self.enqueue_detail(mode, None)
         if mode == "login":
             self.status.setText("Anmeldung läuft. Falls nötig, Zugriff im Browser genehmigen.")
@@ -311,7 +315,7 @@ class MainWindow(QMainWindow):
             self.pending = None
             self.generation += 1
             self.status.setText("Anmeldung abgebrochen.")
-        elif self.job is not None and self.job.mode == "login":
+        elif self.job is not None and self.job.mode == "login" and self.pending is None:
             self.job.cancelled.set()
             self.generation += 1
             self.status.setText("Anmeldung abgebrochen.")

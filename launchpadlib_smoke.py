@@ -9,7 +9,7 @@ from importlib.metadata import version
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--account", default="hotzenplotz5")
-    parser.add_argument("--api-version", choices=("1.0", "beta", "devel"), default="1.0")
+    parser.add_argument("--api-version", choices=("1.0", "beta", "devel"), default="devel")
     parser.add_argument("--oauth", action="store_true", help="Request read-only public access")
     args = parser.parse_args()
     stage = "IMPORT"

@@ -240,3 +240,20 @@ Nachweis eines eigenen POST. Keine automatische Wiederholung. Scope,
 Windows-Tokenablage und produktive Writes weiterhin NOT_VERIFIED.
 12 isolierte Tests auf dem exakten neuen Modul und Test-Blob erfolgreich;
 kein Gesamt- oder Qt-Test in dieser Umgebung.
+
+## 0.1.5 – Binärpublikation und Entfernung (2026-12-05)
+
+Offizielle devel-Referenz: https://api.launchpad.net/devel.html#archive,
+https://api.launchpad.net/devel.html#source_package_publishing_history,
+https://api.launchpad.net/devel.html#binary_package_publishing_history,
+https://api.launchpad.net/devel.html#distro_arch_series.
+Archive.getPublishedBinaries dokumentiert binary_name, exact_match,
+status und paginierte Binärpublikationen. DistroArchSeries-Link enthält
+Serie und Zielarchitektur. Source.getPublishedBinaries gibt standardmäßig
+Published und Pending zurück; Pending ist kein Nachweis einer publizierten
+Binärdatei. Vergleich basiert auf beobachteten Quell- und Zielsignaturen.
+Source.requestDeletion(removal_comment=...) betrifft Quelle und zugehörige
+Binärpakete; exakte self_link/Archiv/Serie/Version/Pocket-Prüfung vor POST,
+danach Status und vorgemerkte Entfernung frisch lesen. Keine automatische
+Löschung. 8 isolierte Tests erfolgreich; echte neue Windows-/Live-Aufrufe
+und Gesamtregression offen. Kein produktiver Write durch Agenten.

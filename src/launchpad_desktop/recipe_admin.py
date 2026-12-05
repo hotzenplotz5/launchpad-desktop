@@ -138,9 +138,12 @@ def create_recipe(account, request, cancelled, session_factory=None):
         series = list(_series_links(request.settings.series))
         _check(cancelled)
         try:
-            person.createRecipe(name=request.name, description=request.settings.description,
-                                recipe_text=request.text, distroseries=series,
-                                daily_build_archive=target, build_daily=request.settings.daily)
+            params = dict(name=request.name, description=request.settings.description,
+                          recipe_text=request.text, distroseries=series,
+                          build_daily=request.settings.daily)
+            if target is not None:
+                params["daily_build_archive"] = target
+            person.createRecipe(**params)
         except Exception as exc:
             failure = exc
     try:
@@ -216,6 +219,24 @@ def read_import_by_path(path, cancelled):
     return result
 
 
+@dataclass(frozen=True)
+class ImportRequestResult:
+    details: ImportDetails
+    outcome: str
+
+
+def _import_error(exc):
+    if str(getattr(getattr(exc, "response", None), "status", "")) == "400":
+        body = getattr(exc, "content", "")
+        if isinstance(body, bytes):
+            body = body.decode("utf-8", errors="replace")
+        for code, outcome in (("CodeImportAlreadyRunning", "running"),
+                              ("CodeImportNotInReviewedState", "not_reviewed")):
+            if code in str(body):
+                return outcome
+    return ""
+
+
 def request_import(account, before, cancelled, session_factory=None):
     factory = _session(session_factory)
     _check(cancelled)
@@ -238,8 +259,11 @@ def request_import(account, before, cancelled, session_factory=None):
         raise WriteUnconfirmed() from exc
     # Review status is not a queue/running state. A successful POST may also
     # mean the request was already queued. Never infer completion from it.
-    if failure is not None:
-        raise WriteUnconfirmed() from failure
     if after.link != before.link:
         raise WriteUnconfirmed()
-    return after
+    if failure is not None:
+        outcome = _import_error(failure)
+        if not outcome:
+            raise WriteUnconfirmed() from failure
+        return ImportRequestResult(after, outcome)
+    return ImportRequestResult(after, "accepted")

@@ -71,7 +71,13 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
                                list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
-        if mode == "project_assistant_inspect":
+        if mode == "ppa_details":
+            from .ppa_admin import read_ppa
+            data = read_ppa(account, target, cancelled)
+        elif mode in ("ppa_save", "ppa_create"):
+            from .ppa_admin import save_ppa, create_ppa
+            data = (save_ppa if mode == "ppa_save" else create_ppa)(account, target, cancelled)
+        elif mode == "project_assistant_inspect":
             from .project_assistant import inspect_project
             data = inspect_project(account, target, cancelled)
         elif mode == "project_assistant_write":
@@ -210,7 +216,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "github_dispatch": "github_action_accepted",
                     "github_run_command": "github_action_accepted",
                     "project_assistant_inspect": "project_assistant_status",
-                    "project_assistant_write": "project_assistant_written"}.get(mode, "detail")
+                    "project_assistant_write": "project_assistant_written",
+                    "ppa_details": "ppa_details", "ppa_save": "ppa_written",
+                    "ppa_create": "ppa_written"}.get(mode, "detail")
             publish(kind, data)
     except Cancelled:
         return

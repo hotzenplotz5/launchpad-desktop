@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.23 – individuelle Tabellenspalten und stabile Auswahl.
+Aktueller Entwicklungsstand: 0.1.24 – öffentliche PPA-Erstellung und Einstellungen.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -299,6 +299,18 @@ keine automatische Ersatzauswahl zu. Tabellen ohne stabile Referenz
 stellen die Auswahl nicht wieder her. Die Reihenfolge der DTOs und
 bestehende Seiten-/Filterlogik bleiben erhalten. Sechs isolierte Tests
 PASS; drei zusätzliche Qt-Tests implementiert, hier nicht ausgeführt.
+
+## PPA-Verwaltung (0.1.24)
+
+Im PPA-Bereich stehen PPA-Einstellungen und PPA erstellen zur Verfügung.
+Öffentliche Ubuntu-PPAs lassen sich ohne Anmeldung ansehen. Nach Anmeldung
+können Anzeigename, Beschreibung, Publishing und Debug-Symbol-Einstellungen
+bearbeitet oder eine neue öffentliche PPA angelegt werden. Architektur-
+Liste und maximal 50 Abhängigkeiten werden lesend angezeigt; ein nicht
+abrufbarer Zustand ist keine leere Liste. Nach bestätigter Änderung die
+Kontodaten aktualisieren. Keine Änderung von Sichtbarkeit, Eigentümer oder
+PPA-URL, keine Löschung. Sechs isolierte Adaptertests PASS, Qt-/Windows-
+und Live-Abnahme sowie Gesamtregression offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

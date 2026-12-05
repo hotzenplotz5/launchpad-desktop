@@ -442,3 +442,18 @@ https://ubuntu.com/docs/launchpad/user/explanation/packaging/packaging/
 und https://ubuntu.com/docs/launchpad/user/how-to/source-package-recipe/.
 Format 0.4, deb-version und lp:-Repository-Pfad; kein Nachweis gültiger
 Debian-Paketierung. 7 isolierte Tests PASS; keine produktive Mutation.
+
+
+## 0.1.24 – Öffentliche PPA-Verwaltung
+
+Offizielle devel-Referenz: https://api.launchpad.net/devel.html#person,
+#archive und #archive_dependency. person.getPPAByName(name, distribution),
+createPPA(name, displayname, description, distribution, private=False).
+Archive PATCH für displayname, description, publish, build_debug_symbols,
+publish_debug_symbols via lp_save; keine Änderung von Name, Eigentümer,
+Sichtbarkeit oder externen OEM-Dependencies. processors und dependencies
+sind Collections, dependency_link/pocket/component_name/pin_priority
+werden direkt aus den Dependency-Records gelesen. setProcessors(processors)
+und addArchiveDependency(dependency, pocket, component, pin_priority)
+sind dokumentiert, aber deren Schreibverträge noch nicht implementiert.
+Sechs isolierte Adaptertests PASS; keine produktive Mutation.

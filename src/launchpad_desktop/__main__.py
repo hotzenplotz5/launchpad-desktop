@@ -196,7 +196,17 @@ class MainWindow(QMainWindow):
         ppa_layout.setContentsMargins(0, 0, 0, 0)
         self.ppa_splitter.addWidget(self.ppa_pane)
         self.count = QLabel("Noch keine Daten geladen")
-        ppa_layout.addWidget(self.count)
+        ppa_toolbar = QHBoxLayout()
+        ppa_toolbar.addWidget(self.count, 1)
+        ppa_settings = QPushButton("PPA-Einstellungen")
+        set_help(ppa_settings, "Einstellungen, Architekturen und Abhängigkeiten der gewählten öffentlichen PPA anzeigen.")
+        ppa_settings.clicked.connect(self.open_ppa_settings)
+        ppa_toolbar.addWidget(ppa_settings)
+        ppa_create = QPushButton("PPA erstellen")
+        set_help(ppa_create, "Eine neue öffentliche Ubuntu-PPA im angemeldeten Konto anlegen.")
+        ppa_create.clicked.connect(self.open_ppa_creation)
+        ppa_toolbar.addWidget(ppa_create)
+        ppa_layout.addLayout(ppa_toolbar)
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels(["PPA", "Bezeichnung"])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -549,6 +559,31 @@ class MainWindow(QMainWindow):
             self.open_packages()
 
     @Slot()
+    def open_ppa_settings(self):
+        if self.write_in_progress():
+            return
+        item = self.table.item(self.table.currentRow(), 0)
+        if self.active_account is None or item is None:
+            self.status.setText("Bitte eine PPA auswählen.")
+            return
+        self.enqueue_detail("ppa_details", item.text())
+
+    @Slot()
+    def open_ppa_creation(self):
+        if self.write_in_progress():
+            return
+        if not self.authenticated:
+            self.status.setText("Zum Erstellen bitte zuerst anmelden.")
+            return
+        from .ppa_dialogs import create_ppa_dialog
+        request = create_ppa_dialog(self, self.active_account)
+        if request is not None:
+            if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", request[0]) or not request[1]:
+                self.status.setText("Gültigen PPA-Namen und Anzeigenamen eingeben.")
+                return
+            self.enqueue_detail("ppa_create", request)
+
+    @Slot()
     def open_packages(self):
         row = self.table.currentRow()
         item = self.table.item(row, 0)
@@ -721,7 +756,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command", "project_assistant_write")
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -1999,6 +2034,16 @@ class MainWindow(QMainWindow):
                 if dialog is not None:
                     dialog.show_message(str(data))
                 return
+        if kind == "ppa_details":
+            from .ppa_dialogs import ppa_details_dialog
+            self.status.setText("PPA-Einstellungen geladen.")
+            desired = ppa_details_dialog(self, self.active_account, data, self.authenticated)
+            if desired is not None and desired != data.settings:
+                self.enqueue_detail("ppa_save", (data, desired))
+            return
+        if kind == "ppa_written":
+            self.status.setText("PPA von Launchpad bestätigt: " + data + " · Kontodaten aktualisieren.")
+            return
         if kind == "copies_loaded":
             self.copy_results[self.active_account] = {r.request: r for r in data}
             self.render_copies()

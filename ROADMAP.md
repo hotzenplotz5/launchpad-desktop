@@ -760,6 +760,27 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: weitere UI-Modularisierung, erweiterte PPA-Verwaltung und
   Windows-Integration; LPD.6 IN_PROGRESS.
 
+### LPD.5 – Öffentliche PPA-Erstellung und Einstellungen (0.1.24)
+
+- Eigene öffentliche Ubuntu-PPA anlegen via person.createPPA; vorhandene
+  Namen nicht überschreiben. PPA-Einstellungen lesend ohne Anmeldung,
+  Anzeigename, Beschreibung, publish, build_debug_symbols und
+  publish_debug_symbols nach Anmeldung editierbar. Native Dialoge mit
+  Mouseover-Hilfe; keine Änderung von Name, Eigentümer, Sichtbarkeit.
+- Auswahl über getPPAByName mit Distribution, Eigentümer und Name;
+  vor PATCH geprüfter Ausgangszustand, einmaliger Schreibaufruf und
+  frische Bestätigung. Kein automatisch ausgelöster Build/Upload.
+- Prozessoren und erste 50 Abhängigkeiten mit Pocket, Komponente und
+  Pin-Priorität lesend, Lookahead und unbekannte Zustände kennzeichnen.
+  setProcessors/addArchiveDependency dokumentiert, Schreib-UI dafür offen.
+- UNIT/CONTRACT=PASS: 6 isolierte Tests Python 3.13.5 mit Adapter-Harness;
+  erster Lauf Mock-Name-Kollision (4 Fehler), korrigiert 6/6 PASS.
+  Exakte Git-Blobs ppa_admin.py 6c0df92 und test_ppa_admin.py 7b959c6.
+  Qt-/Windows-/Live-Abnahme und Gesamtregression NOT_VERIFIED.
+  Keine produktive Testmutation. LPD.5 bleibt IN_PROGRESS.
+- Offen: Architektur-/Abhängigkeitsänderungen, PPA-übergreifende
+  Buildübersicht, Mehrfachoperationen, gesonderte Lösch-Evaluation.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

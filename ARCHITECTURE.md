@@ -437,6 +437,18 @@ fachlichen Auswahl und Worker-Abfragen. Nur Darstellungspräferenzen in
 QSettings. Unbekannte oder nicht eindeutige Identitäten werden nicht
 wiederhergestellt. Sechs isolierte Tests PASS; Qt-/Windows-Abnahme offen.
 
+### PPA-Verwaltung 0.1.24
+
+ppa_admin.py verwendet vorhandene öffentliche und authentifizierte
+Launchpad-Sitzungen. PPAInfo/PPASettings sind DTOs für die native
+ppa_dialogs.py-Oberfläche. Ein bestehender Worker führt die lesenden
+und expliziten Schreibaktionen aus. Eigentümer, Distribution, Name und
+bei Änderungen Link/Ausgangszustand werden vor der Mutation abgeglichen.
+Nach einem einmaligen Schreibaufruf erfolgt frisches Readback; keine
+automatische Folgeaktion. Prozessoren und begrenzte Abhängigkeitsvorschau
+sind unabhängig von der Bearbeitung lesbar. Sechs isolierte Adaptertests
+PASS; Qt- und Live-Verträge offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

@@ -1,7 +1,8 @@
 """Explicit package copy and recipe commands using the existing Launchpad adapter."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 
-from .launchpad import Cancelled, RecipeChanged, WriteUnconfirmed, _api_link, public_session
+from .launchpad import Cancelled, RecipeChanged, WriteUnconfirmed, _api_link, public_session, DetailRow, _page
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,8 @@ class CopyResult:
     state: str
     expected_binaries: tuple = ()
     missing_binaries: tuple = ()
+    observed_binaries: tuple = ()
+    checked_at: str = ""
 
 
 def _check(cancelled):
@@ -68,8 +71,18 @@ def _binaries(record):
     }))
 
 
-def _copy_status(lp, request, expected, state):
-    target = lp.people[lp.me.name].getPPAByName(name=request.target)
+def _binary_rows(record):
+    if record is None:
+        return ()
+    return tuple(sorted({
+        (b.binary_package_name, b.binary_package_version,
+         b.distro_arch_series_link.rstrip("/").rsplit("/", 1)[-1], b.status)
+        for b in record.getPublishedBinaries()
+    }))
+
+
+def _copy_status(lp, request, expected, state, account=None):
+    target = lp.people[account or lp.me.name].getPPAByName(name=request.target)
     series = lp.distributions["ubuntu"].getSeries(name_or_version=request.to_series)
     publication = _publication(target, series, request.name, request.version, "Release")
     if publication is None:
@@ -78,12 +91,14 @@ def _copy_status(lp, request, expected, state):
         return CopyResult(request, state, expected, expected)
     if not request.include_binaries:
         return CopyResult(request, "published")
-    missing = tuple(sorted(set(expected) - set(_binaries(publication))))
+    observed = _binary_rows(publication)
+    published = {row[:3] for row in observed if row[3] == "Published"}
+    missing = tuple(sorted(set(expected) - published))
     return CopyResult(request, "published" if expected and not missing else "source_published",
-                      expected, missing)
+                      expected, missing, observed)
 
 
-def copy_package(account, request, cancelled, session_factory=None):
+def copy_package(account, request, cancelled, session_factory=None, record_intent=None):
     """Submit exactly one asynchronous copy, never move or delete the source."""
     factory = _session(session_factory)
     if request.source == request.target and request.from_series == request.to_series and request.from_pocket == "Release":
@@ -103,6 +118,8 @@ def copy_package(account, request, cancelled, session_factory=None):
             return initial
         _check(cancelled)
         state = "accepted"
+        if record_intent is not None:
+            record_intent(CopyResult(request, "unconfirmed", expected, expected))
         try:
             target.copyPackage(from_archive=source, source_name=request.name,
                                version=request.version, from_series=request.from_series,
@@ -121,7 +138,8 @@ def copy_package(account, request, cancelled, session_factory=None):
 def check_copy(account, result, cancelled, session_factory=None):
     _check(cancelled)
     with _session(session_factory)(account) as lp:
-        return _copy_status(lp, result.request, result.expected_binaries, result.state)
+        return replace(_copy_status(lp, result.request, result.expected_binaries, result.state),
+                       checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
 
 def save_recipe_text(account, request, cancelled, session_factory=None):
@@ -171,3 +189,75 @@ def request_recipe_build(account, request, cancelled, session_factory=None):
             except Exception:
                 pass
             raise WriteUnconfirmed() from exc
+
+
+def compare_publications(account, request, cancelled):
+    """Compare today's visible source and target; never submit a copy."""
+    _check(cancelled)
+    lp = public_session()
+    source = lp.people[account].getPPAByName(name=request.source)
+    series = lp.distributions["ubuntu"].getSeries(name_or_version=request.from_series)
+    publication = _publication(source, series, request.name, request.version, request.from_pocket)
+    if publication is None:
+        raise RecipeChanged("Source publication no longer available")
+    expected = _binaries(publication) if request.include_binaries else ()
+    _check(cancelled)
+    result = _copy_status(lp, request, expected, "not_published", account)
+    return replace(result, checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+
+
+def list_binary_publications(account, ppa, offset, cancelled, binary_name=""):
+    _check(cancelled)
+    lp = public_session()
+    archive = lp.people[account].getPPAByName(name=ppa)
+    filters = {"status": "Published"}
+    if binary_name:
+        filters.update(binary_name=binary_name, exact_match=True)
+    records = archive.getPublishedBinaries(**filters)
+
+    def row(record):
+        parts = record.distro_arch_series_link.rstrip("/").split("/")
+        return DetailRow((record.binary_package_name, record.binary_package_version,
+                          parts[-2], parts[-1], record.pocket, record.status))
+
+    return _page(records, offset, cancelled, row, f"{ppa} · veröffentlichte Binärpakete",
+                 ("Binärpaket", "Version", "Ubuntu-Serie", "Architektur", "Pocket", "Status"))
+
+
+def remove_publication(account, request, cancelled, session_factory=None):
+    """Remove only the selected source publication, including its binaries."""
+    archive_name, publication, comment = request
+    _check(cancelled)
+    factory = _session(session_factory)
+    link = _api_link(publication.link)
+    failure = None
+    with factory(account) as lp:
+        archive = lp.people[account].getPPAByName(name=archive_name)
+        record = lp.load(link)
+        if (record.archive_link != archive.self_link
+                or record.source_package_name != publication.name
+                or record.source_package_version != publication.version
+                or record.distro_series_link.rstrip("/").rsplit("/", 1)[-1] != publication.series
+                or record.pocket != publication.pocket):
+            raise RecipeChanged()
+        if record.status == "Deleted":
+            return "Deleted"
+        if record.status != "Published":
+            raise RecipeChanged()
+        if record.scheduled_deletion_date or record.date_made_pending:
+            return "Scheduled"
+        _check(cancelled)
+        try:
+            record.requestDeletion(removal_comment=comment)
+        except Exception as exc:
+            failure = exc
+    try:
+        with factory(account) as lp:
+            record = lp.load(link)
+            if record.status == "Deleted":
+                return "Deleted"
+            if record.scheduled_deletion_date or record.date_made_pending:
+                return "Scheduled"
+    except Exception as exc:
+        raise WriteUnconfirmed() from exc
+    raise WriteUnconfirmed() from failure

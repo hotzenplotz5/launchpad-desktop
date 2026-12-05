@@ -193,6 +193,39 @@ konkret genehmigten Umfang und mit Ergebnisnachweis.
   private Logs, Dashboard, automatisches Refresh, Recipe-Editor,
   sichere OAuth-Integration und Schreiboperationen.
 
+### LPD.3 – Dashboard und Build-Befehle (0.1.6)
+
+- Dashboard für ausgewählte öffentliche PPA: echte serverseitige
+  getBuildCounters(include_needsbuild=True), Gesamt, wartend/laufend,
+  Fehler/Abhängigkeiten, erfolgreich und überholt; fehlende Werte als
+  unbekannt, keine Summierung über nicht abgedeckte Zustände. Zähler
+  für Binär-Builds, keine Vermischung mit Recipe-Builds. Zeitstempel.
+- Sichtbare Build-Listen mit jeweils 50 Zeilen plus Lookahead, manuelle
+  und konfigurierbare automatische Aktualisierung (60/120/300 s/aus)
+  nur bei freiem gemeinsamem Worker und ohne modalen Dialog; Backoff
+  bis Faktor 8. Auswahl bei Refresh anhand kanonischer Build-ID erhalten.
+- Build-Details für Binary und Recipe: Ziel, Serie, Architektur, Status,
+  Zeiten, Dauer, Web-Link und Remote-Fähigkeiten. Retry/Cancel über
+  explizite Benutzeraktion und vorhandenes OAuth, aktuellen Versuch
+  sowie can_be_retried/can_be_cancelled erneut prüfen, einmaliger POST
+  und frischer Readback. Cancelling ist kein bestätigter Abschluss.
+  Ungewisser Ausgang bleibt unbestätigt, kein automatischer Retry.
+  Nur betroffene Zeile nach bestätigter Aktion aktualisieren.
+- Log-Viewer: Suche und heuristische Fehlerhervorhebung in der
+  gekennzeichneten 2-MiB-Vorschau; kompletter öffentlicher Log als
+  dekodierte Datei (Text/Gzip), Streaming im vorhandenen Worker,
+  atomarer Ersatz erst nach vollständigem Erfolg; bei Fehler/Abbruch
+  keine unvollständige Zieldatei. Keine OAuth-Weitergabe.
+- UNIT/CONTRACT=PASS: 12/12 neue Tests unter Python 3.13.5/Linux.
+  Tatsächliche Produktmodule launchpad.py f7d7947 und build_management.py
+  870c4f7 sowie tests/test_build_management.py 81132e8 per Git-Blob-SHA
+  exakt abgeglichen. Mock-API, echter lokaler Gzip-/Datei-Export.
+  Gesamter Checkout-Regressionstest, Qt-Integration, Windows und Live
+  dieser neuen Funktionen NOT_VERIFIED. Keine produktive Build-Mutation.
+- Offen: Dashboard über mehrere PPAs, private Logs, produktive Abnahme
+  von Build-Zuständen/Retry/Cancel und automatischem Refresh sowie
+  vollständiger Windows-Regressionstest. LPD.3 bleibt IN_PROGRESS.
+
 ## LPD.4 – Source-Package-Rezepte und Git-Importe
 
 - Rezepte auflisten, Details, Texteditor, Quell- und Packaging-Refs,

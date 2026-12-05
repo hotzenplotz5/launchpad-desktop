@@ -9,6 +9,8 @@ from .launchpad import Cancelled, list_public_archives, list_public_sources
 def error_summary(exc: Exception) -> str:
     # Do not expose HTTP bodies, OAuth URLs or credentials in GUI diagnostics.
     status = getattr(getattr(exc, "response", None), "status", None)
+    if status is None:
+        status = getattr(exc, "code", None)
     if isinstance(status, int) or (isinstance(status, str) and status.isdecimal()):
         return f"HTTP {status} ({type(exc).__name__})"
     return type(exc).__name__

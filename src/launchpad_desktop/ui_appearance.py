@@ -1,0 +1,76 @@
+"""Native Qt appearance controls and read-only dashboard metric cards."""
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QStyle, QVBoxLayout, QWidget
+
+from .dashboard_metrics import COUNTERS, theme_preference
+from .ui_help import set_help
+
+
+def apply_theme(value):
+    scheme = {"system": Qt.ColorScheme.Unknown, "light": Qt.ColorScheme.Light,
+              "dark": Qt.ColorScheme.Dark}[theme_preference(value)]
+    QApplication.instance().styleHints().setColorScheme(scheme)
+
+
+def decorate_navigation(widget):
+    icons = ("SP_ComputerIcon", "SP_DirIcon", "SP_FileIcon", "SP_BrowserReload",
+             "SP_DriveHDIcon", "SP_FileDialogDetailedView", "SP_DirLinkIcon")
+    widget.setIconSize(QSize(20, 20))
+    for i, name in enumerate(icons):
+        item = widget.item(i)
+        item.setIcon(widget.style().standardIcon(getattr(QStyle.StandardPixmap, name)))
+        item.setSizeHint(QSize(0, max(36, widget.fontMetrics().height() + 16)))
+
+
+class DashboardPanel(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.context = QLabel()
+        self.context.setTextFormat(Qt.TextFormat.PlainText)
+        self.context.setWordWrap(True)
+        layout.addWidget(self.context)
+        grid = QGridLayout()
+        self.values = []
+        for index, (_, label, hint) in enumerate(COUNTERS):
+            frame = QFrame()
+            frame.setFrameShape(QFrame.Shape.StyledPanel)
+            card = QVBoxLayout(frame)
+            heading = QLabel(label)
+            heading.setWordWrap(True)
+            value = QLabel("—")
+            font = value.font()
+            font.setPointSize(21)
+            font.setBold(True)
+            value.setFont(font)
+            set_help(frame, hint)
+            set_help(heading, hint)
+            set_help(value, hint)
+            value.setAccessibleName(label)
+            card.addWidget(heading)
+            card.addWidget(value)
+            grid.addWidget(frame, 0, index)
+            grid.setColumnStretch(index, 1)
+            self.values.append(value)
+        layout.addLayout(grid)
+        self.metrics = None
+        self.clear()
+
+    def clear(self):
+        self.metrics = None
+        self.context.setText("Binär-Builds · noch keine bestätigten Zähler")
+        for value in self.values:
+            value.setText("—")
+
+    def show_metrics(self, metrics):
+        self.metrics = metrics
+        self.context.setText(f"{metrics.ppa} · Binär-Builds · Stand {metrics.observed_at} · — = unbekannt")
+        for label, value in zip(self.values, metrics.display_values()):
+            label.setText(value)
+
+    def mark_stale(self):
+        if self.metrics is not None:
+            self.context.setText(f"{self.metrics.ppa} · Letzter bestätigter Stand {self.metrics.observed_at} · Aktualisierung fehlgeschlagen · — = unbekannt")
+        else:
+            self.context.setText("Binär-Build-Zähler konnten nicht geladen werden.")

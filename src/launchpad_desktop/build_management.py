@@ -2,6 +2,7 @@
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
+from .dashboard_metrics import DashboardMetrics
 from .launchpad import (
     BUILD_HEADERS, Cancelled, RecipeChanged, WriteUnconfirmed,
     _api_link, _page, _tail, _text, binary_build_row, public_session,
@@ -19,17 +20,13 @@ def dashboard(account, ppa, offset, cancelled):
     archive = lp.people[account].getPPAByName(name=ppa)
     counts = archive.getBuildCounters(include_needsbuild=True)
     _check(cancelled)
-    labels = (("total", "Gesamt"), ("pending", "Wartend / laufend"),
-              ("failed", "Fehler / Abhängigkeiten"), ("succeeded", "Erfolgreich"),
-              ("superseded", "Überholt"))
-    # Missing counters are unknown, not zero. These counters do not cover
-    # every transient state and are not counts of recipe builds.
-    summary = " · ".join(f"{label}: {counts.get(key, 'unbekannt')}" for key, label in labels)
+    # These are server counters, not a sum of the visible page or recipe builds.
+    metrics = DashboardMetrics.from_counters(
+        ppa, counts, datetime.now(timezone.utc).isoformat(timespec="seconds"))
     page = _page(archive.getBuildRecords(), offset, cancelled,
                  lambda build: binary_build_row(build, ppa),
                  f"{ppa} · Build-Dashboard (Binär-Builds)", BUILD_HEADERS)
-    return replace(page, summary=summary + " · Stand " +
-                   datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    return replace(page, summary=metrics.summary(), dashboard_metrics=metrics)
 
 
 @dataclass(frozen=True)

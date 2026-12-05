@@ -711,6 +711,22 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: umfangreichere View-Modularisierung, Dashboard, weitere
   PPA-Verwaltung und Windows-Integration. LPD.6 bleibt IN_PROGRESS.
 
+### LPD.6 – Designauswahl und Build-Dashboard (0.1.21)
+
+- Native Qt-Navigationsicons und lokale Designpräferenz System/Hell/Dunkel
+  über QStyleHints.setColorScheme (Qt >= 6.8; tatsächliche Unterstützung
+  plattformabhängig), keine neuen Abhängigkeiten.
+- Fünf Karten aus derselben bestehenden PPA-getBuildCounters-Abfrage,
+  typisierte DashboardMetrics im DetailPage-DTO, unbekannte/ungültige
+  Zähler nicht mit null verwechseln, PPA und Zeitstempel sichtbar.
+  Refresh-Fehler kennzeichnet alten Stand; Kontextwechsel löscht ihn.
+  Keine zusätzlichen API-Aufrufe oder abgeleiteten Gesamtwerte.
+- UNIT=PASS: 4 isolierte Tests Python 3.13.5; dashboard_metrics.py
+  f962b62, test_dashboard_metrics.py 75f2c02 exakt lokal geprüft.
+  ui_appearance.py 30f8321 Syntax geprüft; Adapter- und Offscreen-Tests
+  ergänzt/erweitert, vollständige Qt-/Windows-/Live-Abnahme offen.
+  Keine produktive Mutation. LPD.6 bleibt IN_PROGRESS.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

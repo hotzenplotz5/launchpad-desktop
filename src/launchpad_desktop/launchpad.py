@@ -3,6 +3,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import Event
 
+from .dashboard_metrics import DashboardMetrics
+
 
 API_VERSION = "devel"
 
@@ -113,6 +115,7 @@ class DetailPage:
     has_next: bool
     summary: str = ""
     repository_link: str = ""
+    dashboard_metrics: DashboardMetrics | None = None
 
 
 BUILD_HEADERS = ("Paket / Build", "Version", "Ubuntu-Serie", "Architektur", "Build-Status", "Erstellt", "Ziel-PPA")

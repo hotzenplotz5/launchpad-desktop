@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.20 – kontextsensitive Oberfläche und Mouseover-Hilfe.
+Aktueller Entwicklungsstand: 0.1.21 – Designauswahl und Build-Dashboard.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -263,6 +263,19 @@ sichtbar; die Auswahl bleibt beim Wechsel erhalten. Die übrigen Ansichten
 nutzen mehr Platz für ihre eigenen Daten. Drei isolierte Hilfetext-Tests
 PASS; zwei Qt-Integrationstests ergänzt, hier mangels PySide6 nicht ausgeführt.
 Windows-Darstellung, DPI und Gesamtregression noch zu prüfen.
+
+## Design und Dashboard (0.1.21)
+
+Design oben rechts: System, Hell oder Dunkel; die lokale Einstellung
+wird gespeichert. Qt erhält einen Farbschema-Wunsch; der Plattformstil
+entscheidet über die tatsächliche Unterstützung. Navigation mit nativen
+Icons. Das Dashboard zeigt fünf Zähler der ausgewählten PPA aus der
+bestehenden getBuildCounters-Abfrage (Binär-Builds, keine Recipe-Builds).
+Fehlende/ungültige Werte sind unbekannt, nicht null. Letzter bestätigter
+Stand bleibt bei Aktualisierungsfehler als solcher gekennzeichnet; bei
+Kontextwechsel werden die Zähler zurückgesetzt. Keine zusätzliche API-
+Abfrage. Vier isolierte Tests PASS, Qt-Syntax geprüft; Qt-/Windows-
+Abnahme und vollständige Regression offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

@@ -35,6 +35,12 @@ class ContextViewTests(TestCase):
         window.set_view("sources")
         self.assertFalse(window.table.isHidden())
 
+    def test_dashboard_cards_only_on_dashboard(self):
+        self.window.set_view("dashboard")
+        self.assertFalse(self.window.dashboard_panel.isHidden())
+        self.window.set_view("recipes")
+        self.assertTrue(self.window.dashboard_panel.isHidden())
+
     def test_context_sensitive_help_matches_action(self):
         window = self.window
         window.set_view("recipes")

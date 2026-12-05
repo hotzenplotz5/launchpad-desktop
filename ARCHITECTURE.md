@@ -405,6 +405,17 @@ Tabelle nur in den PPA-Hauptansichten sichtbar; Daten, Auswahl, Worker
 und API-Verträge bleiben unverändert. Drei isolierte Tests PASS,
 zwei Qt-Tests ergänzt, Qt-/Windows-Ausführung noch offen.
 
+### Design und Build-Dashboard 0.1.21
+
+dashboard_metrics.py kapselt die unveränderten Serverzähler und validiert
+fehlende/ungültige Werte ohne Qt. DetailPage transportiert die optionalen
+DashboardMetrics. ui_appearance.py kapselt native Icons, Qt-Farbschema-
+Wunsch und Karten; QSettings speichert nur die Designpräferenz. MainWindow
+nutzt bestehenden Worker und Generation, setzt Karten bei Kontextwechsel
+zurück und kennzeichnet fehlgeschlagene Aktualisierung. Keine zusätzliche
+Remote-Abfrage; Plattformstil bestimmt die Unterstützung der Designwahl.
+Vier isolierte Tests PASS; Adapter-/Qt-/Windows-Ausführung noch offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

@@ -53,6 +53,8 @@ class BuildManagementTests(unittest.TestCase):
         archive.getBuildRecords.assert_called_once_with()
         self.assertIn("Gesamt: 350", page.summary)
         self.assertIn("Überholt: unbekannt", page.summary)
+        self.assertEqual(page.dashboard_metrics.ppa, "daily")
+        self.assertEqual(page.dashboard_metrics.values, (350, 5, 4, 340, None))
         self.assertEqual(len(page.rows), PAGE_SIZE)
         self.assertTrue(page.has_next)
         self.assertEqual(page.rows[0].build_link, LINK)

@@ -21,7 +21,9 @@ from .launchpad import PAGE_SIZE
 from .operations import CopyRequest
 from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
 from .repository_preferences import read_association, save_association, forget_association
-from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, apply_help, dynamic_help
+from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, apply_help, dynamic_help, set_help
+from .dashboard_metrics import THEMES, theme_preference
+from .ui_appearance import DashboardPanel, apply_theme, decorate_navigation
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -118,7 +120,9 @@ class MainWindow(QMainWindow):
             item = self.navigation.item(i)
             item.setToolTip(hint)
             item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, hint)
-        self.navigation.setFixedWidth(170)
+        self.navigation.setMinimumWidth(190)
+        self.navigation.setMaximumWidth(240)
+        decorate_navigation(self.navigation)
         self.navigation.setCurrentRow(1)
         outer.addWidget(self.navigation)
         content = QWidget()
@@ -131,7 +135,19 @@ class MainWindow(QMainWindow):
         font.setPointSize(22)
         font.setBold(True)
         title.setFont(font)
-        layout.addWidget(title)
+        heading_row = QHBoxLayout()
+        heading_row.addWidget(title, 1)
+        self.theme_choice = QComboBox()
+        for key, label in THEMES:
+            self.theme_choice.addItem(label, key)
+        saved_theme = theme_preference(settings.value("appearance/theme", "system", type=str))
+        self.theme_choice.setCurrentIndex(self.theme_choice.findData(saved_theme))
+        set_help(self.theme_choice, "Farbschema wählen: System, Hell oder Dunkel. Die Unterstützung hängt vom Qt-Plattformstil ab.")
+        self.theme_choice.currentIndexChanged.connect(self.change_theme)
+        heading_row.addWidget(QLabel("Design:"))
+        heading_row.addWidget(self.theme_choice)
+        layout.addLayout(heading_row)
+        self.change_theme()
         self.page_heading = QLabel()
         self.page_heading.setTextFormat(Qt.TextFormat.PlainText)
         self.page_heading.setWordWrap(True)
@@ -405,6 +421,8 @@ class MainWindow(QMainWindow):
         self.description.setTextFormat(Qt.TextFormat.PlainText)
         self.description.setWordWrap(True)
         layout.addWidget(self.description)
+        self.dashboard_panel = DashboardPanel()
+        layout.addWidget(self.dashboard_panel)
         self.sources = QTableWidget(0, 5)
         self.sources.setHorizontalHeaderLabels(["Quellpaket", "Version", "Ubuntu-Serie", "Pocket", "Status"])
         self.sources.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -467,7 +485,15 @@ class MainWindow(QMainWindow):
         else:
             self.start_pending()
 
+    @Slot()
+    def change_theme(self):
+        value = theme_preference(self.theme_choice.currentData())
+        self.settings.setValue("appearance/theme", value)
+        apply_theme(value)
+        decorate_navigation(self.navigation)
+
     def clear_details(self):
+        self.dashboard_panel.clear()
         self.repo_mapping_candidate = None
         self.repo_mapping_save.setEnabled(False)
         self.detail_ppa = None
@@ -521,6 +547,7 @@ class MainWindow(QMainWindow):
         self.page_heading.setText(label + " · " + hint)
         self.table.setVisible(mode in PPA_MODES)
         self.count.setVisible(mode in PPA_MODES)
+        self.dashboard_panel.setVisible(mode == "dashboard")
         apply_help(vars(self), dynamic_help(mode))
         for widget in self.recipe_actions:
             widget.setVisible(mode == "recipes")
@@ -2103,6 +2130,8 @@ class MainWindow(QMainWindow):
             self.status.setText("Daily-Ziel von Launchpad bestätigt: " + target_name)
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode == "dashboard":
+                self.dashboard_panel.mark_stale()
             if self.job is not None and self.job.mode in ("dashboard", "builds", "recipe_builds"):
                 self.build_backoff = min(8, self.build_backoff * 2)
                 seconds = self.build_interval.currentData()
@@ -2164,7 +2193,11 @@ class MainWindow(QMainWindow):
             self.detail_offset = data.offset
             self.detail_has_next = data.has_next
             self.detail_rows = data.rows
-            self.description.setText(data.summary)
+            if data.dashboard_metrics is not None and self.job is not None and self.job.mode == "dashboard":
+                self.dashboard_panel.show_metrics(data.dashboard_metrics)
+                self.description.clear()
+            else:
+                self.description.setText(data.summary)
             if self.job is not None and self.job.mode in ("dashboard", "builds", "recipe_builds"):
                 self.build_backoff = 1
                 seconds = self.build_interval.currentData()

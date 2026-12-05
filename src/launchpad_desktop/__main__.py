@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, QRunnable, QSettings, QStandardPaths, QThrea
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox,
 )
 
 from . import __version__
@@ -43,6 +43,10 @@ class RefreshJob(QRunnable):
             def publish(kind, data):
                 self.signals.result.emit(self.generation, kind, data)
             if self.mode == "archives":
+                try:
+                    publish("copies_loaded", self.cache.load_copies(self.account))
+                except Exception as exc:
+                    publish("warning", "Kopieraufträge konnten nicht gelesen werden: " + type(exc).__name__)
                 refresh_archives(self.account, self.cache, self.cancelled, publish)
                 if not self.cancelled.is_set():
                     account_action("resume", self.account, self.cancelled, publish)
@@ -52,7 +56,7 @@ class RefreshJob(QRunnable):
                 fetch_sources(self.account, self.ppa, self.offset, self.cancelled, publish)
             else:
                 fetch_detail(self.mode, self.account, self.ppa, self.offset,
-                             self.source_name, self.build_state, self.cancelled, publish)
+                             self.source_name, self.build_state, self.cancelled, publish, self.cache)
         finally:
             self.signals.finished.emit(self.generation)
 
@@ -77,6 +81,9 @@ class MainWindow(QMainWindow):
         self.detail_rows = ()
         self.source_rows = ()
         self.copy_results = {}
+        self.copy_rows = ()
+        self.monitor_cursor = 0
+        self.monitor_backoff = 1
         self.detail_offset = 0
         self.detail_has_next = False
         self.setWindowTitle(f"Launchpad Desktop {__version__}")
@@ -85,7 +92,7 @@ class MainWindow(QMainWindow):
         central = QWidget()
         outer = QHBoxLayout(central)
         self.navigation = QListWidget()
-        self.navigation.addItems(["PPAs / Pakete", "Rezepte", "Binär-Builds"])
+        self.navigation.addItems(["PPAs / Pakete", "Rezepte", "Binär-Builds", "Binärpakete", "Kopieraufträge"])
         self.navigation.setFixedWidth(170)
         self.navigation.setCurrentRow(0)
         outer.addWidget(self.navigation)
@@ -162,7 +169,7 @@ class MainWindow(QMainWindow):
         build_controls.addWidget(builds_button)
         self.source_filter = QLineEdit()
         self.source_filter.setPlaceholderText("Exakter Paketname (optional)")
-        self.source_filter.returnPressed.connect(self.open_builds)
+        self.source_filter.returnPressed.connect(self.open_filtered)
         build_controls.addWidget(self.source_filter, 1)
         self.state_filter = QComboBox()
         self.state_filter.addItem("Alle Build-Zustände", "")
@@ -189,6 +196,27 @@ class MainWindow(QMainWindow):
         copy_status = QPushButton("Kopierstatus prüfen")
         copy_status.clicked.connect(self.open_copy_status)
         row_actions.addWidget(copy_status)
+        compare = QPushButton("PPA-Version vergleichen")
+        compare.clicked.connect(self.open_comparison)
+        row_actions.addWidget(compare)
+        remove = QPushButton("Paket entfernen")
+        remove.clicked.connect(self.open_remove)
+        row_actions.addWidget(remove)
+        self.binary_refresh = QPushButton("Binärpakete laden")
+        self.binary_refresh.clicked.connect(self.open_binaries)
+        row_actions.addWidget(self.binary_refresh)
+        self.order_refresh = QPushButton("Auftrag prüfen")
+        self.order_refresh.clicked.connect(self.check_selected_copy)
+        row_actions.addWidget(self.order_refresh)
+        self.order_details = QPushButton("Binärstatus anzeigen")
+        self.order_details.clicked.connect(self.show_selected_copy)
+        row_actions.addWidget(self.order_details)
+        self.monitor_interval = QComboBox()
+        for label, seconds in (("Auto: aus", 0), ("Auto: 60 s", 60), ("Auto: 120 s", 120), ("Auto: 300 s", 300)):
+            self.monitor_interval.addItem(label, seconds)
+        saved = settings.value("copy_monitor_seconds", 60, type=int)
+        self.monitor_interval.setCurrentIndex(max(0, self.monitor_interval.findData(saved)))
+        row_actions.addWidget(self.monitor_interval)
         log_button = QPushButton("Build-Log anzeigen")
         log_button.clicked.connect(self.open_log)
         row_actions.addWidget(log_button)
@@ -198,7 +226,7 @@ class MainWindow(QMainWindow):
         row_actions.addStretch()
         layout.addLayout(row_actions)
         self.recipe_actions = (history_button, edit_button, manual_build)
-        self.package_actions = (self.open_button, copy_package, copy_status)
+        self.package_actions = (self.open_button, copy_package, copy_status, compare, remove)
         self.build_filters = (self.source_filter, self.state_filter, builds_button)
         self.log_actions = (log_button, copy_button)
         self.recipes_button = recipes_button
@@ -223,6 +251,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.status)
         self.setCentralWidget(central)
         self.set_view("sources")
+        self.copy_timer = QTimer(self)
+        self.copy_timer.timeout.connect(self.monitor_copies)
+        self.monitor_interval.currentIndexChanged.connect(self.configure_monitor)
+        self.configure_monitor()
         if self.account.text().strip():
             QTimer.singleShot(0, self.refresh)
 
@@ -262,6 +294,7 @@ class MainWindow(QMainWindow):
         self.detail_query = None
         self.detail_rows = ()
         self.source_rows = ()
+        self.copy_rows = ()
         self.detail_offset = 0
         self.detail_has_next = False
         self.sources.setRowCount(0)
@@ -284,7 +317,7 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
-        index = 1 if mode in ("recipes", "recipe_builds") else 2 if mode == "builds" else 0
+        index = {"recipes": 1, "recipe_builds": 1, "builds": 2, "binaries": 3, "copies": 4}.get(mode, 0)
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(index)
         self.navigation.blockSignals(previous)
@@ -297,17 +330,24 @@ class MainWindow(QMainWindow):
         for widget in self.log_actions:
             widget.setVisible(mode in ("builds", "recipe_builds"))
         self.recipes_button.setVisible(mode == "recipe_builds")
+        self.source_filter.setVisible(mode in ("builds", "binaries"))
+        self.source_filter.setPlaceholderText("Exakter Binärpaketname (optional)" if mode == "binaries" else "Exakter Paketname (optional)")
+        self.binary_refresh.setVisible(mode == "binaries")
+        for widget in (self.order_refresh, self.order_details, self.monitor_interval):
+            widget.setVisible(mode == "copies")
 
     @Slot(int)
     def navigate(self, index):
-        if not 0 <= index < 3:
+        if not 0 <= index < 5:
             return
         if self.write_in_progress():
             self.set_view(self.detail_query[0] if self.detail_query else "sources")
             return
-        mode = ("sources", "recipes", "builds")[index]
+        mode = ("sources", "recipes", "builds", "binaries", "copies")[index]
         self.set_view(mode)
-        if index == 1:
+        if index == 4:
+            self.open_orders()
+        elif index == 1:
             self.request_detail("recipes", None, 0)
         elif self.table.currentRow() < 0:
             self.generation += 1
@@ -318,6 +358,8 @@ class MainWindow(QMainWindow):
             self.status.setText("Bitte eine PPA auswählen.")
         elif index == 0:
             self.open_packages()
+        elif index == 3:
+            self.open_binaries()
         else:
             self.open_builds()
 
@@ -337,7 +379,7 @@ class MainWindow(QMainWindow):
             self.detail_query = query
             self.detail_ppa = target if mode == "sources" else None
             self.detail_title.setText("Lade neue Ansicht …")
-        self.enqueue_detail(mode, target, offset, source_name, build_state)
+        self.enqueue_detail("load_copies" if mode == "copies" else mode, target, offset, source_name, build_state)
 
     def enqueue_detail(self, mode, target, offset=0, source_name="", build_state=""):
         if self.write_in_progress():
@@ -353,7 +395,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build")
+        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -430,10 +472,10 @@ class MainWindow(QMainWindow):
             return
         self.enqueue_detail("copy_choices", (self.detail_ppa, self.source_rows[row]))
 
-    def show_copy_dialog(self, selection, choices):
+    def show_copy_dialog(self, selection, choices, compare_only=False):
         source, publication = selection
         dialog = QDialog(self)
-        dialog.setWindowTitle("Paket kopieren")
+        dialog.setWindowTitle("PPA-Veröffentlichungen vergleichen" if compare_only else "Paket kopieren")
         layout = QVBoxLayout(dialog)
         summary = QLabel(f"{publication.name} · {publication.version}\nQuelle: {source} / {publication.series} / {publication.pocket}")
         summary.setTextFormat(Qt.TextFormat.PlainText)
@@ -455,7 +497,7 @@ class MainWindow(QMainWindow):
         notice.setWordWrap(True)
         layout.addWidget(notice)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        submit = buttons.addButton("Kopierauftrag senden", QDialogButtonBox.ButtonRole.AcceptRole)
+        submit = buttons.addButton("Nur vergleichen" if compare_only else "Kopierauftrag senden", QDialogButtonBox.ButtonRole.AcceptRole)
         submit.setEnabled(target.count() > 0)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
@@ -464,23 +506,168 @@ class MainWindow(QMainWindow):
             request = CopyRequest(
                 source, target.currentText(), publication.name, publication.version,
                 publication.series, series.currentText(), publication.pocket, binaries.isChecked())
+            if compare_only:
+                self.enqueue_detail("compare_copy", request)
+                return
             previous = self.copy_results.get(self.active_account, {}).get(request)
-            if previous is not None and previous.state in ("accepted", "unconfirmed"):
+            if previous is not None and previous.state in ("accepted", "unconfirmed", "source_published"):
                 self.enqueue_detail("check_copy", previous)
             else:
                 self.enqueue_detail("copy_package", request)
 
     @Slot()
-    def open_copy_status(self):
-        results = self.copy_results.get(self.active_account, {})
-        if not results:
-            self.status.setText("Noch kein Kopierauftrag in dieser Sitzung.")
+    def open_filtered(self):
+        if self.navigation.currentRow() == 3:
+            self.open_binaries()
+        else:
+            self.open_builds()
+
+    @Slot()
+    def open_binaries(self):
+        item = self.table.item(self.table.currentRow(), 0)
+        if item is None:
+            self.status.setText("Bitte eine PPA auswählen.")
             return
-        items = list(results)
-        labels = [f"{r.name} {r.version} · {r.source}/{r.from_series} → {r.target}/{r.to_series} · {'mit Binärpaketen' if r.include_binaries else 'nur Quelle'}" for r in items]
-        label, ok = QInputDialog.getItem(self, "Kopierstatus", "Auftrag auswählen", labels, 0, False)
+        self.request_detail("binaries", item.text(), 0, self.source_filter.text().strip())
+
+    @Slot()
+    def open_comparison(self):
+        row = self.sources.currentRow()
+        if self.detail_ppa is None or not 0 <= row < len(self.source_rows):
+            self.status.setText("Bitte ein veröffentlichtes Quellpaket auswählen.")
+            return
+        self.enqueue_detail("compare_choices", (self.detail_ppa, self.source_rows[row]))
+
+    @Slot()
+    def open_remove(self):
+        if not self.authenticated:
+            self.status.setText("Zum Entfernen bitte zuerst anmelden.")
+            return
+        row = self.sources.currentRow()
+        if self.detail_ppa is None or not 0 <= row < len(self.source_rows):
+            self.status.setText("Bitte ein veröffentlichtes Quellpaket auswählen.")
+            return
+        publication = self.source_rows[row]
+        archive = self.detail_ppa
+        comment, ok = QInputDialog.getText(self, "Quellpaket und Binärpakete entfernen",
+            f"{archive} / {publication.series} / {publication.pocket}\n{publication.name} {publication.version}\n"
+            "Dies entfernt die ausgewählte Quellveröffentlichung mit ihren Binärpaketen. Begründung:")
         if ok:
-            self.enqueue_detail("check_copy", results[items[labels.index(label)]])
+            self.enqueue_detail("remove_source", (archive, publication, comment.strip()))
+
+    @Slot()
+    def open_copy_status(self):
+        self.open_orders()
+
+    def open_orders(self):
+        if self.active_account is None or self.write_in_progress():
+            return
+        self.request_detail("copies", None, 0)
+
+    def render_copies(self):
+        if self.detail_query is None or self.detail_query[0] != "copies":
+            return
+        current = self.selected_copy()
+        results = self.copy_results.get(self.active_account, {})
+        self.copy_rows = tuple(results.values())
+        self.detail_rows = ()
+        self.source_rows = ()
+        self.detail_has_next = False
+        self.detail_offset = 0
+        self.description.setText("Lokal gespeicherte Aufträge; Zeitstempel bezeichnet letzte bestätigte Abfrage. Automatik liest nur.")
+        self.detail_title.setText(f"Kopieraufträge · {len(self.copy_rows)} Einträge")
+        self.sources.clearContents()
+        headers = ["Paket", "Version", "Quelle", "Ziel", "Status", "Binärpakete", "Letzte Prüfung"]
+        self.sources.setColumnCount(len(headers))
+        self.sources.setHorizontalHeaderLabels(headers)
+        self.sources.setRowCount(len(self.copy_rows))
+        for index, result in enumerate(self.copy_rows):
+            r = result.request
+            expected = len(result.expected_binaries)
+            count = f"{expected-len(result.missing_binaries)}/{expected}" if expected else "unbekannt" if r.include_binaries else "nicht angefordert"
+            values = (r.name, r.version, f"{r.source}/{r.from_series}", f"{r.target}/{r.to_series}",
+                      self.copy_label(result), count, result.checked_at or "nicht geprüft")
+            for column, value in enumerate(values):
+                self.sources.setItem(index, column, QTableWidgetItem(value))
+            if current is not None and current.request == r:
+                self.sources.selectRow(index)
+        self.sources.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+
+    @staticmethod
+    def copy_label(result):
+        return {"accepted": "Auftrag angenommen", "unconfirmed": "Auftrag unbestätigt",
+                "published": "Publikation bestätigt", "source_published": "Quelle veröffentlicht, Binärstatus offen",
+                "not_published": "Nicht veröffentlicht"}.get(result.state, result.state)
+
+    def selected_copy(self):
+        row = self.sources.currentRow()
+        return self.copy_rows[row] if 0 <= row < len(self.copy_rows) else None
+
+    @Slot()
+    def check_selected_copy(self):
+        result = self.selected_copy()
+        if result is None:
+            self.status.setText("Bitte einen Kopierauftrag auswählen.")
+            return
+        self.enqueue_detail("check_copy", result)
+
+    @Slot()
+    def show_selected_copy(self):
+        result = self.selected_copy()
+        if result is not None:
+            self.show_copy_details(result)
+
+    def show_copy_details(self, result):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Veröffentlichungen im Vergleich")
+        dialog.resize(1000, 480)
+        layout = QVBoxLayout(dialog)
+        r = result.request
+        title = QLabel(f"{r.name} · {r.version}\n{r.source}/{r.from_series} → {r.target}/{r.to_series}\n{self.copy_label(result)}")
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        title.setWordWrap(True)
+        layout.addWidget(title)
+        editor = QPlainTextEdit()
+        editor.setReadOnly(True)
+        expected = set(result.expected_binaries)
+        missing = set(result.missing_binaries)
+        lines = ["Erwartete Binärpakete (beobachtete Quellpublikation):"]
+        if not expected:
+            lines.append("Keine erwarteten Binärpakete ermittelt; Vollständigkeit nicht belegt.")
+        for row in sorted(expected):
+            lines.append(" | ".join(row) + (" | noch nicht als Published bestätigt" if row in missing else " | Published"))
+        lines.append("\nBeobachtete Ziel-Binärpublikationen:")
+        lines.extend(" | ".join(row) for row in result.observed_binaries)
+        if not result.observed_binaries:
+            lines.append("Keine beobachteten Ziel-Binärpublikationen.")
+        editor.setPlainText("\n".join(lines))
+        layout.addWidget(editor)
+        close = QPushButton("Schließen")
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close)
+        dialog.exec()
+
+    @Slot()
+    def configure_monitor(self):
+        seconds = self.monitor_interval.currentData()
+        self.settings.setValue("copy_monitor_seconds", seconds)
+        self.monitor_backoff = 1
+        self.copy_timer.stop()
+        if seconds:
+            self.copy_timer.start(seconds * 1000)
+
+    @Slot()
+    def monitor_copies(self):
+        if (self.job is not None or self.pending is not None or self.closing
+                or not self.authenticated or QApplication.activeModalWidget() is not None):
+            return
+        pending = [r for r in self.copy_results.get(self.active_account, {}).values()
+                   if r.state in ("accepted", "unconfirmed", "source_published")]
+        if not pending:
+            return
+        result = pending[self.monitor_cursor % len(pending)]
+        self.monitor_cursor += 1
+        self.enqueue_detail("monitor_copy", result)
 
     @Slot()
     def open_build_request(self):
@@ -633,6 +820,23 @@ class MainWindow(QMainWindow):
     def on_result(self, generation, kind, data):
         if generation != self.generation or self.closing:
             return
+        if kind == "copies_loaded":
+            self.copy_results[self.active_account] = {r.request: r for r in data}
+            self.render_copies()
+            if self.detail_query and self.detail_query[0] == "copies":
+                self.status.setText("Lokal gespeicherte Aufträge geladen.")
+            return
+        if kind == "compare_choices":
+            self.show_copy_dialog(*data, compare_only=True)
+            return
+        if kind == "comparison":
+            self.show_copy_details(data)
+            self.status.setText("Vergleich abgeschlossen; keine Kopie ausgelöst.")
+            return
+        if kind == "source_removed":
+            link, state = data
+            self.status.setText("Entfernung bestätigt." if state == "Deleted" else "Entfernung vorgemerkt; Veröffentlichung erneut prüfen.")
+            return
         if kind == "copy_choices":
             self.show_copy_dialog(*data)
             return
@@ -641,6 +845,12 @@ class MainWindow(QMainWindow):
             return
         if kind == "copy_result":
             self.copy_results.setdefault(self.active_account, {})[data.request] = data
+            self.render_copies()
+            if self.job is not None and self.job.mode == "monitor_copy":
+                self.monitor_backoff = 1
+                seconds = self.monitor_interval.currentData()
+                if seconds:
+                    self.copy_timer.setInterval(seconds * 1000)
             messages = {
                 "accepted": "Kopierauftrag angenommen. Veröffentlichung noch nicht bestätigt.",
                 "unconfirmed": "Kopierauftrag unbestätigt. Status prüfen, nicht erneut senden.",
@@ -690,6 +900,11 @@ class MainWindow(QMainWindow):
             self.status.setText("Daily-Ziel von Launchpad bestätigt: " + target_name)
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode == "monitor_copy":
+                self.monitor_backoff = min(8, self.monitor_backoff * 2)
+                seconds = self.monitor_interval.currentData()
+                if seconds:
+                    self.copy_timer.setInterval(seconds * self.monitor_backoff * 1000)
             self.status.setText(str(data))
             return
         if kind == "log":

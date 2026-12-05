@@ -84,3 +84,135 @@ def list_public_sources(account: str, ppa: str, offset: int,
     if cancelled.is_set():
         raise Cancelled()
     return SourcePage(tuple(rows[:PAGE_SIZE]), offset, len(rows) > PAGE_SIZE, description)
+
+
+@dataclass(frozen=True)
+class DetailRow:
+    cells: tuple[str, ...]
+    recipe_link: str = ""
+    log_url: str = ""
+
+
+@dataclass(frozen=True)
+class DetailPage:
+    title: str
+    headers: tuple[str, ...]
+    rows: tuple[DetailRow, ...]
+    offset: int
+    has_next: bool
+
+
+BUILD_HEADERS = ("Paket / Build", "Version", "Ubuntu-Serie", "Architektur", "Build-Status", "Erstellt", "Ziel-PPA")
+
+
+def _text(value):
+    return "" if value is None else str(value)
+
+
+def _tail(link):
+    return _text(link).rstrip("/").rsplit("/", 1)[-1]
+
+
+def _page(collection, offset, cancelled, mapper, title, headers):
+    rows = []
+    for entry in collection[offset:offset + PAGE_SIZE + 1]:
+        if cancelled.is_set():
+            raise Cancelled()
+        rows.append(mapper(entry))
+    if cancelled.is_set():
+        raise Cancelled()
+    return DetailPage(title, headers, tuple(rows[:PAGE_SIZE]), offset, len(rows) > PAGE_SIZE)
+
+
+def list_public_recipes(account, offset, cancelled):
+    if cancelled.is_set():
+        raise Cancelled()
+    lp = public_session()
+    recipes = lp.people[account].recipes
+
+    def row(recipe):
+        return DetailRow((
+            _text(recipe.name), _tail(recipe.daily_build_archive_link),
+            "Ja" if recipe.build_daily else "Nein",
+            _text(recipe.deb_version_template), _text(recipe.date_last_modified),
+        ), recipe_link=_text(recipe.self_link))
+
+    return _page(recipes, offset, cancelled, row, f"{account} · öffentliche Rezepte",
+                 ("Rezept", "Daily-Ziel-PPA", "Daily", "Versionsmuster", "Geändert"))
+
+
+def list_public_builds(account, ppa, offset, cancelled, source_name="", build_state=""):
+    if cancelled.is_set():
+        raise Cancelled()
+    lp = public_session()
+    archive = lp.people[account].getPPAByName(name=ppa)
+    filters = {}
+    if source_name:
+        filters["source_name"] = source_name
+    if build_state:
+        filters["build_state"] = build_state
+    builds = archive.getBuildRecords(**filters)
+
+    def row(build):
+        return DetailRow((
+            _text(build.source_package_name), _text(build.source_package_version),
+            _tail(build.distro_series_link), _text(build.arch_tag),
+            _text(build.buildstate), _text(build.datecreated), ppa,
+        ), log_url=_text(build.build_log_url or build.upload_log_url))
+
+    return _page(builds, offset, cancelled, row, f"{ppa} · Binär-Builds", BUILD_HEADERS)
+
+
+def list_public_recipe_builds(recipe_link, offset, cancelled):
+    if cancelled.is_set():
+        raise Cancelled()
+    lp = public_session()
+    recipe = lp.load(recipe_link)
+
+    def row(build):
+        return DetailRow((
+            _text(build.title), _tail(build.distro_series_link),
+            _tail(build.archive_link), _text(build.buildstate),
+            _text(build.datecreated), _text(build.datebuilt),
+        ), log_url=_text(build.build_log_url or build.upload_log_url))
+
+    return _page(recipe.builds, offset, cancelled, row,
+                 f"{recipe.name} · Rezept-Builds",
+                 ("Build", "Ubuntu-Serie", "Ziel-PPA", "Build-Status", "Erstellt", "Beendet"))
+
+
+@dataclass(frozen=True)
+class LogPreview:
+    text: str
+    truncated: bool
+
+
+LOG_PREVIEW_BYTES = 2 * 1024 * 1024
+
+
+def read_public_log(url, cancelled):
+    """Fetch only the selected public log; never send OAuth credentials."""
+    import gzip
+    import io
+    from urllib.parse import urlsplit
+    from urllib.request import urlopen
+
+    if cancelled.is_set():
+        raise Cancelled()
+    if urlsplit(url).scheme != "https":
+        raise ValueError("Expected HTTPS log URL")
+    with urlopen(url, timeout=30) as response:
+        if urlsplit(response.geturl()).scheme != "https":
+            raise ValueError("Expected HTTPS log response")
+        if response.headers.get_content_type() == "text/html":
+            raise ValueError("Expected a build log, got HTML")
+        with io.BufferedReader(response) as buffered:
+            if buffered.peek(2)[:2] == b"\x1f\x8b":
+                with gzip.GzipFile(fileobj=buffered) as decoded:
+                    data = decoded.read(LOG_PREVIEW_BYTES + 1)
+            else:
+                data = buffered.read(LOG_PREVIEW_BYTES + 1)
+    if cancelled.is_set():
+        raise Cancelled()
+    return LogPreview(data[:LOG_PREVIEW_BYTES].decode("utf-8", errors="replace"),
+                      len(data) > LOG_PREVIEW_BYTES)

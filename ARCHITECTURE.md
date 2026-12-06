@@ -492,6 +492,18 @@ Worker-Lifecycle. Kein zusätzlicher Timer oder API-Aufruf, kein Autostart.
 Sechs isolierte Tests PASS. Native Zustellung/Tray-Verhalten und Qt-
 Integration bleiben auf Windows zu prüfen.
 
+### Windows-Buildweg 0.1.29
+
+scripts/windows_entry.py benutzt denselben main()-Einstieg. Der lokale
+Windows-x64-Build-Helfer startet PyInstaller 6.22.3 in einem eigenen
+Ausgabeverzeichnis, vermerkt Quellstand und tatsächliche Paketversionen
+und hasht die erzeugten Dateien. Optionales Inno Setup erzeugt eine
+benutzerbezogene Setup-EXE, ohne Cache-/Credential-/Einstellungsdaten
+zu kopieren oder zu löschen. Kein separater App-Laufzeitpfad, kein
+Release-Upload und kein automatisches Update. Fünf isolierte Tests PASS;
+Windows-Build, Installer, vollständige Reproduzierbarkeit und Rechte-/
+Lizenzprüfung vor Distribution offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

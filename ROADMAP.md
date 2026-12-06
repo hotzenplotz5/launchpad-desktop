@@ -873,6 +873,27 @@ getestet, inklusive OAuth, Cache, UI und Deinstallation.
 - Offen: reproduzierbarer Windows-Build, Installer, privates Update-Konzept
   und reale Windows-Abnahme. Kein veröffentlichter Installer.
 
+### LPD.7 – Windows-Buildweg (0.1.29)
+
+- PyInstaller 6.22.3, separates Build-venv, Windows-x64-One-Directory-
+  Bundle, normaler App-Einstieg, Qt-Hooks und explizite Laufzeitdaten/
+  Windows-Keyring-Import. Frisches Ausgabeverzeichnis pro Build; keine
+  Löschung vorhandener Builds. Manifest mit App-Version, Git-HEAD,
+  Dirty-Flag, Paketversionen und SHA-256-Dateiinventar.
+- Optionales Inno Setup (ISCC-Pfad explizit): per-user, keine UAC-
+  Anforderung, Startmenüeintrag, kein Autostart oder automatischer App-
+  Start; keine Löschanweisung für Cache/Einstellungen/Credentials.
+  Upgrade/Deinstallation und tatsächliche Dateibündelung ungetestet.
+- UNIT=PASS: 5 fokussierte Helfertests Python 3.13.5, exakte Git-Blobs
+  scripts/build_windows.py c805846, tests/test_windows_build.py b9fc9ad.
+  WINDOWS-BUILD/INSTALLER/WINDOWS-RUNTIME/REGRESSION NOT_VERIFIED.
+  Keine Artefaktveröffentlichung; Drittanbieter-Lizenzhinweise und
+  vollständiger Dependency-Lock vor Distribution offen.
+- Privates Update zunächst Git pull --ff-only und lokaler Neubau;
+  kein eingebetteter Token, kein automatisches Update. LPD.7 bleibt
+  IN_PROGRESS bis Windows-Build, Installation, Upgrade, Deinstallation
+  und funktionsbezogener Abnahme. Keine bitidentische Reproduktion belegt.
+
 ## LPD.8 – Release 1.0 und Gesamt-Abnahme
 
 - Durchgängige reale Workflows vom Start über PPA/Recipe/Build bis

@@ -1,0 +1,35 @@
+; Local per-user installer. No startup tasks and no removal of settings/cache.
+#ifndef AppVersion
+  #error AppVersion must be supplied by build_windows.py
+#endif
+#ifndef BundleDir
+  #error BundleDir must be supplied by build_windows.py
+#endif
+
+[Setup]
+AppId=LaunchpadDesktop
+AppName=Launchpad Desktop
+AppVersion={#AppVersion}
+DefaultDirName={localappdata}\Programs\LaunchpadDesktop
+DefaultGroupName=Launchpad Desktop
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+CloseApplications=yes
+RestartApplications=no
+UninstallDisplayIcon={app}\LaunchpadDesktop.exe
+OutputBaseFilename=LaunchpadDesktop-{#AppVersion}-win-x64-setup
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+
+[Languages]
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+
+[Files]
+Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\Launchpad Desktop"; Filename: "{app}\LaunchpadDesktop.exe"

@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.28 – Infobereich und Build-Benachrichtigungen.
+Aktueller Entwicklungsstand: 0.1.29 – Windows-Buildweg und Installer-Konfiguration.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -367,6 +367,58 @@ Fehler, kein Vollscan, kein Autostart, keine Meldung nach Prozessende.
 Betriebssystemeinstellungen können die Anzeige unterdrücken. Sechs
 isolierte Tests PASS; zusätzlicher Qt-Test implementiert, Windows-Tray
 und Zustellung noch nicht verifiziert.
+
+## Lokaler Windows-x64-Build (0.1.29)
+
+Erster Buildweg mit PyInstaller 6.22.3 (Python-3.14-Unterstützung),
+One-Directory-Bundle ohne Konsolenfenster. Der komplette Bundle-Ordner
+ist erforderlich; die EXE allein ist nicht portabel. Keine Installation
+oder Veröffentlichung durch den Build. In einem separaten Build-venv:
+
+```powershell
+& {
+    Set-Location "$env:USERPROFILE\launchpad-desktop"
+    git pull --ff-only origin main
+    if ($LASTEXITCODE -ne 0) { return }
+    $python = "$env:LOCALAPPDATA\LaunchpadDesktop\venv\Scripts\python.exe"
+    $buildEnv = "$env:LOCALAPPDATA\LaunchpadDesktop\build-venv"
+    & $python -m venv $buildEnv
+    if ($LASTEXITCODE -ne 0) { return }
+    $buildPython = Join-Path $buildEnv "Scripts\python.exe"
+    & $buildPython -m pip install -r requirements-build.txt
+    if ($LASTEXITCODE -ne 0) { return }
+    $env:PYTHONPATH = Join-Path (Get-Location) "src"
+    & $buildPython -m unittest discover -s tests -v
+    if ($LASTEXITCODE -ne 0) { return }
+    & $buildPython scripts\build_windows.py
+}
+```
+
+Die Ausgabe EXE= zeigt den tatsächlichen Startpfad. Jeder Build erhält
+ein eigenes Verzeichnis unter .build/windows. Das Manifest enthält
+App-Version, Git-HEAD, Dirty-Flag zu Beginn, installierte Paketversionen
+und SHA-256 der Bundle-Dateien. Die Versionsliste ermöglicht spätere
+Rekonstruktion, ist aber noch kein vollständiger Dependency-Lock und
+kein Beleg für bitidentische Builds.
+
+Optional mit bereits installiertem Inno Setup (6.3+ oder 7) kompilieren:
+den tatsächlichen Pfad zu ISCC.exe an scripts/build_windows.py --iscc
+übergeben. Das erzeugt zusätzlich die Setup-EXE im neuen Build-Verzeichnis.
+Benutzerbezogene Installation unter LocalAppData\Programs\LaunchpadDesktop,
+Startmenüeintrag, keine Adminrechte, kein Autostart. Einstellungen,
+Credential Store und Cache liegen außerhalb des Installationsordners und
+werden von der Setup-Konfiguration nicht gelöscht. Upgrade durch erneute
+Ausführung einer bewusst ausgewählten neueren Setup-EXE ist vorgesehen,
+aber noch nicht abgenommen (inklusive alter Bundle-Dateien).
+Für private Updates vorerst Git-Checkout und lokaler Neubau; kein
+eingebetteter Token und kein automatisches Download-/Installationssystem.
+
+Offizielle Referenzen: https://pyinstaller.org/en/stable/usage.html und
+https://jrsoftware.org/inno-setup/documentation/topic_setup_privilegesrequired.htm.
+Fünf isolierte Tests der Build-Helfer PASS. Weder Windows-Bundle noch
+Setup kompiliert oder gestartet; OAuth/Qt-Plugins/Upgrade/Deinstallation
+sowie Drittanbieter-Lizenzhinweise vor Distribution noch zu prüfen.
+Kein Release-Artefakt veröffentlicht.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

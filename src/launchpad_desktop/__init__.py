@@ -1,2 +1,2 @@
 """Native Launchpad Desktop client."""
-__version__ = "0.1.43"
+__version__ = "0.1.44"

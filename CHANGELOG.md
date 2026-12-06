@@ -1,5 +1,11 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.44
+
+- Separate Hauptnavigation für Launchpad Git und GitHub.
+- Auswahl und Aktionen bleiben innerhalb des jeweiligen Anbieters; zugehörige Rezepte behalten ihren Ursprung.
+- GitHub startet bei bestätigtem Zugang mit den Repositories des verbundenen Kontos, sonst öffentlich.
+
 ## 0.1.43
 
 - Kompakte, rasterlose Ergebnistabellen mit linksbündigen Spaltenköpfen und flüssigem Scrollen.

@@ -1,7 +1,7 @@
 from unittest import TestCase
 
 from launchpad_desktop.ui_help import (
-    ASSISTANT_HELP, MAIN_HELP, NAV_HELP, PPA_MODES, apply_help, dynamic_help,
+    ASSISTANT_HELP, MAIN_HELP, NAV_HELP, PPA_MODES, GIT_SCOPES, apply_help, dynamic_help,
 )
 
 
@@ -31,7 +31,11 @@ class HelpTests(TestCase):
         self.assertIn("Binär-Builds", dynamic_help("source_chain_binaries")["chain_switch"])
 
     def test_navigation_and_ppa_visibility(self):
-        self.assertEqual(len(NAV_HELP), 7)
+        self.assertEqual(len(NAV_HELP), 8)
+        self.assertEqual(NAV_HELP[6][0], "Launchpad Git")
+        self.assertEqual(NAV_HELP[7][0], "GitHub")
+        self.assertTrue(all(not mode.startswith("github_") for _, mode in GIT_SCOPES[6]))
+        self.assertTrue(all(mode.startswith("github_") for _, mode in GIT_SCOPES[7]))
         self.assertEqual(PPA_MODES, {"dashboard", "dashboard_multi", "sources", "builds", "binaries"})
         self.assertNotIn("recipes", PPA_MODES)
         self.assertNotIn("github_private_runs", PPA_MODES)

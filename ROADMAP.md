@@ -1031,6 +1031,12 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   Mehrzeilige Projektübersichten bleiben erhalten; Zeilenhöhe wird beim
   Ansichtswechsel zurückgesetzt. Zwei Qt-Regressionen ergänzt; Ausführung
   und visuelle Windows-Abnahme noch offen.
+- 0.1.44: getrennte Hauptnavigation für Launchpad Git und GitHub,
+  anbieterspezifische Repository-Auswahl, verknüpfte Rezeptansichten
+  behalten den Ursprung. GitHub startet bei bestätigtem Zugang mit
+  dessen Repository-Liste, sonst öffentlich. Bestehende Aktionen,
+  Worker, Zugänge und Filter bleiben erhalten. Qt-Regression ergänzt,
+  Hilfetext- und Navigationstests angepasst; CI/Live offen.
 - [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
   Einstellungen und Updates als klare zentrale Bereiche; GitHub
   und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen

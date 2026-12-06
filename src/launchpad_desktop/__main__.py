@@ -21,7 +21,7 @@ from .launchpad import PAGE_SIZE, configure_public_cache
 from .operations import CopyRequest
 from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
 from .repository_preferences import read_association, save_association, forget_association
-from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, apply_help, dynamic_help, set_help
+from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, GIT_SCOPES, apply_help, dynamic_help, set_help
 from .dashboard_metrics import THEMES, theme_preference
 from .ui_appearance import DashboardPanel, ConnectionMark, apply_theme, decorate_navigation
 from .ui_layout import WindowLayout, status_item
@@ -366,11 +366,7 @@ class MainWindow(QMainWindow):
             self.binary_status.addItem(state or "Alle Publikationszustände", state)
         build_controls.addWidget(self.binary_status)
         self.git_scope = QComboBox()
-        for label, mode in (("Meine Launchpad-Projekte", "owned_projects"),
-                            ("Persönliche Launchpad-Repositories", "personal_repositories"),
-                            ("Repositories eines Projekts", "git_repositories"),
-                            ("GitHub-Repositories (öffentlich)", "github_repositories"),
-                            ("GitHub-Repositories (angemeldet)", "github_private_repositories")):
+        for label, mode in GIT_SCOPES[6]:
             self.git_scope.addItem(label, mode)
         build_controls.addWidget(self.git_scope)
         self.github_owner = QLineEdit(str(settings.value("github_owner", "")))
@@ -771,12 +767,15 @@ class MainWindow(QMainWindow):
 
     def set_view(self, mode):
         self.view_mode = mode
-        index = {"dashboard": 0, "dashboard_multi": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6, "github_private_repositories": 6, "github_private_branches": 6}.get(mode, 1)
+        index = {"dashboard": 0, "dashboard_multi": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
         actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
         linked = mode in ("repository_recipes", "repository_recipe_project")
-        if actions or linked:
-            index = 6
+        if actions:
+            index = 7
+        elif linked:
+            # A linked recipe keeps its originating provider selected.
+            index = 7 if self.navigation.currentRow() == 7 else 6
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(index)
         self.navigation.blockSignals(previous)
@@ -814,12 +813,18 @@ class MainWindow(QMainWindow):
         self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
         self.recipes_button.setText("Rezepte aktualisieren" if mode == "recipes" else "Zurück zu Rezepten")
         self.project_refresh.setVisible(mode == "project_overview")
-        git = index == 6
+        git = index in GIT_SCOPES
         if git and not linked:
             scope = {"github_branches": "github_repositories", "github_private_branches": "github_private_repositories"}.get(mode, mode)
             if actions:
                 scope = "github_private_repositories" if mode.startswith("github_private_") else "github_repositories"
             previous = self.git_scope.blockSignals(True)
+            choices = GIT_SCOPES[index]
+            if tuple(self.git_scope.itemData(i) for i in range(self.git_scope.count())) != tuple(
+                    value for _, value in choices):
+                self.git_scope.clear()
+                for label, value in choices:
+                    self.git_scope.addItem(label, value)
             self.git_scope.setCurrentIndex(self.git_scope.findData(scope))
             self.git_scope.blockSignals(previous)
         for widget in (self.git_scope, self.git_load, self.git_search, self.git_path, self.git_create):
@@ -892,14 +897,17 @@ class MainWindow(QMainWindow):
 
     @Slot(int)
     def navigate(self, index):
-        if not 0 <= index < 7:
+        if not 0 <= index < len(NAV_HELP):
             return
         if self.write_in_progress():
             self.set_view(self.detail_query[0] if self.detail_query else "sources")
             return
-        mode = ("dashboard", "sources", "recipes", "builds", "binaries", "copies", "owned_projects")[index]
+        mode = ("dashboard", "sources", "recipes", "builds", "binaries", "copies",
+                "owned_projects", "github_repositories")[index]
+        if index == 7 and self.github_connection.owner():
+            mode = "github_private_repositories"
         self.set_view(mode)
-        if index == 6:
+        if index in GIT_SCOPES:
             self.open_git_scope()
         elif mode == "copies":
             self.open_orders()
@@ -1672,7 +1680,7 @@ class MainWindow(QMainWindow):
 
     @Slot(int, int)
     def open_git_selection(self, row, column):
-        if self.navigation.currentRow() != 6 or not self.detail_query:
+        if self.navigation.currentRow() not in GIT_SCOPES or not self.detail_query:
             return
         mode = self.detail_query[0]
         if mode == "owned_projects":
@@ -1833,7 +1841,7 @@ class MainWindow(QMainWindow):
             self.enqueue_detail("github_disconnect", owner)
 
     def filter_git_page(self):
-        if self.navigation.currentRow() != 6:
+        if self.navigation.currentRow() not in GIT_SCOPES:
             return
         self.result_table.filter_page(self.git_search.text(), [row.cells for row in self.detail_rows])
 
@@ -2652,7 +2660,7 @@ class MainWindow(QMainWindow):
                                      [detail_identity(mode, r) for r in data.rows])
             self.sources.setVisible(mode not in ("dashboard", "dashboard_multi") or bool(data.rows))
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
-            if self.navigation.currentRow() == 6:
+            if self.navigation.currentRow() in GIT_SCOPES:
                 self.filter_git_page()
             provider = ("GitHub · angemeldeter Zugriff" if mode.startswith("github_private_") else
                         "Öffentliche GitHub-Daten" if mode.startswith("github_") else "Öffentliche Launchpad-Daten")

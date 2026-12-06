@@ -15,7 +15,7 @@ def apply_theme(value):
 
 def decorate_navigation(widget):
     icons = ("SP_ComputerIcon", "SP_DirIcon", "SP_FileIcon", "SP_BrowserReload",
-             "SP_DriveHDIcon", "SP_FileDialogDetailedView", "SP_DirLinkIcon")
+             "SP_DriveHDIcon", "SP_FileDialogDetailedView", "SP_DirLinkIcon", "SP_DriveNetIcon")
     widget.setIconSize(QSize(20, 20))
     for i, name in enumerate(icons):
         item = widget.item(i)

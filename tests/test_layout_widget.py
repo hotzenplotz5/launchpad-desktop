@@ -83,7 +83,7 @@ class LayoutWidgetTests(TestCase):
                 window.show()
                 self.app.processEvents()
                 before = window.width()
-                for row in (2, 1, 0, 3, 5, 6, 1):
+                for row in (2, 1, 0, 3, 5, 6, 7, 1):
                     item = window.navigation.item(row)
                     QTest.mouseClick(window.navigation.viewport(), Qt.MouseButton.LeftButton,
                                      pos=window.navigation.visualItemRect(item).center())

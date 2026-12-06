@@ -659,6 +659,15 @@ Originaltext bleiben unverändert. Kein Eingriff in Auswahlidentitäten,
 Spaltenpräferenzen, DTO-Reihenfolge oder API-Verträge. Qt-Tests ergänzt;
 Ausführung und Windows-Sichtprüfung offen.
 
+### Getrennte Git-Navigation (0.1.44)
+
+NAV_HELP und GIT_SCOPES in ui_help.py beschreiben die beiden Anbieter.
+MainWindow selektiert den Anbieter anhand des bestehenden View-Modus
+und filtert die lokale Scope-Auswahl ohne zusätzlichen Request.
+Verknüpfte Rezeptansichten behalten den Ursprungsanbieter. Die bisherigen
+Repository-, Action- und Recipe-Callbacks bleiben einzige Owner der
+fachlichen Vorgänge. Qt-Regressionen ergänzt; CI/Live offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

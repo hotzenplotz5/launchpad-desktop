@@ -7,8 +7,18 @@ NAV_HELP = (
     ("Binär-Builds", "Build-Zustände und Logs je Ubuntu-Serie und Architektur prüfen."),
     ("Binärpakete", "Veröffentlichte Binärpakete und ihren Publikationsstatus prüfen."),
     ("Kopieraufträge", "Status bereits angeforderter Paketkopien verfolgen."),
-    ("Git-Projekte", "Launchpad-Git-Importe, GitHub-Repositories und Actions verwalten."),
+    ("Launchpad Git", "Launchpad-Projekte, Git-Repositories und Importe verwalten."),
+    ("GitHub", "GitHub-Repositories, Branches und Actions verwalten."),
 )
+
+# Keep the existing provider-specific operations; only the navigation is split.
+GIT_SCOPES = {
+    6: (("Meine Projekte", "owned_projects"),
+        ("Persönliche Repositories", "personal_repositories"),
+        ("Repositories eines Projekts", "git_repositories")),
+    7: (("Öffentliche Repositories", "github_repositories"),
+        ("Repositories meines Kontos", "github_private_repositories")),
+}
 
 PPA_MODES = frozenset(("dashboard", "dashboard_multi", "sources", "builds", "binaries"))
 
@@ -27,7 +37,7 @@ MAIN_HELP = {
     "source_filter": "Exakten Paketnamen eingeben; Enter startet die gefilterte Abfrage.",
     "state_filter": "Build-Zustand filtern, z. B. Failed to build oder Dependency wait.",
     "binary_status": "Publikationsstatus filtern; ein erfolgreicher Build ist noch keine Veröffentlichung.",
-    "git_scope": "Zwischen Launchpad-Projekten, Git-Repository-Listen und GitHub-Zugängen wechseln.",
+    "git_scope": "Die Repository-Auswahl innerhalb des aktuellen Anbieters wechseln.",
     "github_owner": "Eigentümer öffentlicher Repositories; unabhängig vom verbundenen GitHub-Konto.",
     "git_search": "Nur die aktuell geladene Seite durchsuchen, keine globale Serversuche.",
     "git_project": "Exakten Launchpad-Projektnamen eingeben, nicht den GitHub-Repository-Namen.",

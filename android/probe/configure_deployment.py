@@ -35,6 +35,13 @@ def prepare_mobile_p4a(directory):
     replace_once(qt / "Android.mk", "LOCAL_SRC_FILES := start.c", "LOCAL_SRC_FILES := start.c pyjniusjni.c")
     recipe = root / "recipes/pyjnius/__init__.py"
     replace_once(recipe, "from os.path import join", "from os.path import exists, join")
+    # p4a already installs host build prerequisites and sets PYTHONPATH to
+    # native host stdlib extensions. PEP517 isolation replaces that path;
+    # the relocated host interpreter then cannot import math (run 47663139650).
+    # Build only this recipe without a second venv, using its host prerequisites.
+    replace_once(recipe, '    hostpython_prerequisites = ["Cython<3.2"]',
+                 '    hostpython_prerequisites = ["Cython~=3.1.2", "wheel"]\n'
+                 '    extra_build_args = ["--no-isolation"]')
     replace_once(recipe, "        # Taken from CythonRecipe", """        generic_main_libs = (
             join(self.ctx.bootstrap.build_dir, 'libs', arch.arch, 'libmain_{}.so'.format(arch.arch)),
             join(self.ctx.bootstrap.build_dir, 'obj', 'local', arch.arch, 'libmain_{}.so'.format(arch.arch)),

@@ -267,3 +267,7 @@ Die bestehende Produkt-Emulatorprüfung erwartet den Keystore-Ready-Marker
 nach tatsächlichem KeyStore.getInstance/load, nicht bloßen Import.
 Vollständiger AES/GCM-Roundtrip, Prozessneustart mit echtem Token und
 Live-OAuth bleiben bis zum konkreten Nachweis offen.
+
+### PyJNIus native wheel correction
+
+Run [47663139650](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47663139650), x86_64 job 146125006962: the PyJNIus PEP 517 build created an isolated environment around the relocated p4a host interpreter. Its backend failed importing `math`, before compiling JNI. The mobile-only PyJNIus recipe now uses `--no-isolation` with the recipe's host prerequisites (`Cython~=3.1.2`, `wheel`), preserving the p4a host extension path. This is a targeted candidate fix, not evidence of successful APK compilation. Probe/desktop configuration unchanged.

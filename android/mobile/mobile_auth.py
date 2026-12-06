@@ -4,7 +4,7 @@ from threading import Event, RLock
 from PySide6.QtCore import QObject, Property, QThread, QUrl, Signal, Slot, qInfo
 from PySide6.QtGui import QDesktopServices
 
-from launchpad_desktop.auth import SERVICE, CredentialStoreUnavailable, connect_account, forget_account
+from launchpad_desktop.auth import SERVICE, connect_account, forget_account
 from launchpad_desktop.git_discovery import GITHUB_SERVICE, _verified_token, connect_github, forget_github
 from launchpad_desktop.launchpad import Cancelled
 
@@ -67,18 +67,18 @@ class AuthJob(QThread):
                 elif self.action == "restore":
                     _verified_token(self.account, self.cancelled)
                 else:
-                    try:
-                        forget_github(self.account, self.cancelled, self.store)
-                    except CredentialStoreUnavailable:
+                    if self.store.persistent:
                         self.store.delete_password(GITHUB_SERVICE, self.account)
+                    else:
+                        forget_github(self.account, self.cancelled, self.store)
             elif self.action in ("login", "restore"):
                 success = connect_account(self.account, self.action == "login", self.cancelled,
                                           self.store, self.open_browser)
             else:
-                try:
-                    forget_account(self.account, self.store)
-                except CredentialStoreUnavailable:
+                if self.store.persistent:
                     self.store.delete_password(SERVICE, self.account)
+                else:
+                    forget_account(self.account, self.store)
             self.completed.emit(self, success, "")
         except Cancelled:
             self.completed.emit(self, False, "Cancelled")

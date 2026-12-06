@@ -33,7 +33,6 @@ class Request:
     log_url: str = ""
     github_account: str = ""
     lp_account: str = ""
-    reference: str = ""
     build_kind: str = ""
     source: SourcePublication | None = None
 
@@ -132,8 +131,6 @@ def read_page(request, cancelled):
                   ("Finished", b.finished), ("Duration", b.duration))
         return DetailPage(b.title, ("Field", "Value"), tuple(DetailRow((k, str(v))) for k,v in fields)
                           + (BuildRow(("Log", b.web_link), log_url=b.log_url, reviewed=b),), 0, False)
-    if kind == "ppa" and view == "build_log":
-        return read_public_log(request.log_url, cancelled)
     if kind == "project" and view == "repositories":
         return list_project_repositories(value, offset, cancelled)
     if kind == "ppa":

@@ -146,7 +146,7 @@ class ProjectAssistantDialog(QDialog):
         self.inspect_button = QPushButton(tr("Status prüfen / aktualisieren"))
         self.inspect_button.clicked.connect(lambda: self.send("inspect"))
         self.back_button = QPushButton(tr("Zurück"))
-        self.back_button.clicked.connect(lambda: self.show_page(self.pages.currentIndex() - 1))
+        self.back_button.clicked.connect(lambda: self.show_page(0 if self.private_only() else self.pages.currentIndex() - 1))
         self.next_button = QPushButton(tr("Weiter"))
         self.next_button.clicked.connect(self.next_step)
         actions.addWidget(self.inspect_button)
@@ -244,7 +244,14 @@ class ProjectAssistantDialog(QDialog):
         return (s.github_exists, s.project_exists, s.github_public and s.import_matches,
                 s.github_public and s.import_matches and s.recipe_matches)
 
+    def private_only(self):
+        return bool(self.state and self.state.github_exists and not self.state.github_public)
+
     def advance(self):
+        if self.private_only():
+            self.show_page(4)
+            self.status.setText(self.status.text() + "\n" + tr("Privates Repository: GitHub-Teil abgeschlossen; kein öffentlicher Import angelegt."))
+            return
         index = self.pages.currentIndex()
         ready = self.ready_steps()
         while index < len(ready) and ready[index]:
@@ -254,10 +261,13 @@ class ProjectAssistantDialog(QDialog):
             self.status.setText(self.status.text() + "\n" + tr("Fehlenden Schritt ausführen oder Auswahl korrigieren."))
 
     def next_step(self):
-        if self.state is None:
+        current = self.pages.currentIndex()
+        if self.state is None or self.check_required:
             self.send("inspect", advance=True)
-        else:
+        elif self.private_only() or current >= 4 or self.ready_steps()[current]:
             self.advance()
+        else:
+            self.send(("repository", "project", "import", "recipe")[current])
 
     def update_controls(self, *_):
         if getattr(self, "running", False):
@@ -266,6 +276,20 @@ class ProjectAssistantDialog(QDialog):
         current = self.pages.currentIndex()
         self.back_button.setEnabled(current > 0)
         self.next_button.setVisible(current < 4)
+        actions = (self.repo_button, self.project_button, self.import_button, self.recipe_button)
+        checked = self.state is not None and not self.check_required
+        if not checked:
+            label = tr("Status prüfen und weiter")
+        elif self.private_only():
+            label = tr("Nur GitHub abschließen")
+        elif current >= 4 or ready[current]:
+            label = tr("Weiter")
+        else:
+            label = actions[current].text()
+        self.next_button.setText(label)
+        # One primary action after inspection; direct creation remains available before inspection.
+        for button in actions:
+            button.setVisible(not checked)
         self.repo_button.setEnabled(not self.check_required and not ready[0])
         self.project_button.setEnabled(not self.check_required and not ready[1])
         self.import_button.setEnabled(not self.check_required and not ready[2])
@@ -383,15 +407,18 @@ class ProjectAssistantDialog(QDialog):
         links = []
         if state and state.github_exists:
             links.append(("GitHub", "https://github.com/" + plan.full_name))
-        if state and state.project_exists:
-            links.append(("Launchpad", "https://launchpad.net/" + plan.project))
-        if state and state.import_matches:
-            links.append(("Git-Import", "https://code.launchpad.net/" + plan.path(self.account)))
-        if state and state.recipe_matches:
-            links.append(("Rezept", "https://code.launchpad.net/~" + self.account + "/+recipe/" + plan.recipe_name))
+        if state and not self.private_only():
+            if state.project_exists:
+                links.append(("Launchpad", "https://launchpad.net/" + plan.project))
+            if state.import_matches:
+                links.append(("Git-Import", "https://code.launchpad.net/" + plan.path(self.account)))
+            if state.recipe_matches:
+                links.append(("Rezept", "https://code.launchpad.net/~" + self.account + "/+recipe/" + plan.recipe_name))
         html = "".join("<p><b>" + escape(tr(label)) + "</b><br><a href=\"" + escape(url, quote=True) +
                        "\">" + escape(url) + "</a></p>" for label, url in links)
-        if state and state.recipe_matches:
+        if self.private_only():
+            html += "<p>" + escape(tr("Privates Repository: GitHub-Teil abgeschlossen; kein öffentlicher Import angelegt.")) + "</p>"
+        if state and state.recipe_matches and not self.private_only():
             if state.recipe_daily is not None:
                 html += "<p>" + escape(tr("Daily-Builds")) + ": " + escape(tr("Ja" if state.recipe_daily else "Nein")) + "</p>"
             if state.recipe_target:

@@ -1307,3 +1307,5 @@ Keine künstlichen Folgecommits zum Erzeugen eines grünen CI-Status.
 0.1.54 (LPD.8.0b): Bestätigte Rezeptkonfiguration in der Zusammenfassung und Erhalt expliziter Zielauswahl. Separater, nicht blockierender Windows-Upgrade-Smoke-Test mit bereits vorhandenem älterem Artefakt; Anwenderabnahme des Ein-Klick-Pfads weiterhin separat.
 
 0.1.56 (LPD.8.0b): GitHub → Projektverwaltung löst zwei Standardpfade im aktiven Launchpad-Konto auf und übernimmt nur einen eindeutig durch Import-URL und Rückreferenz bestätigten Treffer. Kein Vollscan; manuelle Zuordnung bei abweichenden Namen, Mehrdeutigkeit oder Fehlern. Adapter-Regressionen ergänzt; Live-Abnahme offen.
+
+0.1.57 (LPD.8.0b): Weiter führt nach lesender Prüfung die konkret beschriftete fehlende Aktion aus. Bestätigte private GitHub-Repositories können ohne öffentliche Importanlage abgeschlossen werden; Einstieg aus Projektverwaltung übernimmt vorhandene Referenzen und prüft sie lesend. Qt-Regressionen ergänzt; CI/Live offen.

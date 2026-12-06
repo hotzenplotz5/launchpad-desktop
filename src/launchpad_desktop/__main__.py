@@ -810,7 +810,7 @@ class MainWindow(QMainWindow):
         self.resource_new.setVisible(new_label is not None)
         if new_label:
             self.resource_new.setText(tr(new_label))
-        self.project_assistant_button.setVisible(new_label is not None or mode in ("dashboard", "dashboard_multi"))
+        self.project_assistant_button.setVisible(new_label is not None or mode in ("dashboard", "dashboard_multi", "repository_recipes"))
         self.table.setVisible(mode in PPA_MODES)
         self.count.setVisible(mode in PPA_MODES)
         self.window_layout.set_ppa_visible(mode in PPA_MODES)
@@ -1795,8 +1795,14 @@ class MainWindow(QMainWindow):
         project = row.project_name if row and row.project_name else (self.git_project.text().strip() if self.navigation.currentRow() == 6 else "")
         import_name = recipe_name = ""
         prefix = f"https://api.launchpad.net/devel/~{self.active_account}/"
-        if row and row.repository_link.startswith(prefix):
-            path = row.repository_link[len(prefix):]
+        repository_link = row.repository_link if row else ""
+        if self.detail_query and self.detail_query[0] == "repository_recipes":
+            selection, parent = self.detail_query[1]
+            if selection[1]:
+                owner, repository = selection[1].split("/", 1)
+            repository_link = selection[0]
+        if repository_link.startswith(prefix):
+            path = repository_link[len(prefix):]
             if "/+git/" in path:
                 project, import_name = path.split("/+git/", 1)
         if row and row.recipe_link.startswith(prefix + "+recipe/"):
@@ -1815,6 +1821,8 @@ class MainWindow(QMainWindow):
         dialog.finished.connect(lambda: setattr(self, "project_assistant_dialog", None)
                                 if self.project_assistant_dialog is dialog else None)
         dialog.open()
+        if repository and project and import_name and recipe_name:
+            dialog.send("inspect", advance=True)
 
     @Slot()
     def new_github_repository(self):

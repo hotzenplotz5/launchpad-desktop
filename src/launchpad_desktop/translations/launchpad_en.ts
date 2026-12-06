@@ -387,5 +387,8 @@
 <message><source>Ein Import kann zunächst auf Review oder den ersten erfolgreichen Lauf warten. Private GitHub-Quellen werden vom anonymen Import nicht unterstützt.</source><translation>An import may await review or its first successful run. Anonymous import does not support private GitHub sources.</translation></message>
 <message><source>Der erste Build ist optional. Ein angeforderter Build ist noch kein erfolgreicher Build.</source><translation>The first build is optional. A requested build is not yet a successful build.</translation></message>
 <message><source>Projektverwaltung</source><translation>Project management</translation></message>
+<message><source>Status prüfen und weiter</source><translation>Check status and continue</translation></message>
+<message><source>Nur GitHub abschließen</source><translation>Finish GitHub only</translation></message>
+<message><source>Privates Repository: GitHub-Teil abgeschlossen; kein öffentlicher Import angelegt.</source><translation>Private repository: GitHub setup complete; no public import created.</translation></message>
 </context>
 </TS>

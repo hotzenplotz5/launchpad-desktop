@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.57
+
+- Projektassistent: Weiter zeigt nach Statusprüfung die konkret fehlende Aktion; private Repositories können ohne Launchpad-Abfragen abgeschlossen werden. Einstieg aus der Projektverwaltung übernimmt Repository, Import und ausgewähltes Rezept.
+
 ## 0.1.56
 
 - GitHub-Projektverwaltung prüft automatisch zwei typische Launchpad-Importpfade im aktiven Konto; nur eindeutige, durch Import-URL und Rückreferenz bestätigte Zuordnungen werden übernommen. Manuelle Zuordnung bleibt im selben Kontext möglich.

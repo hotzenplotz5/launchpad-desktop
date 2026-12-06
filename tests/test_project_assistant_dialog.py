@@ -132,3 +132,26 @@ class ProjectAssistantDialogTests(TestCase):
         self.assertIn("# confirmed <recipe>", summary)
         self.assertIn("noble", summary)
         self.assertNotIn("unsubmitted draft", summary)
+
+    def test_next_executes_explicit_missing_step_without_second_confirmation(self):
+        d = self.dialog
+        d.next_button.click()
+        self.deliver(self.state(project=False, imported=False, recipe=False))
+        self.assertEqual(d.pages.currentIndex(), 1)
+        self.assertEqual(d.next_button.text(), d.project_button.text())
+        d.project_summary.setText("Description")
+        d.next_button.click()
+        self.assertEqual(self.commands[-1][0], "project")
+
+    def test_private_repository_finishes_github_only(self):
+        from dataclasses import replace
+        d = self.dialog
+        d.next_button.click()
+        self.deliver(replace(self.state(), github_public=False))
+        self.assertEqual(d.pages.currentIndex(), 4)
+        self.assertIn("https://github.com/owner/repo", d.summary.toPlainText())
+        self.assertNotIn("launchpad.net", d.summary.toPlainText())
+        self.assertFalse(d.build_button.isEnabled())
+        self.assertEqual(len(self.commands), 1)
+        d.back_button.click()
+        self.assertEqual(d.pages.currentIndex(), 0)

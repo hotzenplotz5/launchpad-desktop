@@ -103,6 +103,8 @@ class ProjectAssistantTests(TestCase):
         state = inspect_project("lp", self.plan, self.cancel)
         self.assertTrue(state.github_exists)
         self.assertFalse(state.github_public)
+        self.lp.git_repositories.getByPath.assert_not_called()
+        self.assertIsNone(state.options)
 
     def test_explicit_daily_recipe_and_build(self):
         request = CreateRecipe("package", "text", BASE+"ppa", RecipeSettings("desc", True, (BASE+"ubuntu/noble",)))

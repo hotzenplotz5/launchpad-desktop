@@ -231,5 +231,6 @@ class ContextViewTests(TestCase):
             w.set_view(mode)
             self.assertIn(w.repo_recipes, w.context_actions.primary)
         w.set_view("repository_recipes")
+        self.assertFalse(w.project_assistant_button.isHidden())
         w.context_actions.populate()
         self.assertIn(w.repo_mapping_edit.text(), [action.text() for action in w.context_actions.menu.actions()])

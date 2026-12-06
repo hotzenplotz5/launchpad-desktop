@@ -164,6 +164,9 @@ def inspect_project(account, plan, cancelled):
         github = "Nicht bestätigt: " + _reason(exc)
     _check(cancelled)
     project = imported = recipe = "Nicht geprüft"
+    if github_exists and not github_public:
+        return ProjectStatus(github, project, imported, recipe,
+                             github_exists=True, github_public=False, default_branch=branch)
     options = None
     options_error = ""
     project_exists = import_matches = recipe_matches = False

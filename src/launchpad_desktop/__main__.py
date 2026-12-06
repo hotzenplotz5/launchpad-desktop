@@ -322,6 +322,10 @@ class MainWindow(QMainWindow):
         copy_package = QPushButton("Paket kopieren")
         copy_package.clicked.connect(self.open_copy)
         secondary_actions.addWidget(copy_package)
+        copy_multiple = QPushButton("Mehrere Pakete kopieren")
+        set_help(copy_multiple, "Pakete der aktuellen Quellpaketseite für ein gemeinsames Ziel auswählen und einzeln kopieren.")
+        copy_multiple.clicked.connect(self.open_copy_batch)
+        secondary_actions.addWidget(copy_multiple)
         copy_status = QPushButton("Kopierstatus prüfen")
         copy_status.clicked.connect(self.open_copy_status)
         row_actions.addWidget(copy_status)
@@ -460,7 +464,7 @@ class MainWindow(QMainWindow):
         secondary_actions.addStretch()
         layout.addLayout(secondary_actions)
         self.recipe_actions = (history_button, project_button, edit_button, config_button, create_button, manual_build)
-        self.package_actions = (self.open_button, copy_package, copy_status, compare, chain_button, remove)
+        self.package_actions = (self.open_button, copy_package, copy_multiple, copy_status, compare, chain_button, remove)
         self.build_filters = (self.source_filter, self.state_filter, builds_button)
         self.log_actions = (log_button, copy_button)
         self.recipes_button = recipes_button
@@ -777,7 +781,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -866,6 +870,18 @@ class MainWindow(QMainWindow):
             self.status.setText("Bitte ein veröffentlichtes Quellpaket auswählen.")
             return
         self.enqueue_detail("copy_choices", (self.detail_ppa, self.source_rows[row]))
+
+    @Slot()
+    def open_copy_batch(self):
+        if self.write_in_progress():
+            return
+        if not self.authenticated:
+            self.status.setText("Zum Kopieren bitte zuerst anmelden.")
+            return
+        if self.detail_ppa is None or not self.source_rows:
+            self.status.setText("Bitte zuerst veröffentlichte Quellpakete laden.")
+            return
+        self.enqueue_detail("copy_batch_choices", (self.detail_ppa, tuple(self.source_rows), self.sources.currentRow()))
 
     def show_copy_dialog(self, selection, choices, compare_only=False):
         source, publication = selection
@@ -2150,6 +2166,18 @@ class MainWindow(QMainWindow):
                     self.sources.setItem(index, 4, status_item("sources", "Status",
                                          "Deleted" if state == "Deleted" else "Entfernung vorgemerkt"))
             self.status.setText("Entfernung bestätigt." if state == "Deleted" else "Entfernung vorgemerkt; Veröffentlichung erneut prüfen.")
+            return
+        if kind == "copy_batch_choices":
+            from .copy_batch_dialogs import choose_batch
+            source, publications, selected = data[0]
+            requests = choose_batch(self, source, publications, selected, data[1])
+            if requests:
+                self.enqueue_detail("copy_batch", requests)
+            return
+        if kind == "copy_batch_finished":
+            from .copy_batch_dialogs import show_batch_report
+            self.status.setText(f"{len(data)} Kopieraufträge ausgewertet · Einzelstatus beachten.")
+            show_batch_report(self, data)
             return
         if kind == "copy_choices":
             self.show_copy_dialog(*data)

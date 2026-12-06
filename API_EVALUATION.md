@@ -484,3 +484,12 @@ werden unverändert pro ausgewählter PPA genutzt. Zähler sind nicht auf
 Build-Statusfilter oder sichtbare Zeilen beschränkt. Keine neue Remote-
 Operation. Fünf Archive pro Seite, je zehn Build-Records plus Lookahead.
 Sechs isolierte Adaptertests PASS; keine neue Live-Abnahme.
+
+
+## 0.1.27 – Paket-Mehrfachauswahl
+
+Keine neue Launchpad-Operation. Die vorhandene Archive.copyPackage-
+Operation (move=False), Statusprüfung und lokale Einzelauftragsverfolgung
+werden pro ausgewähltem CopyRequest wiederverwendet. Sequenzieller Batch
+ist keine serverseitige Transaktion. 6 isolierte Orchestrierungstests PASS;
+Qt, Windows und produktive Kopieraufträge nicht neu verifiziert.

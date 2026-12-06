@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.26 – PPA-übergreifendes Build-Dashboard.
+Aktueller Entwicklungsstand: 0.1.27 – Paket-Kopieraufträge in Mehrfachauswahl.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -339,6 +339,19 @@ Zurück/Weiter wechselt die PPA-Gruppe, Builds aktualisieren lädt diese
 Gruppe neu, Einzel-PPA führt zur vollständigen Einzelhistorie. Die
 Mehr-PPA-Ansicht wird nur manuell aktualisiert. Sechs isolierte Tests
 PASS; Qt-/Windows-/Live-Abnahme offen.
+
+## Paket-Mehrfachauswahl (0.1.27)
+
+PPAs / Pakete → Mehrere Pakete kopieren: veröffentlichte Quellpakete
+auf der geladenen Seite (bis zu 50) auswählen, gemeinsame Ziel-PPA und
+Ubuntu-Serie festlegen, Binärkopie optional aktivieren. Quelle bleibt
+unverändert. Der Worker verarbeitet die konkreten CopyRequests einzeln,
+benutzt die vorhandene copyPackage-Operation und Auftragsverfolgung;
+identische offene Aufträge werden geprüft statt erneut gesendet. Ein
+Ergebnisdialog zeigt den Status pro Paket einschließlich Teilausfällen
+und Fehlern beim lokalen Speichern. Keine atomare Sammeltransaktion,
+kein Löschen und keine pauschale Bestätigung der Veröffentlichung.
+Sechs isolierte Orchestrierungstests PASS; Qt-/Windows-/Live-Abnahme offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

@@ -820,6 +820,25 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 - Offen: Mehrfachoperationen, weitere PPA-Lösch-Evaluation, vollständige
   Abhängigkeitsnavigation und Windows-Abnahme.
 
+### LPD.5 – Paket-Mehrfachauswahl (0.1.27)
+
+- Separater nativer Auswahldialog für die aktuell geladene Quellpaketseite
+  (bis 50 Einträge), Ziel-PPA, Serie und optionale Binärkopie. Bestehende
+  Einzelauswahl und Einzelaktionen bleiben unverändert.
+- CopyRequest je Paket; identische Requests deduplizieren. Bestehende
+  offene Aufträge nur prüfen. Gemeinsame Dispatch-Entscheidung für Einzel-
+  und Sammelauftrag, vorhandener Worker und persistente Einzelverfolgung.
+  Ein Fehler unterbricht unabhängige Einträge nicht; kein atomarer Batch,
+  kein move/delete, keine automatische Wiederholung unklarer Aufträge.
+- Einzelstatus und Cache-Speicherfehler im Ergebnisdialog; erfolgreiche
+  Aufträge bleiben separat in der bestehenden Kopierübersicht erhalten.
+- UNIT=PASS: sechs fokussierte Tests Python 3.13.5 mit Adapter-Doubles
+  (copy_workflow.py 792c719, test_copy_workflow.py a6c4ae3). Vollständige
+  Regression, Qt-/Windows-/Live-Abnahme NOT_VERIFIED. Keine produktive
+  Mutation; LPD.5 IN_PROGRESS bis zur funktionalen Abnahme.
+- Offen: PPA-Lösch-Evaluation, vollständige Abhängigkeitsnavigation,
+  gegebenenfalls zusätzliche Mehrfachoperationen; LPD.7 parallel möglich.
+
 ## LPD.7 – Windows-Integration und Distribution
 
 - Native Benachrichtigungen bei Abschluss/Fehler, optionaler System-Tray,

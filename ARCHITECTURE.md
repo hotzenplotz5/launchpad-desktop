@@ -471,6 +471,17 @@ unbekannte Summen bei fehlenden Werten. Kein persistenter Cache und keine
 zusätzliche automatische Abfrage. Sechs isolierte Tests PASS; Qt und
 Live-Integration offen.
 
+### Paket-Mehrfachauswahl 0.1.27
+
+copy_workflow.py teilt die Dispatch-Entscheidung zwischen Einzel- und
+Sammelkopie und verarbeitet bis zu einer Seite konkreter CopyRequests
+sequenziell. Keine neue Remote-Schreibmethode; operations.copy_package
+bleibt Owner des Kopierauftrags und des Readbacks. Vorhandener lokaler
+Copy-Store bewahrt Einzelaufträge; offene Aufträge nur lesen, Duplikate
+innerhalb der Auswahl entfernen. Einzelresultate und Fehlerberichte
+bleiben getrennt. copy_batch_dialogs.py ist native Qt-Darstellung ohne
+Netzwerkzugriff. Sechs isolierte Tests PASS; Integration/Live offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

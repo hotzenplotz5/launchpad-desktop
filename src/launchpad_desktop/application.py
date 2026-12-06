@@ -62,7 +62,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         list_public_recipes, list_public_builds, list_public_recipe_builds, read_public_log,
         read_recipe_details, set_recipe_target, RecipeChanged, WriteUnconfirmed, export_public_log,
     )
-    from .operations import (read_choices, copy_package, check_copy, save_recipe_text, request_recipe_build,
+    from .operations import (read_choices, check_copy, save_recipe_text, request_recipe_build,
                              compare_publications, list_binary_publications, remove_publication)
     from .build_management import dashboard, read_build, change_build
     from .git_discovery import (owned_projects, personal_repositories, github_repositories, github_branches,
@@ -175,16 +175,17 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = list_binary_publications(account, target, offset, cancelled, source_name, build_state)
         elif mode == "remove_source":
             data = (target[1].link, remove_publication(account, target, cancelled))
-        elif mode == "copy_choices":
+        elif mode in ("copy_choices", "copy_batch_choices"):
             data = (target, read_choices(account, cancelled))
         elif mode == "build_choices":
             data = (target, read_choices(account, cancelled))
         elif mode == "copy_package":
-            previous = next((r for r in cache.load_copies(account) if r.request == target), None) if cache else None
-            if previous is not None and previous.state in ("accepted", "unconfirmed", "source_published"):
-                data = check_copy(account, previous, cancelled)
-            else:
-                data = copy_package(account, target, cancelled, record_intent=(lambda r: cache.save_copy(account, r)) if cache else None)
+            from .copy_workflow import submit_copy
+            previous = next((r for r in cache.load_copies(account) if r.request == target), None) if cache is not None else None
+            data = submit_copy(account, target, cancelled, cache, previous)
+        elif mode == "copy_batch":
+            from .copy_workflow import copy_batch
+            data = copy_batch(account, target, cancelled, cache, publish, error_summary)
         elif mode in ("check_copy", "monitor_copy"):
             data = check_copy(account, target, cancelled)
         elif mode == "recipe_text":
@@ -212,7 +213,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 publish("warning", "Kopierstatus lokal nicht gespeichert: " + error_summary(exc))
         if not cancelled.is_set():
             kind = {"log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
-                    "copy_choices": "copy_choices", "build_choices": "build_choices",
+                    "copy_choices": "copy_choices", "copy_batch_choices": "copy_batch_choices",
+                    "copy_batch": "copy_batch_finished", "build_choices": "build_choices",
                     "copy_package": "copy_result", "check_copy": "copy_result", "monitor_copy": "copy_result",
                     "recipe_text": "text_saved", "request_build": "build_requested",
                     "load_copies": "copies_loaded", "compare_choices": "compare_choices",

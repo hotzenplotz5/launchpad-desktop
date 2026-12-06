@@ -5,6 +5,7 @@ import ssl
 import sys
 from pathlib import Path
 from threading import Event
+from urllib.error import URLError
 
 from PySide6.QtCore import QObject, QStandardPaths, QSysInfo, QThread, QTimer, QUrl, Signal, Slot, qInfo
 from PySide6.QtGui import QGuiApplication
@@ -15,17 +16,37 @@ from launchpad_desktop.git_discovery import github_repositories
 from launchpad_desktop.launchpad import configure_public_cache, list_public_archives
 
 
-def configure_android_environment():
-    import certifi
+def failure_code(exc):
+    # No exception messages, request URLs, response bodies or credentials.
+    reason = exc.reason if isinstance(exc, URLError) else exc
+    details = [type(exc).__name__, type(reason).__name__]
+    for attr in ("errno", "verify_code", "code"):
+        value = getattr(reason, attr, None)
+        if isinstance(value, int):
+            details.append(f"{attr}={value}")
+    return " ".join(details)
 
-    # The embedded OpenSSL runtime has no guaranteed desktop CA path.
-    # Use the packaged Mozilla roots, never disable verification.
-    os.environ["SSL_CERT_FILE"] = certifi.where()
-    if ssl.create_default_context().cert_store_stats()["x509_ca"] == 0:
+
+def configure_android_environment():
+    qInfo("LPD_AND_CA_INIT")
+    # Explicit asset path: independent of importlib.resources in p4a's
+    # bytecode-only site-packages bundle.
+    cafile = Path(__file__).resolve().with_name("ca-bundle.pem")
+    if not cafile.is_file():
+        qInfo("LPD_AND_CA_ASSET_MISSING")
+        raise FileNotFoundError("Bundled CA asset missing")
+    os.environ["SSL_CERT_FILE"] = str(cafile)
+    roots = ssl.create_default_context(cafile=str(cafile)).cert_store_stats()["x509_ca"]
+    if roots == 0:
         raise RuntimeError("Android CA bundle is empty")
-    cache = Path(QStandardPaths.writableLocation(QStandardPaths.CacheLocation)) / "launchpad"
+    qInfo(f"LPD_AND_CA_OK count={roots}")
+    location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.CacheLocation)
+    if not location:
+        raise RuntimeError("Android cache location unavailable")
+    cache = Path(location) / "launchpad"
     cache.mkdir(parents=True, exist_ok=True)
     configure_public_cache(cache)
+    qInfo("LPD_AND_CACHE_OK")
 
 
 def core_probe():
@@ -50,13 +71,17 @@ class ReadJob(QThread):
     def run(self):
         if self.service == "launchpad":
             try:
+                # httplib2 uses its own CA-file default, independent of SSL_CERT_FILE.
+                if QSysInfo.productType() == "android":
+                    import httplib2
+                    httplib2.CA_CERTS = os.environ["SSL_CERT_FILE"]
                 archives = list_public_archives("hotzenplotz5", Event())
                 if not archives:
                     raise RuntimeError("Empty public Launchpad result")
                 qInfo(f"LPD_AND_LAUNCHPAD_READ_OK count={len(archives)}")
                 self.result.emit(f"Launchpad public read: {len(archives)} PPAs")
             except Exception as exc:
-                qInfo("LPD_AND_LAUNCHPAD_READ_FAILED " + type(exc).__name__)
+                qInfo("LPD_AND_LAUNCHPAD_READ_FAILED " + failure_code(exc))
                 self.result.emit("Launchpad read failed: " + type(exc).__name__)
             return
         try:
@@ -66,7 +91,7 @@ class ReadJob(QThread):
             qInfo(f"LPD_AND_GITHUB_READ_OK count={len(page.rows)}")
             self.result.emit(f"GitHub public read: {len(page.rows)} repositories")
         except Exception as exc:
-            qInfo("LPD_AND_GITHUB_READ_FAILED " + type(exc).__name__)
+            qInfo("LPD_AND_GITHUB_READ_FAILED " + failure_code(exc))
             self.result.emit("GitHub read failed: " + type(exc).__name__)
 
 
@@ -100,11 +125,20 @@ def main():
     app = QGuiApplication(sys.argv)
     app.setApplicationName("Launchpad Mobile Evaluation")
     android = QSysInfo.productType() == "android"
+    qInfo("LPD_AND_PYTHON_START")
     if android:
-        configure_android_environment()
+        try:
+            configure_android_environment()
+        except Exception as exc:
+            qInfo("LPD_AND_ENV_FAILED " + failure_code(exc))
+            return 1
     engine = QQmlApplicationEngine()
     probe = Probe()
-    result = core_probe()
+    try:
+        result = core_probe()
+    except Exception as exc:
+        qInfo("LPD_AND_CORE_FAILED " + failure_code(exc))
+        return 1
     engine.rootContext().setContextProperty("probeResult", result)
     engine.rootContext().setContextProperty("probe", probe)
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))

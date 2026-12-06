@@ -100,9 +100,12 @@ jobs:
           source "$RUNNER_TEMP/android-venv/bin/activate"
           python -m pip install PySide6==6.11.3
           python -m pip install -r "$(python -c 'from pathlib import Path; import PySide6; print(Path(PySide6.__file__).parent / "scripts" / "requirements-android.txt")')"
+          python -m pip install certifi==2026.11.20
           python android/probe/configure_deployment.py
           mkdir -p "$RUNNER_TEMP/android-wheels" "$RUNNER_TEMP/mobile-probe/launchpad_desktop"
           cp android/probe/main.py android/probe/Main.qml "$RUNNER_TEMP/mobile-probe/"
+          cp "$(python -c 'import certifi; print(certifi.where())')" "$RUNNER_TEMP/mobile-probe/ca-bundle.pem"
+          test -s "$RUNNER_TEMP/mobile-probe/ca-bundle.pem"
           for module in __init__ project_profiles dashboard_metrics launchpad git_discovery; do
             cp "src/launchpad_desktop/$module.py" "$RUNNER_TEMP/mobile-probe/launchpad_desktop/"
           done
@@ -135,6 +138,7 @@ jobs:
           test -s "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           unzip -Z1 "$apk" | grep -Fx "lib/${{ matrix.abi }}/libpython3.11.so"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$apk" | grep -F android.permission.INTERNET
           sha256sum "$apk"
       - name: Upload private evaluation APK
         uses: actions/upload-artifact@v7

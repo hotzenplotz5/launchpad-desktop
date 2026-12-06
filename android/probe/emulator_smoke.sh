@@ -9,12 +9,16 @@ adb install -r "$apk"
 activity="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$package" | tr -d '\r' | tail -n 1)"
 [[ "$activity" == "$package/"* ]]
 adb logcat -c
-adb shell am start -W -n "$activity"
 logs="$(mktemp)"
-trap 'rm -f "$logs"' EXIT
+adb logcat -v brief > "$logs" &
+log_pid=$!
+trap 'kill "$log_pid" 2>/dev/null || true; rm -f "$logs"' EXIT
+adb shell am start -W -n "$activity"
 # Markers are emitted only after the actual runtime assertions have passed.
 for ((i=0;i<120;i++)); do
-    adb logcat -d -v brief > "$logs"
+    if grep -Eq 'LPD_AND_(ENV|CORE)_FAILED|LPD_AND_CA_ASSET_MISSING' "$logs"; then
+        break
+    fi
     if grep -q 'LPD_AND_QML_START_OK' "$logs" && grep -q 'LPD_AND_CORE_SQLITE_TLS_OK' "$logs"; then
         if grep -q 'LPD_AND_GITHUB_READ_OK' "$logs" && grep -q 'LPD_AND_LAUNCHPAD_READ_OK' "$logs"; then
             adb shell pidof "$package"
@@ -29,7 +33,7 @@ for ((i=0;i<120;i++)); do
     sleep 2
 done
 # Only diagnostic markers and selected startup errors, not arbitrary system logs.
-grep -E 'LPD_AND_|QQmlApplicationEngine|module .* is not installed|FATAL EXCEPTION|ModuleNotFoundError|ImportError|UnsatisfiedLinkError' "$logs" | tail -n 60 || true
+grep -E 'LPD_AND_|QQmlApplicationEngine|module .* is not installed|FATAL EXCEPTION|ModuleNotFoundError|ImportError|UnsatisfiedLinkError|FileNotFoundError|Traceback|PermissionError|SSLError|RuntimeError' "$logs" | tail -n 60 || true
 if grep -q 'LPD_AND_QML_START_OK' "$logs"; then
     echo "Native QML startup: PASS" >> "$GITHUB_STEP_SUMMARY"
     for service in GITHUB LAUNCHPAD; do

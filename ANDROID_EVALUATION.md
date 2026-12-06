@@ -70,8 +70,10 @@ für Host-Smoke und APK-Build schließen, nicht als vorweggenommener PASS.
 | Gemeinsamer Core | Quellbefund, Probe implementiert |
 | Host-QML-Start / Regression | PASS (6 Tests, erster Run) |
 | Android APK | PASS (beide ABIs, Run 47648619862) |
-| Android Emulator / Hardware | NOT_VERIFIED |
-| Android SQLite / TLS / GitHub / Launchpad | NOT_VERIFIED |
+| Android Emulator | QML/Core/SQLite/TLS-Kontext PASS (Run 47650023055); Netz offen |
+| Android Hardware | NOT_VERIFIED |
+| Android SQLite / TLS-Kontext | PASS (Run 47650023055) |
+| Android HTTPS / GitHub / Launchpad | NOT_VERIFIED |
 | Android OAuth / Keystore | NOT_VERIFIED |
 
 ## Quellen
@@ -191,3 +193,9 @@ unabhängige Worker und getrennte Laufzeitmarker für GitHub und Launchpad.
 Keine Anmeldung, kein Keyring-Extra und keine API-Schreiboperation.
 Die Target-Bündelung und Android-Live-Reads sind bis zur CI-Auswertung
 NOT_VERIFIED; der frühere Emulator-Lauf war bei diesem Commit noch aktiv.
+
+## CI-Evidenz: sechster und siebter Lauf
+
+- [47650023055](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47650023055): Host und beide signierten APKs PASS; Installation im API-35-Emulator PASS. Tatsächliche Marker LPD_AND_QML_START_OK und LPD_AND_CORE_SQLITE_TLS_OK belegen nativen Start, gemeinsame Projektlogik und SQLite. GitHub-Read FAIL (URLError, Ursache nicht genauer protokolliert).
+- [47650562188](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47650562188): Host und beide APKs mit launchpadlib und allen Zielabhängigkeiten PASS. Buildlog zeigt certifi/cacert.pem und launchpadlib im Python-Bundle. Installation PASS; keine erhaltenen Laufzeitmarker, Emulator FAIL. Ursache noch unbewiesen.
+- Folgekandidaten: CA-Datei zusätzlich als explizites App-Asset aus derselben festgelegten certifi-Version; PEM-Assetfilter und INTERNET im APK-Manifest prüfen. Android-only SSL_CERT_FILE und httplib2.CA_CERTS, keine deaktivierte TLS-Verifikation. Startup-Phasen, Fehlerklassen/errno/verify_code und fortlaufendes Logcat statt überschreibender Snapshots, damit frühe Fehler nicht verlorengehen. Keine Secrets oder Antwortinhalte protokollieren. Live-Reads weiterhin erforderlich.

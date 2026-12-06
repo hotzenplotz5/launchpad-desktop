@@ -221,3 +221,20 @@ Run [47654497386](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs
   Quellen: https://docs.python.org/3.11/library/ssl.html und
   https://docs.python.org/3.11/library/urllib.request.html .
   Android-GitHub-Erfolg weiterhin nicht vorweggenommen.
+
+## CI-Evidenz: neunter Lauf
+
+Run [47656025594](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47656025594), Head 407732e152b286a88f79f65736b2b9644ce5ad2c:
+
+- Host PASS: sechs Core- und vier TLS-Regressionen, expliziter CA-Kontext
+  mit 113 Roots, GitHub 8 Repositories, Launchpad 2 PPAs.
+- Beide APK-Builds PASS. Emulator FAIL im Schritt Enable KVM on hosted
+  runner (exit 1 nach udevadm trigger und sofortigem Zugriffstest),
+  noch vor der APK-Installation. Android-TLS-Korrektur daher NOT_VERIFIED.
+- Runner-Setup wartet auf udev, versucht bei fehlendem Device die passenden
+  Kernelmodule und korrigiert nur die Rechte des vorhandenen KVM-Devices.
+  Bei fehlendem KVM übernimmt der Emulator-Runner im auto-Modus die
+  Software-Emulation (-accel off, Implementierung in src/main.ts und
+  src/emulator-manager.ts geprüft). Größeres Boot-Zeitbudget; die echten
+  App-/API-Marker bleiben unverändert erforderlich, kein continue-on-error
+  für die Laufzeitabnahme. Keine Änderung des Anwendungscodes.

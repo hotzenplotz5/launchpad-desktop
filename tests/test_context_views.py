@@ -301,11 +301,11 @@ class ContextViewTests(TestCase):
             name.setText("owner/repo")
             self.assertTrue(delete.isEnabled())
             return QDialog.DialogCode.Accepted
-        with patch.object(QDialog, "exec", autospec=True, side_effect=fill), patch.object(
+        with patch.object(QDialog, "exec", new=fill), patch.object(
                 QMessageBox, "warning", return_value=QMessageBox.StandardButton.No), patch.object(w, "enqueue_detail") as request:
             w.confirm_repository_delete(before)
             request.assert_not_called()
-        with patch.object(QDialog, "exec", autospec=True, side_effect=fill), patch.object(
+        with patch.object(QDialog, "exec", new=fill), patch.object(
                 QMessageBox, "warning", return_value=QMessageBox.StandardButton.Yes), patch.object(w, "enqueue_detail") as request:
             w.confirm_repository_delete(before)
             request.assert_called_once_with("repository_delete", before)

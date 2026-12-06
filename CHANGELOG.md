@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.63
+
+- Korrigiert Qt-Testbindung des Löschdialogs; Bestätigungsprüfungen unverändert.
+
 ## 0.1.62
 
 - Projektkacheln öffnen für einzelne GitHub-Repositories direkt die vorhandene Projektverwaltung; fremde PPA-Dashboards bieten Build-Details und Logs. Qt-Regressionen für Namenseingabe, Checkbox, endgültige Bestätigung und Abbruch der Repository-Löschung.

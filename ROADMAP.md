@@ -1323,3 +1323,5 @@ Maintainer-Auftrag: Dashboard-Kacheln mit frei konfigurierbaren Projekten (z. B.
 0.1.61 (LPD.8.0c–e): Projektprofil owner/* öffnet öffentliche Eigentümerliste, angemeldeter Scope berücksichtigt owner/collaborator/organization_member ohne Vollscan. Actions und Beschreibungsänderungen nutzen verbundenen Benutzer; GitHub bleibt Berechtigungsautorität. Vertragstests und UI-Regression ergänzt. Live-Teamabnahme offen.
 
 0.1.62: Direkte Projektketten aus Projektprofilen und Build-Details/Logs für ausdrücklich ausgewählte Fremd-PPAs. UI-Regressionen für alle Löschbestätigungen und Abbruch, keine produktive Mutation. Projektweite Filter und Sortierung weiter offen.
+
+0.1.62 CI: 300 Tests, 1 Fehler auf beiden Plattformen (PySide6 QDialog.exec-Mock bindet self trotz autospec nicht). Installer und Start PASS; Windows-Upgrade 0.1.61 → 0.1.62 mit Neustart und QSettings-Marker PASS; Update-Ready wegen Regression nicht veröffentlicht. 0.1.63 ersetzt ausschließlich fehlerhafte Testbindung durch echte Python-Methodenbindung.

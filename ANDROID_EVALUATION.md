@@ -66,9 +66,9 @@ für Host-Smoke und APK-Build schließen, nicht als vorweggenommener PASS.
 
 | Nachweis | Stand |
 | --- | --- |
-| Qt-Wheels ARM64/x86_64 | offiziell vorhanden, Download/Build offen |
+| Qt-Wheels ARM64/x86_64 | ARM64-Download PASS; x86_64 und Build offen |
 | Gemeinsamer Core | Quellbefund, Probe implementiert |
-| Host-QML-Start / Regression | NOT_VERIFIED |
+| Host-QML-Start / Regression | PASS (6 Tests, erster Run) |
 | Android APK / Emulator / Hardware | NOT_VERIFIED |
 | Android SQLite / TLS / GitHub / Launchpad | NOT_VERIFIED |
 | Android OAuth / Keystore | NOT_VERIFIED |
@@ -88,3 +88,24 @@ für Host-Smoke und APK-Build schließen, nicht als vorweggenommener PASS.
 
 Nächste Abnahme: echte APK, tatsächlicher Android-Start und getrennte
 lesende API-Proben. Erst dann LPD.AND.0 abschließend bewerten.
+
+## CI-Evidenz: erster Lauf
+
+Run [47646519872](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47646519872), Head 6ac2292bdd10686ef3927eb8b9f1b8dc83f3b86b:
+
+- Host CPython 3.11.18: sechs Projektprofil-Regressionstests PASS; QML-Start,
+  SQLite- und TLS-Kontextprobe PASS. Keine Android-Laufzeitaussage.
+- launchpadlib 2.3.0, lazr.restfulclient 4.1.0, wadllib 2.1.0,
+  httplib2 0.32.1 und oauthlib 4.0.1 auf Host installierbar; pip check PASS.
+- Launchpad-Read: HTTP 404 für den gewählten Kontonamen ubuntu; FAIL.
+  GitHub-Read dadurch nicht ausgeführt. Folgeversuch mit bekanntem Konto,
+  getrennten Schritten und Ergebnisprotokoll.
+- Offizielle ARM64-Wheels erfolgreich heruntergeladen. SDK-Einrichtung
+  scheiterte an fehlendem sdkmanager (127); APK-Build nicht erreicht.
+  Folgeversuch mit expliziter Android-SDK-Einrichtung und JDK 21 gemäß
+  Qt-6.11-Plattformvorgaben; x86_64 unabhängig für Emulator-Ziel.
+- QML-Datei separat, damit die Deployment-Toolchain QML-Imports erkennen
+  kann. Keine Änderung der Desktop-Laufzeit oder Release-Version.
+
+Quellen zur Build-Umgebung: https://github.com/android-actions/setup-android
+und https://doc.qt.io/qt-6.11/android.html.

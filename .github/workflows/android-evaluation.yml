@@ -35,23 +35,48 @@ jobs:
         run: python -m unittest discover -s tests -p test_project_profiles.py -v
       - name: QML host startup (not Android runtime)
         run: python android/probe/main.py --smoke
-      - name: Host Launchpad and GitHub read (no credentials)
-        continue-on-error: true
+      - name: Host dependency inventory
         run: |
           python -m pip check
           python - <<'PY'
           from importlib.metadata import version
-          from threading import Event
-          from launchpad_desktop.launchpad import list_public_archives
-          from launchpad_desktop.git_discovery import github_repositories
           for package in ('launchpadlib', 'lazr.restfulclient', 'wadllib', 'httplib2', 'oauthlib'):
               print(package, version(package))
-          print('Public Launchpad PPAs:', len(list_public_archives('ubuntu', Event())))
+          PY
+      - name: Host Launchpad public read
+        id: launchpad
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          from threading import Event
+          from launchpad_desktop.launchpad import list_public_archives
+          print('Public Launchpad PPAs:', len(list_public_archives('hotzenplotz5', Event())))
+          PY
+      - name: Host GitHub public read
+        id: github
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          from threading import Event
+          from launchpad_desktop.git_discovery import github_repositories
           print('Public GitHub repos:', len(github_repositories('octocat', 0, Event()).rows))
           PY
-  arm64-probe:
+      - name: Report independent live results
+        if: always()
+        run: |
+          echo 'Launchpad host read: ${{ steps.launchpad.outcome }}' >> "$GITHUB_STEP_SUMMARY"
+          echo 'GitHub host read: ${{ steps.github.outcome }}' >> "$GITHUB_STEP_SUMMARY"
+  android-probe:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            abi: arm64-v8a
+          - arch: x86_64
+            abi: x86_64
     steps:
       - uses: actions/checkout@v6
         with:
@@ -59,6 +84,13 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0 ndk;27.2.12479018'
       - name: Prepare isolated Android build
         shell: bash
         run: |
@@ -68,24 +100,26 @@ jobs:
           source "$RUNNER_TEMP/android-venv/bin/activate"
           python -m pip install PySide6==6.11.3
           mkdir -p "$RUNNER_TEMP/android-wheels" "$RUNNER_TEMP/mobile-probe/launchpad_desktop"
-          cp android/probe/main.py "$RUNNER_TEMP/mobile-probe/"
+          cp android/probe/main.py android/probe/Main.qml "$RUNNER_TEMP/mobile-probe/"
           for module in __init__ project_profiles dashboard_metrics launchpad git_discovery; do
             cp "src/launchpad_desktop/$module.py" "$RUNNER_TEMP/mobile-probe/launchpad_desktop/"
           done
           for module in pyside6 shiboken6; do
-            wheel="$module-6.11.3-6.11.3-cp311-cp311-android_aarch64.whl"
+            wheel="$module-6.11.3-6.11.3-cp311-cp311-android_${{ matrix.arch }}.whl"
             curl --fail --location --retry 2 "https://download.qt.io/official_releases/QtForPython/$module/$wheel" -o "$RUNNER_TEMP/android-wheels/$wheel"
           done
           sha256sum "$RUNNER_TEMP/android-wheels/"*.whl
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-      - name: Attempt native ARM64 debug APK
+          test -d "$ANDROID_HOME/ndk/27.2.12479018"
+          java -version
+          sdkmanager --version
+      - name: Build native ${{ matrix.abi }} evaluation APK
         shell: bash
         run: |
           source "$RUNNER_TEMP/android-venv/bin/activate"
           cd "$RUNNER_TEMP/mobile-probe"
           pyside6-android-deploy --force --verbose --name "Launchpad Mobile Evaluation" \
-            --wheel-pyside "$RUNNER_TEMP/android-wheels/pyside6-6.11.3-6.11.3-cp311-cp311-android_aarch64.whl" \
-            --wheel-shiboken "$RUNNER_TEMP/android-wheels/shiboken6-6.11.3-6.11.3-cp311-cp311-android_aarch64.whl" \
+            --wheel-pyside "$RUNNER_TEMP/android-wheels/pyside6-6.11.3-6.11.3-cp311-cp311-android_${{ matrix.arch }}.whl" \
+            --wheel-shiboken "$RUNNER_TEMP/android-wheels/shiboken6-6.11.3-6.11.3-cp311-cp311-android_${{ matrix.arch }}.whl" \
             --sdk-path "$ANDROID_HOME" --ndk-path "$ANDROID_HOME/ndk/27.2.12479018" \
             --extra-modules Quick,QuickControls2,Qml,Network
           find . -name '*.apk' -print
@@ -93,7 +127,7 @@ jobs:
       - name: Upload private evaluation APK
         uses: actions/upload-artifact@v7
         with:
-          name: launchpad-mobile-arm64-evaluation
+          name: launchpad-mobile-${{ matrix.abi }}-evaluation
           path: ${{ runner.temp }}/mobile-probe/**/*.apk
           if-no-files-found: error
           retention-days: 14

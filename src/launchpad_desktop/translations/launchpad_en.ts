@@ -331,13 +331,13 @@
 <message><source>Name des Build-Rezepts im ausgewählten Launchpad-Konto.</source><translation>Name of the build recipe in the selected Launchpad account.</translation></message>
 <message><source>Beschreibung für neu erstellte Ressourcen; vorhandene bleiben unverändert.</source><translation>Description for newly created resources; existing resources remain unchanged.</translation></message>
 <message><source>Vorhandene Ressourcen sowie verfügbare PPAs und Ubuntu-Serien lesend prüfen.</source><translation>Inspect existing resources and available PPAs and Ubuntu series without changing them.</translation></message>
-<message><source>Erstellt ausdrücklich ein öffentliches GitHub-Repository mit README.</source><translation>Explicitly creates a public GitHub repository with README.</translation></message>
+<message><source>Erstellt ein GitHub-Repository mit gewählter Sichtbarkeit und README-Option.</source><translation>Creates a GitHub repository with the selected visibility and README option.</translation></message>
 <message><source>Erstellt einen Import aus der bestätigten öffentlichen GitHub-Quelle.</source><translation>Creates an import from the confirmed public GitHub source.</translation></message>
-<message><source>Ziel-PPA für das Rezept auswählen; Daily-Builds bleiben zunächst aus.</source><translation>Select the recipe's target PPA; daily builds remain disabled initially.</translation></message>
+<message><source>Ziel-PPA für das Rezept auswählen; Daily-Builds sind optional.</source><translation>Select the target PPA for the recipe; daily builds are optional.</translation></message>
 <message><source>Gewünschte Ubuntu-Serien des neuen Rezepts auswählen.</source><translation>Select the desired Ubuntu series for the new recipe.</translation></message>
 <message><source>Setzt eine einfache editierbare Rezeptvorlage ein und ersetzt den bisherigen Editorinhalt.</source><translation>Inserts a simple editable recipe template and replaces the current editor contents.</translation></message>
 <message><source>Vollständiger Rezepttext; Packaging, Branch und Versionsmuster vor dem Erstellen prüfen.</source><translation>Complete recipe text; check packaging, branch and version pattern before creation.</translation></message>
-<message><source>Erstellt das Rezept ohne Daily-Builds und ohne expliziten Build-Auftrag.</source><translation>Creates the recipe without daily builds or an explicit build request.</translation></message>
+<message><source>Erstellt das Rezept mit den gewählten Daily-Einstellungen, ohne manuellen Build-Auftrag.</source><translation>Creates the recipe with selected daily settings, without requesting a manual build.</translation></message>
 <message><source>Rezeptliste erneut laden.</source><translation>Refresh the recipe list.</translation></message>
 <message><source>Zurück zur allgemeinen Rezeptliste.</source><translation>Return to the general recipe list.</translation></message>
 <message><source>Zur Repository-Liste zurückkehren.</source><translation>Return to the repository list.</translation></message>
@@ -356,5 +356,35 @@
 <message><source>Update abgebrochen.</source><translation>Update cancelled.</translation></message>
 <message><source>Installer geprüft. Installation startet nach laufenden Aufträgen …</source><translation>Installer verified. Installation starts after existing requests …</translation></message>
 <message><source>Update abgebrochen. Erneut auswählen, um es zu starten.</source><translation>Update cancelled. Select it again to start.</translation></message>
+<message><source>+ Projekt neu</source><translation>+ New project</translation></message>
+<message><source>+ PPA</source><translation>+ PPA</translation></message>
+<message><source>+ Rezept</source><translation>+ Recipe</translation></message>
+<message><source>+ Git-Import</source><translation>+ Git import</translation></message>
+<message><source>+ Repository</source><translation>+ Repository</translation></message>
+<message><source>Projekt neu</source><translation>New project</translation></message>
+<message><source>Entwurf fortsetzen</source><translation>Resume draft</translation></message>
+<message><source>Schritt {step} von {total} · {name}</source><translation>Step {step} of {total} · {name}</translation></message>
+<message><source>Privat (nur GitHub)</source><translation>Private (GitHub only)</translation></message>
+<message><source>Öffentlich (Git-Import möglich)</source><translation>Public (Git import available)</translation></message>
+<message><source>Öffentliches Launchpad-Projekt erstellen</source><translation>Create public Launchpad project</translation></message>
+<message><source>Kurzbeschreibung</source><translation>Summary</translation></message>
+<message><source>Quellbranch / Ref</source><translation>Source branch / ref</translation></message>
+<message><source>Versionsmuster</source><translation>Version template</translation></message>
+<message><source>Packaging-Repository</source><translation>Packaging repository</translation></message>
+<message><source>Packaging-Branch / Ref</source><translation>Packaging branch / ref</translation></message>
+<message><source>Daily-Builds aktivieren</source><translation>Enable daily builds</translation></message>
+<message><source>Ersten Build anfordern</source><translation>Request first build</translation></message>
+<message><source>Zusammenfassung</source><translation>Summary</translation></message>
+<message><source>Launchpad-Konto: {account}</source><translation>Launchpad account: {account}</translation></message>
+<message><source>Optional; leer = derselbe Import</source><translation>Optional; empty = same import</translation></message>
+<message><source>Fehlenden Schritt ausführen oder Auswahl korrigieren.</source><translation>Perform the missing step or correct the selection.</translation></message>
+<message><source>Titel und Kurzbeschreibung des Projekts eingeben.</source><translation>Enter the project title and summary.</translation></message>
+<message><source>Für Daily-Builds Ziel-PPA und Ubuntu-Serien auswählen.</source><translation>Select a target PPA and Ubuntu series for daily builds.</translation></message>
+<message><source>Gespeicherter Entwurf konnte nicht gelesen werden.</source><translation>Could not read the saved draft.</translation></message>
+<message><source>Noch keine bestätigte Projektkette.</source><translation>No confirmed project chain yet.</translation></message>
+<message><source>Vorhandene Repositories werden erkannt. Private Quellen werden nicht automatisch veröffentlicht.</source><translation>Existing repositories are detected. Private sources are not published automatically.</translation></message>
+<message><source>Ein vorhandenes Projekt kann unverändert übernommen werden.</source><translation>An existing project can be reused unchanged.</translation></message>
+<message><source>Ein Import kann zunächst auf Review oder den ersten erfolgreichen Lauf warten. Private GitHub-Quellen werden vom anonymen Import nicht unterstützt.</source><translation>An import may await review or its first successful run. Anonymous import does not support private GitHub sources.</translation></message>
+<message><source>Der erste Build ist optional. Ein angeforderter Build ist noch kein erfolgreicher Build.</source><translation>The first build is optional. A requested build is not yet a successful build.</translation></message>
 </context>
 </TS>

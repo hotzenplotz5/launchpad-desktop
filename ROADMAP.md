@@ -1098,7 +1098,15 @@ Projektanlage die Bezeichnung „Projekt neu“ (EN: New project).
 
 Priorisierungsvorschlag: nach den aktuellen Bedienungsfehlern im
 0.2.x-UI-Zyklus, vor der abschließenden Internationalisierung; keine
-zusätzlichen Release-Gates. Status: PLANNED.
+zusätzlichen Release-Gates. Status: IN_PROGRESS.
+
+0.1.53: Kontextbezogene Neu-Aktionen und fünfstufiger Assistent mit
+vorhandenem Worker, expliziter Ressourcenanlage, Remote-Statusprüfung,
+lokalem kontobezogenem Entwurf und optionalem ersten Build implementiert.
+Vorhandene passende Ressourcen werden übersprungen; private GitHub-Quellen
+werden nicht automatisch öffentlich. Projektanlage: dokumentiertes
+projects.new_project. Qt- und Adapter-Tests ergänzt; CI, Live-Mutationen,
+visuelle Windows-Abnahme und vollständiger Kontext-Readback offen.
 
 ### LPD.8a – Deutsch und Englisch
 

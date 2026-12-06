@@ -95,13 +95,13 @@ ASSISTANT_HELP = {
     "recipe_name": "Name des Build-Rezepts im ausgewählten Launchpad-Konto.",
     "description": "Beschreibung für neu erstellte Ressourcen; vorhandene bleiben unverändert.",
     "inspect_button": "Vorhandene Ressourcen sowie verfügbare PPAs und Ubuntu-Serien lesend prüfen.",
-    "repo_button": "Erstellt ausdrücklich ein öffentliches GitHub-Repository mit README.",
+    "repo_button": "Erstellt ein GitHub-Repository mit gewählter Sichtbarkeit und README-Option.",
     "import_button": "Erstellt einen Import aus der bestätigten öffentlichen GitHub-Quelle.",
-    "target": "Ziel-PPA für das Rezept auswählen; Daily-Builds bleiben zunächst aus.",
+    "target": "Ziel-PPA für das Rezept auswählen; Daily-Builds sind optional.",
     "series": "Gewünschte Ubuntu-Serien des neuen Rezepts auswählen.",
     "template_button": "Setzt eine einfache editierbare Rezeptvorlage ein und ersetzt den bisherigen Editorinhalt.",
     "editor": "Vollständiger Rezepttext; Packaging, Branch und Versionsmuster vor dem Erstellen prüfen.",
-    "recipe_button": "Erstellt das Rezept ohne Daily-Builds und ohne expliziten Build-Auftrag.",
+    "recipe_button": "Erstellt das Rezept mit den gewählten Daily-Einstellungen, ohne manuellen Build-Auftrag.",
 }
 
 

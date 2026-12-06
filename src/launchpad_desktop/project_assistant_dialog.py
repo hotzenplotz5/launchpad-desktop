@@ -1,8 +1,13 @@
-"""Native setup dialog; the existing MainWindow worker runs every remote call."""
+"""Guided setup in the existing project dialog and single MainWindow worker."""
+import json
+import re
+from html import escape
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QVBoxLayout,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+    QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
+    QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from .project_assistant import ProjectPlan, recipe_template
@@ -12,130 +17,426 @@ from .i18n import tr
 
 
 class ProjectAssistantDialog(QDialog):
-    def __init__(self, account, owner, repository, project, submit, parent=None):
+    STEPS = ("GitHub-Repository", "Launchpad-Projekt", "Git-Import", "Rezept", "Zusammenfassung")
+
+    def __init__(self, account, owner, repository, project, submit, parent=None, *,
+                 import_name="", recipe_name="", preferred_target="", settings=None):
         super().__init__(parent)
         self.account = account
         self.submit = submit
-        self.setWindowTitle(tr("Projektassistent · GitHub / Launchpad"))
+        self.settings = settings
+        self.preferred_target = preferred_target
+        self.state = None
+        self.check_required = False
+        self.advance_after_inspect = False
+        self.recheck = False
+        self.last_step = ""
+        self.last_message = ""
+        self.build_attempted = False
+        self.saved_target = ""
+        self.saved_series = ()
+        self.suggestion = self.suggest_name(repository)
+        self.setWindowTitle(tr("Projekt neu"))
         self.resize(820, 760)
         self.setWindowModality(Qt.WindowModality.WindowModal)
         layout = QVBoxLayout(self)
-        heading = QLabel(tr("Launchpad-Konto: {account} · Öffentliches GitHub-Repository und vorhandenes Launchpad-Projekt").format(account=account))
+        heading = QLabel(tr("Launchpad-Konto: {account}").format(account=account))
         heading.setTextFormat(Qt.TextFormat.PlainText)
-        heading.setWordWrap(True)
         layout.addWidget(heading)
-        form = QFormLayout()
+        self.progress = QLabel()
+        self.progress.setStyleSheet("font-weight: bold;")
+        layout.addWidget(self.progress)
+        self.resume_button = QPushButton(tr("Entwurf fortsetzen"))
+        self.resume_button.clicked.connect(self.restore_draft)
+        self.resume_button.setVisible(bool(settings is not None and settings.value(self.draft_key(), "")))
+        layout.addWidget(self.resume_button)
+        self.pages = QStackedWidget()
+        layout.addWidget(self.pages, 1)
+
+        page, form = self.add_page()
         self.owner = QLineEdit(owner)
         self.repository = QLineEdit(repository)
-        self.project = QLineEdit(project)
-        self.import_name = QLineEdit(repository)
-        self.recipe_name = QLineEdit(repository)
         self.description = QLineEdit()
-        self.fields = (self.owner, self.repository, self.project, self.import_name, self.recipe_name, self.description)
-        for label, field in zip(("GitHub-Eigentümer", "GitHub-Repository", "Launchpad-Projekt", "Import-Name", "Rezeptname", "Beschreibung"), self.fields):
+        self.visibility = QComboBox()
+        self.visibility.addItem(tr("Privat (nur GitHub)"), True)
+        self.visibility.addItem(tr("Öffentlich (Git-Import möglich)"), False)
+        self.initialize = QCheckBox(tr("Mit README initialisieren"))
+        self.initialize.setChecked(True)
+        for label, field in (("GitHub-Eigentümer", self.owner), ("GitHub-Repository", self.repository),
+                             ("Beschreibung", self.description), ("Sichtbarkeit", self.visibility)):
             form.addRow(tr(label), field)
-        layout.addLayout(form)
+        page.addWidget(self.initialize)
+        self.repo_button = QPushButton(tr("Repository erstellen"))
+        self.repo_button.clicked.connect(lambda: self.send("repository"))
+        page.addWidget(self.repo_button)
+        self.add_note(page, "Vorhandene Repositories werden erkannt. Private Quellen werden nicht automatisch veröffentlicht.")
+        page.addStretch()
+
+        page, form = self.add_page()
+        self.project = QLineEdit(project or self.suggestion)
+        self.project_title = QLineEdit(project or self.suggestion)
+        self.project_summary = QLineEdit()
+        for label, field in (("Launchpad-Projekt", self.project), ("Titel", self.project_title),
+                             ("Kurzbeschreibung", self.project_summary)):
+            form.addRow(tr(label), field)
+        self.project_button = QPushButton(tr("Öffentliches Launchpad-Projekt erstellen"))
+        self.project_button.clicked.connect(lambda: self.send("project"))
+        page.addWidget(self.project_button)
+        self.add_note(page, "Ein vorhandenes Projekt kann unverändert übernommen werden.")
+        page.addStretch()
+
+        page, form = self.add_page()
+        self.import_name = QLineEdit(import_name or self.suggestion)
+        form.addRow(tr("Import-Name"), self.import_name)
+        self.import_button = QPushButton(tr("Git-Import erstellen"))
+        self.import_button.clicked.connect(lambda: self.send("import"))
+        page.addWidget(self.import_button)
+        self.add_note(page, "Ein Import kann zunächst auf Review oder den ersten erfolgreichen Lauf warten. Private GitHub-Quellen werden vom anonymen Import nicht unterstützt.")
+        page.addStretch()
+
+        page, form = self.add_page()
+        self.recipe_name = QLineEdit(recipe_name or self.suggestion)
+        self.source_branch = QLineEdit()
+        self.version = QLineEdit("{debupstream}-0~{revtime}")
+        self.packaging_source = QLineEdit()
+        self.packaging_source.setPlaceholderText(tr("Optional; leer = derselbe Import"))
+        self.packaging_ref = QLineEdit()
+        self.target = QComboBox()
+        self.target.addItem(tr("Kein Daily-Ziel"), "")
+        self.series = QListWidget()
+        self.series.setMaximumHeight(100)
+        self.daily = QCheckBox(tr("Daily-Builds aktivieren"))
+        for label, field in (("Rezeptname", self.recipe_name), ("Quellbranch / Ref", self.source_branch),
+                             ("Versionsmuster", self.version), ("Packaging-Repository", self.packaging_source),
+                             ("Packaging-Branch / Ref", self.packaging_ref), ("Ziel-PPA", self.target),
+                             ("Ubuntu-Serien", self.series)):
+            form.addRow(tr(label), field)
+        page.addWidget(self.daily)
+        self.template_button = QPushButton(tr("Einfache Rezeptvorlage einsetzen"))
+        self.template_button.clicked.connect(self.use_template)
+        page.addWidget(self.template_button)
+        self.editor = QPlainTextEdit()
+        self.editor.setPlaceholderText(tr("Vollständiger Rezepttext; Packaging und Versionsmuster vor dem Erstellen prüfen."))
+        page.addWidget(self.editor, 1)
+        self.recipe_button = QPushButton(tr("Rezept erstellen"))
+        self.recipe_button.clicked.connect(lambda: self.send("recipe"))
+        page.addWidget(self.recipe_button)
+
+        page, form = self.add_page()
+        self.build_target = QComboBox()
+        self.build_series = QComboBox()
+        form.addRow(tr("Ziel-PPA"), self.build_target)
+        form.addRow(tr("Ubuntu-Serie"), self.build_series)
+        self.summary = QTextBrowser()
+        self.summary.setOpenExternalLinks(True)
+        page.addWidget(self.summary, 1)
+        self.build_button = QPushButton(tr("Ersten Build anfordern"))
+        self.build_button.clicked.connect(lambda: self.send("build"))
+        page.addWidget(self.build_button)
+        self.add_note(page, "Der erste Build ist optional. Ein angeforderter Build ist noch kein erfolgreicher Build.")
+
+        self.fields = (self.owner, self.repository, self.project, self.import_name, self.recipe_name, self.description)
         self.status = QLabel(tr("Status prüfen, um vorhandene Ressourcen zu erkennen. Keine automatische Erstellung."))
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
+        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.status)
+        actions = QHBoxLayout()
         self.inspect_button = QPushButton(tr("Status prüfen / aktualisieren"))
         self.inspect_button.clicked.connect(lambda: self.send("inspect"))
-        layout.addWidget(self.inspect_button)
-        actions = QHBoxLayout()
-        self.repo_button = QPushButton(tr("1 · Öffentliches Repo mit README erstellen"))
-        self.repo_button.clicked.connect(lambda: self.send("repository"))
-        self.import_button = QPushButton(tr("2 · Import erstellen"))
-        self.import_button.clicked.connect(lambda: self.send("import"))
-        actions.addWidget(self.repo_button)
-        actions.addWidget(self.import_button)
+        self.back_button = QPushButton(tr("Zurück"))
+        self.back_button.clicked.connect(lambda: self.show_page(self.pages.currentIndex() - 1))
+        self.next_button = QPushButton(tr("Weiter"))
+        self.next_button.clicked.connect(self.next_step)
+        actions.addWidget(self.inspect_button)
+        actions.addStretch()
+        actions.addWidget(self.back_button)
+        actions.addWidget(self.next_button)
         layout.addLayout(actions)
-        form2 = QFormLayout()
-        self.target = QComboBox()
-        self.target.addItem(tr("Kein Daily-Ziel"), "")
-        form2.addRow(tr("Ziel-PPA"), self.target)
-        self.series = QListWidget()
-        self.series.setMaximumHeight(110)
-        form2.addRow(tr("Ubuntu-Serien"), self.series)
-        layout.addLayout(form2)
-        self.template_button = QPushButton(tr("Einfache Rezeptvorlage einsetzen"))
-        self.template_button.clicked.connect(self.use_template)
-        layout.addWidget(self.template_button)
-        self.editor = QPlainTextEdit()
-        self.editor.setPlaceholderText(tr("Vollständiger Rezepttext; Packaging und Versionsmuster vor dem Erstellen prüfen."))
-        layout.addWidget(self.editor, 1)
-        note = QLabel(tr("Daily-Builds bleiben aus. Der Rezepttext wird unverändert übermittelt. Ein Import kann zunächst auf Review oder den ersten erfolgreichen Lauf warten."))
-        note.setWordWrap(True)
-        layout.addWidget(note)
-        self.recipe_button = QPushButton(tr("3 · Rezept erstellen (ohne Daily-Builds)"))
-        self.recipe_button.clicked.connect(lambda: self.send("recipe"))
-        layout.addWidget(self.recipe_button)
-        self.controls = (*self.fields, self.inspect_button, self.repo_button, self.import_button,
-                         self.target, self.series, self.template_button, self.editor, self.recipe_button)
+        self.controls = (*self.fields, self.visibility, self.initialize, self.project_title,
+                         self.project_summary, self.repo_button, self.project_button, self.import_button,
+                         self.target, self.series, self.daily, self.source_branch, self.version,
+                         self.packaging_source, self.packaging_ref, self.template_button, self.editor,
+                         self.recipe_button, self.build_target, self.build_series, self.build_button,
+                         self.inspect_button, self.back_button, self.next_button, self.resume_button)
         for field in self.fields[:-1]:
             field.textChanged.connect(self.invalidate)
+        self.repository.textChanged.connect(self.default_names)
+        self.project.textChanged.connect(self.default_title)
+        self.description.textChanged.connect(self.default_summary)
+        self.build_target.currentIndexChanged.connect(self.update_controls)
+        self.build_series.currentIndexChanged.connect(self.update_controls)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        self.finished.connect(lambda _: self.save_draft())
         apply_help(vars(self), ASSISTANT_HELP)
+        self.running = False
+        self.show_page(0)
+
+    def add_page(self):
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        form = QFormLayout()
+        layout.addLayout(form)
+        self.pages.addWidget(widget)
+        return layout, form
+
+    @staticmethod
+    def add_note(layout, message):
+        note = QLabel(tr(message))
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
+    @staticmethod
+    def suggest_name(repository):
+        return re.sub(r"[^a-z0-9.+-]", "-", repository.lower()).strip(".+-")
+
+    def default_names(self, value):
+        new = self.suggest_name(value)
+        for field in (self.project, self.import_name, self.recipe_name):
+            if not field.text() or field.text() == self.suggestion:
+                field.setText(new)
+        self.suggestion = new
+
+    def default_title(self, value):
+        if not self.project_title.text() or self.project_title.text() == self.suggestion:
+            self.project_title.setText(value)
+
+    def default_summary(self, value):
+        if not self.project_summary.text():
+            self.project_summary.setText(value)
 
     def plan(self):
         return ProjectPlan(*(field.text().strip() for field in self.fields[:-1]))
 
     def invalidate(self):
+        self.state = None
+        self.last_message = ""
+        self.build_attempted = False
         self.status.setText(tr("Auswahl geändert. Status erneut prüfen; vorhandenen Rezepttext gegebenenfalls anpassen."))
+        self.update_controls()
 
     def use_template(self):
         try:
-            self.editor.setPlainText(recipe_template(self.account, self.plan()))
+            self.editor.setPlainText(recipe_template(self.account, self.plan(),
+                self.source_branch.text().strip(), self.version.text().strip(),
+                self.packaging_ref.text().strip(), self.packaging_source.text().strip()))
         except ValueError:
             self.status.setText(tr("Bitte gültige Projekt- und Repository-Namen eingeben."))
 
+    def show_page(self, index):
+        self.pages.setCurrentIndex(max(0, min(index, len(self.STEPS) - 1)))
+        current = self.pages.currentIndex()
+        self.progress.setText(tr("Schritt {step} von {total} · {name}").format(
+            step=current + 1, total=len(self.STEPS), name=tr(self.STEPS[current])))
+        if current == 3 and not self.editor.toPlainText().strip():
+            self.use_template()
+        if current == 4:
+            self.show_summary()
+        self.update_controls()
+
+    def ready_steps(self):
+        s = self.state
+        if s is None:
+            return (False,) * 4
+        return (s.github_exists, s.project_exists, s.github_public and s.import_matches,
+                s.github_public and s.import_matches and s.recipe_matches)
+
+    def advance(self):
+        index = self.pages.currentIndex()
+        ready = self.ready_steps()
+        while index < len(ready) and ready[index]:
+            index += 1
+        self.show_page(index)
+        if index < len(ready):
+            self.status.setText(self.status.text() + "\n" + tr("Fehlenden Schritt ausführen oder Auswahl korrigieren."))
+
+    def next_step(self):
+        if self.state is None:
+            self.send("inspect", advance=True)
+        else:
+            self.advance()
+
+    def update_controls(self, *_):
+        if getattr(self, "running", False):
+            return
+        ready = self.ready_steps()
+        current = self.pages.currentIndex()
+        self.back_button.setEnabled(current > 0)
+        self.next_button.setVisible(current < 4)
+        self.repo_button.setEnabled(not self.check_required and not ready[0])
+        self.project_button.setEnabled(not self.check_required and not ready[1])
+        self.import_button.setEnabled(not self.check_required and not ready[2])
+        self.recipe_button.setEnabled(not self.check_required and not ready[3])
+        self.build_button.setEnabled(not self.check_required and ready[3] and not self.build_attempted
+                                     and bool(self.build_target.currentData()) and bool(self.build_series.currentData()))
+
     def busy(self, value):
+        self.running = value
         for control in self.controls:
             control.setEnabled(not value)
+        if not value:
+            self.update_controls()
 
-    def send(self, step):
+    def checked_series(self):
+        return tuple(sorted(self.series.item(i).data(Qt.ItemDataRole.UserRole)
+                            for i in range(self.series.count())
+                            if self.series.item(i).checkState() == Qt.CheckState.Checked))
+
+    def send(self, step, advance=False):
+        if self.running:
+            return
         plan = self.plan()
         if not all(field.text().strip() for field in self.fields[:-1]):
             self.status.setText(tr("Bitte die fünf Namen ausfüllen."))
             return
         payload = None
         if step == "repository":
-            payload = self.description.text()
+            payload = (self.description.text(), self.visibility.currentData(), self.initialize.isChecked())
+        elif step == "project":
+            if not self.project_title.text().strip() or not self.project_summary.text().strip():
+                self.status.setText(tr("Titel und Kurzbeschreibung des Projekts eingeben."))
+                return
+            payload = (self.project_title.text(), self.project_summary.text(), self.description.text())
         elif step == "recipe":
             if not self.editor.toPlainText().strip():
                 self.status.setText(tr("Bitte vollständigen Rezepttext eingeben oder Vorlage einsetzen."))
                 return
-            series = tuple(sorted(self.series.item(i).data(Qt.ItemDataRole.UserRole)
-                                  for i in range(self.series.count())
-                                  if self.series.item(i).checkState() == Qt.CheckState.Checked))
+            series = self.checked_series()
+            if self.daily.isChecked() and (not self.target.currentData() or not series):
+                self.status.setText(tr("Für Daily-Builds Ziel-PPA und Ubuntu-Serien auswählen."))
+                return
             payload = CreateRecipe(plan.recipe_name, self.editor.toPlainText(), self.target.currentData(),
-                                   RecipeSettings(self.description.text(), False, series))
+                                   RecipeSettings(self.description.text(), self.daily.isChecked(), series))
+        elif step == "build":
+            if not self.build_target.currentData() or not self.build_series.currentData():
+                return
+            payload = (self.build_target.currentData(), self.build_series.currentData())
+            self.build_attempted = True
+        if step != "inspect":
+            self.state = None if step != "build" else self.state
+            self.check_required = step != "build"
+        self.last_step = step
+        self.advance_after_inspect = advance
+        self.save_draft()
         self.busy(True)
         self.status.setText(tr("Abfrage läuft …") if step == "inspect" else tr("Auftrag läuft …"))
         self.submit(step, plan, payload)
 
     def show_status(self, state):
-        self.status.setText("\n".join(("GitHub: " + state.github, tr("Launchpad-Projekt: ") + state.project,
-                                      "Import: " + state.imported, tr("Rezept: ") + state.recipe,
-                                      tr("PPA-/Serienoptionen: ") + (state.options_error or (tr("geladen") if state.options else tr("nicht geladen"))))))
-        if state.options is None:
-            return
-        target = self.target.currentData()
-        selected = {self.series.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.series.count())
-                    if self.series.item(i).checkState() == Qt.CheckState.Checked}
+        self.state = state
+        self.check_required = False
+        messages = ("GitHub: " + state.github, tr("Launchpad-Projekt: ") + state.project,
+                    "Import: " + state.imported, tr("Rezept: ") + state.recipe,
+                    tr("PPA-/Serienoptionen: ") + (state.options_error or (tr("geladen") if state.options else tr("nicht geladen"))))
+        self.status.setText("\n".join(filter(None, (self.last_message, *messages))))
+        if not self.source_branch.text() and state.default_branch:
+            self.source_branch.setText(state.default_branch.removeprefix("refs/heads/"))
+        if state.options is not None:
+            self.load_options(state)
+        if self.advance_after_inspect:
+            self.advance_after_inspect = False
+            self.advance()
+        elif self.pages.currentIndex() == 4:
+            self.show_summary()
+
+    def load_options(self, state):
+        target = self.target.currentData() or self.saved_target or state.recipe_target
+        selected = set(self.checked_series() or self.saved_series)
+        previous_build_target = self.build_target.currentData()
+        previous_build_series = self.build_series.currentData()
         self.target.clear()
         self.target.addItem(tr("Kein Daily-Ziel"), "")
+        self.build_target.clear()
+        self.build_target.addItem(tr("Bitte auswählen"), "")
         for archive in state.options.archives:
             self.target.addItem(archive.name, archive.link)
+            self.build_target.addItem(archive.name, archive.name)
+            if not target and archive.name == self.preferred_target:
+                target = archive.link
         self.target.setCurrentIndex(max(0, self.target.findData(target)))
+        self.build_target.setCurrentIndex(max(0, self.build_target.findData(previous_build_target or
+            (self.target.currentText() if self.target.currentData() else ""))))
         self.series.clear()
+        self.build_series.clear()
+        self.build_series.addItem(tr("Bitte auswählen"), "")
+        default_series = ""
         for series in state.options.series:
             item = QListWidgetItem(series.name)
             item.setData(Qt.ItemDataRole.UserRole, series.link)
             item.setCheckState(Qt.CheckState.Checked if series.link in selected else Qt.CheckState.Unchecked)
             self.series.addItem(item)
+            self.build_series.addItem(series.name, series.name)
+            if not default_series and series.link in selected:
+                default_series = series.name
+        self.build_series.setCurrentIndex(max(0, self.build_series.findData(previous_build_series or default_series)))
+        self.saved_target = ""
+        self.saved_series = ()
 
-    def show_message(self, message):
+    def show_summary(self):
+        state, plan = self.state, self.plan()
+        links = []
+        if state and state.github_exists:
+            links.append(("GitHub", "https://github.com/" + plan.full_name))
+        if state and state.project_exists:
+            links.append(("Launchpad", "https://launchpad.net/" + plan.project))
+        if state and state.import_matches:
+            links.append(("Git-Import", "https://code.launchpad.net/" + plan.path(self.account)))
+        if state and state.recipe_matches:
+            links.append(("Rezept", "https://code.launchpad.net/~" + self.account + "/+recipe/" + plan.recipe_name))
+        html = "".join("<p><b>" + escape(tr(label)) + "</b><br><a href=\"" + escape(url, quote=True) +
+                       "\">" + escape(url) + "</a></p>" for label, url in links)
+        self.summary.setHtml(html or escape(tr("Noch keine bestätigte Projektkette.")))
+
+    def show_message(self, message, success=False):
+        self.last_message = message
         self.status.setText(message + "\n" + tr("Status aktualisieren, um den aktuellen Remote-Zustand zu prüfen."))
+        self.recheck = self.last_step not in ("inspect", "build")
+        self.advance_after_inspect = success
+
+    def after_request(self):
+        if self.recheck:
+            self.recheck = False
+            self.send("inspect", advance=self.advance_after_inspect)
+
+    def draft_key(self):
+        return "project_assistant/" + self.account + "/draft"
+
+    def save_draft(self):
+        if self.settings is None or not self.repository.text().strip():
+            return
+        data = {"names": [field.text() for field in self.fields],
+                "visibility": self.visibility.currentData(), "initialize": self.initialize.isChecked(),
+                "title": self.project_title.text(), "summary": self.project_summary.text(),
+                "branch": self.source_branch.text(), "version": self.version.text(),
+                "packaging_source": self.packaging_source.text(), "packaging_ref": self.packaging_ref.text(),
+                "text": self.editor.toPlainText(), "daily": self.daily.isChecked(),
+                "target": self.target.currentData() or self.saved_target,
+                "series": self.checked_series() or self.saved_series, "build_attempted": self.build_attempted}
+        self.settings.setValue(self.draft_key(), json.dumps(data, ensure_ascii=False))
+
+    def restore_draft(self):
+        if self.settings is None:
+            return
+        try:
+            data = json.loads(self.settings.value(self.draft_key(), "", type=str))
+            for field, value in zip(self.fields, data["names"]):
+                field.setText(value)
+            for field, key in ((self.project_title, "title"), (self.project_summary, "summary"),
+                               (self.source_branch, "branch"), (self.version, "version"),
+                               (self.packaging_source, "packaging_source"), (self.packaging_ref, "packaging_ref")):
+                field.setText(data.get(key, ""))
+            self.visibility.setCurrentIndex(max(0, self.visibility.findData(data.get("visibility", True))))
+            self.initialize.setChecked(data.get("initialize", True))
+            self.daily.setChecked(data.get("daily", False))
+            self.editor.setPlainText(data.get("text", ""))
+            self.saved_target = data.get("target", "")
+            self.saved_series = tuple(data.get("series", ()))
+            self.build_attempted = data.get("build_attempted", False)
+        except (ValueError, KeyError, TypeError):
+            self.status.setText(tr("Gespeicherter Entwurf konnte nicht gelesen werden."))
+            return
+        self.resume_button.hide()
+        self.show_page(0)
+        self.send("inspect", advance=True)

@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.53
+
+- Sichtbare Neu-Aktionen für PPAs, Rezepte, Git-Importe und GitHub-Repositories sowie „Projekt neu“ im passenden Kontext.
+- Bestehender Projektassistent als fünfstufiger Ablauf mit Statusprüfung, Wiederverwendung vorhandener Ressourcen, Entwurf, Projektanlage, editierbarer Rezeptvorlage, Daily-Option und optionalem ersten Build.
+
 ## 0.1.52
 
 - Die beim Kontostart ausgewählte PPA lädt ihre veröffentlichten Pakete automatisch, einmal nach Cache-/Live-Aktualisierung. Explizite Navigation hat Vorrang.

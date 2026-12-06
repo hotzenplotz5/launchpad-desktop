@@ -745,7 +745,7 @@ bei aktiver Paketansicht und ausgewählter PPA genau einen Source-Request.
 Cache-/Live-Snapshots bleiben darstellend; explizite Navigation und
 vorgemerkte Kontoaufträge behalten Vorrang. Kein zusätzlicher Worker.
 
-### Geplanter geführter Einstieg „Projekt neu“ (LPD.8.0b)
+### Geführter Einstieg „Projekt neu“ (LPD.8.0b, 0.1.53)
 
 Erweiterung des vorhandenen Projektassistenten, kein zweiter Workflow-
 Owner. Kontextbezogene Neu-Aktionen öffnen denselben nativen Assistenten
@@ -758,7 +758,11 @@ Remote-Readback. Bei unbestätigtem Ergebnis erst Zustand prüfen; kein
 blindes Retry, keine automatische Rückabwicklung oder Veröffentlichung.
 Neue API-Fähigkeiten (Projektanlage, private Importquellen) zunächst
 offiziell evaluieren. Keine unnötigen Dialoge oder neuen Pflicht-Gates;
-Daily und Build nur auf ausdrückliche Auswahl. Geplant, nicht implementiert.
+Daily und Build nur auf ausdrückliche Auswahl. Implementiert: QStackedWidget
+im bestehenden Dialog, strukturierte bestätigte Zustände, gezielte
+Statusprüfung nach Schreibschritten, lokaler kontobezogener Entwurf;
+projects.new_project nach devel-Evaluation mit authentifiziertem Readback.
+Kontextaktionen nutzen bestehende Einzelaktionen. CI und Live-Abnahme offen.
 
 ## Tests und Distribution
 

@@ -1,0 +1,107 @@
+"""Guided project UI with explicit commands and simulated remote readback."""
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase, skipIf
+
+try:
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+except ImportError:
+    QApplication = None
+
+from launchpad_desktop.project_assistant import ProjectStatus
+from launchpad_desktop.recipe_admin import RecipeOptions
+from launchpad_desktop.launchpad import RecipeTarget
+
+
+@skipIf(QApplication is None, "PySide6 unavailable")
+class ProjectAssistantDialogTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        from launchpad_desktop.project_assistant_dialog import ProjectAssistantDialog
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.settings = QSettings(str(Path(self.temp.name) / "settings.ini"), QSettings.Format.IniFormat)
+        self.commands = []
+        self.dialog = ProjectAssistantDialog("lp", "owner", "repo", "", lambda *args: self.commands.append(args),
+                                             settings=self.settings)
+        self.addCleanup(self.dialog.close)
+        self.options = RecipeOptions((RecipeTarget("ppa", "https://api.launchpad.net/devel/~lp/+archive/ubuntu/ppa"),),
+                                     (RecipeTarget("noble", "https://api.launchpad.net/devel/ubuntu/noble"),))
+
+    def state(self, github=True, project=True, imported=True, recipe=True):
+        return ProjectStatus("GitHub", "Project", "Import", "Recipe", self.options,
+                             github_exists=github, github_public=github, project_exists=project,
+                             import_matches=imported, recipe_matches=recipe, default_branch="main")
+
+    def deliver(self, state):
+        self.dialog.show_status(state)
+        self.dialog.busy(False)
+
+    def test_existing_chain_is_skipped_without_writes(self):
+        d = self.dialog
+        d.next_button.click()
+        self.assertEqual(self.commands[0][0], "inspect")
+        self.deliver(self.state())
+        self.assertEqual(d.pages.currentIndex(), 4)
+        self.assertEqual(len(self.commands), 1)
+        self.assertIn("https://github.com/owner/repo", d.summary.toPlainText())
+        d.back_button.click()
+        self.assertEqual(d.pages.currentIndex(), 3)
+
+    def test_explicit_creation_and_automatic_readback(self):
+        d = self.dialog
+        d.visibility.setCurrentIndex(1)
+        d.repo_button.click()
+        self.assertEqual(self.commands[-1][0], "repository")
+        self.assertEqual(self.commands[-1][2], ("", False, True))
+        d.show_message("created", True)
+        d.busy(False)
+        d.after_request()
+        self.assertEqual(self.commands[-1][0], "inspect")
+        self.deliver(self.state(project=False, imported=False, recipe=False))
+        self.assertEqual(d.pages.currentIndex(), 1)
+        d.project_summary.setText("Description")
+        d.project_button.click()
+        self.assertEqual(self.commands[-1][0], "project")
+
+    def test_draft_rechecks_instead_of_repeating_mutation(self):
+        d = self.dialog
+        d.repository.setText("another")
+        d.save_draft()
+        d.repository.setText("different")
+        d.restore_draft()
+        self.assertEqual(d.repository.text(), "another")
+        self.assertEqual(self.commands[-1][0], "inspect")
+        self.deliver(self.state(project=True, imported=False, recipe=False))
+        self.assertEqual(d.pages.currentIndex(), 2)
+
+    def test_recipe_daily_and_build_are_explicit(self):
+        from PySide6.QtCore import Qt
+        d = self.dialog
+        d.next_button.click()
+        self.deliver(self.state(recipe=False))
+        self.assertEqual(d.pages.currentIndex(), 3)
+        self.assertIn("main", d.editor.toPlainText())
+        d.target.setCurrentIndex(1)
+        d.series.item(0).setCheckState(Qt.CheckState.Checked)
+        d.daily.setChecked(True)
+        d.recipe_button.click()
+        self.assertEqual(self.commands[-1][0], "recipe")
+        self.assertTrue(self.commands[-1][2].settings.daily)
+        self.assertFalse(any(command[0] == "build" for command in self.commands))
+        d.show_message("created", True)
+        d.busy(False)
+        d.after_request()
+        self.deliver(self.state())
+        self.assertEqual(d.pages.currentIndex(), 4)
+        d.build_target.setCurrentIndex(1)
+        d.build_series.setCurrentIndex(1)
+        d.build_button.click()
+        self.assertEqual(self.commands[-1][0], "build")
+        self.assertEqual(self.commands[-1][2], ("ppa", "noble"))

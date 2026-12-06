@@ -211,3 +211,16 @@ class ContextViewTests(TestCase):
                 self.assertFalse(image.isNull())
                 self.assertTrue(any(image.pixelColor(x, y).alpha() > 0
                                     for y in range(image.height()) for x in range(image.width())))
+
+    def test_context_new_actions_only_in_creation_views(self):
+        w = self.window
+        for mode, label in (("sources", "+ PPA"), ("recipes", "+ Rezept"),
+                            ("owned_projects", "+ Git-Import"), ("github_private_repositories", "+ Repository")):
+            w.set_view(mode)
+            self.assertFalse(w.resource_new.isHidden())
+            self.assertEqual(w.resource_new.text(), label)
+            self.assertFalse(w.project_assistant_button.isHidden())
+        for mode in ("builds", "binaries", "copies", "github_private_jobs"):
+            w.set_view(mode)
+            self.assertTrue(w.resource_new.isHidden())
+            self.assertTrue(w.project_assistant_button.isHidden())

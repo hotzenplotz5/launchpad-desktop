@@ -265,9 +265,9 @@ class MainWindow(QMainWindow):
         language_hint = QLabel(tr("Sprachwechsel nach Neustart; Englisch ist noch nicht vollständig übersetzt."))
         language_hint.setWordWrap(True)
         general_layout.addWidget(language_hint)
-        project_assistant_button = QPushButton(tr("Projektassistent"))
+        project_assistant_button = QPushButton(tr("+ Projekt neu"))
         project_assistant_button.clicked.connect(self.open_project_assistant)
-        heading_row.insertWidget(heading_row.count() - 1, project_assistant_button)
+        self.project_assistant_button = project_assistant_button
         account_status = QHBoxLayout()
         account_status.setSpacing(6)
         account_status.addWidget(self.auth_mark)
@@ -294,7 +294,13 @@ class MainWindow(QMainWindow):
         page_font.setPointSize(15)
         page_font.setBold(True)
         self.page_heading.setFont(page_font)
-        layout.addWidget(self.page_heading)
+        page_header = QHBoxLayout()
+        page_header.addWidget(self.page_heading, 1)
+        self.resource_new = QPushButton()
+        self.resource_new.clicked.connect(self.open_context_new)
+        page_header.addWidget(self.resource_new)
+        page_header.addWidget(project_assistant_button)
+        layout.addLayout(page_header)
 
         self.ppa_splitter = QSplitter(Qt.Orientation.Vertical)
         self.ppa_splitter.setChildrenCollapsible(False)
@@ -798,6 +804,13 @@ class MainWindow(QMainWindow):
         label, hint = NAV_HELP[index]
         self.page_heading.setText(tr(label))
         set_help(self.page_heading, hint)
+        new_label = {"sources": "+ PPA", "recipes": "+ Rezept", "owned_projects": "+ Git-Import",
+                     "personal_repositories": "+ Git-Import", "git_repositories": "+ Git-Import",
+                     "github_repositories": "+ Repository", "github_private_repositories": "+ Repository"}.get(mode)
+        self.resource_new.setVisible(new_label is not None)
+        if new_label:
+            self.resource_new.setText(tr(new_label))
+        self.project_assistant_button.setVisible(new_label is not None or mode in ("dashboard", "dashboard_multi"))
         self.table.setVisible(mode in PPA_MODES)
         self.count.setVisible(mode in PPA_MODES)
         self.window_layout.set_ppa_visible(mode in PPA_MODES)
@@ -1749,6 +1762,17 @@ class MainWindow(QMainWindow):
             self.enqueue_detail("github_description", (owner, row.github_name, previous, editor.toPlainText().strip()))
 
     @Slot()
+    def open_context_new(self):
+        if self.view_mode == "sources":
+            self.open_ppa_creation()
+        elif self.view_mode == "recipes":
+            self.open_recipe_creation()
+        elif self.view_mode in ("owned_projects", "personal_repositories", "git_repositories"):
+            self.open_import_creation()
+        elif self.view_mode in ("github_repositories", "github_private_repositories"):
+            self.new_github_repository()
+
+    @Slot()
     def open_project_assistant(self):
         if self.write_in_progress():
             return
@@ -1768,13 +1792,24 @@ class MainWindow(QMainWindow):
         repository = ""
         if row and row.github_name:
             owner, repository = row.github_name.split("/", 1)
-        project = row.project_name if row and row.project_name else self.git_project.text().strip()
+        project = row.project_name if row and row.project_name else (self.git_project.text().strip() if self.navigation.currentRow() == 6 else "")
+        import_name = recipe_name = ""
+        prefix = f"https://api.launchpad.net/devel/~{self.active_account}/"
+        if row and row.repository_link.startswith(prefix):
+            path = row.repository_link[len(prefix):]
+            if "/+git/" in path:
+                project, import_name = path.split("/+git/", 1)
+        if row and row.recipe_link.startswith(prefix + "+recipe/"):
+            recipe_name = row.recipe_link.rsplit("/", 1)[-1]
+        preferred = self.table.item(self.table.currentRow(), 0)
         def submit(step, plan, payload):
             if step == "inspect":
                 self.enqueue_detail("project_assistant_inspect", plan)
             else:
                 self.enqueue_detail("project_assistant_write", (plan, step, payload))
-        dialog = ProjectAssistantDialog(self.active_account, owner, repository, project, submit, self)
+        dialog = ProjectAssistantDialog(self.active_account, owner, repository, project, submit, self,
+                                        import_name=import_name, recipe_name=recipe_name,
+                                        preferred_target=preferred.text() if preferred else "", settings=self.settings)
         self.project_assistant_dialog = dialog
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.finished.connect(lambda: setattr(self, "project_assistant_dialog", None)
@@ -2393,7 +2428,7 @@ class MainWindow(QMainWindow):
             if kind in ("project_assistant_written", "source_error"):
                 self.status.setText(str(data))
                 if dialog is not None:
-                    dialog.show_message(str(data))
+                    dialog.show_message(str(data), kind == "project_assistant_written")
                 return
         if kind == "ppa_architectures":
             from .ppa_dialogs import architectures_dialog
@@ -2751,9 +2786,8 @@ class MainWindow(QMainWindow):
 
     @Slot(int)
     def on_finished(self, generation):
-        if (self.job is not None and self.job.mode.startswith("project_assistant_")
-                and self.project_assistant_dialog is not None):
-            self.project_assistant_dialog.busy(False)
+        assistant = (self.project_assistant_dialog if self.job is not None
+                     and self.job.mode.startswith("project_assistant_") else None)
         if self.job is not None and self.job.mode == "updates_download":
             self.updates.download_finished(self.job.cancelled.is_set())
         if self.job is not None and self.job.mode == "github_connection_status":
@@ -2768,10 +2802,15 @@ class MainWindow(QMainWindow):
         if self.closing:
             QTimer.singleShot(0, self.close)
         else:
-            if load_selected:
-                self.open_packages()
-            else:
-                self.start_pending()
+            if assistant is not None:
+                assistant.busy(False)
+                if self.pending is None and self.pending_account is None:
+                    assistant.after_request()
+            if self.job is None:
+                if load_selected:
+                    self.open_packages()
+                else:
+                    self.start_pending()
             self.update_page_buttons()
             self.updates.advance_update()
 

@@ -14,6 +14,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from launchpad_desktop.project_profiles import profile, resource_entries
 from launchpad_desktop.git_discovery import github_repositories
 from launchpad_desktop.launchpad import configure_public_cache, list_public_archives
+from verified_https import android_system_ca_directory, https_proxy_configured, install_verified_opener, verified_context
 
 
 def failure_code(exc):
@@ -36,10 +37,14 @@ def configure_android_environment():
         qInfo("LPD_AND_CA_ASSET_MISSING")
         raise FileNotFoundError("Bundled CA asset missing")
     os.environ["SSL_CERT_FILE"] = str(cafile)
-    roots = ssl.create_default_context(cafile=str(cafile)).cert_store_stats()["x509_ca"]
-    if roots == 0:
-        raise RuntimeError("Android CA bundle is empty")
+    system_directory = android_system_ca_directory()
+    context, roots = verified_context(cafile, system_directory)
     qInfo(f"LPD_AND_CA_OK count={roots}")
+    qInfo(f"LPD_AND_HTTPS_CONTEXT_OK roots={context.cert_store_stats()['x509_ca']} "
+          f"default_roots={ssl.create_default_context().cert_store_stats()['x509_ca']} "
+          f"system_roots_available={int(system_directory is not None)} "
+          f"proxy_configured={int(https_proxy_configured())}")
+    install_verified_opener(context)
     location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.CacheLocation)
     if not location:
         raise RuntimeError("Android cache location unavailable")

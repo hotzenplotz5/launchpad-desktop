@@ -73,7 +73,8 @@ für Host-Smoke und APK-Build schließen, nicht als vorweggenommener PASS.
 | Android Emulator | QML/Core/SQLite/TLS-Kontext PASS (Run 47650023055); Netz offen |
 | Android Hardware | NOT_VERIFIED |
 | Android SQLite / TLS-Kontext | PASS (Run 47650023055) |
-| Android HTTPS / GitHub / Launchpad | NOT_VERIFIED |
+| Android Launchpad HTTPS | PASS, 2 PPAs (Run 47654497386) |
+| Android GitHub HTTPS | FAIL, TLS verify_code=20 (Run 47654497386) |
 | Android OAuth / Keystore | NOT_VERIFIED |
 
 ## Quellen
@@ -199,3 +200,24 @@ NOT_VERIFIED; der frühere Emulator-Lauf war bei diesem Commit noch aktiv.
 - [47650023055](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47650023055): Host und beide signierten APKs PASS; Installation im API-35-Emulator PASS. Tatsächliche Marker LPD_AND_QML_START_OK und LPD_AND_CORE_SQLITE_TLS_OK belegen nativen Start, gemeinsame Projektlogik und SQLite. GitHub-Read FAIL (URLError, Ursache nicht genauer protokolliert).
 - [47650562188](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47650562188): Host und beide APKs mit launchpadlib und allen Zielabhängigkeiten PASS. Buildlog zeigt certifi/cacert.pem und launchpadlib im Python-Bundle. Installation PASS; keine erhaltenen Laufzeitmarker, Emulator FAIL. Ursache noch unbewiesen.
 - Folgekandidaten: CA-Datei zusätzlich als explizites App-Asset aus derselben festgelegten certifi-Version; PEM-Assetfilter und INTERNET im APK-Manifest prüfen. Android-only SSL_CERT_FILE und httplib2.CA_CERTS, keine deaktivierte TLS-Verifikation. Startup-Phasen, Fehlerklassen/errno/verify_code und fortlaufendes Logcat statt überschreibender Snapshots, damit frühe Fehler nicht verlorengehen. Keine Secrets oder Antwortinhalte protokollieren. Live-Reads weiterhin erforderlich.
+
+## CI-Evidenz: achter Lauf
+
+Run [47654497386](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47654497386), Head 90d4171608e750e562b286d75b45cbf40a7b34ef:
+
+- Host und beide signierten APKs einschließlich INTERNET-Manifestprüfung PASS.
+- Emulator: Installation, Python-Start, CA-Datei (113 Roots), Cache,
+  native QML-Oberfläche, gemeinsame Projektlogik und SQLite PASS.
+- Launchpadlib: tatsächlicher öffentlicher HTTPS-Read liefert 2 PPAs, PASS.
+- GitHub: URLError SSLCertVerificationError errno=5 verify_code=20, FAIL.
+  Ursache der unvollständigen Vertrauenskette noch nicht bewiesen.
+- Folgekorrektur: expliziter SSLContext aus gepacktem CA-Asset und den
+  vorhandenen Android-System-CAs (Conscrypt-APEX bzw. Systempartition,
+  keine User-CAs), installiert über standardmäßigen urllib HTTPSHandler.
+  Hostname- und Zertifikatsprüfung bleiben zwingend aktiviert; keine
+  Änderung der Adapter-/Redirect-/Tokenlogik. Android-Probe protokolliert
+  Root-Anzahlen und Proxy-Vorhandensein ohne Adressen oder Zugangsdaten.
+  Vier isolierte TLS-Regressionen plus Host-Live-Read mit explizitem Kontext.
+  Quellen: https://docs.python.org/3.11/library/ssl.html und
+  https://docs.python.org/3.11/library/urllib.request.html .
+  Android-GitHub-Erfolg weiterhin nicht vorweggenommen.

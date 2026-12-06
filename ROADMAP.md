@@ -1367,3 +1367,10 @@ kontobezogener Workspace, Projektkacheln, explizite Ressourcenübersicht,
 Anlage und Wiederherstellung lokaler Projekte, responsive Spalten und
 DE/EN-Umschaltung. Host-CI und mobile APK-Abnahme noch offen; keine Remote-
 Anmeldung, Schreiboperation, Projektbearbeitung oder vollständige Navigation.
+
+Mobile Workspace Host-CI 47660202183 PASS (acec418). Nächster Slice:
+explizite öffentliche Ressourcenansichten für GitHub-Eigentümer, Branches,
+Workflows, Launchpad-Projekt-Git und PPA-Pakete/Builds über unveränderte
+Adapter. Eine paginierte Anfrage gleichzeitig, Abbruch/Verwerfen bei
+Kontextwechsel, Filter nur auf geladener Seite; keine Anmeldung oder Mutation.
+Host-CI und mobile Produkt-APK dieses Slice offen.

@@ -845,3 +845,9 @@ nutzt einen separaten Mobile-Namespace und das unveränderte project_profiles-
 Schema. QML zeigt DTO-artige lokale Ressourcen, ohne API-Aufrufe oder
 Berechtigungsableitung. Host-Smoke separat vom Android-Evaluationsworkflow;
 mobile APK-Paketierung und Remote-Worker folgen, keine Desktop-CI-Änderung.
+
+RemoteViews ist mobile Präsentationslogik, kein neuer API-Owner: eine
+QThread-Abfrage, maximal ein vorgemerkter neuer Auftrag, Event-Cancellation,
+veraltete Ergebnisse bei Projekt-/Accountwechsel verwerfen. Direktaufrufe
+bestehender read-only Adapter, DTO-Umsetzung für QML, explizite Zielreferenz
+und Seite; keine implizite Authentifizierung oder Schreibaktionen.

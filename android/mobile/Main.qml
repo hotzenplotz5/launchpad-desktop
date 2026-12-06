@@ -11,6 +11,13 @@ ApplicationWindow {
     property bool german: Qt.locale().name.startsWith("de")
     property int page: 0
     function tr(en, de) { return german ? de : en }
+    function openResource(kind, value, view) {
+        if (remote.open(kind, value, view)) { search.text = ""; page = 2 }
+    }
+    Connections {
+        target: workspace
+        function onChanged() { if (root.page === 2) root.page = 1 }
+    }
 
     header: ToolBar {
         RowLayout {
@@ -139,18 +146,127 @@ ApplicationWindow {
                     delegate: Frame {
                         required property var modelData
                         Layout.fillWidth: true
-                        Label {
-                            width: parent.width
-                            text: modelData.label
-                            wrapMode: Text.Wrap
+                        ColumnLayout {
+                            anchors.fill: parent
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.label
+                                wrapMode: Text.Wrap
+                            }
+                            Button {
+                                Layout.fillWidth: true
+                                text: modelData.kind === "ppa" ? root.tr("Packages", "Pakete")
+                                      : modelData.kind === "github" ? "Branches" : "Repositories"
+                                onClicked: root.openResource(modelData.kind, modelData.value,
+                                    modelData.kind === "ppa" ? "packages" :
+                                    modelData.kind === "github" ? "branches" : "repositories")
+                            }
+                            Button {
+                                Layout.fillWidth: true
+                                visible: modelData.kind === "ppa" || modelData.kind === "github"
+                                text: modelData.kind === "ppa" ? "Builds" : "Workflows"
+                                onClicked: root.openResource(modelData.kind, modelData.value,
+                                    modelData.kind === "ppa" ? "builds" : "workflows")
+                            }
                         }
                     }
                 }
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: root.tr("Local resource overview. Remote views and authentication follow.",
-                                  "Lokale Ressourcenübersicht. Remote-Ansichten und Anmeldung folgen.")
+                    text: root.tr("Public read-only access. Authentication follows.",
+                                  "Öffentlicher Lesezugriff. Anmeldung folgt.")
+                }
+            }
+            ColumnLayout {
+                visible: root.page === 2
+                Layout.fillWidth: true
+                Layout.margins: 16
+                Label {
+                    text: remote.title
+                    font.pixelSize: 22
+                    font.bold: true
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    text: root.tr("Public data · read only", "Öffentliche Daten · nur lesend")
+                    Layout.fillWidth: true
+                }
+                Label {
+                    visible: remote.summary !== ""
+                    text: remote.summary
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+                BusyIndicator { running: remote.busy; visible: running }
+                Label {
+                    visible: remote.error !== ""
+                    text: root.tr("Read failed: ", "Abruf fehlgeschlagen: ") + remote.error
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Button {
+                        text: root.tr("Back", "Zurück")
+                        onClicked: { remote.clear(); root.page = 1 }
+                    }
+                    Button {
+                        text: root.tr("Refresh", "Aktualisieren")
+                        enabled: !remote.busy
+                        onClicked: remote.refresh()
+                    }
+                }
+                TextField {
+                    id: search
+                    Layout.fillWidth: true
+                    placeholderText: root.tr("Filter this page", "Diese Seite filtern")
+                }
+                Label {
+                    visible: remote.loaded && remote.rows.length === 0
+                    text: root.tr("No entries on this page.", "Keine Einträge auf dieser Seite.")
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+                Repeater {
+                    model: remote.rows
+                    delegate: Frame {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        visible: JSON.stringify(modelData).toLowerCase().includes(search.text.toLowerCase())
+                        ColumnLayout {
+                            anchors.fill: parent
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.heading
+                                font.bold: true
+                                wrapMode: Text.Wrap
+                            }
+                            Repeater {
+                                model: modelData.fields
+                                delegate: Label {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: modelData.label + ": " + modelData.value
+                                    wrapMode: Text.WrapAnywhere
+                                }
+                            }
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Button {
+                        text: root.tr("Previous", "Zurückblättern")
+                        enabled: remote.offset > 0 && !remote.busy
+                        onClicked: remote.turnPage(-1)
+                    }
+                    Button {
+                        text: root.tr("Next", "Weiterblättern")
+                        enabled: remote.hasNext && !remote.busy
+                        onClicked: remote.turnPage(1)
+                    }
                 }
             }
         }
@@ -163,13 +279,13 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: root.tr("Projects", "Projekte")
                 checked: root.page === 0
-                onClicked: root.page = 0
+                onClicked: { remote.clear(); root.page = 0 }
             }
             TabButton {
                 Layout.fillWidth: true
                 text: root.tr("Resources", "Ressourcen")
                 checked: root.page === 1
-                onClicked: root.page = 1
+                onClicked: { remote.clear(); root.page = 1 }
             }
         }
     }
@@ -226,6 +342,9 @@ ApplicationWindow {
     Shortcut {
         sequence: "Back"
         enabled: root.page !== 0
-        onActivated: root.page = 0
+        onActivated: {
+            if (root.page === 2) { remote.clear(); root.page = 1 }
+            else root.page = 0
+        }
     }
 }

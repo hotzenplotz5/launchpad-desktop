@@ -1,12 +1,13 @@
 """Read-only mobile navigation; existing core adapters own all remote calls."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import Event
 
 from PySide6.QtCore import QObject, Property, QThread, Signal, Slot
 
 from launchpad_desktop.git_discovery import github_branches, github_repositories
-from launchpad_desktop.github_actions import actions_page
-from launchpad_desktop.launchpad import Cancelled, DetailPage, DetailRow, PAGE_SIZE, list_public_sources, list_public_builds
+from launchpad_desktop.github_actions import actions_page, read_job_log
+from launchpad_desktop.launchpad import (Cancelled, DetailPage, DetailRow, LogPreview, PAGE_SIZE,
+                                         list_public_sources, list_public_builds, read_public_log)
 from launchpad_desktop.recipe_admin import list_project_repositories
 
 
@@ -16,6 +17,8 @@ class Request:
     value: str
     view: str
     offset: int = 0
+    ids: tuple[int, ...] = ()
+    log_url: str = ""
 
 
 def read_page(request, cancelled):
@@ -27,8 +30,12 @@ def read_page(request, cancelled):
         return github_repositories(value, offset, cancelled)
     if kind == "github" and view == "branches":
         return github_branches(value, offset, cancelled)
-    if kind == "github" and view == "workflows":
-        return actions_page("workflows", (None, value), offset, cancelled)
+    if kind == "github" and view in ("workflows", "runs", "jobs"):
+        return actions_page(view, (None, value, *request.ids), offset, cancelled)
+    if kind == "github" and view == "job_log":
+        return read_job_log((None, value, *request.ids), cancelled)
+    if kind == "ppa" and view == "build_log":
+        return read_public_log(request.log_url, cancelled)
     if kind == "project" and view == "repositories":
         return list_project_repositories(value, offset, cancelled)
     if kind == "ppa":
@@ -41,6 +48,23 @@ def read_page(request, cancelled):
                               tuple(DetailRow((r.name, r.version, r.series, r.pocket, r.status))
                                     for r in page.rows), offset, page.has_next, page.description)
     raise ValueError("Unsupported public resource view")
+
+def child_requests(request, row):
+    """Only drill down using the current adapter DTO, never arbitrary UI IDs."""
+    kind, view, value = request.kind, request.view, request.value
+    if kind == "github_owner" and view == "repositories" and row.github_name:
+        return {"branches": Request("github", row.github_name, "branches"),
+                "workflows": Request("github", row.github_name, "workflows")}
+    if kind == "github" and view == "workflows" and row.action_id > 0:
+        return {"runs": Request(kind, value, "runs", ids=(row.action_id,))}
+    if kind == "github" and view == "runs" and row.action_id > 0 and row.action_attempt > 0:
+        return {"jobs": Request(kind, value, "jobs",
+                                ids=(*request.ids, row.action_id, row.action_attempt))}
+    if kind == "github" and view == "jobs" and row.action_id > 0:
+        return {"log": Request(kind, value, "job_log", ids=(row.action_id,))}
+    if kind == "ppa" and view == "builds" and row.log_url:
+        return {"log": Request(kind, value, "build_log", log_url=row.log_url)}
+    return {}
 
 
 class ReadJob(QThread):
@@ -78,6 +102,8 @@ class RemoteViews(QObject):
         self._job = None
         self._page = None
         self._error = ""
+        self._history = []
+        self._revision = 0
         workspace.changed.connect(self.clear)
 
     @Property(bool, notify=changed)
@@ -86,11 +112,13 @@ class RemoteViews(QObject):
 
     @Property(str, notify=changed)
     def title(self):
-        return self._page.title if self._page else (self._request.value if self._request else "")
+        if isinstance(self._page, DetailPage):
+            return self._page.title
+        return self._request.value if self._request else ""
 
     @Property(str, notify=changed)
     def summary(self):
-        return self._page.summary if self._page else ""
+        return self._page.summary if isinstance(self._page, DetailPage) else ""
 
     @Property(str, notify=changed)
     def error(self):
@@ -102,24 +130,62 @@ class RemoteViews(QObject):
 
     @Property("QVariantList", notify=changed)
     def rows(self):
-        if self._page is None:
+        if not isinstance(self._page, DetailPage) or self._request is None:
             return []
         return [{"heading": row.cells[0] if row.cells else "",
                  "fields": [{"label": label, "value": cell}
-                            for label, cell in zip(self._page.headers[1:], row.cells[1:])]}
-                for row in self._page.rows]
+                            for label, cell in zip(self._page.headers[1:], row.cells[1:])],
+                 "steps": list(row.action_steps),
+                 "actions": list(child_requests(self._request, row)),
+                 "index": index, "revision": self._revision}
+                for index, row in enumerate(self._page.rows)]
 
     @Property(bool, notify=changed)
     def hasNext(self):
-        return bool(self._page and self._page.has_next)
+        return isinstance(self._page, DetailPage) and self._page.has_next
 
     @Property(int, notify=changed)
     def offset(self):
         return self._request.offset if self._request else 0
 
+    @Property(bool, notify=changed)
+    def isLog(self):
+        return bool(self._request and self._request.view in ("job_log", "build_log"))
+
+    @Property(str, notify=changed)
+    def logText(self):
+        return self._page.text if isinstance(self._page, LogPreview) else ""
+
+    @Property(bool, notify=changed)
+    def logTruncated(self):
+        return isinstance(self._page, LogPreview) and self._page.truncated
+
+    @Slot(int, str, int, result=bool)
+    def follow(self, index, action, revision):
+        if (self.busy or revision != self._revision or
+                not isinstance(self._page, DetailPage) or not self._request or
+                not 0 <= index < len(self._page.rows)):
+            return False
+        target = child_requests(self._request, self._page.rows[index]).get(action)
+        if target is None:
+            return False
+        self._history.append(self._request)
+        self._submit(target)
+        return True
+
+    @Slot(result=bool)
+    def back(self):
+        if not self._history:
+            self.clear()
+            return False
+        self._submit(self._history.pop())
+        return True
+
     @Slot()
     def clear(self):
         self._request = self._pending = self._page = None
+        self._history.clear()
+        self._revision += 1
         self._error = ""
         if self._job:
             self._job.cancelled.set()
@@ -132,10 +198,12 @@ class RemoteViews(QObject):
         if view not in allowed.get(kind, ()) or not any(
                 r["kind"] == kind and r["value"] == value for r in self.workspace.resources):
             return False
+        self._history.clear()
         self._submit(Request(kind, value, view))
         return True
 
     def _submit(self, request):
+        self._revision += 1
         self._request = self._pending = request
         self._page = None
         self._error = ""
@@ -174,13 +242,13 @@ class RemoteViews(QObject):
 
     @Slot(int)
     def turnPage(self, direction):
-        if not self._request or self.busy or direction not in (-1, 1):
+        if not self._request or self.busy or self.isLog or direction not in (-1, 1):
             return
         if direction == 1 and not self.hasNext:
             return
         offset = self.offset + direction * PAGE_SIZE
         if offset >= 0:
-            self._submit(Request(self._request.kind, self._request.value, self._request.view, offset))
+            self._submit(replace(self._request, offset=offset))
 
     def shutdown(self):
         self.clear()

@@ -3,8 +3,8 @@ import unittest
 from threading import Event
 from unittest.mock import patch
 
-from launchpad_desktop.launchpad import Cancelled, DetailPage, SourcePage, SourcePublication
-from remote_views import Request, read_page
+from launchpad_desktop.launchpad import Cancelled, DetailPage, DetailRow, LogPreview, SourcePage, SourcePublication
+from remote_views import Request, read_page, child_requests
 
 
 class PublicReadTests(unittest.TestCase):
@@ -43,3 +43,38 @@ class PublicReadTests(unittest.TestCase):
             read_page(Request("github", "octocat/Hello-World", "branches"), cancelled)
         with self.assertRaises(ValueError):
             read_page(Request("github", "octocat/Hello-World", "delete"), Event())
+
+    def test_action_chain_retains_workflow_run_and_attempt(self):
+        workflow = Request("github", "octocat/Hello-World", "workflows")
+        runs = child_requests(workflow, DetailRow(("workflow",), action_id=11))["runs"]
+        jobs = child_requests(runs, DetailRow(("run",), action_id=22, action_attempt=3))["jobs"]
+        self.assertEqual(jobs.ids, (11, 22, 3))
+        event = Event()
+        with patch("remote_views.actions_page") as reader:
+            read_page(jobs, event)
+            reader.assert_called_once_with("jobs", (None, "octocat/Hello-World", 11, 22, 3), 0, event)
+        log = child_requests(jobs, DetailRow(("job",), action_id=33))["log"]
+        with patch("remote_views.read_job_log", return_value=LogPreview("public log", False)) as reader:
+            self.assertEqual(read_page(log, event).text, "public log")
+            reader.assert_called_once_with((None, "octocat/Hello-World", 33), event)
+
+    def test_ppa_log_uses_exact_adapter_reference(self):
+        builds = Request("ppa", "owner/ppa", "builds")
+        self.assertEqual(child_requests(builds, DetailRow(("build",))), {})
+        url = "https://launchpad.net/build-log"
+        request = child_requests(builds, DetailRow(("build",), log_url=url))["log"]
+        event = Event()
+        with patch("remote_views.read_public_log") as reader:
+            read_page(request, event)
+            reader.assert_called_once_with(url, event)
+
+    def test_owner_repository_navigation_uses_dto_identity(self):
+        request = Request("github_owner", "octocat", "repositories")
+        self.assertEqual(child_requests(request, DetailRow(("label",))), {})
+        children = child_requests(request, DetailRow(("label",), github_name="octocat/Hello-World"))
+        self.assertEqual(children["branches"].value, "octocat/Hello-World")
+        self.assertEqual(children["workflows"].view, "workflows")
+
+    def test_missing_action_identity_cannot_open_child(self):
+        request = Request("github", "octocat/Hello-World", "runs", ids=(11,))
+        self.assertEqual(child_requests(request, DetailRow(("run",), action_id=22)), {})

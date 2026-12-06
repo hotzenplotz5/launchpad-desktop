@@ -1381,3 +1381,9 @@ separater Paketidentität LaunchpadMobile, wiederverwendeter Toolchain und
 verifiziertem TLS-Setup. Emulator prüft echten Produkt-Start; keine
 automatischen Live-Reads, keine Testkonten oder Remote-Mutationen.
 Produkt-APK/Android-UI-Abnahme noch offen.
+
+Mobile Actions-Kette: Repository → Workflows → Runs (inkl. Attempt) → Jobs
+mit Step-Status → begrenzte Logvorschau. PPA-Buildlog aus vorhandener
+DTO-Referenz, öffentliche Zugriffe ohne Token; Zurück-Navigation mit
+expliziter vorheriger Seite. Keine Mutation, keine private Log-Freigabe.
+Vier weitere Vertragstests; Android- und Live-Detailabnahme offen.

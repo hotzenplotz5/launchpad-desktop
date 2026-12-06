@@ -11,6 +11,12 @@ ApplicationWindow {
     property bool german: Qt.locale().name.startsWith("de")
     property int page: 0
     function tr(en, de) { return german ? de : en }
+    function backRemote() { search.text = ""; if (!remote.back()) page = 1 }
+    function actionTitle(action) {
+        return action === "log" ? tr("Open log", "Log öffnen") :
+               action === "jobs" ? "Jobs" : action === "runs" ? "Runs" :
+               action === "workflows" ? "Workflows" : "Branches"
+    }
     function openResource(kind, value, view) {
         if (remote.open(kind, value, view)) { search.text = ""; page = 2 }
     }
@@ -146,11 +152,11 @@ ApplicationWindow {
                     delegate: Frame {
                         required property var modelData
                         Layout.fillWidth: true
-                        ColumnLayout {
-                            anchors.fill: parent
+                        contentItem: ColumnLayout {
                             Label {
                                 Layout.fillWidth: true
                                 text: modelData.label
+                                textFormat: Text.PlainText
                                 wrapMode: Text.Wrap
                             }
                             Button {
@@ -184,6 +190,7 @@ ApplicationWindow {
                 Layout.margins: 16
                 Label {
                     text: remote.title
+                    textFormat: Text.PlainText
                     font.pixelSize: 22
                     font.bold: true
                     Layout.fillWidth: true
@@ -196,6 +203,7 @@ ApplicationWindow {
                 Label {
                     visible: remote.summary !== ""
                     text: remote.summary
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                 }
@@ -210,7 +218,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Button {
                         text: root.tr("Back", "Zurück")
-                        onClicked: { remote.clear(); root.page = 1 }
+                        onClicked: root.backRemote()
                     }
                     Button {
                         text: root.tr("Refresh", "Aktualisieren")
@@ -220,11 +228,12 @@ ApplicationWindow {
                 }
                 TextField {
                     id: search
+                    visible: !remote.isLog
                     Layout.fillWidth: true
                     placeholderText: root.tr("Filter this page", "Diese Seite filtern")
                 }
                 Label {
-                    visible: remote.loaded && remote.rows.length === 0
+                    visible: !remote.isLog && remote.loaded && remote.rows.length === 0
                     text: root.tr("No entries on this page.", "Keine Einträge auf dieser Seite.")
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -232,30 +241,73 @@ ApplicationWindow {
                 Repeater {
                     model: remote.rows
                     delegate: Frame {
+                        id: resultCard
                         required property var modelData
                         Layout.fillWidth: true
                         visible: JSON.stringify(modelData).toLowerCase().includes(search.text.toLowerCase())
-                        ColumnLayout {
-                            anchors.fill: parent
+                        contentItem: ColumnLayout {
                             Label {
                                 Layout.fillWidth: true
                                 text: modelData.heading
+                                textFormat: Text.PlainText
                                 font.bold: true
                                 wrapMode: Text.Wrap
                             }
                             Repeater {
-                                model: modelData.fields
+                                model: resultCard.modelData.fields
                                 delegate: Label {
                                     required property var modelData
                                     Layout.fillWidth: true
                                     text: modelData.label + ": " + modelData.value
+                                    textFormat: Text.PlainText
                                     wrapMode: Text.WrapAnywhere
+                                }
+                            }
+                            Repeater {
+                                model: resultCard.modelData.steps
+                                delegate: Label {
+                                    required property string modelData
+                                    Layout.fillWidth: true
+                                    text: modelData
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.WrapAnywhere
+                                }
+                            }
+                            Repeater {
+                                model: resultCard.modelData.actions
+                                delegate: Button {
+                                    required property string modelData
+                                    Layout.fillWidth: true
+                                    text: root.actionTitle(modelData)
+                                    enabled: !remote.busy
+                                    onClicked: {
+                                        if (remote.follow(resultCard.modelData.index, modelData,
+                                                          resultCard.modelData.revision))
+                                            search.text = ""
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                Label {
+                    visible: remote.isLog && remote.logTruncated
+                    text: root.tr("Preview limited to 2 MiB.", "Vorschau auf 2 MiB begrenzt.")
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+                TextArea {
+                    visible: remote.isLog && remote.loaded
+                    Layout.fillWidth: true
+                    readOnly: true
+                    selectByMouse: true
+                    textFormat: TextEdit.PlainText
+                    font.family: "monospace"
+                    wrapMode: TextEdit.WrapAnywhere
+                    text: remote.logText
+                }
                 RowLayout {
+                    visible: !remote.isLog
                     Layout.fillWidth: true
                     Button {
                         text: root.tr("Previous", "Zurückblättern")
@@ -343,7 +395,7 @@ ApplicationWindow {
         sequence: "Back"
         enabled: root.page !== 0
         onActivated: {
-            if (root.page === 2) { remote.clear(); root.page = 1 }
+            if (root.page === 2) root.backRemote()
             else root.page = 0
         }
     }

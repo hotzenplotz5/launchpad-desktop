@@ -857,3 +857,9 @@ Produkt-Workflow; separater Staging-Root, APK-Identität und QSettings.
 Mobile APK bündelt nur die tatsächlich verwendeten Core-Module und den
 bereits verifizierten HTTPS-Helper; kein zweiter REST-Transport.
 Debug-Artefakt, keine Veröffentlichung oder produktive Update-Freigabe.
+
+Mobile Drilldown leitet Folgeaufträge ausschließlich aus aktuell bestätigten
+DetailRow-Referenzen (action_id, action_attempt, github_name, log_url) ab.
+Seitengeneration und Zeilenindex verhindern veraltete UI-Auswahl; zurück
+zur expliziten vorherigen Anfrage, Stack bei Workspacewechsel verwerfen.
+Logs über bestehende 2-MiB-Preview-Adapter, Klartext, keine Persistenz.

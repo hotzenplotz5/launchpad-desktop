@@ -793,3 +793,6 @@ keine Veröffentlichung oder Installation auf Produktiv-PC durch Agent.
   verhindern das Anzeigen überholter Detailergebnisse. Paketdaten sind
   zunächst nur live; kein zusätzlicher persistenter Cache in diesem Slice.
   Windows-/Live-Paketabnahme 0.1.1 offen.
+
+
+Der Windows-Upgrade-Smoke-Test lädt ein vorhandenes älteres freigegebenes Artefakt über die produktive Download- und Manifestprüfung mit einem auf Actions-Lesen beschränkten CI-Token. Auf dem isolierten Runner wird der ältere Installer installiert und gestartet, danach der aktuelle Installer mit dem Update-Schalter ausgeführt und der automatisch gestartete Fenstertitel geprüft. Das Ergebnis wird getrennt berichtet und ist keine zusätzliche Freigabebedingung. Persönliche Anmeldedaten werden nicht verwendet.

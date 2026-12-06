@@ -81,6 +81,9 @@ class ProjectStatus:
     default_branch: str = ""
     recipe_link: str = ""
     recipe_target: str = ""
+    recipe_text: str = ""
+    recipe_daily: bool | None = None
+    recipe_series: tuple[str, ...] = ()
 
 
 def _reason(exc):
@@ -164,7 +167,9 @@ def inspect_project(account, plan, cancelled):
     options = None
     options_error = ""
     project_exists = import_matches = recipe_matches = False
-    recipe_link = recipe_target = ""
+    recipe_link = recipe_target = recipe_text = ""
+    recipe_daily = None
+    recipe_series = ()
     try:
         lp = public_session()
     except Exception as exc:
@@ -192,6 +197,9 @@ def inspect_project(account, plan, cancelled):
                     recipe_matches = import_matches
                     recipe_link = _text(getattr(entry, "self_link", ""))
                     recipe_target = _text(getattr(entry, "daily_build_archive_link", ""))
+                    recipe_text = _text(getattr(entry, "recipe_text", ""))
+                    recipe_daily = getattr(entry, "build_daily", None)
+                    recipe_series = tuple(_text(link) for link in getattr(entry, "distroseries_links", ()))
                 else:
                     recipe = "Vorhanden · Basisrepository nicht bestätigt"
             else:
@@ -211,7 +219,8 @@ def inspect_project(account, plan, cancelled):
     _check(cancelled)
     return ProjectStatus(github, project, imported, recipe, options, options_error,
                          github_exists, github_public, project_exists, import_matches,
-                         recipe_matches, branch, recipe_link, recipe_target)
+                         recipe_matches, branch, recipe_link, recipe_target,
+                         recipe_text, recipe_daily, recipe_series)
 
 
 def recipe_template(account, plan, branch="", version="{debupstream}-0~{revtime}",

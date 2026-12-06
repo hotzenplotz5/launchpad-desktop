@@ -33,8 +33,9 @@ class ProjectAssistantDialog(QDialog):
         self.last_step = ""
         self.last_message = ""
         self.build_attempted = False
-        self.saved_target = ""
-        self.saved_series = ()
+        self.saved_target = None
+        self.saved_series = None
+        self.options_loaded = False
         self.suggestion = self.suggest_name(repository)
         self.setWindowTitle(tr("Projekt neu"))
         self.resize(820, 760)
@@ -342,8 +343,10 @@ class ProjectAssistantDialog(QDialog):
             self.show_summary()
 
     def load_options(self, state):
-        target = self.target.currentData() or self.saved_target or state.recipe_target
-        selected = set(self.checked_series() or self.saved_series)
+        target = (self.saved_target if self.saved_target is not None else
+                  self.target.currentData() if self.options_loaded else state.recipe_target or None)
+        selected = set(self.saved_series if self.saved_series is not None else
+                       self.checked_series() if self.options_loaded else state.recipe_series)
         previous_build_target = self.build_target.currentData()
         previous_build_series = self.build_series.currentData()
         self.target.clear()
@@ -353,7 +356,7 @@ class ProjectAssistantDialog(QDialog):
         for archive in state.options.archives:
             self.target.addItem(archive.name, archive.link)
             self.build_target.addItem(archive.name, archive.name)
-            if not target and archive.name == self.preferred_target:
+            if target is None and archive.name == self.preferred_target:
                 target = archive.link
         self.target.setCurrentIndex(max(0, self.target.findData(target)))
         self.build_target.setCurrentIndex(max(0, self.build_target.findData(previous_build_target or
@@ -371,8 +374,9 @@ class ProjectAssistantDialog(QDialog):
             if not default_series and series.link in selected:
                 default_series = series.name
         self.build_series.setCurrentIndex(max(0, self.build_series.findData(previous_build_series or default_series)))
-        self.saved_target = ""
-        self.saved_series = ()
+        self.saved_target = None
+        self.saved_series = None
+        self.options_loaded = True
 
     def show_summary(self):
         state, plan = self.state, self.plan()
@@ -387,6 +391,15 @@ class ProjectAssistantDialog(QDialog):
             links.append(("Rezept", "https://code.launchpad.net/~" + self.account + "/+recipe/" + plan.recipe_name))
         html = "".join("<p><b>" + escape(tr(label)) + "</b><br><a href=\"" + escape(url, quote=True) +
                        "\">" + escape(url) + "</a></p>" for label, url in links)
+        if state and state.recipe_matches:
+            if state.recipe_daily is not None:
+                html += "<p>" + escape(tr("Daily-Builds")) + ": " + escape(tr("Ja" if state.recipe_daily else "Nein")) + "</p>"
+            if state.recipe_target:
+                html += "<p>" + escape(tr("Ziel-PPA")) + ": " + escape(state.recipe_target) + "</p>"
+            if state.recipe_series:
+                html += "<p>" + escape(tr("Ubuntu-Serien")) + ": " + escape(", ".join(link.rstrip("/").rsplit("/", 1)[-1] for link in state.recipe_series)) + "</p>"
+            if state.recipe_text:
+                html += "<pre>" + escape(state.recipe_text) + "</pre>"
         self.summary.setHtml(html or escape(tr("Noch keine bestätigte Projektkette.")))
 
     def show_message(self, message, success=False):
@@ -412,8 +425,8 @@ class ProjectAssistantDialog(QDialog):
                 "branch": self.source_branch.text(), "version": self.version.text(),
                 "packaging_source": self.packaging_source.text(), "packaging_ref": self.packaging_ref.text(),
                 "text": self.editor.toPlainText(), "daily": self.daily.isChecked(),
-                "target": self.target.currentData() or self.saved_target,
-                "series": self.checked_series() or self.saved_series, "build_attempted": self.build_attempted}
+                "target": self.saved_target if self.saved_target is not None else self.target.currentData() if self.options_loaded else None,
+                "series": self.saved_series if self.saved_series is not None else self.checked_series() if self.options_loaded else None, "build_attempted": self.build_attempted}
         self.settings.setValue(self.draft_key(), json.dumps(data, ensure_ascii=False))
 
     def restore_draft(self):
@@ -431,8 +444,9 @@ class ProjectAssistantDialog(QDialog):
             self.initialize.setChecked(data.get("initialize", True))
             self.daily.setChecked(data.get("daily", False))
             self.editor.setPlainText(data.get("text", ""))
-            self.saved_target = data.get("target", "")
-            self.saved_series = tuple(data.get("series", ()))
+            self.saved_target = data.get("target")
+            self.saved_series = tuple(data["series"]) if data.get("series") is not None else None
+            self.options_loaded = False
             self.build_attempted = data.get("build_attempted", False)
         except (ValueError, KeyError, TypeError):
             self.status.setText(tr("Gespeicherter Entwurf konnte nicht gelesen werden."))

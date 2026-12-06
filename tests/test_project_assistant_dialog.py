@@ -105,3 +105,30 @@ class ProjectAssistantDialogTests(TestCase):
         d.build_button.click()
         self.assertEqual(self.commands[-1][0], "build")
         self.assertEqual(self.commands[-1][2], ("ppa", "noble"))
+
+    def test_explicit_empty_target_survives_refresh_and_draft(self):
+        d = self.dialog
+        d.preferred_target = "ppa"
+        self.deliver(self.state(recipe=False))
+        self.assertEqual(d.target.currentIndex(), 1)
+        d.target.setCurrentIndex(0)
+        d.save_draft()
+        self.deliver(self.state(recipe=False))
+        self.assertEqual(d.target.currentIndex(), 0)
+        d.target.setCurrentIndex(1)
+        d.restore_draft()
+        self.deliver(self.state(recipe=False))
+        self.assertEqual(d.target.currentIndex(), 0)
+
+    def test_summary_uses_confirmed_recipe_not_local_draft(self):
+        from dataclasses import replace
+        d = self.dialog
+        d.editor.setPlainText("unsubmitted draft")
+        d.next_button.click()
+        self.deliver(replace(self.state(), recipe_text="# confirmed <recipe>",
+                             recipe_daily=True, recipe_target=self.options.archives[0].link,
+                             recipe_series=(self.options.series[0].link,)))
+        summary = d.summary.toPlainText()
+        self.assertIn("# confirmed <recipe>", summary)
+        self.assertIn("noble", summary)
+        self.assertNotIn("unsubmitted draft", summary)

@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.54
+
+- Projektzusammenfassung zeigt bestätigten Rezepttext, Daily-Einstellung, Ziel-PPA und Ubuntu-Serien statt nur lokale Eingaben. Bewusst leere Zielauswahl bleibt bei Aktualisierung und Entwurf erhalten.
+- Separat berichteter Windows-Upgrade-Test mit vorhandenem älteren, verifiziertem Installer und Prüfung des automatischen Neustarts; keine neue Freigabebedingung.
+
 ## 0.1.53
 
 - Sichtbare Neu-Aktionen für PPAs, Rezepte, Git-Importe und GitHub-Repositories sowie „Projekt neu“ im passenden Kontext.

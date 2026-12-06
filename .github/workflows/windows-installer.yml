@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
@@ -114,6 +115,51 @@ jobs:
               if (-not $app.WaitForExit(5000)) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
             }
           }
+      - name: Windows upgrade and automatic restart smoke test
+        id: upgrade
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SETUP_PATH: ${{ steps.package.outputs.installer }}
+          EXPECTED_VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
+          python scripts/download_upgrade_baseline.py
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline download failed' }
+          $baseline = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'lpd-upgrade-baseline.json') -Raw | ConvertFrom-Json
+          $dir = Join-Path $env:RUNNER_TEMP 'Launchpad Desktop install test'
+          $old = Start-Process -FilePath $baseline.path -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=""$dir""") -PassThru -Wait
+          if ($old.ExitCode -ne 0) { throw "Baseline setup exit: $($old.ExitCode)" }
+          $app = Start-Process -FilePath (Join-Path $dir 'LaunchpadDesktop.exe') -PassThru
+          try {
+            if ($app.WaitForExit(8000)) { throw "Baseline app exited: $($app.ExitCode)" }
+            $app.Refresh()
+            if ($app.MainWindowTitle -ne "Launchpad Desktop $($baseline.version)") { throw "Baseline title: $($app.MainWindowTitle)" }
+          } finally {
+            if (-not $app.HasExited) {
+              [void]$app.CloseMainWindow()
+              if (-not $app.WaitForExit(5000)) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
+            }
+          }
+          $setup = Start-Process -FilePath $env:SETUP_PATH -ArgumentList @('/SILENT', '/NORESTART', '/LPDUPDATE=1', "/DIR=""$dir""") -PassThru
+          if (-not $setup.WaitForExit(120000)) { throw 'Upgrade setup did not exit' }
+          if ($setup.ExitCode -ne 0) { throw "Upgrade setup exit: $($setup.ExitCode)" }
+          $expected = "Launchpad Desktop $env:EXPECTED_VERSION"
+          $restarted = $null
+          try {
+            for ($i = 0; $i -lt 30 -and -not $restarted; $i++) {
+              $restarted = Get-Process -Name LaunchpadDesktop -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq $expected -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+              if (-not $restarted) { Start-Sleep -Seconds 1 }
+            }
+            if (-not $restarted) { throw "Installer did not restart $expected" }
+            "Verified upgrade: $($baseline.version) -> $env:EXPECTED_VERSION; automatic restart: $expected" >> $env:GITHUB_STEP_SUMMARY
+            Write-Host "Verified upgrade: $($baseline.version) -> $env:EXPECTED_VERSION; automatic restart: $expected"
+          } finally {
+            if ($restarted -and -not $restarted.HasExited) {
+              [void]$restarted.CloseMainWindow()
+              if (-not $restarted.WaitForExit(5000)) { Stop-Process -Id $restarted.Id -ErrorAction SilentlyContinue }
+            }
+          }
       - name: Mark successfully tested installer for update discovery
         if: steps.tests.outcome == 'success' && steps.smoke.outcome == 'success' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
@@ -127,4 +173,5 @@ jobs:
         run: |
           "Regression: ${{ steps.tests.outcome }}" >> $env:GITHUB_STEP_SUMMARY
           "Installed startup: ${{ steps.smoke.outcome }}" >> $env:GITHUB_STEP_SUMMARY
+          "Upgrade and automatic restart: ${{ steps.upgrade.outcome }}" >> $env:GITHUB_STEP_SUMMARY
           "Private installer artifact: ${{ steps.upload.outputs.artifact-url }}" >> $env:GITHUB_STEP_SUMMARY

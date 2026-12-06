@@ -1302,3 +1302,6 @@ eigener Launchpad-Server oder VDR-Integration. Erweiterung nur auf Auftrag.
 Phasenstatus bei sinnvollem Meilenstein aktualisieren. Commit-SHA,
 Testumfang und echte Live-/Windows-Evidenz getrennt erfassen.
 Keine künstlichen Folgecommits zum Erzeugen eines grünen CI-Status.
+
+
+0.1.54 (LPD.8.0b): Bestätigte Rezeptkonfiguration in der Zusammenfassung und Erhalt expliziter Zielauswahl. Separater, nicht blockierender Windows-Upgrade-Smoke-Test mit bereits vorhandenem älterem Artefakt; Anwenderabnahme des Ein-Klick-Pfads weiterhin separat.

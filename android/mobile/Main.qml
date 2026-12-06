@@ -109,57 +109,63 @@ ApplicationWindow {
         property bool active: false
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        Layout.preferredHeight: 60
+        Layout.preferredHeight: 56
         Layout.minimumWidth: 0
         padding: 3
+        Accessible.name: text
         background: Rectangle {
             radius: 12
             color: nav.active ? root.subtleColor : "transparent"
         }
-        contentItem: ColumnLayout {
-            spacing: 3
-            Canvas {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 23
-                Layout.preferredHeight: 23
-                property color strokeColor: nav.active ? root.accent : root.muted
-                onStrokeColorChanged: requestPaint()
-                onPaint: {
-                    const c = getContext("2d")
-                    c.clearRect(0, 0, width, height)
-                    c.strokeStyle = strokeColor
-                    c.lineWidth = 1.8
-                    c.lineCap = "round"
-                    c.lineJoin = "round"
-                    c.beginPath()
-                    if (nav.glyph === 0) {
-                        c.rect(3,3,7,7); c.rect(13,3,7,7)
-                        c.rect(3,13,7,7); c.rect(13,13,7,7)
-                    } else if (nav.glyph === 1) {
-                        c.moveTo(2,7); c.lineTo(9,7); c.lineTo(11,10)
-                        c.lineTo(21,10); c.lineTo(21,20); c.lineTo(2,20)
-                        c.closePath(); c.moveTo(2,7); c.lineTo(2,4); c.lineTo(10,4)
-                    } else if (nav.glyph === 2) {
-                        c.moveTo(3,8); c.lineTo(11.5,3); c.lineTo(20,8)
-                        c.lineTo(20,17); c.lineTo(11.5,21); c.lineTo(3,17); c.closePath()
-                        c.moveTo(3,8); c.lineTo(11.5,12); c.lineTo(20,8)
-                        c.moveTo(11.5,12); c.lineTo(11.5,21)
-                    } else {
-                        c.arc(11.5,7,4,0,Math.PI*2)
-                        c.moveTo(3,21); c.quadraticCurveTo(3,13,11.5,13)
-                        c.quadraticCurveTo(20,13,20,21)
+        contentItem: Item {
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: parent.width
+                spacing: 3
+                Canvas {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 23
+                    Layout.preferredHeight: 23
+                    property color strokeColor: nav.active ? root.accent : root.muted
+                    onStrokeColorChanged: requestPaint()
+                    onPaint: {
+                        const c = getContext("2d")
+                        c.clearRect(0, 0, width, height)
+                        c.strokeStyle = strokeColor
+                        c.lineWidth = 1.8
+                        c.lineCap = "round"
+                        c.lineJoin = "round"
+                        c.beginPath()
+                        if (nav.glyph === 0) {
+                            c.rect(3,3,7,7); c.rect(13,3,7,7)
+                            c.rect(3,13,7,7); c.rect(13,13,7,7)
+                        } else if (nav.glyph === 1) {
+                            c.moveTo(2,7); c.lineTo(9,7); c.lineTo(11,10)
+                            c.lineTo(21,10); c.lineTo(21,20); c.lineTo(2,20)
+                            c.closePath(); c.moveTo(2,7); c.lineTo(2,4); c.lineTo(10,4)
+                        } else if (nav.glyph === 2) {
+                            c.moveTo(3,8); c.lineTo(11.5,3); c.lineTo(20,8)
+                            c.lineTo(20,17); c.lineTo(11.5,21); c.lineTo(3,17); c.closePath()
+                            c.moveTo(3,8); c.lineTo(11.5,12); c.lineTo(20,8)
+                            c.moveTo(11.5,12); c.lineTo(11.5,21)
+                        } else {
+                            c.arc(11.5,7,4,0,Math.PI*2)
+                            c.moveTo(3,21); c.quadraticCurveTo(3,13,11.5,13)
+                            c.quadraticCurveTo(20,13,20,21)
+                        }
+                        c.stroke()
                     }
-                    c.stroke()
                 }
-            }
-            Label {
-                text: nav.text
-                font.pixelSize: 11
-                font.weight: nav.active ? Font.DemiBold : Font.Normal
-                color: nav.active ? root.accent : root.muted
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
+                Label {
+                    text: nav.text
+                    font.pixelSize: 11
+                    font.weight: nav.active ? Font.DemiBold : Font.Normal
+                    color: nav.active ? root.accent : root.muted
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
+                }
             }
         }
     }
@@ -245,832 +251,850 @@ ApplicationWindow {
         function onIdentityChanged() { if (root.page === 2) root.page = 1 }
     }
 
-    header: ToolBar {
-        implicitHeight: 58
-        background: Rectangle {
-            color: root.surfaceColor
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.outline }
-        }
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 10
-            ToolButton {
-                visible: root.page === 2
-                text: "‹"
-                font.pixelSize: 30
-                Accessible.name: root.tr("Back", "Zurück")
-                onClicked: root.backRemote()
-            }
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
-                Label {
-                    Layout.fillWidth: true
-                    text: "Launchpad"
-                    color: root.ink
-                    font.pixelSize: 20
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-                Secondary {
-                    text: (workspace.account ? "@" + workspace.account + " · " : "") +
-                          "Build " + (Qt.application.version || "dev")
-                    elide: Text.ElideRight
-                }
-            }
-            ToolButton {
-                text: workspace.theme === "dark" ? "☾" : workspace.theme === "light" ? "☀" : "◐"
-                Accessible.name: root.tr("Change appearance", "Darstellung wechseln")
-                onClicked: workspace.setTheme(workspace.theme === "system" ? "light" : workspace.theme === "light" ? "dark" : "system")
-            }
-            ToolButton {
-                text: root.german ? "DE" : "EN"
-                onClicked: workspace.setLanguage(root.german ? "en" : "de")
-                Accessible.name: root.tr("Change language", "Sprache ändern")
-            }
-        }
-    }
-
-    ScrollView {
-        id: mainScroll
+    // Qt 6.9+ automatically insets ApplicationWindow.contentItem for the
+    // platform safe area. Keep all interactive chrome INSIDE that content
+    // item; ApplicationWindow.header/footer themselves are not inset.
+    ColumnLayout {
+        id: mobileShell
+        objectName: "mobileShell"
         anchors.fill: parent
-        contentWidth: availableWidth
-        clip: true
-        Component.onCompleted: contentItem.boundsBehavior = Flickable.DragOverBounds
-        Connections {
-            target: mainScroll.contentItem
-            function onVerticalOvershootChanged() {
-                if (target.dragging && root.page === 2)
-                    root.pullArmed = target.verticalOvershoot < -72
-            }
-            function onDraggingChanged() {
-                if (!target.dragging) {
-                    if (root.pullArmed && root.page === 2 && !remote.busy && !remote.commandBusy)
-                        remote.refresh()
-                    root.pullArmed = false
+        spacing: 0
+        Rectangle {
+            id: topBar
+            objectName: "mobileTopBar"
+            color: root.surfaceColor
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.max(64, headerRow.implicitHeight + 12)
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.outline }
+            RowLayout {
+                id: headerRow
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 10
+                anchors.topMargin: 6
+                anchors.bottomMargin: 6
+                ToolButton {
+                    visible: root.page === 2
+                    text: "‹"
+                    font.pixelSize: 30
+                    Accessible.name: root.tr("Back", "Zurück")
+                    onClicked: root.backRemote()
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Launchpad"
+                        color: root.ink
+                        font.pixelSize: 20
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                    Secondary {
+                        text: "Build " + (Qt.application.version || "dev")
+                        wrapMode: Text.NoWrap
+                        elide: Text.ElideRight
+                    }
+                }
+                ToolButton {
+                    text: workspace.theme === "dark" ? "☾" : workspace.theme === "light" ? "☀" : "◐"
+                    Accessible.name: root.tr("Change appearance", "Darstellung wechseln")
+                    onClicked: workspace.setTheme(workspace.theme === "system" ? "light" : workspace.theme === "light" ? "dark" : "system")
+                }
+                ToolButton {
+                    text: root.german ? "DE" : "EN"
+                    onClicked: workspace.setLanguage(root.german ? "en" : "de")
+                    Accessible.name: root.tr("Change language", "Sprache ändern")
                 }
             }
         }
-        ColumnLayout {
-            width: parent.width
-            spacing: 4
 
+        ScrollView {
+            id: mainScroll
+            objectName: "mobileScroll"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            contentWidth: availableWidth
+            clip: true
+            Component.onCompleted: contentItem.boundsBehavior = Flickable.DragOverBounds
+            Connections {
+                target: mainScroll.contentItem
+                function onVerticalOvershootChanged() {
+                    if (target.dragging && root.page === 2)
+                        root.pullArmed = target.verticalOvershoot < -72
+                }
+                function onDraggingChanged() {
+                    if (!target.dragging) {
+                        if (root.pullArmed && root.page === 2 && !remote.busy && !remote.commandBusy)
+                            remote.refresh()
+                        root.pullArmed = false
+                    }
+                }
+            }
             ColumnLayout {
-                objectName: "workspaceSettings"
-                visible: root.page === 3
-                Layout.fillWidth: true
-                Layout.margins: 16
-                SectionTitle { text: root.tr("Accounts", "Konten") }
-                Secondary { text: "Build " + (Qt.application.version || "dev") }
-                Label {
-                    text: root.tr("Workspace settings", "Arbeitsbereich")
-                    font.pixelSize: 17
-                    font.bold: true
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: root.tr("Choose a Launchpad account name for local project profiles. This is not a sign-in.",
-                                  "Launchpad-Kontoname für lokale Projektprofile. Dies ist keine Anmeldung.")
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    TextField {
-                        id: accountField
-                        Layout.fillWidth: true
-                        text: workspace.account
-                        placeholderText: root.tr("Account name", "Kontoname")
-                        onAccepted: workspace.openWorkspace(text)
-                    }
-                    ActionButton {
-                        Layout.fillWidth: false
-                        Layout.preferredWidth: 92
-                        primaryAction: true
-                        text: root.tr("Open", "Öffnen")
-                        onClicked: workspace.openWorkspace(accountField.text)
-                    }
-                }
-                Label {
-                    visible: workspace.error !== ""
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    color: root.dangerColor
-                    text: workspace.error === "invalid_account"
-                          ? root.tr("Invalid account name", "Ungültiger Kontoname")
-                          : root.tr("Check the project name and resource formats.", "Projektnamen und Ressourcenformate prüfen.")
-                }
-            }
+                width: parent.width
+                spacing: 4
 
-            Label {
-                Layout.fillWidth: true
-                Layout.margins: 16
-                visible: remote.commandBusy || remote.commandMessage !== ""
-                text: remote.commandBusy ? root.tr("Command in progress…", "Auftrag läuft…") : remote.commandMessage
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-            }
-
-            Panel {
-                visible: root.page !== 0 && buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
-                Layout.fillWidth: true
-                Layout.margins: 16
-                contentItem: ColumnLayout {
+                ColumnLayout {
+                    objectName: "workspaceSettings"
+                    visible: root.page === 3
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    SectionTitle { text: root.tr("Accounts", "Konten") }
+                    Secondary { text: "Build " + (Qt.application.version || "dev") }
+                    Label {
+                        text: root.tr("Workspace settings", "Arbeitsbereich")
+                        font.pixelSize: 17
+                        font.bold: true
+                    }
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        text: root.tr("Observed builds: ", "Beobachtete Builds: ") + buildMonitor.succeeded +
-                              root.tr(" successful, ", " erfolgreich, ") + buildMonitor.failed +
-                              root.tr(" failed", " fehlgeschlagen")
+                        text: root.tr("Choose a Launchpad account name for local project profiles. This is not a sign-in.",
+                                      "Launchpad-Kontoname für lokale Projektprofile. Dies ist keine Anmeldung.")
                     }
-                    ActionButton {
-                        text: root.tr("Dismiss", "Ausblenden")
-                        onClicked: buildMonitor.acknowledge()
-                    }
-                }
-            }
-
-            ColumnLayout {
-                objectName: "launchpadPage"
-                visible: root.page === 4
-                Layout.fillWidth: true
-                Layout.margins: 16
-                SectionTitle { text: "Launchpad" }
-                Secondary { text: root.tr("Archives, recipes and project administration", "Paketarchive, Rezepte und Projektverwaltung") }
-                ActionButton {
-                    visible: workspace.account === ""
-                    text: root.tr("Choose workspace", "Arbeitsbereich wählen")
-                    onClicked: root.page = 3
-                }
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: root.width >= 600 ? 3 : 2
-                    rowSpacing: 8
-                    columnSpacing: 8
-                Repeater {
-                    model: [{view: "archives", label: "PPAs"},
-                            {view: "recipes", label: root.tr("Recipes", "Rezepte")},
-                            {view: "owned_projects", label: root.tr("Owned projects", "Eigene Projekte")},
-                            {view: "personal_repositories", label: root.tr("Personal repositories", "Persönliche Repositories")},
-                            {view: "ppa_create", label: root.actionTitle("create_ppa")},
-                            {view: "recipe_create", label: root.actionTitle("create_recipe")},
-                            {view: "copy_history", label: root.tr("Copy history", "Kopierhistorie")},
-                            {view: "project_assistant", label: root.tr("Project assistant", "Projektassistent")}]
-                    delegate: ActionButton {
-                        required property var modelData
-                        Layout.preferredWidth: 1
-                        Layout.preferredHeight: 56
-                        text: modelData.label
-                        enabled: workspace.account !== ""
-                        onClicked: {
-                            if (remote.openAccount(modelData.view)) {
-                                search.text = ""; root.remoteReturnPage = 4; root.page = 2
-                            }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        TextField {
+                            id: accountField
+                            Layout.fillWidth: true
+                            text: workspace.account
+                            placeholderText: root.tr("Account name", "Kontoname")
+                            onAccepted: workspace.openWorkspace(text)
+                        }
+                        ActionButton {
+                            Layout.fillWidth: false
+                            Layout.preferredWidth: 92
+                            primaryAction: true
+                            text: root.tr("Open", "Öffnen")
+                            onClicked: workspace.openWorkspace(accountField.text)
                         }
                     }
+                    Label {
+                        visible: workspace.error !== ""
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: root.dangerColor
+                        text: workspace.error === "invalid_account"
+                              ? root.tr("Invalid account name", "Ungültiger Kontoname")
+                              : root.tr("Check the project name and resource formats.", "Projektnamen und Ressourcenformate prüfen.")
+                    }
                 }
-                }
-            }
 
-            ColumnLayout {
-                visible: root.page === 3
-                Layout.fillWidth: true
-                Layout.margins: 16
                 Label {
                     Layout.fillWidth: true
+                    Layout.margins: 16
+                    visible: remote.commandBusy || remote.commandMessage !== ""
+                    text: remote.commandBusy ? root.tr("Command in progress…", "Auftrag läuft…") : remote.commandMessage
                     wrapMode: Text.Wrap
-                    text: mobileAuth.storeState === "ready"
-                          ? root.tr("Credentials encrypted by Android Keystore; stored sign-ins are verified again on startup.", "Zugangsdaten durch Android Keystore verschlüsselt; gespeicherte Anmeldungen werden beim Start erneut geprüft.")
-                          : mobileAuth.storeState === "checking"
-                          ? root.tr("Checking Android Keystore…", "Android Keystore wird geprüft…")
-                          : mobileAuth.storeState === "unavailable"
-                          ? root.tr("Android Keystore unavailable. Public views remain available.", "Android Keystore nicht verfügbar. Öffentliche Ansichten bleiben verfügbar.")
-                          : root.tr("Credentials are held in memory for this session only.", "Zugangsdaten bleiben nur für diese Sitzung im Arbeitsspeicher.")
-                }
-                Panel {
-                    contentItem: ColumnLayout {
-                        spacing: 8
-                        SectionTitle { text: "GitHub" }
-                        Secondary {
-                            text: mobileAuth.githubAccount ? "✓  @" + mobileAuth.githubAccount : root.tr("Not signed in", "Nicht angemeldet")
-                            color: mobileAuth.githubAccount ? root.successColor : root.muted
-                        }
-                        Secondary {
-                            visible: mobileAuth.githubAccount === ""
-                            text: root.tr("Use a personal access token to connect your account.", "Mit einem persönlichen Zugriffstoken verbinden.")
-                        }
-                        TextField {
-                            id: githubAccount
-                            visible: mobileAuth.githubAccount === ""
-                            Layout.fillWidth: true
-                            text: mobileAuth.githubStoredAccount
-                            readOnly: mobileAuth.githubStoredAccount !== ""
-                            placeholderText: root.tr("GitHub account", "GitHub-Konto")
-                        }
-                        TextField {
-                            id: githubToken
-                            visible: mobileAuth.githubAccount === ""
-                            Layout.fillWidth: true
-                            echoMode: TextInput.Password
-                            inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
-                            placeholderText: root.tr("Personal access token", "Persönlicher Zugriffstoken")
-                        }
-                        ActionButton {
-                            primaryAction: true
-                            text: root.tr("Connect GitHub", "GitHub verbinden")
-                            visible: mobileAuth.githubAccount === ""
-                            enabled: !mobileAuth.busy && githubAccount.text.trim() !== "" && githubToken.text.trim() !== ""
-                            onClicked: {
-                                if (mobileAuth.loginGithub(githubAccount.text, githubToken.text))
-                                    githubToken.clear()
-                            }
-                        }
-                        ActionButton {
-                            visible: mobileAuth.githubAccount !== ""
-                            text: root.tr("My accessible repositories", "Meine freigegebenen Repositories")
-                            onClicked: { if (remote.openMyRepositories()) { search.text = ""; root.remoteReturnPage = 3; root.page = 2 } }
-                        }
-                        ActionButton {
-                            visible: mobileAuth.githubStoredAccount !== ""
-                            enabled: !mobileAuth.busy
-                            text: root.tr("Sign out of GitHub", "GitHub abmelden")
-                            onClicked: mobileAuth.logoutGithub()
-                        }
-                    }
-                }
-                Panel {
-                    contentItem: ColumnLayout {
-                        spacing: 8
-                        SectionTitle { text: "Launchpad" }
-                        Secondary {
-                            text: mobileAuth.launchpadAccount ? "✓  @" + mobileAuth.launchpadAccount : root.tr("Not signed in", "Nicht angemeldet")
-                            color: mobileAuth.launchpadAccount ? root.successColor : root.muted
-                        }
-                        ActionButton {
-                            primaryAction: true
-                            text: root.tr("Authorize in system browser", "Im Systembrowser autorisieren")
-                            visible: mobileAuth.launchpadAccount === ""
-                            enabled: !mobileAuth.busy && workspace.account !== ""
-                            onClicked: mobileAuth.loginLaunchpad()
-                        }
-                        ActionButton {
-                            visible: workspace.account !== ""
-                            enabled: !mobileAuth.busy
-                            text: mobileAuth.launchpadAccount
-                                  ? root.tr("Sign out of Launchpad", "Launchpad abmelden")
-                                  : root.tr("Forget saved Launchpad login", "Gespeicherte Launchpad-Anmeldung entfernen")
-                            onClicked: mobileAuth.logoutLaunchpad()
-                        }
-                    }
-                }
-                BusyIndicator { running: mobileAuth.busy; visible: running }
-                ActionButton {
-                    visible: mobileAuth.busy
-                    text: root.tr("Cancel", "Abbrechen")
-                    onClicked: mobileAuth.cancel()
-                }
-                Label {
-                    visible: mobileAuth.error !== ""
-                    text: root.tr("Account operation: ", "Kontovorgang: ") + mobileAuth.error
-                    color: root.dangerColor
                     textFormat: Text.PlainText
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
                 }
-            }
 
-            ColumnLayout {
-                objectName: "overviewPage"
-                visible: root.page === 0
-                Layout.fillWidth: true
-                Layout.margins: 16
-                spacing: 12
-                SectionTitle { text: root.tr("Overview", "Übersicht") }
-                Secondary { text: root.tr("Your projects and build activity", "Deine Projekte und Build-Aktivität") }
                 Panel {
-                    visible: workspace.account === ""
-                    contentItem: ColumnLayout {
-                        Label {
-                            text: root.tr("Get started", "Erste Schritte")
-                            font.weight: Font.DemiBold
-                            color: root.ink
-                        }
-                        Secondary { text: root.tr("Choose a local workspace in Accounts to organize projects and browse Launchpad.", "Wähle unter Konten einen Arbeitsbereich für Projekte und Launchpad.") }
-                        ActionButton {
-                            text: root.tr("Open accounts", "Konten öffnen")
-                            primaryAction: true
-                            onClicked: root.page = 3
-                        }
-                    }
-                }
-                RowLayout {
+                    visible: root.page !== 0 && buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
                     Layout.fillWidth: true
-                    spacing: 8
-                    Metric { value: String(workspace.projects.length); caption: root.tr("Local projects", "Lokale Projekte") }
-                    Metric { value: String(buildMonitor.targetCount); caption: root.tr("Selected PPAs", "Gewählte PPAs") }
-                }
-                Panel {
+                    Layout.margins: 16
                     contentItem: ColumnLayout {
-                        spacing: 8
                         Label {
-                            text: root.tr("Build activity", "Build-Aktivität")
-                            color: root.ink
-                            font.weight: Font.DemiBold
-                        }
-                        Secondary {
-                            text: !buildMonitor.enabled ? root.tr("Monitoring is off.", "Überwachung ist aus.") :
-                                  buildMonitor.targetCount === 0 ? root.tr("Select a project with PPAs.", "Wähle ein Projekt mit PPAs.") :
-                                  root.tr("Observed changes in selected PPAs while active; not total builds.", "Beobachtete Änderungen in gewählten PPAs bei aktiver App; keine Gesamtzahlen.")
-                        }
-                        RowLayout {
-                            visible: buildMonitor.enabled && buildMonitor.targetCount > 0
                             Layout.fillWidth: true
-                            Metric { value: String(buildMonitor.succeeded); caption: root.tr("Successful", "Erfolgreich"); valueColor: root.successColor }
-                            Metric { value: String(buildMonitor.failed); caption: root.tr("Failed", "Fehlgeschlagen"); valueColor: root.dangerColor }
-                        }
-                        Secondary {
-                            visible: buildMonitor.enabled && buildMonitor.unavailable > 0
-                            color: root.warningColor
-                            text: root.tr("Unavailable PPAs: ", "Nicht erreichbare PPAs: ") + buildMonitor.unavailable
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            ActionButton {
-                                text: root.tr("Resources", "Ressourcen")
-                                onClicked: root.page = 1
-                            }
-                            ActionButton {
-                                text: root.tr("Browse PPAs", "PPAs öffnen")
-                                enabled: workspace.account !== ""
-                                onClicked: {
-                                    if (remote.openAccount("archives")) {
-                                        search.text = ""; root.remoteReturnPage = 0; root.page = 2
-                                    }
-                                }
-                            }
+                            wrapMode: Text.Wrap
+                            text: root.tr("Observed builds: ", "Beobachtete Builds: ") + buildMonitor.succeeded +
+                                  root.tr(" successful, ", " erfolgreich, ") + buildMonitor.failed +
+                                  root.tr(" failed", " fehlgeschlagen")
                         }
                         ActionButton {
-                            visible: buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
-                            text: root.tr("Clear activity", "Aktivität zurücksetzen")
+                            text: root.tr("Dismiss", "Ausblenden")
                             onClicked: buildMonitor.acknowledge()
                         }
                     }
                 }
-                RowLayout {
-                    Layout.fillWidth: true
-                    SectionTitle { text: root.tr("Projects", "Projekte") }
-                    ActionButton {
-                        Layout.fillWidth: false
-                        text: root.tr("+ Add", "+ Neu")
-                        primaryAction: true
-                        enabled: workspace.account !== ""
-                        onClicked: { editor.editingId = ""; editor.open() }
-                    }
-                }
-                Secondary {
-                    visible: workspace.projects.length === 0
-                    text: root.tr("No local projects yet. Add a project to group repositories and PPAs.", "Noch keine lokalen Projekte. Lege ein Projekt für Repositories und PPAs an.")
-                }
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: root.width >= 700 ? 3 : root.width >= 500 ? 2 : 1
-                    Repeater {
-                        model: workspace.projects
-                        delegate: Button {
-                            id: projectCard
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.minimumHeight: 76
-                            padding: 12
-                            Accessible.name: modelData.name
-                            background: Rectangle {
-                                radius: 14
-                                color: projectCard.down ? root.subtleColor : root.surfaceColor
-                                border.color: projectCard.modelData.selected ? root.accent : root.outline
-                            }
-                            contentItem: RowLayout {
-                                spacing: 12
-                                Rectangle {
-                                    Layout.preferredWidth: 44
-                                    Layout.preferredHeight: 44
-                                    radius: 11
-                                    color: root.subtleColor
-                                    Image {
-                                        anchors.fill: parent
-                                        anchors.margins: 5
-                                        source: projectCard.modelData.logo
-                                        fillMode: Image.PreserveAspectFit
-                                        sourceSize.width: 96
-                                        sourceSize.height: 96
-                                    }
-                                    Label {
-                                        anchors.centerIn: parent
-                                        visible: !projectCard.modelData.logo
-                                        text: projectCard.modelData.name.slice(0, 2).toUpperCase()
-                                        font.weight: Font.DemiBold
-                                        color: root.accent
-                                    }
-                                }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: projectCard.modelData.name
-                                        textFormat: Text.PlainText
-                                        color: root.ink
-                                        font.weight: Font.DemiBold
-                                        wrapMode: Text.Wrap
-                                    }
-                                    Secondary { text: projectCard.modelData.resourceCount + " " + root.tr("resources", "Ressourcen") }
-                                }
-                                Label { text: "›"; font.pixelSize: 24; color: root.muted }
-                            }
-                            onClicked: {
-                                if (workspace.selectProject(modelData.id))
-                                    root.page = 1
-                            }
-                        }
-                    }
-                }
-            }
 
-            ColumnLayout {
-                objectName: "resourcesPage"
-                visible: root.page === 1
-                Layout.fillWidth: true
-                Layout.margins: 16
-                SectionTitle { text: workspace.selectedName || root.tr("Resources", "Ressourcen"); textFormat: Text.PlainText }
-                Label {
-                    visible: workspace.resources.length === 0
-                    text: root.tr("Select a project with resources.", "Projekt mit Ressourcen auswählen.")
+                ColumnLayout {
+                    objectName: "launchpadPage"
+                    visible: root.page === 4
                     Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                }
-                CheckBox {
-                    visible: workspace.selectedName !== ""
-                    text: root.tr("Monitor PPA builds", "PPA-Builds überwachen")
-                    Accessible.description: root.tr("Monitor selected PPAs while app is active", "Ausgewählte PPAs bei aktiver App überwachen")
-                    checked: buildMonitor.enabled
-                    onToggled: buildMonitor.setEnabled(checked)
-                }
-                Secondary {
-                    visible: workspace.selectedName !== ""
-                    text: root.tr("Selected PPAs only, while the app is active.", "Nur gewählte PPAs bei aktiver App.")
-                }
-                Label {
-                    visible: buildMonitor.enabled && buildMonitor.unavailable > 0
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: root.tr("PPA build lists unavailable: ", "PPA-Buildlisten nicht erreichbar: ") + buildMonitor.unavailable
-                }
-                RowLayout {
-                    visible: workspace.selectedName !== ""
-                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    SectionTitle { text: "Launchpad" }
+                    Secondary { text: root.tr("Archives, recipes and project administration", "Paketarchive, Rezepte und Projektverwaltung") }
                     ActionButton {
-                        Layout.fillWidth: true
-                        text: root.tr("Edit project", "Projekt bearbeiten")
-                        onClicked: { editor.editingId = workspace.selectedProject.id; editor.open() }
+                        visible: workspace.account === ""
+                        text: root.tr("Choose workspace", "Arbeitsbereich wählen")
+                        onClicked: root.page = 3
                     }
-                    ActionButton {
+                    GridLayout {
                         Layout.fillWidth: true
-                        destructive: true
-                        text: root.tr("Remove", "Entfernen")
-                        onClicked: {
-                            removeDialog.targetId = workspace.selectedProject.id
-                            removeDialog.targetName = workspace.selectedName
-                            removeDialog.targetAccount = workspace.account
-                            removeDialog.open()
+                        columns: root.width >= 600 ? 3 : 2
+                        rowSpacing: 8
+                        columnSpacing: 8
+                    Repeater {
+                        model: [{view: "archives", label: "PPAs"},
+                                {view: "recipes", label: root.tr("Recipes", "Rezepte")},
+                                {view: "owned_projects", label: root.tr("Owned projects", "Eigene Projekte")},
+                                {view: "personal_repositories", label: root.tr("Personal repositories", "Persönliche Repositories")},
+                                {view: "ppa_create", label: root.actionTitle("create_ppa")},
+                                {view: "recipe_create", label: root.actionTitle("create_recipe")},
+                                {view: "copy_history", label: root.tr("Copy history", "Kopierhistorie")},
+                                {view: "project_assistant", label: root.tr("Project assistant", "Projektassistent")}]
+                        delegate: ActionButton {
+                            required property var modelData
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 56
+                            text: modelData.label
+                            enabled: workspace.account !== ""
+                            onClicked: {
+                                if (remote.openAccount(modelData.view)) {
+                                    search.text = ""; root.remoteReturnPage = 4; root.page = 2
+                                }
+                            }
                         }
                     }
+                    }
                 }
-                RowLayout {
-                    visible: workspace.selectedName !== ""
+
+                ColumnLayout {
+                    visible: root.page === 3
                     Layout.fillWidth: true
-                    ActionButton {
+                    Layout.margins: 16
+                    Label {
                         Layout.fillWidth: true
-                        text: root.tr("Move earlier", "Nach vorne")
-                        enabled: workspace.canMoveEarlier
-                        onClicked: workspace.moveProject(-1)
+                        wrapMode: Text.Wrap
+                        text: mobileAuth.storeState === "ready"
+                              ? root.tr("Credentials encrypted by Android Keystore; stored sign-ins are verified again on startup.", "Zugangsdaten durch Android Keystore verschlüsselt; gespeicherte Anmeldungen werden beim Start erneut geprüft.")
+                              : mobileAuth.storeState === "checking"
+                              ? root.tr("Checking Android Keystore…", "Android Keystore wird geprüft…")
+                              : mobileAuth.storeState === "unavailable"
+                              ? root.tr("Android Keystore unavailable. Public views remain available.", "Android Keystore nicht verfügbar. Öffentliche Ansichten bleiben verfügbar.")
+                              : root.tr("Credentials are held in memory for this session only.", "Zugangsdaten bleiben nur für diese Sitzung im Arbeitsspeicher.")
                     }
+                    Panel {
+                        contentItem: ColumnLayout {
+                            spacing: 8
+                            SectionTitle { text: "GitHub" }
+                            Secondary {
+                                text: mobileAuth.githubAccount ? "✓  @" + mobileAuth.githubAccount : root.tr("Not signed in", "Nicht angemeldet")
+                                color: mobileAuth.githubAccount ? root.successColor : root.muted
+                            }
+                            Secondary {
+                                visible: mobileAuth.githubAccount === ""
+                                text: root.tr("Use a personal access token to connect your account.", "Mit einem persönlichen Zugriffstoken verbinden.")
+                            }
+                            TextField {
+                                id: githubAccount
+                                visible: mobileAuth.githubAccount === ""
+                                Layout.fillWidth: true
+                                text: mobileAuth.githubStoredAccount
+                                readOnly: mobileAuth.githubStoredAccount !== ""
+                                placeholderText: root.tr("GitHub account", "GitHub-Konto")
+                            }
+                            TextField {
+                                id: githubToken
+                                visible: mobileAuth.githubAccount === ""
+                                Layout.fillWidth: true
+                                echoMode: TextInput.Password
+                                inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                                placeholderText: root.tr("Personal access token", "Persönlicher Zugriffstoken")
+                            }
+                            ActionButton {
+                                primaryAction: true
+                                text: root.tr("Connect GitHub", "GitHub verbinden")
+                                visible: mobileAuth.githubAccount === ""
+                                enabled: !mobileAuth.busy && githubAccount.text.trim() !== "" && githubToken.text.trim() !== ""
+                                onClicked: {
+                                    if (mobileAuth.loginGithub(githubAccount.text, githubToken.text))
+                                        githubToken.clear()
+                                }
+                            }
+                            ActionButton {
+                                visible: mobileAuth.githubAccount !== ""
+                                text: root.tr("My accessible repositories", "Meine freigegebenen Repositories")
+                                onClicked: { if (remote.openMyRepositories()) { search.text = ""; root.remoteReturnPage = 3; root.page = 2 } }
+                            }
+                            ActionButton {
+                                visible: mobileAuth.githubStoredAccount !== ""
+                                enabled: !mobileAuth.busy
+                                text: root.tr("Sign out of GitHub", "GitHub abmelden")
+                                onClicked: mobileAuth.logoutGithub()
+                            }
+                        }
+                    }
+                    Panel {
+                        contentItem: ColumnLayout {
+                            spacing: 8
+                            SectionTitle { text: "Launchpad" }
+                            Secondary {
+                                text: mobileAuth.launchpadAccount ? "✓  @" + mobileAuth.launchpadAccount : root.tr("Not signed in", "Nicht angemeldet")
+                                color: mobileAuth.launchpadAccount ? root.successColor : root.muted
+                            }
+                            ActionButton {
+                                primaryAction: true
+                                text: root.tr("Authorize in system browser", "Im Systembrowser autorisieren")
+                                visible: mobileAuth.launchpadAccount === ""
+                                enabled: !mobileAuth.busy && workspace.account !== ""
+                                onClicked: mobileAuth.loginLaunchpad()
+                            }
+                            ActionButton {
+                                visible: workspace.account !== ""
+                                enabled: !mobileAuth.busy
+                                text: mobileAuth.launchpadAccount
+                                      ? root.tr("Sign out of Launchpad", "Launchpad abmelden")
+                                      : root.tr("Forget saved Launchpad login", "Gespeicherte Launchpad-Anmeldung entfernen")
+                                onClicked: mobileAuth.logoutLaunchpad()
+                            }
+                        }
+                    }
+                    BusyIndicator { running: mobileAuth.busy; visible: running }
                     ActionButton {
+                        visible: mobileAuth.busy
+                        text: root.tr("Cancel", "Abbrechen")
+                        onClicked: mobileAuth.cancel()
+                    }
+                    Label {
+                        visible: mobileAuth.error !== ""
+                        text: root.tr("Account operation: ", "Kontovorgang: ") + mobileAuth.error
+                        color: root.dangerColor
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
-                        text: root.tr("Move later", "Nach hinten")
-                        enabled: workspace.canMoveLater
-                        onClicked: workspace.moveProject(1)
+                        wrapMode: Text.Wrap
                     }
                 }
-                Repeater {
-                    model: workspace.resources
-                    delegate: Panel {
-                        required property var modelData
+
+                ColumnLayout {
+                    objectName: "overviewPage"
+                    visible: root.page === 0
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    spacing: 12
+                    SectionTitle { text: root.tr("Overview", "Übersicht") }
+                    Secondary { text: root.tr("Your projects and build activity", "Deine Projekte und Build-Aktivität") }
+                    Panel {
+                        visible: workspace.account === ""
+                        contentItem: ColumnLayout {
+                            Label {
+                                text: root.tr("Get started", "Erste Schritte")
+                                font.weight: Font.DemiBold
+                                color: root.ink
+                            }
+                            Secondary { text: root.tr("Choose a local workspace in Accounts to organize projects and browse Launchpad.", "Wähle unter Konten einen Arbeitsbereich für Projekte und Launchpad.") }
+                            ActionButton {
+                                text: root.tr("Open accounts", "Konten öffnen")
+                                primaryAction: true
+                                onClicked: root.page = 3
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Metric { value: String(workspace.projects.length); caption: root.tr("Local projects", "Lokale Projekte") }
+                        Metric { value: String(buildMonitor.targetCount); caption: root.tr("Selected PPAs", "Gewählte PPAs") }
+                    }
+                    Panel {
                         contentItem: ColumnLayout {
                             spacing: 8
                             Label {
-                                Layout.fillWidth: true
-                                text: modelData.label
-                                textFormat: Text.PlainText
-                                font.weight: Font.DemiBold
-                                wrapMode: Text.Wrap
-                            }
-                            GridLayout {
-                                Layout.fillWidth: true
-                                columns: 2
-                                columnSpacing: 6
-                                rowSpacing: 6
-                            ActionButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                text: modelData.kind === "ppa" ? root.tr("Packages", "Pakete")
-                                      : modelData.kind === "github" ? "Branches" : "Repositories"
-                                onClicked: root.openResource(modelData.kind, modelData.value,
-                                    modelData.kind === "ppa" ? "packages" :
-                                    modelData.kind === "github" ? "branches" : "repositories")
-                            }
-                            ActionButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                visible: modelData.kind === "project"
-                                text: root.actionTitle("import_create")
-                                onClicked: root.openResource(modelData.kind, modelData.value, "import_create")
-                            }
-                            ActionButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                visible: modelData.kind === "ppa"
-                                primaryAction: true
-                                text: root.tr("Dashboard", "Build-Übersicht")
-                                onClicked: root.openResource(modelData.kind, modelData.value, "dashboard")
-                            }
-                            ActionButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                visible: modelData.kind === "ppa" || modelData.kind === "github"
-                                text: modelData.kind === "ppa" ? "Builds" : "Workflows"
-                                onClicked: root.openResource(modelData.kind, modelData.value,
-                                    modelData.kind === "ppa" ? "builds" : "workflows")
-                            }
-                            }
-                        }
-                    }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: root.tr("Public browsing; supported commands require the verified account.",
-                                  "Öffentliche Navigation; unterstützte Aktionen benötigen das verifizierte Konto.")
-                }
-            }
-            ColumnLayout {
-                objectName: "remotePage"
-                visible: root.page === 2
-                Layout.fillWidth: true
-                Layout.margins: 16
-                SectionTitle { text: remote.title; textFormat: Text.PlainText }
-                Secondary {
-                    text: remote.authenticated ? root.tr("Signed-in GitHub", "Angemeldetes GitHub")
-                          : root.tr("Public data", "Öffentliche Daten")
-                    Layout.fillWidth: true
-                }
-                Secondary {
-                    visible: remote.summary !== "" && remote.dashboardMetrics.length === 0
-                    text: remote.summary
-                    textFormat: Text.PlainText
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                }
-                GridLayout {
-                    objectName: "dashboardCounters"
-                    visible: remote.dashboardMetrics.length > 0
-                    Layout.fillWidth: true
-                    columns: root.width >= 650 ? 3 : 2
-                    columnSpacing: 8
-                    rowSpacing: 8
-                    Repeater {
-                        model: remote.dashboardMetrics
-                        delegate: Metric {
-                            required property var modelData
-                            value: modelData.value
-                            caption: root.metricCaption(modelData.key)
-                            valueColor: modelData.key === "succeeded" ? root.successColor :
-                                        modelData.key === "failed" ? root.dangerColor :
-                                        modelData.key === "pending" ? root.warningColor : root.ink
-                        }
-                    }
-                }
-                Secondary {
-                    visible: remote.dashboardMetrics.length > 0
-                    text: root.tr("Launchpad binary build counters · ", "Launchpad-Binär-Buildzähler · ") + remote.dashboardObservedAt
-                }
-                ProgressBar {
-                    Layout.fillWidth: true
-                    indeterminate: remote.busy
-                    visible: remote.busy
-                }
-                Label {
-                    visible: remote.error !== ""
-                    text: root.tr("Read failed: ", "Abruf fehlgeschlagen: ") + remote.error
-                    color: root.dangerColor
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    ActionButton {
-                        text: root.tr("Back", "Zurück")
-                        onClicked: root.backRemote()
-                    }
-                    ActionButton {
-                        text: root.tr("Refresh", "Aktualisieren")
-                        primaryAction: true
-                        enabled: !remote.busy
-                        onClicked: remote.refresh()
-                    }
-                }
-                ActionButton {
-                    visible: remote.canCreateRepository
-                    enabled: !remote.busy && !remote.commandBusy
-                    text: root.actionTitle("create_repo")
-                    onClicked: {
-                        commandDialog.rowIndex = -1
-                        commandDialog.revision = remote.revision
-                        commandDialog.action = "create_repo"
-                        commandDialog.targetText = remote.commandTarget(-1, "create_repo", remote.revision)
-                        commandDialog.initialDescription = ""
-                        commandDialog.open()
-                    }
-                }
-                TextField {
-                    id: search
-                    visible: !remote.isLog
-                    Layout.fillWidth: true
-                    placeholderText: root.tr("Filter this page", "Diese Seite filtern")
-                }
-                Label {
-                    visible: !remote.isLog && remote.loaded && remote.rows.length === 0
-                    text: root.tr("No entries on this page.", "Keine Einträge auf dieser Seite.")
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                }
-                Repeater {
-                    model: remote.rows
-                    delegate: Panel {
-                        id: resultCard
-                        objectName: "resultCard_" + modelData.index
-                        required property var modelData
-                        Layout.fillWidth: true
-                        visible: JSON.stringify(modelData).toLowerCase().includes(search.text.toLowerCase())
-                        contentItem: ColumnLayout {
-                            spacing: 5
-                            Label {
-                                Layout.fillWidth: true
-                                text: modelData.heading
+                                text: root.tr("Build activity", "Build-Aktivität")
                                 color: root.ink
-                                font.pixelSize: 16
-                                textFormat: Text.PlainText
                                 font.weight: Font.DemiBold
-                                wrapMode: Text.Wrap
                             }
-                            Repeater {
-                                model: resultCard.modelData.fields
-                                delegate: Label {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    text: modelData.label + ": " + modelData.value
-                                    color: root.fieldColor(modelData.label, modelData.value)
-                                    font.pixelSize: 13
-                                    font.weight: color === root.muted ? Font.Normal : Font.DemiBold
-                                    textFormat: Text.PlainText
-                                    wrapMode: Text.WrapAnywhere
-                                }
+                            Secondary {
+                                text: !buildMonitor.enabled ? root.tr("Monitoring is off.", "Überwachung ist aus.") :
+                                      buildMonitor.targetCount === 0 ? root.tr("Select a project with PPAs.", "Wähle ein Projekt mit PPAs.") :
+                                      root.tr("Observed changes in selected PPAs while active; not total builds.", "Beobachtete Änderungen in gewählten PPAs bei aktiver App; keine Gesamtzahlen.")
                             }
-                            Repeater {
-                                model: resultCard.modelData.steps
-                                delegate: Label {
-                                    required property string modelData
-                                    Layout.fillWidth: true
-                                    text: modelData
-                                    textFormat: Text.PlainText
-                                    wrapMode: Text.WrapAnywhere
-                                }
-                            }
-                            GridLayout {
-                                visible: resultCard.modelData.actions.length > 0 || resultCard.modelData.writeActions.length > 0
+                            RowLayout {
+                                visible: buildMonitor.enabled && buildMonitor.targetCount > 0
                                 Layout.fillWidth: true
-                                columns: root.width >= 650 ? 3 : 2
-                                columnSpacing: 6
-                                rowSpacing: 6
-                            Repeater {
-                                model: resultCard.modelData.actions
-                                delegate: ActionButton {
-                                    required property string modelData
-                                    objectName: "readAction_" + modelData + "_" + resultCard.modelData.index
-                                    Layout.preferredWidth: 1
-                                    text: root.actionTitle(modelData)
-                                    primaryAction: modelData === "dashboard" || modelData === "log"
-                                    enabled: !remote.busy
+                                Metric { value: String(buildMonitor.succeeded); caption: root.tr("Successful", "Erfolgreich"); valueColor: root.successColor }
+                                Metric { value: String(buildMonitor.failed); caption: root.tr("Failed", "Fehlgeschlagen"); valueColor: root.dangerColor }
+                            }
+                            Secondary {
+                                visible: buildMonitor.enabled && buildMonitor.unavailable > 0
+                                color: root.warningColor
+                                text: root.tr("Unavailable PPAs: ", "Nicht erreichbare PPAs: ") + buildMonitor.unavailable
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                ActionButton {
+                                    text: root.tr("Resources", "Ressourcen")
+                                    onClicked: root.page = 1
+                                }
+                                ActionButton {
+                                    text: root.tr("Browse PPAs", "PPAs öffnen")
+                                    enabled: workspace.account !== ""
                                     onClicked: {
-                                        if (remote.follow(resultCard.modelData.index, modelData,
-                                                          resultCard.modelData.revision)) {
-                                            search.text = ""; Qt.callLater(root.resetScroll)
+                                        if (remote.openAccount("archives")) {
+                                            search.text = ""; root.remoteReturnPage = 0; root.page = 2
                                         }
                                     }
                                 }
                             }
-                            Repeater {
-                                model: resultCard.modelData.writeActions
-                                delegate: ActionButton {
-                                    required property string modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    text: root.actionTitle(modelData)
-                                    destructive: ["delete_repo", "remove_source", "cancel_build", "cancel_run", "remove_dependency"].includes(modelData)
-                                    enabled: !remote.busy && !remote.commandBusy
-                                    onClicked: {
-                                        const target = remote.commandTarget(resultCard.modelData.index, modelData,
-                                                                            resultCard.modelData.revision)
-                                        if (target !== "") {
-                                            commandDialog.rowIndex = resultCard.modelData.index
-                                            commandDialog.revision = resultCard.modelData.revision
-                                            commandDialog.action = modelData
-                                            commandDialog.targetText = target
-                                            commandDialog.initialDescription = modelData === "edit_description" && resultCard.modelData.fields.length
-                                                ? resultCard.modelData.fields[0].value : ""
-                                            commandDialog.open()
+                            ActionButton {
+                                visible: buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
+                                text: root.tr("Clear activity", "Aktivität zurücksetzen")
+                                onClicked: buildMonitor.acknowledge()
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        SectionTitle { text: root.tr("Projects", "Projekte") }
+                        ActionButton {
+                            Layout.fillWidth: false
+                            text: root.tr("+ Add", "+ Neu")
+                            primaryAction: true
+                            enabled: workspace.account !== ""
+                            onClicked: { editor.editingId = ""; editor.open() }
+                        }
+                    }
+                    Secondary {
+                        visible: workspace.projects.length === 0
+                        text: root.tr("No local projects yet. Add a project to group repositories and PPAs.", "Noch keine lokalen Projekte. Lege ein Projekt für Repositories und PPAs an.")
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: root.width >= 700 ? 3 : root.width >= 500 ? 2 : 1
+                        Repeater {
+                            model: workspace.projects
+                            delegate: Button {
+                                id: projectCard
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: 76
+                                padding: 12
+                                Accessible.name: modelData.name
+                                background: Rectangle {
+                                    radius: 14
+                                    color: projectCard.down ? root.subtleColor : root.surfaceColor
+                                    border.color: projectCard.modelData.selected ? root.accent : root.outline
+                                }
+                                contentItem: RowLayout {
+                                    spacing: 12
+                                    Rectangle {
+                                        Layout.preferredWidth: 44
+                                        Layout.preferredHeight: 44
+                                        radius: 11
+                                        color: root.subtleColor
+                                        Image {
+                                            anchors.fill: parent
+                                            anchors.margins: 5
+                                            source: projectCard.modelData.logo
+                                            fillMode: Image.PreserveAspectFit
+                                            sourceSize.width: 96
+                                            sourceSize.height: 96
+                                        }
+                                        Label {
+                                            anchors.centerIn: parent
+                                            visible: !projectCard.modelData.logo
+                                            text: projectCard.modelData.name.slice(0, 2).toUpperCase()
+                                            font.weight: Font.DemiBold
+                                            color: root.accent
                                         }
                                     }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: projectCard.modelData.name
+                                            textFormat: Text.PlainText
+                                            color: root.ink
+                                            font.weight: Font.DemiBold
+                                            wrapMode: Text.Wrap
+                                        }
+                                        Secondary { text: projectCard.modelData.resourceCount + " " + root.tr("resources", "Ressourcen") }
+                                    }
+                                    Label { text: "›"; font.pixelSize: 24; color: root.muted }
                                 }
-                            }
+                                onClicked: {
+                                    if (workspace.selectProject(modelData.id))
+                                        root.page = 1
+                                }
                             }
                         }
                     }
                 }
-                Label {
-                    visible: remote.isLog && remote.logTruncated
-                    text: root.tr("Preview limited to 2 MiB.", "Vorschau auf 2 MiB begrenzt.")
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                }
-                TextArea {
-                    visible: remote.isLog && remote.loaded
-                    Layout.fillWidth: true
-                    readOnly: true
-                    selectByMouse: true
-                    textFormat: TextEdit.PlainText
-                    font.family: "monospace"
-                    wrapMode: TextEdit.WrapAnywhere
-                    text: remote.logText
-                }
-                RowLayout {
-                    visible: !remote.isLog
-                    Layout.fillWidth: true
-                    ActionButton {
-                        text: root.tr("Previous", "Zurückblättern")
-                        enabled: remote.offset > 0 && !remote.busy
-                        onClicked: { remote.turnPage(-1); Qt.callLater(root.resetScroll) }
-                    }
-                    ActionButton {
-                        text: root.tr("Next", "Weiterblättern")
-                        enabled: remote.hasNext && !remote.busy
-                        onClicked: { remote.turnPage(1); Qt.callLater(root.resetScroll) }
-                    }
-                }
-            }
-        }
-    }
 
-    footer: ToolBar {
-        implicitHeight: 68
-        background: Rectangle {
-            color: root.surfaceColor
-            Rectangle { width: parent.width; height: 1; color: root.outline }
+                ColumnLayout {
+                    objectName: "resourcesPage"
+                    visible: root.page === 1
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    SectionTitle { text: workspace.selectedName || root.tr("Resources", "Ressourcen"); textFormat: Text.PlainText }
+                    Label {
+                        visible: workspace.resources.length === 0
+                        text: root.tr("Select a project with resources.", "Projekt mit Ressourcen auswählen.")
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+                    CheckBox {
+                        visible: workspace.selectedName !== ""
+                        text: root.tr("Monitor PPA builds", "PPA-Builds überwachen")
+                        Accessible.description: root.tr("Monitor selected PPAs while app is active", "Ausgewählte PPAs bei aktiver App überwachen")
+                        checked: buildMonitor.enabled
+                        onToggled: buildMonitor.setEnabled(checked)
+                    }
+                    Secondary {
+                        visible: workspace.selectedName !== ""
+                        text: root.tr("Selected PPAs only, while the app is active.", "Nur gewählte PPAs bei aktiver App.")
+                    }
+                    Label {
+                        visible: buildMonitor.enabled && buildMonitor.unavailable > 0
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.tr("PPA build lists unavailable: ", "PPA-Buildlisten nicht erreichbar: ") + buildMonitor.unavailable
+                    }
+                    RowLayout {
+                        visible: workspace.selectedName !== ""
+                        Layout.fillWidth: true
+                        ActionButton {
+                            Layout.fillWidth: true
+                            text: root.tr("Edit project", "Projekt bearbeiten")
+                            onClicked: { editor.editingId = workspace.selectedProject.id; editor.open() }
+                        }
+                        ActionButton {
+                            Layout.fillWidth: true
+                            destructive: true
+                            text: root.tr("Remove", "Entfernen")
+                            onClicked: {
+                                removeDialog.targetId = workspace.selectedProject.id
+                                removeDialog.targetName = workspace.selectedName
+                                removeDialog.targetAccount = workspace.account
+                                removeDialog.open()
+                            }
+                        }
+                    }
+                    RowLayout {
+                        visible: workspace.selectedName !== ""
+                        Layout.fillWidth: true
+                        ActionButton {
+                            Layout.fillWidth: true
+                            text: root.tr("Move earlier", "Nach vorne")
+                            enabled: workspace.canMoveEarlier
+                            onClicked: workspace.moveProject(-1)
+                        }
+                        ActionButton {
+                            Layout.fillWidth: true
+                            text: root.tr("Move later", "Nach hinten")
+                            enabled: workspace.canMoveLater
+                            onClicked: workspace.moveProject(1)
+                        }
+                    }
+                    Repeater {
+                        model: workspace.resources
+                        delegate: Panel {
+                            required property var modelData
+                            contentItem: ColumnLayout {
+                                spacing: 8
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.label
+                                    textFormat: Text.PlainText
+                                    font.weight: Font.DemiBold
+                                    wrapMode: Text.Wrap
+                                }
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 2
+                                    columnSpacing: 6
+                                    rowSpacing: 6
+                                ActionButton {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    text: modelData.kind === "ppa" ? root.tr("Packages", "Pakete")
+                                          : modelData.kind === "github" ? "Branches" : "Repositories"
+                                    onClicked: root.openResource(modelData.kind, modelData.value,
+                                        modelData.kind === "ppa" ? "packages" :
+                                        modelData.kind === "github" ? "branches" : "repositories")
+                                }
+                                ActionButton {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    visible: modelData.kind === "project"
+                                    text: root.actionTitle("import_create")
+                                    onClicked: root.openResource(modelData.kind, modelData.value, "import_create")
+                                }
+                                ActionButton {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    visible: modelData.kind === "ppa"
+                                    primaryAction: true
+                                    text: root.tr("Dashboard", "Build-Übersicht")
+                                    onClicked: root.openResource(modelData.kind, modelData.value, "dashboard")
+                                }
+                                ActionButton {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    visible: modelData.kind === "ppa" || modelData.kind === "github"
+                                    text: modelData.kind === "ppa" ? "Builds" : "Workflows"
+                                    onClicked: root.openResource(modelData.kind, modelData.value,
+                                        modelData.kind === "ppa" ? "builds" : "workflows")
+                                }
+                                }
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.tr("Public browsing; supported commands require the verified account.",
+                                      "Öffentliche Navigation; unterstützte Aktionen benötigen das verifizierte Konto.")
+                    }
+                }
+                ColumnLayout {
+                    objectName: "remotePage"
+                    visible: root.page === 2
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    SectionTitle { text: remote.title; textFormat: Text.PlainText }
+                    Secondary {
+                        text: remote.authenticated ? root.tr("Signed-in GitHub", "Angemeldetes GitHub")
+                              : root.tr("Public data", "Öffentliche Daten")
+                        Layout.fillWidth: true
+                    }
+                    Secondary {
+                        visible: remote.summary !== "" && remote.dashboardMetrics.length === 0
+                        text: remote.summary
+                        textFormat: Text.PlainText
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+                    GridLayout {
+                        objectName: "dashboardCounters"
+                        visible: remote.dashboardMetrics.length > 0
+                        Layout.fillWidth: true
+                        columns: root.width >= 650 ? 3 : 2
+                        columnSpacing: 8
+                        rowSpacing: 8
+                        Repeater {
+                            model: remote.dashboardMetrics
+                            delegate: Metric {
+                                required property var modelData
+                                value: modelData.value
+                                caption: root.metricCaption(modelData.key)
+                                valueColor: modelData.key === "succeeded" ? root.successColor :
+                                            modelData.key === "failed" ? root.dangerColor :
+                                            modelData.key === "pending" ? root.warningColor : root.ink
+                            }
+                        }
+                    }
+                    Secondary {
+                        visible: remote.dashboardMetrics.length > 0
+                        text: root.tr("Launchpad binary build counters · ", "Launchpad-Binär-Buildzähler · ") + remote.dashboardObservedAt
+                    }
+                    ProgressBar {
+                        Layout.fillWidth: true
+                        indeterminate: remote.busy
+                        visible: remote.busy
+                    }
+                    Label {
+                        visible: remote.error !== ""
+                        text: root.tr("Read failed: ", "Abruf fehlgeschlagen: ") + remote.error
+                        color: root.dangerColor
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ActionButton {
+                            text: root.tr("Back", "Zurück")
+                            onClicked: root.backRemote()
+                        }
+                        ActionButton {
+                            text: root.tr("Refresh", "Aktualisieren")
+                            primaryAction: true
+                            enabled: !remote.busy
+                            onClicked: remote.refresh()
+                        }
+                    }
+                    ActionButton {
+                        visible: remote.canCreateRepository
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.actionTitle("create_repo")
+                        onClicked: {
+                            commandDialog.rowIndex = -1
+                            commandDialog.revision = remote.revision
+                            commandDialog.action = "create_repo"
+                            commandDialog.targetText = remote.commandTarget(-1, "create_repo", remote.revision)
+                            commandDialog.initialDescription = ""
+                            commandDialog.open()
+                        }
+                    }
+                    TextField {
+                        id: search
+                        visible: !remote.isLog
+                        Layout.fillWidth: true
+                        placeholderText: root.tr("Filter this page", "Diese Seite filtern")
+                    }
+                    Label {
+                        visible: !remote.isLog && remote.loaded && remote.rows.length === 0
+                        text: root.tr("No entries on this page.", "Keine Einträge auf dieser Seite.")
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+                    Repeater {
+                        model: remote.rows
+                        delegate: Panel {
+                            id: resultCard
+                            objectName: "resultCard_" + modelData.index
+                            required property var modelData
+                            Layout.fillWidth: true
+                            visible: JSON.stringify(modelData).toLowerCase().includes(search.text.toLowerCase())
+                            contentItem: ColumnLayout {
+                                spacing: 5
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.heading
+                                    color: root.ink
+                                    font.pixelSize: 16
+                                    textFormat: Text.PlainText
+                                    font.weight: Font.DemiBold
+                                    wrapMode: Text.Wrap
+                                }
+                                Repeater {
+                                    model: resultCard.modelData.fields
+                                    delegate: Label {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        text: modelData.label + ": " + modelData.value
+                                        color: root.fieldColor(modelData.label, modelData.value)
+                                        font.pixelSize: 13
+                                        font.weight: color === root.muted ? Font.Normal : Font.DemiBold
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.WrapAnywhere
+                                    }
+                                }
+                                Repeater {
+                                    model: resultCard.modelData.steps
+                                    delegate: Label {
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        text: modelData
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.WrapAnywhere
+                                    }
+                                }
+                                GridLayout {
+                                    visible: resultCard.modelData.actions.length > 0 || resultCard.modelData.writeActions.length > 0
+                                    Layout.fillWidth: true
+                                    columns: root.width >= 650 ? 3 : 2
+                                    columnSpacing: 6
+                                    rowSpacing: 6
+                                Repeater {
+                                    model: resultCard.modelData.actions
+                                    delegate: ActionButton {
+                                        required property string modelData
+                                        objectName: "readAction_" + modelData + "_" + resultCard.modelData.index
+                                        Layout.preferredWidth: 1
+                                        text: root.actionTitle(modelData)
+                                        primaryAction: modelData === "dashboard" || modelData === "log"
+                                        enabled: !remote.busy
+                                        onClicked: {
+                                            if (remote.follow(resultCard.modelData.index, modelData,
+                                                              resultCard.modelData.revision)) {
+                                                search.text = ""; Qt.callLater(root.resetScroll)
+                                            }
+                                        }
+                                    }
+                                }
+                                Repeater {
+                                    model: resultCard.modelData.writeActions
+                                    delegate: ActionButton {
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        text: root.actionTitle(modelData)
+                                        destructive: ["delete_repo", "remove_source", "cancel_build", "cancel_run", "remove_dependency"].includes(modelData)
+                                        enabled: !remote.busy && !remote.commandBusy
+                                        onClicked: {
+                                            const target = remote.commandTarget(resultCard.modelData.index, modelData,
+                                                                                resultCard.modelData.revision)
+                                            if (target !== "") {
+                                                commandDialog.rowIndex = resultCard.modelData.index
+                                                commandDialog.revision = resultCard.modelData.revision
+                                                commandDialog.action = modelData
+                                                commandDialog.targetText = target
+                                                commandDialog.initialDescription = modelData === "edit_description" && resultCard.modelData.fields.length
+                                                    ? resultCard.modelData.fields[0].value : ""
+                                                commandDialog.open()
+                                            }
+                                        }
+                                    }
+                                }
+                                }
+                            }
+                        }
+                    }
+                    Label {
+                        visible: remote.isLog && remote.logTruncated
+                        text: root.tr("Preview limited to 2 MiB.", "Vorschau auf 2 MiB begrenzt.")
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+                    TextArea {
+                        visible: remote.isLog && remote.loaded
+                        Layout.fillWidth: true
+                        readOnly: true
+                        selectByMouse: true
+                        textFormat: TextEdit.PlainText
+                        font.family: "monospace"
+                        wrapMode: TextEdit.WrapAnywhere
+                        text: remote.logText
+                    }
+                    RowLayout {
+                        visible: !remote.isLog
+                        Layout.fillWidth: true
+                        ActionButton {
+                            text: root.tr("Previous", "Zurückblättern")
+                            enabled: remote.offset > 0 && !remote.busy
+                            onClicked: { remote.turnPage(-1); Qt.callLater(root.resetScroll) }
+                        }
+                        ActionButton {
+                            text: root.tr("Next", "Weiterblättern")
+                            enabled: remote.hasNext && !remote.busy
+                            onClicked: { remote.turnPage(1); Qt.callLater(root.resetScroll) }
+                        }
+                    }
+                }
+            }
         }
-        RowLayout {
-            anchors.fill: parent
-            anchors.margins: 4
-            spacing: 2
-            NavItem {
-                glyph: 0
-                text: root.tr("Overview", "Übersicht")
-                active: root.page === 0 || (root.page === 2 && root.remoteReturnPage === 0)
-                onClicked: { remote.clear(); root.page = 0 }
-            }
-            NavItem {
-                glyph: 1
-                text: root.tr("Resources", "Ressourcen")
-                active: root.page === 1 || (root.page === 2 && root.remoteReturnPage === 1)
-                onClicked: { remote.clear(); root.page = 1 }
-            }
-            NavItem {
-                glyph: 2
-                text: "Launchpad"
-                active: root.page === 4 || (root.page === 2 && root.remoteReturnPage === 4)
-                onClicked: { remote.clear(); root.page = 4 }
-            }
-            NavItem {
-                glyph: 3
-                text: root.tr("Accounts", "Konten")
-                active: root.page === 3 || (root.page === 2 && root.remoteReturnPage === 3)
-                onClicked: { remote.clear(); root.page = 3 }
+
+        Rectangle {
+            id: bottomBar
+            objectName: "mobileBottomBar"
+            color: root.surfaceColor
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.max(64, navRow.implicitHeight + 8)
+            Rectangle { width: parent.width; height: 1; color: root.outline }
+            RowLayout {
+                id: navRow
+                anchors.fill: parent
+                anchors.margins: 4
+                spacing: 2
+                NavItem {
+                    glyph: 0
+                    text: root.tr("Home", "Start")
+                    active: root.page === 0 || (root.page === 2 && root.remoteReturnPage === 0)
+                    onClicked: { remote.clear(); root.page = 0 }
+                }
+                NavItem {
+                    glyph: 1
+                    text: root.tr("Project", "Projekt")
+                    active: root.page === 1 || (root.page === 2 && root.remoteReturnPage === 1)
+                    onClicked: { remote.clear(); root.page = 1 }
+                }
+                NavItem {
+                    glyph: 2
+                    text: "Launchpad"
+                    active: root.page === 4 || (root.page === 2 && root.remoteReturnPage === 4)
+                    onClicked: { remote.clear(); root.page = 4 }
+                }
+                NavItem {
+                    glyph: 3
+                    text: root.tr("Accounts", "Konten")
+                    active: root.page === 3 || (root.page === 2 && root.remoteReturnPage === 3)
+                    onClicked: { remote.clear(); root.page = 3 }
+                }
             }
         }
     }

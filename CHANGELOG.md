@@ -2,6 +2,8 @@
 
 ## Launchpad Mobile (Entwicklung)
 
+- Android-Kopf- und Fußnavigation in den automatisch sicheren Inhaltsbereich verschoben; kompakte Navigationsbeschriftungen. Hardwareprüfung nach Build-Freigabe offen.
+
 - Eindeutige APK-Buildidentität und optionale private Testsignierung mit dauerhaftem Maintainer-Schlüssel; keine Veröffentlichung oder automatische Deinstallation.
 
 - Native mobile UI/UX redesign: Übersicht mit Projekten und beobachteter Build-Aktivität, kompakte Karten und Aktionsraster, echte Launchpad-Buildzähler, Icon-Navigation, konsistente Hell-/Dunkel-Farben; Arbeitsbereich nur unter Konten. Keine Änderung der Remote-Adapter.

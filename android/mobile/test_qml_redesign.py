@@ -104,6 +104,21 @@ def scenario():
             assert isinstance(content, QQuickItem), type(content)
             item = lambda name: find(content, name)
             wait(lambda: item("overviewPage") is not None)
+            def assert_shell_geometry():
+                shell = item("mobileShell")
+                top = item("mobileTopBar")
+                scroll = item("mobileScroll")
+                bottom = item("mobileBottomBar")
+                assert all(x is not None for x in (shell, top, scroll, bottom))
+                assert top.parentItem() == scroll.parentItem() == bottom.parentItem() == shell
+                assert top.height() > 0 and scroll.height() > 0 and bottom.height() > 0
+                assert top.y() >= 0
+                assert top.y() + top.height() <= scroll.y() + 1
+                assert scroll.y() + scroll.height() <= bottom.y() + 1
+                assert bottom.y() + bottom.height() <= shell.height() + 1
+
+            wait(lambda: item("mobileScroll").height() > 0)
+            assert_shell_geometry()
             assert item("overviewPage").isVisible()
             assert not item("workspaceSettings").isVisible()
             root.setProperty("page", 3)
@@ -130,6 +145,7 @@ def scenario():
             assert not item("workspaceSettings").isVisible()
             root.setWidth(820)
             wait(lambda: item("dashboardCounters").property("columns") == 3)
+            assert_shell_geometry()
             root.setWidth(360)
             wait(lambda: item("dashboardCounters").property("columns") == 2)
             assert remote.back()

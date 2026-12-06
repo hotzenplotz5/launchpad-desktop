@@ -121,11 +121,12 @@ class ContextViewTests(TestCase):
         window = self.window
         window.set_view("dashboard")
         self.assertTrue(window.sources.isHidden())
-        self.assertEqual(window.ppa_pane.maximumHeight(), 150)
         self.assertEqual(window.status.parentWidget(), window.statusBar())
         window.set_view("sources")
+        self.assertTrue(window.sources.isHidden())
+        self.assertFalse(window.package_empty.isHidden())
+        window.set_package_state("")
         self.assertFalse(window.sources.isHidden())
-        self.assertGreater(window.ppa_pane.maximumHeight(), 150)
 
     def test_header_stays_compact_when_window_grows(self):
         window = self.window
@@ -150,3 +151,19 @@ class ContextViewTests(TestCase):
         self.assertEqual(window.updates.button.text(), "Updates: Zugriff prüfen")
         window.updates.receive("test", (None, ""))
         self.assertEqual(window.updates.mark.state, "connected")
+
+    def test_ppa_list_height_tracks_rows_and_is_bounded(self):
+        window = self.window
+        window.table.setRowCount(2)
+        window.fit_ppa_list()
+        small = window.ppa_pane.maximumHeight()
+        window.table.setRowCount(20)
+        window.fit_ppa_list()
+        large = window.ppa_pane.maximumHeight()
+        self.assertGreater(large, small)
+        window.table.setRowCount(100)
+        window.fit_ppa_list()
+        self.assertEqual(window.ppa_pane.maximumHeight(), large)
+        window.set_view("recipes")
+        self.assertTrue(window.ppa_pane.isHidden())
+        self.assertTrue(window.package_empty.isHidden())

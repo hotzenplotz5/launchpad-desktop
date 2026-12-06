@@ -179,3 +179,37 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(self.window.version_label.text(), "Version " + __version__)
         self.assertEqual(self.window.updates.installed_version.text(),
                          "Installierte Version: " + __version__)
+
+    def test_ppa_click_and_distinct_package_states(self):
+        from launchpad_desktop.cache import Snapshot
+        from launchpad_desktop.launchpad import Archive, SourcePage, SourcePublication
+        window = self.window
+        bootstrap = window.job
+        window.on_result(bootstrap.generation, "live",
+                         Snapshot((Archive("ppa", "PPA"),), "2026-12-05"))
+        window.on_finished(bootstrap.generation)
+        self.assertEqual(len(self.started), 1)
+        window.table.cellClicked.emit(0, 0)
+        self.assertEqual(self.started[-1], ("sources", "ppa", 0))
+        self.assertIn("geladen", window.package_empty.text())
+        self.assertTrue(window.sources.isHidden())
+        gen = window.job.generation
+        window.on_result(gen, "source_error", "HTTP 503")
+        self.assertIn("HTTP 503", window.package_empty.text())
+        window.on_finished(gen)
+        window.open_button.click()
+        gen = window.job.generation
+        window.on_result(gen, "sources", SourcePage((), 0, False, ""))
+        self.assertIn("Keine veröffentlichten Pakete", window.package_empty.text())
+        window.on_finished(gen)
+        window.open_button.click()
+        gen = window.job.generation
+        row = SourcePublication("package", "1.0", "noble", "Release", "Published")
+        window.on_result(gen, "sources", SourcePage((row,), 0, False, ""))
+        self.assertFalse(window.sources.isHidden())
+        self.assertTrue(window.package_empty.isHidden())
+        self.assertEqual(window.sources.item(0, 0).text(), "package")
+        window.on_finished(gen)
+        before = len(self.started)
+        window.table.cellClicked.emit(0, 0)
+        self.assertEqual(len(self.started), before)

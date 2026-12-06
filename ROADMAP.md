@@ -1015,6 +1015,14 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   letzter SQLite-Snapshot sichtbar. 0.1.41: expliziter app-lokaler
   anonymer launchpadlib-Cache, sichere numerische Fehlerdiagnose,
   zwei Vertragstests. Genaue Fehlerursache und Windows-Live offen.
+- 0.1.41: Windows-CI Run 47633725256 erfolgreich (Regression,
+  Setup, installierter Start, Ready-Manifest); Live-Fehlerdiagnose offen.
+- 0.1.42: PPA-Liste auf tatsächlichen Inhalt (maximal fünf sichtbare
+  Zeilen) begrenzt, direkte PPA-Auswahl per Klick; keine zusätzlichen
+  Abfragen durch programmgesteuerte Auswahl. Paketansicht zeigt
+  Auswahlhinweis, Laden, Fehler oder bestätigte leere Ergebnisse statt
+  leerer Tabelle, vorhandene Ergebnisse bei Refresh-Fehler behalten.
+  Zwei Qt-Tests ergänzt, Windows-Sichtprüfung/Live offen.
 - [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
   Einstellungen und Updates als klare zentrale Bereiche; GitHub
   und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen

@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.42
+
+- Kompakte PPA-Liste und Laden per einfachem Klick.
+- Paketansicht mit eindeutigen Lade-, Fehler- und Leerzuständen.
+
 ## 0.1.41
 
 - Eigener app-lokaler HTTP-Cache für öffentliche Launchpad-Abfragen.

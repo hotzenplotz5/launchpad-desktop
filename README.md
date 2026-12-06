@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.41 – Lokaler anonymer HTTP-Cache und gezielte Fehlerdiagnose.
+Aktueller Entwicklungsstand: 0.1.42 – Kompakte PPA-Auswahl und Paketansicht.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -588,6 +588,19 @@ Funktion angezeigt, ohne Pfade oder HTTP-/Token-Inhalte. Ein
 PermissionError in der öffentlichen Abfrage wurde auf Windows
 gemeldet; die konkrete Ursache ist noch nicht nachgewiesen.
 Erneuter Live-Refresh und CI stehen aus.
+
+## PPA- und Paketansicht (0.1.42)
+
+Die PPA-Liste nutzt höchstens die Höhe von fünf sichtbaren Zeilen
+und scrollt bei größeren Konten. Ein Klick lädt die zur aktuellen
+Ansicht passende PPA-Abfrage; programmgesteuerte Cache-/Live-Auswahl
+löst keine zusätzliche Abfrage aus. Pakete aktualisieren bleibt als
+explizite Wiederholungsmöglichkeit. Paketansicht unterscheidet
+Auswahlhinweis, Laden, Fehler und bestätigte leere Ergebnisse; bei
+vorhandenen Paketdaten bleiben diese nach einem Fehler sichtbar.
+Leere Beschreibungen beanspruchen keinen Platz. Zwei zusätzliche
+Qt-Regressionen, bestehender Sichtbarkeitstest angepasst.
+Windows-Sichtprüfung und Live-Abfrage noch offen.
 
 [Änderungen](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

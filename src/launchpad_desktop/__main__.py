@@ -317,7 +317,7 @@ class MainWindow(QMainWindow):
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().hide()
         ppa_layout.addWidget(self.table, 1)
-        self.table.cellDoubleClicked.connect(lambda row, column: self.open_selected_ppa())
+        self.table.cellClicked.connect(self.ppa_clicked)
         details_pane = QWidget()
         self.ppa_splitter.addWidget(details_pane)
         self.ppa_splitter.setStretchFactor(1, 1)
@@ -325,7 +325,7 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
         detail_controls = QHBoxLayout()
-        self.open_button = QPushButton("Pakete anzeigen")
+        self.open_button = QPushButton("Pakete aktualisieren")
         self.open_button.clicked.connect(self.open_packages)
         detail_controls.addWidget(self.open_button)
         self.detail_title = QLabel("Veröffentlichte Quellpakete")
@@ -570,6 +570,7 @@ class MainWindow(QMainWindow):
         self.description = QLabel()
         self.description.setTextFormat(Qt.TextFormat.PlainText)
         self.description.setWordWrap(True)
+        self.description.hide()
         layout.addWidget(self.description)
         self.dashboard_panel = DashboardPanel()
         layout.addWidget(self.dashboard_panel)
@@ -582,6 +583,12 @@ class MainWindow(QMainWindow):
         self.result_table = ResultTable(self.sources, settings)
         self.sources.cellDoubleClicked.connect(self.open_git_selection)
         layout.addWidget(self.sources, 2)
+        self.package_empty = QLabel("PPA auswählen, um veröffentlichte Pakete zu laden.")
+        self.package_empty.setTextFormat(Qt.TextFormat.PlainText)
+        self.package_empty.setWordWrap(True)
+        self.package_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.package_empty.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(self.package_empty, 2)
         self.update_page_buttons()
         self.status = QLabel("Einstellungen öffnen und Launchpad-Konto eingeben.")
         self.status.setWordWrap(False)
@@ -627,6 +634,7 @@ class MainWindow(QMainWindow):
             if self.github_log_dialog is not None:
                 self.github_log_dialog.close()
             self.table.setRowCount(0)
+            self.fit_ppa_list()
             self.count.setText("Noch keine Daten für dieses Konto geladen")
         if account != self.active_account:
             self.pending_account = None
@@ -667,6 +675,8 @@ class MainWindow(QMainWindow):
         self.detail_has_next = False
         self.result_table.clear()
         self.description.clear()
+        self.description.hide()
+        self.set_package_state("PPA auswählen, um veröffentlichte Pakete zu laden.")
         self.detail_title.setText("Veröffentlichte Quellpakete")
         if self.navigation.currentRow() == 0:
             self.sources.hide()
@@ -679,6 +689,37 @@ class MainWindow(QMainWindow):
         self.next_button.setVisible(paged)
         self.previous_button.setEnabled(not busy and paged and self.detail_offset > 0)
         self.next_button.setEnabled(not busy and paged and self.detail_has_next)
+
+    def fit_ppa_list(self):
+        # Limit the list to its content, with scrolling for larger accounts.
+        # Preserve the table as the single selection owner for all operations.
+        rows = min(5, max(1, self.table.rowCount()))
+        table_height = (self.table.horizontalHeader().sizeHint().height()
+                        + rows * self.table.verticalHeader().defaultSectionSize()
+                        + 2 * self.table.frameWidth() + 4)
+        self.table.setMaximumHeight(table_height)
+        self.ppa_pane.setMaximumHeight(table_height + self.ppa_menu.sizeHint().height() + 18)
+
+    def set_package_state(self, message):
+        self.package_empty.setText(message)
+        if getattr(self, "view_mode", "") == "sources":
+            self.package_empty.setVisible(bool(message))
+            self.sources.setVisible(not message)
+
+    @Slot(int, int)
+    def ppa_clicked(self, row, column):
+        # Programmatic cache/live selection changes do not emit cellClicked.
+        if self.write_in_progress():
+            return
+        item = self.table.item(row, 0)
+        if item is None:
+            return
+        if (self.detail_query and self.detail_query[0] == "sources"
+                and self.detail_query[1] == item.text()
+                and (self.source_rows or (self.job is not None and self.job.mode == "sources"
+                     and not self.job.cancelled.is_set()))):
+            return
+        self.open_selected_ppa()
 
     def open_selected_ppa(self):
         mode = self.navigation.currentRow()
@@ -729,6 +770,7 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
+        self.view_mode = mode
         index = {"dashboard": 0, "dashboard_multi": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 6, "github_branches": 6, "github_private_repositories": 6, "github_private_branches": 6}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
         actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
@@ -746,8 +788,10 @@ class MainWindow(QMainWindow):
         self.window_layout.set_ppa_visible(mode in PPA_MODES)
         dashboard = mode in ("dashboard", "dashboard_multi")
         self.dashboard_panel.setVisible(dashboard)
-        self.ppa_pane.setMaximumHeight(150 if dashboard else 16777215)
-        self.sources.setVisible(not dashboard or bool(self.detail_rows and self.detail_query and self.detail_query[0] == mode))
+        self.fit_ppa_list()
+        package_message = mode == "sources" and bool(self.package_empty.text())
+        self.package_empty.setVisible(package_message)
+        self.sources.setVisible(not package_message and (not dashboard or bool(self.detail_rows and self.detail_query and self.detail_query[0] == mode)))
         self.multi_dashboard_button.setVisible(mode in ("dashboard", "dashboard_multi"))
         self.single_dashboard_button.setVisible(mode == "dashboard_multi")
         apply_help(vars(self), dynamic_help(mode))
@@ -894,6 +938,8 @@ class MainWindow(QMainWindow):
             self.detail_query = query
             self.detail_ppa = target if mode == "sources" else None
             self.detail_title.setText("Lade neue Ansicht …")
+        if mode == "sources" and not self.source_rows:
+            self.set_package_state("Pakete für " + str(target) + " werden geladen …")
         if mode == "repository_recipes":
             self.repo_mapping_candidate = None
             self.repo_mapping_save.setEnabled(False)
@@ -1172,6 +1218,7 @@ class MainWindow(QMainWindow):
         self.detail_has_next = False
         self.detail_offset = 0
         self.description.setText("Lokal gespeicherte Aufträge; Zeitstempel bezeichnet letzte bestätigte Abfrage. Automatik liest nur.")
+        self.description.show()
         self.detail_title.setText(f"Kopieraufträge · {len(self.copy_rows)} Einträge")
         headers = ("Paket", "Version", "Quelle", "Ziel", "Status", "Binärpakete", "Letzte Prüfung")
         values = []
@@ -2513,6 +2560,12 @@ class MainWindow(QMainWindow):
             self.status.setText("Daily-Ziel von Launchpad bestätigt: " + target_name)
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode == "sources":
+                if not self.source_rows:
+                    self.detail_title.setText("Paketabfrage fehlgeschlagen")
+                    self.set_package_state(str(data) + "\n\nMit „Pakete aktualisieren“ erneut versuchen.")
+                else:
+                    self.detail_title.setText("Letzter Paketstand · Aktualisierung fehlgeschlagen")
             if self.job is not None and self.job.mode in ("dashboard", "dashboard_multi"):
                 self.dashboard_panel.mark_stale()
                 if not self.detail_rows:
@@ -2584,6 +2637,7 @@ class MainWindow(QMainWindow):
                 self.description.setText(data.summary if self.job.mode == "dashboard_multi" else "")
             else:
                 self.description.setText(data.summary)
+            self.description.setVisible(bool(self.description.text()))
             if self.job is not None and self.job.mode in ("dashboard", "builds", "recipe_builds"):
                 self.build_backoff = 1
                 seconds = self.build_interval.currentData()
@@ -2621,10 +2675,12 @@ class MainWindow(QMainWindow):
             self.detail_offset = data.offset
             self.detail_has_next = data.has_next
             self.description.setText(data.description)
+            self.description.setVisible(bool(data.description))
             self.result_table.render("sources", ("Quellpaket", "Version", "Ubuntu-Serie", "Pocket", "Status"),
                                      [(p.name, p.version, p.series, p.pocket, p.status) for p in data.rows],
                                      [p.link or None for p in data.rows])
             self.detail_title.setText(f"{self.detail_ppa} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
+            self.set_package_state("" if data.rows else "Keine veröffentlichten Pakete auf dieser Ergebnisseite.")
             self.status.setText("Live · Veröffentlichte Quellpakete")
             return
         if kind == "warning":
@@ -2658,6 +2714,7 @@ class MainWindow(QMainWindow):
         else:
             self.table.clearSelection()
             self.table.setCurrentCell(-1, -1)
+        self.fit_ppa_list()
         self.count.setText(f"{len(data.archives)} öffentliche PPAs · {self.active_account}" +
                            (" · Cache" if kind == "cache" else ""))
         if background_archive:

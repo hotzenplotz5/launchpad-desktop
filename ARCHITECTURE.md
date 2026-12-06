@@ -638,6 +638,17 @@ für öffentliche Leseabfragen. error_summary ergänzt bei PermissionError
 numerische OS-Fehler und bekannte Bibliotheksfunktion, nie Pfade,
 HTTP-Bodies, URLs oder lokale Variablen. Windows-Live-Ursache offen.
 
+### Kompakte PPA-/Paketansicht (0.1.42)
+
+PPA-Tabelle bleibt die einzige Quelle der Auswahl und begrenzt
+ihre sichtbare Höhe auf fünf Zeilen. cellClicked führt vorhandene
+Abfrageaktionen aus, programmatische Snapshot-Auswahl bleibt
+rein darstellend. Paket-Leerzustand als separates Label; ResultTable
+und DTO-Verträge unverändert. Keine zusätzliche Initialabfrage
+oder automatische Wiederholung. Fehlertexte stammen aus dem
+vorhandenen Worker; vorhandene Paketergebnisse bleiben bei
+Refresh-Fehler sichtbar.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

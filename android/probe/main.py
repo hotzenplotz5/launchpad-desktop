@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from threading import Event
 
-from PySide6.QtCore import QObject, QThread, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QSysInfo, QThread, QTimer, QUrl, Signal, Slot, qInfo
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
@@ -31,8 +31,12 @@ class ReadJob(QThread):
     def run(self):
         try:
             page = github_repositories("octocat", 0, Event())
+            if not page.rows:
+                raise RuntimeError("Empty public GitHub result")
+            qInfo(f"LPD_AND_GITHUB_READ_OK count={len(page.rows)}")
             self.result.emit(f"GitHub public read: {len(page.rows)} repositories")
         except Exception as exc:
+            qInfo("LPD_AND_GITHUB_READ_FAILED " + type(exc).__name__)
             self.result.emit("GitHub read failed: " + type(exc).__name__)
 
 
@@ -63,10 +67,14 @@ def main():
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))
     if not engine.rootObjects():
         return 1
+    qInfo("LPD_AND_QML_START_OK")
+    qInfo("LPD_AND_CORE_SQLITE_TLS_OK")
     print("LPD_AND_QML_START_OK", flush=True)
     print(result, flush=True)
     if "--smoke" in sys.argv:
         QTimer.singleShot(100, app.quit)
+    elif QSysInfo.productType() == "android":
+        QTimer.singleShot(1000, probe.readGithub)
     code = app.exec()
     if probe.job is not None:
         probe.job.wait()

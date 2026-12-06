@@ -131,12 +131,51 @@ jobs:
             --wheel-shiboken "$RUNNER_TEMP/android-wheels/shiboken6-6.11.3-6.11.3-cp311-cp311-android_${{ matrix.arch }}.whl" \
             --sdk-path "$ANDROID_HOME" --ndk-path "$ANDROID_HOME/ndk/27.2.12479018" \
             --extra-modules Quick,QuickControls2,Qml,Network
-          find . -name '*.apk' -print
-          test -n "$(find . -name '*.apk' -print -quit)"
+          apk="LaunchpadMobileEvaluation-0.1-${{ matrix.abi }}-debug.apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          unzip -Z1 "$apk" | grep -Fx "lib/${{ matrix.abi }}/libpython3.11.so"
+          sha256sum "$apk"
       - name: Upload private evaluation APK
         uses: actions/upload-artifact@v7
         with:
           name: launchpad-mobile-${{ matrix.abi }}-evaluation
-          path: ${{ runner.temp }}/mobile-probe/**/*.apk
+          path: ${{ runner.temp }}/mobile-probe/LaunchpadMobileEvaluation-0.1-${{ matrix.abi }}-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  emulator:
+    needs: android-probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: launchpad-mobile-x86_64-evaluation
+          path: ${{ runner.temp }}/evaluation-apk
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools build-tools;36.0.0'
+      - name: Enable KVM on hosted runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Install and execute native evaluation APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash android/probe/emulator_smoke.sh "$RUNNER_TEMP/evaluation-apk/LaunchpadMobileEvaluation-0.1-x86_64-debug.apk"

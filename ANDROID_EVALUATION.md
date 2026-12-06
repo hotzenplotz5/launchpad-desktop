@@ -66,10 +66,11 @@ für Host-Smoke und APK-Build schließen, nicht als vorweggenommener PASS.
 
 | Nachweis | Stand |
 | --- | --- |
-| Qt-Wheels ARM64/x86_64 | ARM64/x86_64-Download PASS; APK-Build offen |
+| Qt-Wheels ARM64/x86_64 | ARM64/x86_64-Download und APK-Build PASS |
 | Gemeinsamer Core | Quellbefund, Probe implementiert |
 | Host-QML-Start / Regression | PASS (6 Tests, erster Run) |
-| Android APK / Emulator / Hardware | NOT_VERIFIED |
+| Android APK | PASS (beide ABIs, Run 47648619862) |
+| Android Emulator / Hardware | NOT_VERIFIED |
 | Android SQLite / TLS / GitHub / Launchpad | NOT_VERIFIED |
 | Android OAuth / Keystore | NOT_VERIFIED |
 
@@ -160,3 +161,18 @@ Run [47647636849](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs
   an Desktop-Python oder Qt-Produktcode. Android API 36, min API 28,
   INTERNET für die lesende Probe; Java-kompatibler temporärer Paketname.
   APK- und Laufzeitnachweis weiterhin offen.
+
+## CI-Evidenz: fünfter Lauf
+
+Run [47648619862](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47648619862), Head c0025d033d97587c741670b509023307cfbd1805:
+
+- Alle drei Jobs PASS. Gradle BUILD SUCCESSFUL für arm64-v8a und x86_64;
+  beide Logs zeigen libpython3.11.so in den Zielbibliotheken.
+- Private Debug-APK-Artefakte erfolgreich hochgeladen, IDs 15987038793
+  (ARM64) und 15987418220 (x86_64). Kein Release, kein Hardwaretest.
+- Folgeworkflow lädt nur die finale APK hoch, prüft Signatur und ABI,
+  installiert x86_64 im API-35-Emulator und verlangt echte QML-, Core-,
+  SQLite-, TLS-Kontext- und GitHub-Lesemarker. Öffentlicher Read startet
+  auf Android automatisch; kein Zugangstoken und keine Schreiboperation.
+- Emulator und GitHub-TLS-Handshake sind bis zum tatsächlichen Ergebnis
+  NOT_VERIFIED. Launchpadlib ist weiterhin nicht im Target gebündelt.

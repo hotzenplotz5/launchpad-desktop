@@ -266,3 +266,58 @@ class ContextViewTests(TestCase):
             request.assert_called_once_with("github_repositories", "seahawk1986", 0)
         self.assertEqual(w.active_account, "me")
         self.assertFalse(w.project_profiles.actions.isEnabled())
+
+    def test_profile_chain_uses_existing_repository_owner(self):
+        from unittest.mock import patch
+        from launchpad_desktop.project_profiles import profile
+        w = self.window
+        w.active_account = "me"
+        w.project_profiles.set_account("me")
+        p = profile("VDR-Suite", ["owner/repo"])
+        w.project_profiles.store([p], p)
+        with patch.object(w.github_connection, "owner", return_value="connected"), patch.object(w, "request_detail") as request:
+            w.project_profiles.chain.click()
+            request.assert_called_once_with("repository_recipes", (("", "owner/repo"), ("github_private_repositories", "connected", 0)), 0)
+        self.assertEqual(w.navigation.currentRow(), 7)
+
+    def test_delete_dialog_requires_checkbox_exact_name_and_final_yes(self):
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLineEdit, QMessageBox
+        from launchpad_desktop.repository_delete import DeletePreview
+        w = self.window
+        before = DeletePreview("github", "owner", "owner/repo", "owner/repo", "123", True, "warning")
+        def fill(dialog):
+            check = dialog.findChild(QCheckBox)
+            name = dialog.findChild(QLineEdit)
+            buttons = dialog.findChild(QDialogButtonBox)
+            delete = next(b for b in buttons.buttons()
+                          if buttons.buttonRole(b) == QDialogButtonBox.ButtonRole.DestructiveRole)
+            self.assertFalse(delete.isEnabled())
+            name.setText("owner/repo")
+            self.assertFalse(delete.isEnabled())
+            check.setChecked(True)
+            name.setText("wrong/repo")
+            self.assertFalse(delete.isEnabled())
+            name.setText("owner/repo")
+            self.assertTrue(delete.isEnabled())
+            return QDialog.DialogCode.Accepted
+        with patch.object(QDialog, "exec", autospec=True, side_effect=fill), patch.object(
+                QMessageBox, "warning", return_value=QMessageBox.StandardButton.No), patch.object(w, "enqueue_detail") as request:
+            w.confirm_repository_delete(before)
+            request.assert_not_called()
+        with patch.object(QDialog, "exec", autospec=True, side_effect=fill), patch.object(
+                QMessageBox, "warning", return_value=QMessageBox.StandardButton.Yes), patch.object(w, "enqueue_detail") as request:
+            w.confirm_repository_delete(before)
+            request.assert_called_once_with("repository_delete", before)
+
+    def test_delete_dialog_cancel_does_not_open_final_confirmation(self):
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QDialog, QMessageBox
+        from launchpad_desktop.repository_delete import DeletePreview
+        w = self.window
+        before = DeletePreview("github", "owner", "owner/repo", "owner/repo", "123", True)
+        with patch.object(QDialog, "exec", return_value=QDialog.DialogCode.Rejected), patch.object(
+                QMessageBox, "warning") as confirm, patch.object(w, "enqueue_detail") as request:
+            w.confirm_repository_delete(before)
+            confirm.assert_not_called()
+            request.assert_not_called()

@@ -38,10 +38,13 @@ class ProjectProfilesPanel(QWidget):
         row.addWidget(self.resources, 1)
         self.open = QPushButton(tr("Ressource öffnen"))
         self.actions = QPushButton("GitHub Actions")
+        self.chain = QPushButton(tr("Projektverwaltung"))
         self.open.clicked.connect(lambda: self.activate(False))
         self.actions.clicked.connect(lambda: self.activate(True))
+        self.chain.clicked.connect(self.open_chain)
         row.addWidget(self.open)
         row.addWidget(self.actions)
+        row.addWidget(self.chain)
         layout.addLayout(row)
         self.resources.currentIndexChanged.connect(self.update_buttons)
         self.render()
@@ -97,6 +100,12 @@ class ProjectProfilesPanel(QWidget):
         target = self.resources.currentData()
         self.open.setEnabled(bool(target))
         self.actions.setEnabled(bool(target and target[0] == "github"))
+        self.chain.setEnabled(bool(target and target[0] == "github"))
+
+    def open_chain(self):
+        target = self.resources.currentData()
+        if target and target[0] == "github":
+            self.open_resource("github_project", target[1], False)
 
     def activate(self, actions):
         target = self.resources.currentData()

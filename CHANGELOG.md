@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.62
+
+- Projektkacheln öffnen für einzelne GitHub-Repositories direkt die vorhandene Projektverwaltung; fremde PPA-Dashboards bieten Build-Details und Logs. Qt-Regressionen für Namenseingabe, Checkbox, endgültige Bestätigung und Abbruch der Repository-Löschung.
+
 ## 0.1.61
 
 - Projektprofile unterstützen GitHub-Eigentümergruppen wie owner/*; öffentliche Repositories werden seitenweise geladen. Angemeldete Repository-Liste umfasst auch freigegebene Team-/Collaborator-Repositories. GitHub-Änderungen und Actions verwenden den tatsächlich verbundenen Benutzer statt den Ressourceneigentümer.

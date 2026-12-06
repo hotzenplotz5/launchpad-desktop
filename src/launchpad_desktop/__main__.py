@@ -844,8 +844,8 @@ class MainWindow(QMainWindow):
         self.chain_back.setVisible(chain)
         self.chain_refresh.setVisible(chain)
         for widget in self.log_actions:
-            widget.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds", "source_chain_builds"))
-        self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds", "source_chain_builds"))
+            widget.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds"))
+        self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds"))
         self.build_refresh.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds"))
 
         self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
@@ -915,7 +915,7 @@ class MainWindow(QMainWindow):
             "recipes": (self.recipe_actions[0], self.recipe_actions[5]),
             "dashboard": (self.build_details, self.build_refresh),
             "dashboard_multi": (self.build_details, self.build_refresh),
-            "profile_ppa": (self.build_refresh,),
+            "profile_ppa": (self.build_details, self.build_refresh),
             "builds": (self.build_details, self.log_actions[0]),
             "recipe_builds": (self.build_details, self.log_actions[0]),
             "binaries": (self.binary_refresh,),
@@ -2242,6 +2242,13 @@ class MainWindow(QMainWindow):
         if kind == "github_owner":
             self.github_owner.setText(value)
             self.request_detail("github_repositories", value, 0)
+        elif kind == "github_project":
+            account = self.github_connection.owner()
+            owner = value.split("/", 1)[0]
+            parent = ("github_private_repositories", account, 0) if account else ("github_repositories", owner, 0)
+            source = read_association(self.settings, (self.active_account, parent[1], value))
+            self.set_view(parent[0])
+            self.request_detail("repository_recipes", ((source, value), parent), 0)
         elif kind == "github":
             account = self.github_connection.owner()
             if actions:
@@ -2747,7 +2754,7 @@ class MainWindow(QMainWindow):
                     self.set_package_state(str(data) + "\n\nMit „Pakete aktualisieren“ erneut versuchen.")
                 else:
                     self.detail_title.setText("Letzter Paketstand · Aktualisierung fehlgeschlagen")
-            if self.job is not None and self.job.mode in ("dashboard", "dashboard_multi"):
+            if self.job is not None and self.job.mode in ("dashboard", "dashboard_multi", "profile_ppa"):
                 self.dashboard_panel.mark_stale()
                 if not self.detail_rows:
                     self.detail_title.setText("Build-Übersicht konnte nicht geladen werden")
@@ -2831,7 +2838,7 @@ class MainWindow(QMainWindow):
                 self.desktop.tracker.reset()
             self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
                                      [detail_identity(mode, r) for r in data.rows])
-            self.sources.setVisible(mode not in ("dashboard", "dashboard_multi") or bool(data.rows))
+            self.sources.setVisible(mode not in ("dashboard", "dashboard_multi", "profile_ppa") or bool(data.rows))
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             if self.navigation.currentRow() in GIT_SCOPES:
                 self.filter_git_page()

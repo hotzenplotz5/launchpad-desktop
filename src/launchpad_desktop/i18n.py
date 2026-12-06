@@ -23,7 +23,7 @@ def tr(text):
 def install_language(app, settings):
     from PySide6.QtCore import QLocale, QTranslator
 
-    language = resolved_language(settings.value("appearance/language", "system", type=str"),
+    language = resolved_language(settings.value("appearance/language", "system", type=str),
                                  QLocale.system().name())
     if language != "en":
         return None

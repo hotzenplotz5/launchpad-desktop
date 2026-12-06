@@ -1051,6 +1051,13 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 
 ### LPD.8a – Deutsch und Englisch
 
+- 0.1.50: Nutzer-Traceback ModuleNotFoundError launchpad_desktop.i18n.
+  Windows-CI 47635516700/47635771528 und Linux-CI 47636026220 zeigen
+  SyntaxError i18n.py:26; Regression FAIL (34 Fehler). Grüne Gesamtanzeige
+  durch bestehendes continue-on-error ist kein Testnachweis. Syntaxfehler
+  korrigiert; vorhandener Windows-Starttest prüft exakten Fenstertitel
+  mit Version, kein neues Pflicht-Gate. Neuprüfung und Live-Start offen.
+
 - 0.1.49: PPA-Verwaltungsdialoge, Mehrfachkopie und Projektassistent
   sowie zentrale statische und kontextabhängige Hilfetexte übersetzt.
   Platzhalter für Konto, Name, Anzahl und Ziel getrennt von Remote-Werten.

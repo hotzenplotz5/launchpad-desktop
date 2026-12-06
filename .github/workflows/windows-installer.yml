@@ -90,6 +90,7 @@ jobs:
         continue-on-error: true
         env:
           SETUP_PATH: ${{ steps.package.outputs.installer }}
+          EXPECTED_VERSION: ${{ steps.package.outputs.version }}
         run: |
           Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
           $dir = Join-Path $env:RUNNER_TEMP 'Launchpad Desktop install test'
@@ -102,8 +103,11 @@ jobs:
           try {
             if ($app.WaitForExit(8000)) { throw "Application exited early: $($app.ExitCode)" }
             $app.Refresh()
-            if ($app.MainWindowHandle -eq 0) { throw 'No main window detected on runner' }
-            'Installed EXE started and main window detected.' >> $env:GITHUB_STEP_SUMMARY
+            $expectedTitle = "Launchpad Desktop $env:EXPECTED_VERSION"
+            if ($app.MainWindowHandle -eq 0 -or $app.MainWindowTitle -ne $expectedTitle) {
+              throw "Expected application window '$expectedTitle'; observed '$($app.MainWindowTitle)'"
+            }
+            "Installed EXE started: $expectedTitle" >> $env:GITHUB_STEP_SUMMARY
           } finally {
             if (-not $app.HasExited) {
               [void]$app.CloseMainWindow()

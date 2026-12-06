@@ -718,6 +718,14 @@ werden nicht übersetzt. Zentrale Tooltips bleiben über set_help() Owner.
 Qt-Katalogtests prüfen Hilfetexte und formatierte Mengen. Weitere dynamische
 Hauptfenster-Dialoge und Fehler bleiben als Vorschau gekennzeichnet.
 
+### Reparatur i18n-Startfehler (0.1.50)
+
+Syntaxfehler in i18n.py verhinderte statische PyInstaller-Analyse und
+führte zu ModuleNotFoundError im ausgelieferten Programm. Der vorhandene
+Windows-Smoke-Test vergleicht den erwarteten Titel mit der tatsächlichen
+Version, damit ein PyInstaller-Fehlerdialog nicht als Hauptfenster gilt.
+Bestehende CI-Semantik und Ready-Manifest-Bedingung bleiben unverändert.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.50
+
+- Kritischer Startfehler seit 0.1.46 korrigiert: Syntaxfehler in i18n.py verhinderte das Einbinden des Moduls in PyInstaller.
+- Vorhandener Windows-Starttest prüft jetzt den exakten Anwendungsfenstertitel einschließlich Version statt irgendeines Fensters.
+
 ## 0.1.49
 
 - Englische Vorschau um PPA-Dialoge, Architekturen und Abhängigkeiten, Mehrfachkopien, Projektassistent und zentrale Hilfetexte erweitert.

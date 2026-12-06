@@ -40,3 +40,45 @@ class RepositoryDeleteTests(TestCase):
         with self.assertRaises(WriteUnconfirmed):
             delete_repository("lp", before, self.cancel)
         self.assertEqual(sum(c.kwargs.get("method") == "DELETE" for c in self.get.call_args_list),1)
+
+    def test_launchpad_exact_id_and_fresh_readback(self):
+        from contextlib import contextmanager
+        from types import SimpleNamespace as NS
+        from unittest.mock import Mock
+        target = "https://api.launchpad.net/devel/~lp/project/+git/repo"
+        repo = NS(self_link=target, resource_type_link="https://api.launchpad.net/devel/#git_repository",
+                  id=789, unique_name="~lp/project/+git/repo",
+                  canBeDeleted=Mock(return_value=True), lp_delete=Mock())
+        missing = NS(lp_refresh=Mock(side_effect=HTTPError(target,404,"Not found",{},None)))
+        sessions = iter([NS(load=Mock(return_value=repo)), NS(load=Mock(return_value=repo)),
+                         NS(load=Mock(return_value=missing))])
+        @contextmanager
+        def factory(account):
+            self.assertEqual(account, "lp")
+            yield next(sessions)
+        before = preview_repository("lp", ("launchpad","lp",target), self.cancel, factory)
+        self.assertEqual(before.identity, "789")
+        self.assertEqual(delete_repository("lp", before, self.cancel, factory), before)
+        repo.lp_delete.assert_called_once_with()
+        missing.lp_refresh.assert_called_once_with()
+
+    def test_launchpad_replaced_resource_or_merge_proposals_never_deleted(self):
+        from contextlib import contextmanager
+        from types import SimpleNamespace as NS
+        from unittest.mock import Mock
+        target = "https://api.launchpad.net/devel/~lp/project/+git/repo"
+        repo = NS(self_link=target, resource_type_link="https://api.launchpad.net/devel/#git_repository",
+                  id=789, unique_name="~lp/project/+git/repo",
+                  canBeDeleted=Mock(return_value=True), lp_delete=Mock())
+        @contextmanager
+        def factory(account):
+            yield NS(load=Mock(return_value=repo))
+        before = preview_repository("lp", ("launchpad","lp",target), self.cancel, factory)
+        repo.id = 790
+        with self.assertRaises(RecipeChanged):
+            delete_repository("lp", before, self.cancel, factory)
+        repo.id = 789
+        repo.canBeDeleted.return_value = False
+        with self.assertRaises(RecipeChanged):
+            delete_repository("lp", before, self.cancel, factory)
+        repo.lp_delete.assert_not_called()

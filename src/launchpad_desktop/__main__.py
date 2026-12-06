@@ -2648,6 +2648,8 @@ class MainWindow(QMainWindow):
             if self.detail_query:
                 self.pending = (self.generation, self.active_account, self.detail_query[1],
                                 self.detail_offset, self.detail_query[0], *self.detail_query[2:])
+                if self.job is None:
+                    self.start_pending()
             return
         if kind == "github_description_saved":
             full_name, description = data

@@ -141,6 +141,10 @@ jobs:
           }
           if (Test-Path -LiteralPath (Join-Path $dir 'LaunchpadDesktop.exe')) { throw 'Previous smoke-test installation remains' }
           Write-Host "Installing verified baseline $($baseline.version)"
+          # CI-only: the isolated runner has no interactive security-prompt operator.
+          # The production downloader retains Mark of the Web and its verification.
+          # Only the already hash-verified baseline artifact is unblocked here.
+          Unblock-File -LiteralPath $baseline.path
           $oldLog = Join-Path $env:RUNNER_TEMP 'lpd-baseline-install.log'
           $old = Start-Process -FilePath $baseline.path -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=""$dir""", "/LOG=""$oldLog""") -PassThru
           if (-not $old.WaitForExit(120000)) { throw 'Baseline setup did not exit' }

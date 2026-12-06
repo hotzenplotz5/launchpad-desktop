@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.60
+
+- Launchpad-Löschvorschau nutzt die dokumentierte numerische Repository-ID und erzwungenen Readback; Vertragstests für Launchpad ergänzt.
+- Isolierter Windows-Upgrade-Test: verifizierter Baseline-Download war erfolgreich, Setup-Start hing. CI-only den bereits verifizierten Testinstaller für nichtinteraktive Ausführung freigeben; Produktionsdownload und Windows-Sicherheitsprüfung unverändert.
+
 ## 0.1.59
 
 - Repository-Löschung für GitHub und Launchpad mit authentifizierter Vorschau, Checkbox, exakter Namenseingabe und abschließender Bestätigung; Identität vor DELETE erneut prüfen, keine automatische Wiederholung oder clientseitige Kaskade.

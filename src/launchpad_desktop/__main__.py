@@ -33,6 +33,7 @@ from .app_brand import app_icon
 from .ui_updates import UpdateIntegration
 from .ui_github_connection import GitHubConnectionControls
 from .ui_action_menu import ContextActionMenu, button_menu
+from .ui_project_profiles import ProjectProfilesPanel
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -590,6 +591,8 @@ class MainWindow(QMainWindow):
         self.description.setWordWrap(True)
         self.description.hide()
         layout.addWidget(self.description)
+        self.project_profiles = ProjectProfilesPanel(settings, self.open_profile_resource, self)
+        layout.addWidget(self.project_profiles)
         self.dashboard_panel = DashboardPanel()
         layout.addWidget(self.dashboard_panel)
         self.sources = QTableWidget(0, 5)
@@ -660,6 +663,8 @@ class MainWindow(QMainWindow):
             self.authenticated = False
             self.auth_label.setText(tr("Launchpad: Anmeldung wird geprüft …"))
             self.auth_mark.set_state("pending")
+        if account != self.active_account:
+            self.project_profiles.set_account(account)
         self.active_account = account
         self.clear_details()
         self.set_view("sources")
@@ -789,7 +794,7 @@ class MainWindow(QMainWindow):
 
     def set_view(self, mode):
         self.view_mode = mode
-        index = {"dashboard": 0, "dashboard_multi": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
+        index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
         actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
         linked = mode in ("repository_recipes", "repository_recipe_project")
@@ -814,7 +819,8 @@ class MainWindow(QMainWindow):
         self.table.setVisible(mode in PPA_MODES)
         self.count.setVisible(mode in PPA_MODES)
         self.window_layout.set_ppa_visible(mode in PPA_MODES)
-        dashboard = mode in ("dashboard", "dashboard_multi")
+        dashboard = mode in ("dashboard", "dashboard_multi", "profile_ppa")
+        self.project_profiles.setVisible(dashboard)
         self.dashboard_panel.setVisible(dashboard)
         self.fit_ppa_list()
         package_message = mode == "sources" and bool(self.package_empty.text())
@@ -837,7 +843,7 @@ class MainWindow(QMainWindow):
         for widget in self.log_actions:
             widget.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds", "source_chain_builds"))
         self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds", "source_chain_builds"))
-        self.build_refresh.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds"))
+        self.build_refresh.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds"))
 
         self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
         self.recipes_button.setText(tr("Rezepte aktualisieren") if mode == "recipes" else tr("Zurück zu Rezepten"))
@@ -905,6 +911,7 @@ class MainWindow(QMainWindow):
             "recipes": (self.recipe_actions[0], self.recipe_actions[5]),
             "dashboard": (self.build_details, self.build_refresh),
             "dashboard_multi": (self.build_details, self.build_refresh),
+            "profile_ppa": (self.build_refresh,),
             "builds": (self.build_details, self.log_actions[0]),
             "recipe_builds": (self.build_details, self.log_actions[0]),
             "binaries": (self.binary_refresh,),
@@ -2169,6 +2176,23 @@ class MainWindow(QMainWindow):
             if self.authenticated and target and target != details.current_target:
                 self.enqueue_detail("recipe_save", (details.link, details.current_target, target))
 
+    def open_profile_resource(self, kind, value, actions=False):
+        if self.write_in_progress() or not self.active_account:
+            return
+        if kind == "github":
+            account = self.github_connection.owner()
+            if actions:
+                self.request_detail("github_private_workflows" if account else "github_workflows", (account or None, value), 0)
+            elif account:
+                self.request_detail("github_private_branches", (account, value), 0)
+            else:
+                self.request_detail("github_branches", value, 0)
+        elif kind == "project":
+            self.git_project.setText(value)
+            self.open_git_project()
+        elif kind == "ppa":
+            self.request_detail("profile_ppa", tuple(value.split("/", 1)), 0)
+
     @Slot()
     def open_dashboard(self):
         item = self.table.item(self.table.currentRow(), 0)
@@ -2227,6 +2251,8 @@ class MainWindow(QMainWindow):
         if self.detail_query and self.detail_query[0] == "dashboard_multi":
             self.request_detail("dashboard_multi", self.detail_query[1], self.detail_offset,
                                 "", self.detail_query[3])
+        elif self.detail_query and self.detail_query[0] == "profile_ppa":
+            self.request_detail("profile_ppa", self.detail_query[1], self.detail_offset)
         elif self.navigation.currentRow() == 0:
             self.open_dashboard()
         elif self.detail_query and self.detail_query[0] == "recipe_builds":
@@ -2711,9 +2737,9 @@ class MainWindow(QMainWindow):
             self.detail_offset = data.offset
             self.detail_has_next = data.has_next
             self.detail_rows = data.rows
-            if data.dashboard_metrics is not None and self.job is not None and self.job.mode in ("dashboard", "dashboard_multi"):
+            if data.dashboard_metrics is not None and self.job is not None and self.job.mode in ("dashboard", "dashboard_multi", "profile_ppa"):
                 self.dashboard_panel.show_metrics(data.dashboard_metrics)
-                self.description.setText(data.summary if self.job.mode == "dashboard_multi" else "")
+                self.description.setText(data.summary if self.job.mode in ("dashboard_multi", "profile_ppa") else "")
             else:
                 self.description.setText(data.summary)
             self.description.setVisible(bool(self.description.text()))

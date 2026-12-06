@@ -234,3 +234,21 @@ class ContextViewTests(TestCase):
         self.assertFalse(w.project_assistant_button.isHidden())
         w.context_actions.populate()
         self.assertIn(w.repo_mapping_edit.text(), [action.text() for action in w.context_actions.menu.actions()])
+
+    def test_project_profile_opens_explicit_foreign_ppa_without_account_switch(self):
+        from unittest.mock import patch
+        from launchpad_desktop.project_profiles import profile
+        w = self.window
+        w.active_account = "me"
+        w.project_profiles.set_account("me")
+        p = profile("yaVDR", ["seahawk1986/repo"], ["yavdr"], ["other/ppa"])
+        w.project_profiles.store([p], p)
+        w.set_view("dashboard")
+        self.assertFalse(w.project_profiles.isHidden())
+        with patch.object(w, "request_detail") as request:
+            w.project_profiles.resources.setCurrentIndex(2)
+            w.project_profiles.activate(False)
+            request.assert_called_once_with("profile_ppa", ("other", "ppa"), 0)
+        self.assertEqual(w.active_account, "me")
+        w.set_view("sources")
+        self.assertTrue(w.project_profiles.isHidden())

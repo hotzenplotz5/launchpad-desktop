@@ -1,0 +1,30 @@
+from unittest import TestCase
+from launchpad_desktop.project_profiles import profile, load_profiles, save_profiles
+
+class Settings:
+    def __init__(self):
+        self.data = {}
+    def value(self, key, default, type=str):
+        return self.data.get(key, default)
+    def setValue(self, key, value):
+        self.data[key] = value
+
+class ProjectProfilesTests(TestCase):
+    def test_roundtrip_multiple_owners_and_account_isolation(self):
+        settings = Settings()
+        p = profile("yaVDR", ["seahawk1986/vdr", "SEAHawk1986/VDR"], ["yavdr"], ["team/ppa", "other/ppa"], "/tmp/logo.png")
+        save_profiles(settings, "me", [p])
+        self.assertEqual(load_profiles(settings, "ME"), (p,))
+        self.assertEqual(load_profiles(settings, "other"), ())
+        self.assertEqual(p.repositories, ("seahawk1986/vdr",))
+
+    def test_invalid_resources(self):
+        for value in ("https://github.com/x/y", "x/y?token=secret", "x/.."):
+            with self.assertRaises(ValueError):
+                profile("test", [value])
+
+    def test_removal_is_local(self):
+        settings = Settings()
+        save_profiles(settings, "me", [profile("project")])
+        save_profiles(settings, "me", [])
+        self.assertEqual(load_profiles(settings, "me"), ())

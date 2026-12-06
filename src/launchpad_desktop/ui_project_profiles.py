@@ -1,0 +1,155 @@
+"""Native tiles use the existing MainWindow worker for remote resources."""
+from PySide6.QtCore import Qt, QSize
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QToolButton,
+                               QScrollArea, QComboBox, QDialog, QFormLayout, QLineEdit,
+                               QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle)
+from .i18n import tr
+from .project_profiles import load_profiles, save_profiles, profile
+
+class ProjectProfilesPanel(QWidget):
+    def __init__(self, settings, open_resource, parent=None):
+        super().__init__(parent)
+        self.settings, self.open_resource = settings, open_resource
+        self.account, self.profiles, self.selected = "", (), None
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        head = QHBoxLayout()
+        head.addWidget(QLabel(tr("Meine Projekte")), 1)
+        self.add = QPushButton(tr("+ Projekt hinzufügen"))
+        self.edit = QPushButton(tr("Projekt bearbeiten"))
+        self.remove = QPushButton(tr("Projektkachel entfernen"))
+        for button, callback in ((self.add, lambda: self.edit_profile(None)),
+                                 (self.edit, lambda: self.edit_profile(self.selected)),
+                                 (self.remove, self.remove_profile)):
+            button.clicked.connect(callback)
+            head.addWidget(button)
+        layout.addLayout(head)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setMaximumHeight(108)
+        self.tiles = QWidget()
+        self.tile_layout = QHBoxLayout(self.tiles)
+        self.tile_layout.setContentsMargins(0, 0, 0, 0)
+        scroll.setWidget(self.tiles)
+        layout.addWidget(scroll)
+        row = QHBoxLayout()
+        self.resources = QComboBox()
+        row.addWidget(self.resources, 1)
+        self.open = QPushButton(tr("Ressource öffnen"))
+        self.actions = QPushButton("GitHub Actions")
+        self.open.clicked.connect(lambda: self.activate(False))
+        self.actions.clicked.connect(lambda: self.activate(True))
+        row.addWidget(self.open)
+        row.addWidget(self.actions)
+        layout.addLayout(row)
+        self.resources.currentIndexChanged.connect(self.update_buttons)
+        self.render()
+
+    def set_account(self, account):
+        self.account = account or ""
+        self.profiles = load_profiles(self.settings, self.account)
+        self.selected = None
+        self.render()
+
+    def render(self):
+        while self.tile_layout.count():
+            item = self.tile_layout.takeAt(0)
+            if item.widget():
+                item.widget().hide()
+                item.widget().deleteLater()
+        for value in self.profiles:
+            button = QToolButton()
+            button.setText(value.name)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            icon = QIcon(value.icon) if value.icon else QIcon()
+            if icon.isNull():
+                icon = self.style().standardIcon(QStyle.StandardPixmap.SP_DirIcon)
+            button.setIcon(icon)
+            button.setIconSize(QSize(36, 36))
+            button.setMinimumWidth(100)
+            button.setCheckable(True)
+            button.setChecked(self.selected == value)
+            button.clicked.connect(lambda checked=False, p=value: self.select(p))
+            self.tile_layout.addWidget(button)
+        self.tile_layout.addStretch(1)
+        self.add.setEnabled(bool(self.account))
+        self.edit.setEnabled(self.selected is not None)
+        self.remove.setEnabled(self.selected is not None)
+        self.resources.clear()
+        if self.selected:
+            for repo in self.selected.repositories:
+                self.resources.addItem("GitHub · " + repo, ("github", repo))
+            for project in self.selected.projects:
+                self.resources.addItem("Launchpad · " + project, ("project", project))
+            for ppa in self.selected.ppas:
+                self.resources.addItem("PPA · " + ppa, ("ppa", ppa))
+        self.update_buttons()
+
+    def select(self, value):
+        self.selected = value
+        self.render()
+
+    def update_buttons(self, *_):
+        target = self.resources.currentData()
+        self.open.setEnabled(bool(target))
+        self.actions.setEnabled(bool(target and target[0] == "github"))
+
+    def activate(self, actions):
+        target = self.resources.currentData()
+        if target:
+            self.open_resource(target[0], target[1], actions)
+
+    def store(self, values, selected):
+        save_profiles(self.settings, self.account, values)
+        self.profiles, self.selected = tuple(values), selected
+        self.render()
+
+    def edit_profile(self, existing):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Projekt bearbeiten") if existing else tr("Projekt hinzufügen"))
+        dialog.resize(600, 450)
+        form = QFormLayout(dialog)
+        name = QLineEdit(existing.name if existing else "")
+        repositories = QPlainTextEdit("\n".join(existing.repositories) if existing else "")
+        projects = QPlainTextEdit("\n".join(existing.projects) if existing else "")
+        ppas = QPlainTextEdit("\n".join(existing.ppas) if existing else "")
+        icon = QLineEdit(existing.icon if existing else "")
+        repositories.setPlaceholderText("owner/repository")
+        projects.setPlaceholderText("launchpad-project")
+        ppas.setPlaceholderText("owner/ppa")
+        for label, field in (("Projektname", name), ("GitHub-Repositories (eine Zeile je Ressource)", repositories),
+                             ("Launchpad-Projekte (eine Zeile je Ressource)", projects),
+                             ("PPAs (Eigentümer/Name)", ppas), ("Logo-Datei", icon)):
+            form.addRow(tr(label), field)
+        browse = QPushButton(tr("Logo auswählen"))
+        def choose():
+            path, _ = QFileDialog.getOpenFileName(dialog, tr("Logo auswählen"), "", "Images (*.png *.svg *.jpg *.ico)")
+            if path:
+                icon.setText(path)
+        browse.clicked.connect(choose)
+        form.addRow(browse)
+        error = QLabel()
+        error.setTextFormat(Qt.TextFormat.PlainText)
+        error.setWordWrap(True)
+        form.addRow(error)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        def save():
+            try:
+                value = profile(name.text(), repositories.toPlainText().splitlines(), projects.toPlainText().splitlines(),
+                                ppas.toPlainText().splitlines(), icon.text(), existing.id if existing else None)
+            except ValueError as exc:
+                error.setText(str(exc))
+                return
+            values = [value if p.id == value.id else p for p in self.profiles] if existing else [*self.profiles, value]
+            self.store(values, value)
+            dialog.accept()
+        buttons.accepted.connect(save)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        dialog.exec()
+
+    def remove_profile(self):
+        if self.selected and QMessageBox.question(self, tr("Projektkachel entfernen"),
+                tr("Nur die lokale Projektkachel entfernen? Remote-Ressourcen bleiben unverändert.")) == QMessageBox.StandardButton.Yes:
+            self.store([p for p in self.profiles if p.id != self.selected.id], None)

@@ -176,6 +176,12 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "dashboard_multi":
             from .multi_dashboard import multi_dashboard
             data = multi_dashboard(account, target, offset, cancelled, build_state)
+        elif mode == "profile_ppa":
+            owner, ppa = target
+            data = dashboard(owner, ppa, offset, cancelled)
+            from dataclasses import replace
+            data = replace(data, title=owner + "/" + data.title,
+                           summary="Öffentliche PPA: " + owner + "/" + ppa + " · " + data.summary)
         elif mode == "dashboard":
             data = dashboard(account, target, offset, cancelled)
         elif mode == "build_details":

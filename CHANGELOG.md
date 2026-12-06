@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.58
+
+- Dashboard-Projektkacheln mit frei wählbarem Namen, Logo und expliziten GitHub-Repositories, Launchpad-Projekten sowie PPAs unterschiedlicher Eigentümer. Direkte native Ressourceneinstiege ohne Kontowechsel.
+
 ## 0.1.57
 
 - Projektassistent: Weiter zeigt nach Statusprüfung die konkret fehlende Aktion; private Repositories können ohne Launchpad-Abfragen abgeschlossen werden. Einstieg aus der Projektverwaltung übernimmt Repository, Import und ausgewähltes Rezept.

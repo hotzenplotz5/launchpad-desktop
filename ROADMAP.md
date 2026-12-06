@@ -1311,3 +1311,7 @@ Keine künstlichen Folgecommits zum Erzeugen eines grünen CI-Status.
 0.1.57 (LPD.8.0b): Weiter führt nach lesender Prüfung die konkret beschriftete fehlende Aktion aus. Bestätigte private GitHub-Repositories können ohne öffentliche Importanlage abgeschlossen werden; Einstieg aus Projektverwaltung übernimmt vorhandene Referenzen und prüft sie lesend. Qt-Regressionen ergänzt; CI/Live offen.
 
 Windows-Upgrade-CI: Mehrere Läufe blieben nach erfolgreichem installiertem Start im zusätzlichen Upgrade-Schritt; laufende Joblogs nicht abrufbar, genaue Ursache offen. Testinstallation sauber neu aufsetzen, Baseline-Setup und Schritt zeitlich begrenzen, Diagnose und QSettings-Marker ergänzen. Keine Änderung der Update-Freigabebedingungen oder Produktivinstallation.
+
+### LPD.8.0c–f – Projektorientierter Arbeitsbereich und Repository-Verwaltung
+
+Maintainer-Auftrag: Dashboard-Kacheln mit frei konfigurierbaren Projekten (z. B. VDR-Suite, yaVDR), kontenübergreifenden Ressourcenzuordnungen und Repository-Löschung mit mehrfacher expliziter Bestätigung. 0.1.58: lokale kontobezogene Profile, Logos, direkte Branch-/Actions-, Launchpad-Projekt- und öffentliche PPA-Dashboard-Einstiege; kein automatischer Kontowechsel oder Vollscan. Noch offen: vollständige projektweite Ansichtsfilter, kollaborative GitHub-Liste, Sortierung und Live-Abnahme. Löschung separat evaluieren; keine produktive Testlöschung.

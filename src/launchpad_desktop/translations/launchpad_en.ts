@@ -163,5 +163,190 @@
 <message><source>PPA</source><translation>PPA</translation></message>
 <message><source>Pocket</source><translation>Pocket</translation></message>
 <message><source>Build-Status</source><translation>Build status</translation></message>
+<message><source>Öffentliche Ubuntu-PPA erstellen</source><translation>Create public Ubuntu PPA</translation></message>
+<message><source>Eigentümer: ~{account} · Ubuntu · öffentlich</source><translation>Owner: ~{account} · Ubuntu · public</translation></message>
+<message><source>Kurzer PPA-Name für die URL; Kleinbuchstaben, Zahlen, Punkt, Bindestrich, Plus.</source><translation>Short PPA URL name; lowercase letters, digits, dot, hyphen, plus.</translation></message>
+<message><source>Anzeigename der neuen PPA.</source><translation>Display name of the new PPA.</translation></message>
+<message><source>Öffentlich sichtbare Beschreibung.</source><translation>Publicly visible description.</translation></message>
+<message><source>PPA-Name</source><translation>PPA name</translation></message>
+<message><source>Anzeigename</source><translation>Display name</translation></message>
+<message><source>Es wird ausschließlich die neue öffentliche PPA angelegt. Kein Paket wird hochgeladen oder gebaut.</source><translation>Only the new public PPA will be created. No package is uploaded or built.</translation></message>
+<message><source>Öffentliche PPA erstellen</source><translation>Create public PPA</translation></message>
+<message><source>~{account}/{name} · Ubuntu · öffentlich · {status}</source><translation>~{account}/{name} · Ubuntu · public · {status}</translation></message>
+<message><source>Publishing aktiv</source><translation>Publishing enabled</translation></message>
+<message><source>Aktualisierung des APT-Repositorys. Deaktivieren verhindert neue Veröffentlichungen.</source><translation>Update the APT repository. Disabling prevents new publications.</translation></message>
+<message><source>Debug-Symbole bauen</source><translation>Build debug symbols</translation></message>
+<message><source>Debug-Symbolpakete bei Builds erzeugen.</source><translation>Generate debug symbol packages during builds.</translation></message>
+<message><source>Debug-Symbole veröffentlichen</source><translation>Publish debug symbols</translation></message>
+<message><source>Debug-Symbolpakete im Repository veröffentlichen.</source><translation>Publish debug symbol packages in the repository.</translation></message>
+<message><source>Nicht abrufbar</source><translation>Unavailable</translation></message>
+<message><source>Keine</source><translation>None</translation></message>
+<message><source>Aktivierte Architekturen: {processors}</source><translation>Enabled architectures: {processors}</translation></message>
+<message><source>PPA-Abhängigkeiten · lesend · Archiv | Pocket | Komponente | Pin-Priorität</source><translation>PPA dependencies · read-only · archive | pocket | component | pin priority</translation></message>
+<message><source>Weitere Abhängigkeiten vorhanden (Vorschau der ersten 50).</source><translation>More dependencies exist (preview of the first 50).</translation></message>
+<message><source>Architekturen und Abhängigkeiten können über die separaten Schaltflächen der PPA-Liste geändert werden. Name, Eigentümer und Sichtbarkeit bleiben unverändert.</source><translation>Architectures and dependencies can be changed through the separate PPA list actions. Name, owner and visibility remain unchanged.</translation></message>
+<message><source>Änderungen speichern</source><translation>Save changes</translation></message>
+<message><source>PPA-Build-Architekturen</source><translation>PPA build architectures</translation></message>
+<message><source>~{account}/{name} · Ubuntu · öffentlich</source><translation>~{account}/{name} · Ubuntu · public</translation></message>
+<message><source>Aktive Architekturen auswählen. Launchpad entscheidet über die tatsächliche Verfügbarkeit und Berechtigung.</source><translation>Select enabled architectures. Launchpad determines actual availability and permission.</translation></message>
+<message><source> · eingeschränkt oder nicht virtualisiert</source><translation> · restricted or non-virtualized</translation></message>
+<message><source>Die Auswahl ersetzt die aktivierte Architekturmenge der PPA; sie ist keine Anforderung einzelner Builds.</source><translation>The selection replaces the PPA's enabled architecture set; it does not request individual builds.</translation></message>
+<message><source>Architekturen speichern</source><translation>Save architectures</translation></message>
+<message><source>PPA-Build-Abhängigkeiten</source><translation>PPA build dependencies</translation></message>
+<message><source>Ziel: ~{account}/{name} · Ubuntu · öffentlich</source><translation>Target: ~{account}/{name} · Ubuntu · public</translation></message>
+<message><source>Abhängigkeiten betreffen nur die Launchpad-Build-Umgebung, nicht APT auf deinem Rechner. Standardpriorität: 500.</source><translation>Dependencies apply only to the Launchpad build environment, not APT on this computer. Default priority: 500.</translation></message>
+<message><source>Abhängigkeiten konnten nicht gelesen werden. Ansicht erneut öffnen.</source><translation>Dependencies could not be read. Reopen this view.</translation></message>
+<message><source>Erste 50 Abhängigkeiten; weitere sind in dieser Vorschau nicht sichtbar.</source><translation>First 50 dependencies; further entries are not visible in this preview.</translation></message>
+<message><source>Hinzufügen</source><translation>Add</translation></message>
+<message><source>Priorität ändern</source><translation>Change priority</translation></message>
+<message><source>Entfernen</source><translation>Remove</translation></message>
+<message><source>Öffentliche Ubuntu-PPA als Build-Abhängigkeit hinzufügen (Release/main).</source><translation>Add a public Ubuntu PPA as a build dependency (Release/main).</translation></message>
+<message><source>Pin-Priorität der ausgewählten Abhängigkeit ändern.</source><translation>Change the selected dependency's pin priority.</translation></message>
+<message><source>Nur die ausgewählte Build-Abhängigkeit entfernen, keine Pakete löschen.</source><translation>Remove only the selected build dependency, without deleting packages.</translation></message>
+<message><source>Build-Abhängigkeit hinzufügen</source><translation>Add build dependency</translation></message>
+<message><source>Ziel: ~{account}/{name} · Pocket Release · Komponente main</source><translation>Target: ~{account}/{name} · pocket Release · component main</translation></message>
+<message><source>eigentümer/ppa</source><translation>owner/ppa</translation></message>
+<message><source>APT-Pin-Priorität im Launchpad-Build. Werte über 1000 können ältere Versionen bevorzugen.</source><translation>APT pin priority in Launchpad builds. Values above 1000 may prefer older versions.</translation></message>
+<message><source>Quell-PPA</source><translation>Source PPA</translation></message>
+<message><source>Pin-Priorität</source><translation>Pin priority</translation></message>
+<message><source>Abhängigkeit hinzufügen</source><translation>Add dependency</translation></message>
+<message><source>Aktuelle Priorität unbekannt; Ansicht erneut öffnen.</source><translation>Current priority unknown; reopen the view.</translation></message>
+<message><source>Pin-Priorität ändern</source><translation>Change pin priority</translation></message>
+<message><source>Neue Priorität</source><translation>New priority</translation></message>
+<message><source>Build-Abhängigkeit entfernen</source><translation>Remove build dependency</translation></message>
+<message><source>Nur diese Abhängigkeit entfernen?</source><translation>Remove only this dependency?</translation></message>
+<message><source>Quelle: {source} · Pakete der aktuell geladenen Seite</source><translation>Source: {source} · packages on the current page</translation></message>
+<message><source>Alle auswählen</source><translation>Select all</translation></message>
+<message><source>Auswahl aufheben</source><translation>Clear selection</translation></message>
+<message><source>Ziel-PPA</source><translation>Target PPA</translation></message>
+<message><source>Gemeinsame Zielserie (Release)</source><translation>Common target series (Release)</translation></message>
+<message><source>Bereits gebaute Binärpakete mitkopieren</source><translation>Include already built binary packages</translation></message>
+<message><source>Nur für kompatible Zielserien und Architekturen verwenden.</source><translation>Use only for compatible target series and architectures.</translation></message>
+<message><source>Die Aufträge werden einzeln verarbeitet; sie sind keine atomare Transaktion. Die Quelle bleibt unverändert. Veröffentlichung und Binärstatus werden separat geprüft.</source><translation>Requests are processed individually; they are not an atomic transaction. The source remains unchanged. Publication and binary status are checked separately.</translation></message>
+<message><source>Kopieraufträge senden</source><translation>Send copy requests</translation></message>
+<message><source>{count} Kopieraufträge senden</source><translation>Send {count} copy requests</translation></message>
+<message><source>Auftrag angenommen, Veröffentlichung offen</source><translation>Request accepted, publication pending</translation></message>
+<message><source>Unbestätigt – Status prüfen</source><translation>Unconfirmed – check status</translation></message>
+<message><source>Veröffentlichung bestätigt</source><translation>Publication confirmed</translation></message>
+<message><source>Quelle veröffentlicht, Binärstatus offen</source><translation>Source published, binary status pending</translation></message>
+<message><source>Veröffentlichung nicht bestätigt</source><translation>Publication not confirmed</translation></message>
+<message><source>Vorgang fehlgeschlagen oder unbestätigt – Status prüfen</source><translation>Operation failed or unconfirmed – check status</translation></message>
+<message><source>Ergebnis der Paket-Kopieraufträge</source><translation>Package copy request results</translation></message>
+<message><source>{count} ausgewertete Aufträge · keine pauschale Veröffentlichungsbestätigung</source><translation>{count} evaluated requests · no blanket publication confirmation</translation></message>
+<message><source>Projektassistent · GitHub / Launchpad</source><translation>Project assistant · GitHub / Launchpad</translation></message>
+<message><source>Launchpad-Konto: {account} · Öffentliches GitHub-Repository und vorhandenes Launchpad-Projekt</source><translation>Launchpad account: {account} · public GitHub repository and existing Launchpad project</translation></message>
+<message><source>GitHub-Eigentümer</source><translation>GitHub owner</translation></message>
+<message><source>GitHub-Repository</source><translation>GitHub repository</translation></message>
+<message><source>Launchpad-Projekt</source><translation>Launchpad project</translation></message>
+<message><source>Import-Name</source><translation>Import name</translation></message>
+<message><source>Rezeptname</source><translation>Recipe name</translation></message>
+<message><source>Status prüfen, um vorhandene Ressourcen zu erkennen. Keine automatische Erstellung.</source><translation>Check status to identify existing resources. Nothing is created automatically.</translation></message>
+<message><source>Status prüfen / aktualisieren</source><translation>Check / refresh status</translation></message>
+<message><source>1 · Öffentliches Repo mit README erstellen</source><translation>1 · Create public repo with README</translation></message>
+<message><source>2 · Import erstellen</source><translation>2 · Create import</translation></message>
+<message><source>Kein Daily-Ziel</source><translation>No daily target</translation></message>
+<message><source>Ubuntu-Serien</source><translation>Ubuntu series</translation></message>
+<message><source>Einfache Rezeptvorlage einsetzen</source><translation>Insert simple recipe template</translation></message>
+<message><source>Vollständiger Rezepttext; Packaging und Versionsmuster vor dem Erstellen prüfen.</source><translation>Complete recipe text; check packaging and version pattern before creation.</translation></message>
+<message><source>Daily-Builds bleiben aus. Der Rezepttext wird unverändert übermittelt. Ein Import kann zunächst auf Review oder den ersten erfolgreichen Lauf warten.</source><translation>Daily builds remain disabled. The recipe text is submitted unchanged. An import may initially await review or its first successful run.</translation></message>
+<message><source>3 · Rezept erstellen (ohne Daily-Builds)</source><translation>3 · Create recipe (without daily builds)</translation></message>
+<message><source>Auswahl geändert. Status erneut prüfen; vorhandenen Rezepttext gegebenenfalls anpassen.</source><translation>Selection changed. Check status again and adjust the existing recipe text if necessary.</translation></message>
+<message><source>Bitte gültige Projekt- und Repository-Namen eingeben.</source><translation>Enter valid project and repository names.</translation></message>
+<message><source>Bitte die fünf Namen ausfüllen.</source><translation>Complete the five names.</translation></message>
+<message><source>Bitte vollständigen Rezepttext eingeben oder Vorlage einsetzen.</source><translation>Enter the complete recipe text or insert a template.</translation></message>
+<message><source>Abfrage läuft …</source><translation>Query in progress …</translation></message>
+<message><source>Auftrag läuft …</source><translation>Request in progress …</translation></message>
+<message><source>Launchpad-Projekt: </source><translation>Launchpad project: </translation></message>
+<message><source>Rezept: </source><translation>Recipe: </translation></message>
+<message><source>PPA-/Serienoptionen: </source><translation>PPA / series options: </translation></message>
+<message><source>geladen</source><translation>loaded</translation></message>
+<message><source>nicht geladen</source><translation>not loaded</translation></message>
+<message><source>Status aktualisieren, um den aktuellen Remote-Zustand zu prüfen.</source><translation>Refresh status to check the current remote state.</translation></message>
+<message><source>Launchpad-Benutzername ohne ~. Enter lädt die öffentlichen PPAs des Kontos.</source><translation>Launchpad username without ~. Enter loads the account's public PPAs.</translation></message>
+<message><source>Kontodaten und öffentliche PPA-Liste neu laden.</source><translation>Refresh account data and public PPA list.</translation></message>
+<message><source>Launchpad über OAuth verbinden; bei Bedarf öffnet sich die Freigabe im Browser.</source><translation>Connect Launchpad via OAuth; authorization opens in the browser if needed.</translation></message>
+<message><source>Lokal gespeicherte Launchpad-Anmeldung entfernen. Serverfreigabe bleibt bestehen.</source><translation>Remove the locally stored Launchpad login. Server authorization remains.</translation></message>
+<message><source>Laufenden Anmeldevorgang abbrechen.</source><translation>Cancel the active sign-in.</translation></message>
+<message><source>GitHub-Repository, Launchpad-Import und Rezept gemeinsam einrichten. Jeder Schreibschritt ist separat.</source><translation>Set up a GitHub repository, Launchpad import and recipe together. Each write step is separate.</translation></message>
+<message><source>PPA anklicken, um die zur aktuellen Ansicht passenden Daten zu laden.</source><translation>Click a PPA to load data for the current view.</translation></message>
+<message><source>Quellpakete der ausgewählten PPA erneut laden.</source><translation>Refresh source packages of the selected PPA.</translation></message>
+<message><source>Vorherige Ergebnisseite laden.</source><translation>Load the previous results page.</translation></message>
+<message><source>Nächste Ergebnisseite laden, falls verfügbar.</source><translation>Load the next results page if available.</translation></message>
+<message><source>Binär-Builds der gewählten PPA mit den eingestellten Filtern laden.</source><translation>Load binary builds of the selected PPA using the chosen filters.</translation></message>
+<message><source>Exakten Paketnamen eingeben; Enter startet die gefilterte Abfrage.</source><translation>Enter the exact package name; Enter starts the filtered query.</translation></message>
+<message><source>Build-Zustand filtern, z. B. Failed to build oder Dependency wait.</source><translation>Filter build state, e.g. Failed to build or Dependency wait.</translation></message>
+<message><source>Publikationsstatus filtern; ein erfolgreicher Build ist noch keine Veröffentlichung.</source><translation>Filter publication status; a successful build is not yet a publication.</translation></message>
+<message><source>Die Repository-Auswahl innerhalb des aktuellen Anbieters wechseln.</source><translation>Switch the repository selection within the current provider.</translation></message>
+<message><source>Eigentümer öffentlicher Repositories; unabhängig vom verbundenen GitHub-Konto.</source><translation>Owner of public repositories; independent of the connected GitHub account.</translation></message>
+<message><source>Nur die aktuell geladene Seite durchsuchen, keine globale Serversuche.</source><translation>Search only the currently loaded page, not the entire server.</translation></message>
+<message><source>Exakten Launchpad-Projektnamen eingeben, nicht den GitHub-Repository-Namen.</source><translation>Enter the exact Launchpad project name, not the GitHub repository name.</translation></message>
+<message><source>Bisherige Recipe-Builds des gewählten Rezepts anzeigen.</source><translation>Show previous recipe builds for the selected recipe.</translation></message>
+<message><source>Rezept, Import, GitHub-Quelle und Build-Referenzen nachvollziehen.</source><translation>Trace the recipe, import, GitHub source and build references.</translation></message>
+<message><source>Die ausgewählte Projektkette erneut über die APIs prüfen.</source><translation>Recheck the selected project chain through the APIs.</translation></message>
+<message><source>Rezepttext und Daily-Ziel-PPA des ausgewählten Rezepts ansehen oder bearbeiten.</source><translation>View or edit the selected recipe text and daily target PPA.</translation></message>
+<message><source>Automatische Daily-Builds, Beschreibung und Ubuntu-Serien konfigurieren.</source><translation>Configure automatic daily builds, description and Ubuntu series.</translation></message>
+<message><source>Ein neues Launchpad-Rezept mit eigenem Rezepttext und Ziel anlegen.</source><translation>Create a new Launchpad recipe with its own text and target.</translation></message>
+<message><source>Einen Recipe-Build für ein ausgewähltes Ziel und eine Serie anfordern.</source><translation>Request a recipe build for a selected target and series.</translation></message>
+<message><source>Quellpaket und optional Binärpakete in eine andere PPA oder Serie kopieren.</source><translation>Copy a source package and optionally binaries to another PPA or series.</translation></message>
+<message><source>Bereits angeforderte Paketkopien und ihren bestätigten Status ansehen.</source><translation>View previously requested package copies and their confirmed status.</translation></message>
+<message><source>Quell- und Zielveröffentlichungen vergleichen, ohne Pakete zu kopieren.</source><translation>Compare source and target publications without copying packages.</translation></message>
+<message><source>Von der exakten Quellpublikation zu ihren Binär-Builds und Binärpublikationen wechseln.</source><translation>Switch from the exact source publication to its binary builds and publications.</translation></message>
+<message><source>Zur ursprünglichen Quellpaketseite zurückkehren.</source><translation>Return to the original source package page.</translation></message>
+<message><source>Die ausgewählte Paketkette erneut abfragen.</source><translation>Refresh the selected package chain.</translation></message>
+<message><source>Paketveröffentlichung nach ausdrücklicher Bestätigung aus der ausgewählten PPA entfernen.</source><translation>Remove the package publication from the selected PPA after explicit confirmation.</translation></message>
+<message><source>Binärpublikationen der gewählten PPA mit den aktuellen Filtern laden.</source><translation>Load binary publications for the selected PPA using current filters.</translation></message>
+<message><source>Den Remote-Status des ausgewählten Kopierauftrags erneut prüfen; keine neue Kopie auslösen.</source><translation>Recheck the selected copy request's remote state; do not trigger another copy.</translation></message>
+<message><source>Erwartete, veröffentlichte und noch fehlende Binärpakete eines Kopierauftrags ansehen.</source><translation>View expected, published and missing binaries for a copy request.</translation></message>
+<message><source>Intervall der automatischen lesenden Kopierstatusprüfung einstellen.</source><translation>Set the interval for automatic read-only copy status checks.</translation></message>
+<message><source>Build-Log als Textvorschau öffnen; vollständiger Export ist im Log-Fenster möglich.</source><translation>Open a build log preview; full export is available in the log window.</translation></message>
+<message><source>URL des ausgewählten Build-Logs in die Zwischenablage kopieren.</source><translation>Copy the selected build log URL to the clipboard.</translation></message>
+<message><source>Details und verfügbare Aktionen des ausgewählten Builds öffnen.</source><translation>Open details and available actions for the selected build.</translation></message>
+<message><source>Die aktuelle Build-Ansicht erneut abfragen.</source><translation>Refresh the current build view.</translation></message>
+<message><source>Intervall der automatischen lesenden Build-Statusprüfung einstellen.</source><translation>Set the interval for automatic read-only build status checks.</translation></message>
+<message><source>Repositories des ausgewählten Launchpad-Projekts öffnen.</source><translation>Open repositories for the selected Launchpad project.</translation></message>
+<message><source>Branches und ihre aktuellen HEAD-Commits anzeigen; kein historischer Build-Nachweis.</source><translation>Show branches and current HEAD commits; not historical build evidence.</translation></message>
+<message><source>Workflows, Runs, Jobs und Logs des ausgewählten GitHub-Repositories öffnen.</source><translation>Open workflows, runs, jobs and logs of the selected GitHub repository.</translation></message>
+<message><source>Jobs eines früheren Ausführungsversuchs des ausgewählten Runs anzeigen.</source><translation>Show jobs of an earlier attempt of the selected run.</translation></message>
+<message><source>Eine Ebene innerhalb der GitHub-Actions-Ansicht zurückgehen.</source><translation>Go back one level in the GitHub Actions view.</translation></message>
+<message><source>Die aktuelle Actions-Seite erneut laden.</source><translation>Refresh the current Actions page.</translation></message>
+<message><source>Einzelne Schritte und ihre Ergebnisse im ausgewählten Job anzeigen.</source><translation>Show individual steps and results of the selected job.</translation></message>
+<message><source>Job-Log öffnen; bei Bedarf vollständig als Datei exportieren.</source><translation>Open job log; export the complete file if needed.</translation></message>
+<message><source>Nur die Beschreibung des ausgewählten GitHub-Repositories bearbeiten.</source><translation>Edit only the description of the selected GitHub repository.</translation></message>
+<message><source>Ein neues GitHub-Repository mit explizit gewählter Sichtbarkeit erstellen.</source><translation>Create a new GitHub repository with explicitly chosen visibility.</translation></message>
+<message><source>GitHub mit einem lokal gespeicherten Personal Access Token verbinden.</source><translation>Connect GitHub using a locally stored personal access token.</translation></message>
+<message><source>Den lokal gespeicherten GitHub-Zugang entfernen; keine serverseitige Widerrufung.</source><translation>Remove locally stored GitHub access; no server-side revocation.</translation></message>
+<message><source>Importquelle, Review-Status und letzten erfolgreichen Import prüfen.</source><translation>Inspect import source, review status and latest successful import.</translation></message>
+<message><source>Assoziierte Rezepte des Launchpad-Repositories öffnen; GitHub-Zuordnung prüfen.</source><translation>Open associated recipes for the Launchpad repository; verify the GitHub association.</translation></message>
+<message><source>Gemerkten Launchpad-Pfad ändern oder lokale Zuordnung vergessen.</source><translation>Change the remembered Launchpad path or forget the local association.</translation></message>
+<message><source>Aufgelösten Launchpad-Pfad lokal merken; der Importbefund wird nicht gespeichert.</source><translation>Remember the resolved Launchpad path locally; import evidence is not stored.</translation></message>
+<message><source>Projektkette des ausgewählten assoziierten Rezepts anzeigen.</source><translation>Show the selected associated recipe's project chain.</translation></message>
+<message><source>Zur vorherigen Repository- oder Rezeptseite zurückkehren.</source><translation>Return to the previous repository or recipe page.</translation></message>
+<message><source>Die aktuell ausgewählte Repository- oder Rezeptansicht neu laden.</source><translation>Refresh the selected repository or recipe view.</translation></message>
+<message><source>Ein Launchpad-Git-Repository über seinen exakten Pfad öffnen.</source><translation>Open a Launchpad Git repository by its exact path.</translation></message>
+<message><source>Öffentlichen Git-Import in einem vorhandenen Launchpad-Projekt erstellen.</source><translation>Create a public Git import in an existing Launchpad project.</translation></message>
+<message><source>GitHub-Eigentümer; für die Erstellung muss der gespeicherte Zugang dazu gehören.</source><translation>GitHub owner; creation requires stored access belonging to this owner.</translation></message>
+<message><source>Name des GitHub-Repositories, ohne Eigentümer oder URL.</source><translation>GitHub repository name, without owner or URL.</translation></message>
+<message><source>Name eines vorhandenen Launchpad-Projekts.</source><translation>Name of an existing Launchpad project.</translation></message>
+<message><source>Name des Git-Imports in diesem Launchpad-Projekt.</source><translation>Name of the Git import in this Launchpad project.</translation></message>
+<message><source>Name des Build-Rezepts im ausgewählten Launchpad-Konto.</source><translation>Name of the build recipe in the selected Launchpad account.</translation></message>
+<message><source>Beschreibung für neu erstellte Ressourcen; vorhandene bleiben unverändert.</source><translation>Description for newly created resources; existing resources remain unchanged.</translation></message>
+<message><source>Vorhandene Ressourcen sowie verfügbare PPAs und Ubuntu-Serien lesend prüfen.</source><translation>Inspect existing resources and available PPAs and Ubuntu series without changing them.</translation></message>
+<message><source>Erstellt ausdrücklich ein öffentliches GitHub-Repository mit README.</source><translation>Explicitly creates a public GitHub repository with README.</translation></message>
+<message><source>Erstellt einen Import aus der bestätigten öffentlichen GitHub-Quelle.</source><translation>Creates an import from the confirmed public GitHub source.</translation></message>
+<message><source>Ziel-PPA für das Rezept auswählen; Daily-Builds bleiben zunächst aus.</source><translation>Select the recipe's target PPA; daily builds remain disabled initially.</translation></message>
+<message><source>Gewünschte Ubuntu-Serien des neuen Rezepts auswählen.</source><translation>Select the desired Ubuntu series for the new recipe.</translation></message>
+<message><source>Setzt eine einfache editierbare Rezeptvorlage ein und ersetzt den bisherigen Editorinhalt.</source><translation>Inserts a simple editable recipe template and replaces the current editor contents.</translation></message>
+<message><source>Vollständiger Rezepttext; Packaging, Branch und Versionsmuster vor dem Erstellen prüfen.</source><translation>Complete recipe text; check packaging, branch and version pattern before creation.</translation></message>
+<message><source>Erstellt das Rezept ohne Daily-Builds und ohne expliziten Build-Auftrag.</source><translation>Creates the recipe without daily builds or an explicit build request.</translation></message>
+<message><source>Rezeptliste erneut laden.</source><translation>Refresh the recipe list.</translation></message>
+<message><source>Zurück zur allgemeinen Rezeptliste.</source><translation>Return to the general recipe list.</translation></message>
+<message><source>Zur Repository-Liste zurückkehren.</source><translation>Return to the repository list.</translation></message>
+<message><source>Aktuelle Git-Repository-Auswahl laden.</source><translation>Load the current Git repository selection.</translation></message>
+<message><source>Runs des ausgewählten Workflows anzeigen.</source><translation>Show runs of the selected workflow.</translation></message>
+<message><source>Jobs des ausgewählten Run-Versuchs anzeigen.</source><translation>Show jobs of the selected run attempt.</translation></message>
+<message><source>Workflow mit explizitem Branch oder Tag und optionalen Inputs starten.</source><translation>Start workflow with an explicit branch or tag and optional inputs.</translation></message>
+<message><source>Fehlgeschlagene Jobs erneut ausführen oder laufenden Run nach Bestätigung abbrechen.</source><translation>Rerun failed jobs or cancel a running run after confirmation.</translation></message>
+<message><source>Binärpublikationen der ausgewählten Quellpublikation anzeigen.</source><translation>Show binary publications for the selected source publication.</translation></message>
+<message><source>Zugehörige Binär-Builds anzeigen.</source><translation>Show associated binary builds.</translation></message>
 </context>
 </TS>

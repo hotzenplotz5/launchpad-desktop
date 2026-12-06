@@ -1051,6 +1051,12 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 
 ### LPD.8a – Deutsch und Englisch
 
+- 0.1.49: PPA-Verwaltungsdialoge, Mehrfachkopie und Projektassistent
+  sowie zentrale statische und kontextabhängige Hilfetexte übersetzt.
+  Platzhalter für Konto, Name, Anzahl und Ziel getrennt von Remote-Werten.
+  Katalogabdeckung und Qt-Test erweitert; weitere Hauptfenster-Dialoge,
+  dynamische Status-/Fehlertexte und Live-Abnahme bleiben offen.
+
 - 0.1.46: gespeicherte Sprache System/Deutsch/Englisch (Vorschau),
   Qt-TS-Katalog und QM-Compiler im bestehenden Windows-Build. Erste
   Hauptnavigation, Einstellungen, Aktionsbeschriftungen und Tabellenköpfe

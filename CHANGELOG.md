@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.49
+
+- Englische Vorschau um PPA-Dialoge, Architekturen und Abhängigkeiten, Mehrfachkopien, Projektassistent und zentrale Hilfetexte erweitert.
+- Unveränderte Remote-Ziele und Statuswerte; Bestätigungstexte und Auswahlbeschriftungen separat übersetzt.
+
 ## 0.1.48
 
 - Reproduzierbarer privater Ubuntu-24.04-amd64-Testbuild als .deb mit Desktop-Starter und App-Icon.

@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.48 – Ubuntu-Testpaket und plattformübergreifender Credential-Store.
+Aktueller Entwicklungsstand: 0.1.49 – Erweiterte englische UI-Vorschau und Ubuntu-Testpaket.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)

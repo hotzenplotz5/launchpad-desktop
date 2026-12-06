@@ -710,6 +710,14 @@ Leserechten, keine Pflicht-Gates; reale GNOME-/Wayland- und OAuth-Abnahme
 bleibt separat. Windows-Packaging unverändert. Quellen: Qt Linux
 Requirements und https://pyinstaller.org/en/stable/usage.html.
 
+### Erweiterte UI-Übersetzung (0.1.49)
+
+PPA-Dialoge, Mehrfachkopie und Projektassistent nutzen denselben QTranslator.
+Fachliche Schlüssel, Auswahl-UserRole, Rezepttexte und API-Statuswerte
+werden nicht übersetzt. Zentrale Tooltips bleiben über set_help() Owner.
+Qt-Katalogtests prüfen Hilfetexte und formatierte Mengen. Weitere dynamische
+Hauptfenster-Dialoge und Fehler bleiben als Vorschau gekennzeichnet.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

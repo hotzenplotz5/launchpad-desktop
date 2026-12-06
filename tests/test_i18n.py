@@ -6,7 +6,7 @@ from unittest import TestCase, skipIf
 from xml.etree import ElementTree
 
 from launchpad_desktop.i18n import language_preference, resolved_language, tr
-from launchpad_desktop.ui_help import NAV_HELP, GIT_SCOPES
+from launchpad_desktop.ui_help import NAV_HELP, GIT_SCOPES, MAIN_HELP, ASSISTANT_HELP, dynamic_help
 from scripts.compile_translations import SOURCE, compile_catalog
 
 try:
@@ -30,6 +30,11 @@ class LanguageTests(TestCase):
         for label, hint in NAV_HELP:
             self.assertIn(label, sources)
             self.assertIn(hint, sources)
+        for hint in (*MAIN_HELP.values(), *ASSISTANT_HELP.values()):
+            self.assertIn(hint, sources)
+        for mode in ('recipes', 'project_overview', 'github_branches', 'github_workflows', 'github_runs', 'source_chain_builds'):
+            for hint in dynamic_help(mode).values():
+                self.assertIn(hint, sources)
         for choices in GIT_SCOPES.values():
             for label, _ in choices:
                 self.assertIn(label, sources)
@@ -48,6 +53,8 @@ class LanguageTests(TestCase):
                 self.assertEqual(tr("PPA auswählen, um veröffentlichte Pakete zu laden."),
                                  "Select a PPA to load published packages.")
                 self.assertEqual(tr("vdr-plugin-mp3"), "vdr-plugin-mp3")
+                self.assertEqual(tr("Nur diese Abhängigkeit entfernen?"), "Remove only this dependency?")
+                self.assertEqual(tr("{count} Kopieraufträge senden").format(count=3), "Send 3 copy requests")
             finally:
                 app.removeTranslator(translator)
             self.assertEqual(tr("Rezepte"), "Rezepte")

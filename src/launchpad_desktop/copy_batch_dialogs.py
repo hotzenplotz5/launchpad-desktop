@@ -6,14 +6,15 @@ from PySide6.QtWidgets import (
 )
 
 from .copy_workflow import batch_requests
+from .i18n import tr
 
 
 def choose_batch(parent, source, publications, selected, choices):
     dialog = QDialog(parent)
-    dialog.setWindowTitle("Mehrere Pakete kopieren")
+    dialog.setWindowTitle(tr("Mehrere Pakete kopieren"))
     dialog.resize(850, 620)
     layout = QVBoxLayout(dialog)
-    label = QLabel("Quelle: " + source + " · Pakete der aktuell geladenen Seite")
+    label = QLabel(tr("Quelle: {source} · Pakete der aktuell geladenen Seite").format(source=source))
     label.setTextFormat(Qt.TextFormat.PlainText)
     layout.addWidget(label)
     listing = QListWidget()
@@ -25,7 +26,7 @@ def choose_batch(parent, source, publications, selected, choices):
     layout.addWidget(listing, 1)
     actions = QHBoxLayout()
     for caption, state in (("Alle auswählen", Qt.CheckState.Checked), ("Auswahl aufheben", Qt.CheckState.Unchecked)):
-        button = QPushButton(caption)
+        button = QPushButton(tr(caption))
         def select_all(checked=False, state=state):
             for i in range(listing.count()):
                 listing.item(i).setCheckState(state)
@@ -34,25 +35,25 @@ def choose_batch(parent, source, publications, selected, choices):
     layout.addLayout(actions)
     target = QComboBox()
     target.addItems([a for a in choices.archives if a != source])
-    layout.addWidget(QLabel("Ziel-PPA"))
+    layout.addWidget(QLabel(tr("Ziel-PPA")))
     layout.addWidget(target)
     series = QComboBox()
     preferred = publications[selected].series if 0 <= selected < len(publications) else publications[0].series
     series.addItems(list(dict.fromkeys((preferred, *(p.series for p in publications), *choices.series))))
-    layout.addWidget(QLabel("Gemeinsame Zielserie (Release)"))
+    layout.addWidget(QLabel(tr("Gemeinsame Zielserie (Release)")))
     layout.addWidget(series)
-    binaries = QCheckBox("Bereits gebaute Binärpakete mitkopieren")
-    binaries.setToolTip("Nur für kompatible Zielserien und Architekturen verwenden.")
+    binaries = QCheckBox(tr("Bereits gebaute Binärpakete mitkopieren"))
+    binaries.setToolTip(tr("Nur für kompatible Zielserien und Architekturen verwenden."))
     layout.addWidget(binaries)
-    notice = QLabel("Die Aufträge werden einzeln verarbeitet; sie sind keine atomare Transaktion. "
-                    "Die Quelle bleibt unverändert. Veröffentlichung und Binärstatus werden separat geprüft.")
+    notice = QLabel(tr("Die Aufträge werden einzeln verarbeitet; sie sind keine atomare Transaktion. "
+                       "Die Quelle bleibt unverändert. Veröffentlichung und Binärstatus werden separat geprüft."))
     notice.setWordWrap(True)
     layout.addWidget(notice)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-    submit = buttons.addButton("Kopieraufträge senden", QDialogButtonBox.ButtonRole.AcceptRole)
+    submit = buttons.addButton(tr("Kopieraufträge senden"), QDialogButtonBox.ButtonRole.AcceptRole)
     def update(*_):
         count = sum(listing.item(i).checkState() == Qt.CheckState.Checked for i in range(listing.count()))
-        submit.setText(f"{count} Kopieraufträge senden")
+        submit.setText(tr("{count} Kopieraufträge senden").format(count=count))
         submit.setEnabled(bool(count and target.currentText() and series.currentText()))
     listing.itemChanged.connect(update)
     target.currentTextChanged.connect(update)
@@ -79,17 +80,17 @@ def show_batch_report(parent, outcomes):
         "error": "Vorgang fehlgeschlagen oder unbestätigt – Status prüfen",
     }
     dialog = QDialog(parent)
-    dialog.setWindowTitle("Ergebnis der Paket-Kopieraufträge")
+    dialog.setWindowTitle(tr("Ergebnis der Paket-Kopieraufträge"))
     dialog.resize(850, 500)
     layout = QVBoxLayout(dialog)
-    layout.addWidget(QLabel(f"{len(outcomes)} ausgewertete Aufträge · keine pauschale Veröffentlichungsbestätigung"))
+    layout.addWidget(QLabel(tr("{count} ausgewertete Aufträge · keine pauschale Veröffentlichungsbestätigung").format(count=len(outcomes))))
     report = QPlainTextEdit()
     report.setReadOnly(True)
     lines = []
     for item in outcomes:
         r = item.request
         lines.append(f"{r.name} · {r.version}\n{r.source}/{r.from_series}/{r.from_pocket} → {r.target}/{r.to_series}/Release\n"
-                     + labels.get(item.state, item.state) + (f" · {item.note}" if item.note else ""))
+                     + (tr(labels[item.state]) if item.state in labels else item.state) + (f" · {item.note}" if item.note else ""))
     report.setPlainText("\n\n".join(lines))
     layout.addWidget(report, 1)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)

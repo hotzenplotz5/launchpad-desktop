@@ -36,6 +36,7 @@ def configure_android():
 
 
 def main():
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Material")
     app = QGuiApplication(sys.argv)
     app.setOrganizationName("Launchpad Mobile")
     app.setApplicationName("Launchpad Mobile")

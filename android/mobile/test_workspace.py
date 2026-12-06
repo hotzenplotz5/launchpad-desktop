@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QUrl
+from PySide6.QtGui import QImage
 
 from workspace import Workspace
 
@@ -14,7 +15,39 @@ class MobileWorkspaceTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.settings = QSettings(str(Path(self.directory.name) / "settings.ini"),
                                   QSettings.Format.IniFormat)
-        self.workspace = Workspace(self.settings)
+        self.workspace = Workspace(self.settings, Path(self.directory.name) / "logos")
+
+    def test_preferences_persist_without_workspace_change(self):
+        changes = []
+        self.workspace.changed.connect(lambda: changes.append(True))
+        self.workspace.setLanguage("de")
+        self.workspace.setTheme("dark")
+        self.workspace.setTheme("invalid")
+        reopened = Workspace(self.settings)
+        self.assertEqual((reopened.language, reopened.theme), ("de", "dark"))
+        self.assertEqual(changes, [])
+
+    def test_logo_is_copied_and_preserved_on_edit(self):
+        source = Path(self.directory.name) / "source.png"
+        image = QImage(512, 256, QImage.Format.Format_RGB32)
+        image.fill(0xff114422)
+        self.assertTrue(image.save(str(source)))
+        self.workspace.openWorkspace("example")
+        self.assertTrue(self.workspace.addProject("Logo", "", "", "", QUrl.fromLocalFile(str(source))))
+        item = self.workspace.selectedProject
+        stored = Path(item["icon"])
+        self.assertTrue(stored.is_file())
+        self.assertEqual(QImage(str(stored)).width(), 256)
+        source.unlink()
+        self.assertTrue(self.workspace.editProject(item["id"], "Renamed", "", "", ""))
+        self.assertEqual(self.workspace.selectedProject["icon"], str(stored))
+        self.assertTrue(self.workspace.editProject(item["id"], "Renamed", "", "", "", QUrl(), True))
+        self.assertEqual(self.workspace.selectedProject["icon"], "")
+
+    def test_remote_logo_rejected(self):
+        self.workspace.openWorkspace("example")
+        self.assertFalse(self.workspace.addProject("Logo", "", "", "", QUrl("https://example.com/image.png")))
+        self.assertEqual(self.workspace.projects, [])
 
     def test_create_requires_explicit_workspace(self):
         self.assertFalse(self.workspace.addProject("Example", "", "", ""))

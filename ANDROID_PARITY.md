@@ -5,11 +5,11 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Function | Android status | Remaining work / evidence |
 |---|---|---|
 | Shared Python core | Implemented | Extend existing adapters, no duplicate API |
-| Projects add/edit/sort/remove | Implemented | Logo picker and full device interaction test pending |
+| Projects add/edit/sort/remove | Implemented | Logo picker with app-private PNG copy implemented; device content URI interaction pending |
 | Project selection/account separation | Implemented | Device interaction test pending |
 | GitHub PAT / private and shared repos | Implemented | Real login/device verification pending |
 | Launchpad OAuth system browser | Implemented | Real OAuth/device verification pending |
-| Android Keystore / restore / logout | Implemented candidate | JNI compilation, actual encryption roundtrip and real restore pending |
+| Android Keystore / restore / logout | Implemented | Host + ARM64/x86_64 APK + native emulator Keystore probe green (47664092730); real account login, restart and restore verification pending |
 | GitHub repos / branches / workflows / runs / jobs / logs | Implemented | Full device navigation pending |
 | Launchpad account PPAs / recipes / projects / repositories | Implemented | Host and device regression pending for this slice |
 | PPA source/binary lists, dashboard, details, architecture read | Implemented | Filter parity and device tests pending |
@@ -22,8 +22,8 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Workflow dispatch/cancel/rerun failed jobs | Implemented | Device verification; mocked command routing only |
 | GitHub repository create/description/archive/restore; GitHub and Launchpad delete | Implemented | Shared permission/identity checks and multi-step deletion confirmation; device verification pending |
 | Project assistant: inspect, repository/project/import/recipe/build steps | Implemented | Full guided-device flow and template options pending |
-| Persistent theme and full localization | Partial | Complete translated labels and appearance |
-| Pull to refresh, optimized large lists | Partial | Refresh button and paging exist; gesture and virtualization pending |
+| Persistent theme and full localization | Partial | Persistent system/light/dark and German/English switching implemented; complete translated core labels and device review pending |
+| Pull to refresh, optimized large lists | Partial | Refresh button, paging and pull gesture implemented; device gesture and list virtualization pending |
 | Background notifications, updates, lifecycle | Missing | Android implementation and tests |
 | Release/signing/documentation | Pending | No publication authorized |
 

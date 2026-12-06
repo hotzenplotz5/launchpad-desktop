@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Controls.Material
+import QtQuick.Dialogs
 
 ApplicationWindow {
     id: root
@@ -8,7 +10,9 @@ ApplicationWindow {
     height: 800
     visible: true
     title: "Launchpad Mobile"
-    property bool german: Qt.locale().name.startsWith("de")
+    property bool german: workspace.language === "de"
+    Material.theme: workspace.theme === "dark" ? Material.Dark : workspace.theme === "light" ? Material.Light : Material.System
+    property bool pullArmed: false
     property int page: 0
     property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
@@ -74,16 +78,37 @@ ApplicationWindow {
                 Layout.fillWidth: true
             }
             ToolButton {
+                text: workspace.theme === "dark" ? "☾" : workspace.theme === "light" ? "☀" : "◐"
+                Accessible.name: root.tr("Change appearance", "Darstellung wechseln")
+                onClicked: workspace.setTheme(workspace.theme === "system" ? "light" : workspace.theme === "light" ? "dark" : "system")
+            }
+            ToolButton {
                 text: root.german ? "DE" : "EN"
-                onClicked: root.german = !root.german
+                onClicked: workspace.setLanguage(root.german ? "en" : "de")
                 Accessible.name: root.tr("Change language", "Sprache ändern")
             }
         }
     }
 
     ScrollView {
+        id: mainScroll
         anchors.fill: parent
         contentWidth: availableWidth
+        Component.onCompleted: contentItem.boundsBehavior = Flickable.DragOverBounds
+        Connections {
+            target: mainScroll.contentItem
+            function onVerticalOvershootChanged() {
+                if (target.dragging && root.page === 2)
+                    root.pullArmed = target.verticalOvershoot < -72
+            }
+            function onDraggingChanged() {
+                if (!target.dragging) {
+                    if (root.pullArmed && root.page === 2 && !remote.busy && !remote.commandBusy)
+                        remote.refresh()
+                    root.pullArmed = false
+                }
+            }
+        }
         ColumnLayout {
             width: parent.width
             spacing: 16
@@ -284,6 +309,10 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.minimumHeight: 88
                             text: modelData.name + "\n" + modelData.resourceCount + " " + root.tr("resources", "Ressourcen")
+                            icon.source: modelData.logo
+                            icon.width: 40
+                            icon.height: 40
+                            icon.color: "transparent"
                             highlighted: modelData.selected
                             onClicked: {
                                 if (workspace.selectProject(modelData.id))
@@ -812,6 +841,9 @@ ApplicationWindow {
         id: editor
         property string editingId: ""
         property string targetAccount: ""
+        property url pendingLogo: ""
+        property bool clearLogo: false
+        property string originalLogo: ""
         title: editingId ? root.tr("Edit project", "Projekt bearbeiten") : root.tr("New project", "Neues Projekt")
         modal: true
         anchors.centerIn: parent
@@ -820,6 +852,9 @@ ApplicationWindow {
         onOpened: {
             targetAccount = workspace.account
             const p = editingId ? workspace.selectedProject : {}
+            pendingLogo = ""
+            clearLogo = false
+            originalLogo = p.logo || ""
             projectName.text = p.name || ""
             repos.text = p.repositories || ""
             lpProjects.text = p.projects || ""
@@ -830,6 +865,26 @@ ApplicationWindow {
                 id: projectName
                 Layout.fillWidth: true
                 placeholderText: root.tr("Project name", "Projektname")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Image {
+                    source: editor.pendingLogo.toString() !== "" ? editor.pendingLogo : editor.clearLogo ? "" : editor.originalLogo
+                    visible: source.toString() !== ""
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 48
+                    sourceSize.width: 128
+                    sourceSize.height: 128
+                    fillMode: Image.PreserveAspectFit
+                }
+                Button {
+                    text: root.tr("Choose logo", "Logo auswählen")
+                    onClicked: logoPicker.open()
+                }
+                Button {
+                    text: root.tr("Remove logo", "Logo entfernen")
+                    onClicked: { editor.pendingLogo = ""; editor.clearLogo = true }
+                }
             }
             Label { text: root.tr("One resource per line", "Eine Ressource pro Zeile") }
             TextArea {
@@ -862,12 +917,19 @@ ApplicationWindow {
                 onClicked: {
                     if (editor.targetAccount !== workspace.account) { editor.close(); return }
                     const ok = editor.editingId
-                        ? workspace.editProject(editor.editingId, projectName.text, repos.text, lpProjects.text, ppas.text)
-                        : workspace.addProject(projectName.text, repos.text, lpProjects.text, ppas.text)
+                        ? workspace.editProject(editor.editingId, projectName.text, repos.text, lpProjects.text, ppas.text, editor.pendingLogo, editor.clearLogo)
+                        : workspace.addProject(projectName.text, repos.text, lpProjects.text, ppas.text, editor.pendingLogo)
                     if (ok) editor.close()
                 }
             }
         }
+    }
+    FileDialog {
+        id: logoPicker
+        title: root.tr("Choose project logo", "Projektlogo auswählen")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [root.tr("Images", "Bilder") + " (*.png *.jpg *.jpeg *.webp *.ico)"]
+        onAccepted: { editor.pendingLogo = selectedFile; editor.clearLogo = false }
     }
     Dialog {
         id: removeDialog

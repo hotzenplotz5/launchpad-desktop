@@ -557,6 +557,17 @@ keine Hintergrundserver. Ergebnis getrennt von Ansichts-/OAuth-Status;
 keine ungefragte Installation. Browser-Download bewusst als erster
 Slice; integrierter Installer und Signaturprüfung noch offen.
 
+### Integrierter Update-Download (0.1.33)
+
+update_download.py prüft Run/Artefakte erneut, lädt das Ready-Manifest
+über die dokumentierte REST-Download-Route, prüft Manifest- und EXE-
+SHA-256 sowie Quellstand und Plattform. Begrenztes Streaming, keine
+Pfadübernahme aus ZIPs, keine Token-Weitergabe bei Redirects.
+Windows-Internetmarkierung und normale Shell-Ausführung erhalten
+Betriebssystemschutz. UI-Download im bestehenden Worker, gesonderter
+expliziter Installationsklick, regulärer App-Exit. Kein automatischer
+Neustart oder behauptete Authenticode-Signatur. Windows-Live offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

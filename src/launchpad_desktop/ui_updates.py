@@ -1,5 +1,9 @@
 """Non-blocking update notice using the existing single I/O worker."""
 from datetime import datetime, timezone
+import os
+from pathlib import Path
+import shutil
+import tempfile
 import platform
 import struct
 import sys
@@ -7,7 +11,7 @@ import time
 
 from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QMenu, QPushButton
+from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QMessageBox
 
 from . import __version__
 from .updates import check_due
@@ -18,6 +22,7 @@ class UpdateIntegration:
     def __init__(self, window, settings):
         self.window, self.settings = window, settings
         self.available = None
+        self.downloaded = None
         self.manual_pending = False
         self.manual_running = False
         self.button = QPushButton("Updates")
@@ -28,7 +33,11 @@ class UpdateIntegration:
         self.auto.setCheckable(True)
         self.auto.setChecked(settings.value("updates/automatic", True, type=bool))
         self.auto.toggled.connect(lambda checked: settings.setValue("updates/automatic", checked))
-        self.download = self.menu.addAction("Installer herunterladen", self.open_download)
+        self.integrated = self.menu.addAction("Update herunterladen und prüfen", self.start_download)
+        self.integrated.setEnabled(False)
+        self.install = self.menu.addAction("Geprüftes Update installieren …", self.install_download)
+        self.install.setEnabled(False)
+        self.download = self.menu.addAction("Installer im Browser herunterladen", self.open_download)
         self.download.setEnabled(False)
         self.details = self.menu.addAction("Build und Änderungen ansehen", self.open_run)
         self.details.setEnabled(False)
@@ -90,6 +99,7 @@ class UpdateIntegration:
             return
         self.available = update
         self.download.setEnabled(update is not None)
+        self.integrated.setEnabled(update is not None)
         self.details.setEnabled(update is not None)
         if update is None:
             self.button.setText("Updates")
@@ -112,6 +122,7 @@ class UpdateIntegration:
         self.available = None
         self.button.setText("Updates")
         self.download.setEnabled(False)
+        self.integrated.setEnabled(False)
         self.details.setEnabled(False)
         self.window.status.setText("Update nicht mehr verfügbar. Erneut nach Updates suchen.")
         return None
@@ -125,3 +136,83 @@ class UpdateIntegration:
         update = self.current()
         if update is not None:
             QDesktopServices.openUrl(QUrl(update.run_url))
+
+    def start_download(self):
+        w = self.window
+        update = self.current()
+        if update is None:
+            return
+        if w.job is not None or w.pending is not None or w.pending_account is not None:
+            w.status.setText("Bitte laufenden Auftrag abschließen; dann Update herunterladen.")
+            return
+        owner = self.owner()
+        if not owner:
+            w.status.setText("Für private Updates zuerst GitHub verbinden.")
+            return
+        if QMessageBox.question(w, "Update herunterladen",
+                                f"Version {update.version} aus dem privaten GitHub-Build herunterladen und prüfen? "
+                                "Es wird noch nichts installiert.") != QMessageBox.StandardButton.Yes:
+            return
+        # The modal confirmation may have allowed an unrelated timer to start.
+        if w.job is not None or w.pending is not None or w.pending_account is not None:
+            w.status.setText("Bitte laufenden Auftrag abschließen; dann Update herunterladen.")
+            return
+        directory = Path(tempfile.gettempdir()) / "LaunchpadDesktop-updates"
+        w.pending = (w.generation, w.active_account, (owner, update, directory), 0,
+                     "updates_download", "", "")
+        self.integrated.setEnabled(False)
+        w.start_pending()
+        w.status.setText("Update wird heruntergeladen und geprüft …")
+
+    def discard_download(self, downloaded):
+        shutil.rmtree(downloaded.path.parent, ignore_errors=True)
+
+    def receive_download(self, result):
+        downloaded, error = result
+        if error:
+            self.window.status.setText(error + " · Browser-Download bleibt verfügbar.")
+            return
+        if self.downloaded is not None:
+            self.discard_download(self.downloaded)
+        self.downloaded = downloaded
+        self.install.setEnabled(True)
+        self.button.setText("Update " + downloaded.version + " bereit")
+        self.window.status.setText("Installer SHA-256 geprüft. Im Menü Updates Installation auswählen.")
+
+    def download_finished(self):
+        self.integrated.setEnabled(self.available is not None)
+
+    def install_download(self):
+        w = self.window
+        downloaded = self.downloaded
+        if downloaded is None:
+            return
+        if w.job is not None or w.pending is not None or w.pending_account is not None or w.write_in_progress():
+            w.status.setText("Bitte laufenden Auftrag abschließen; dann Update installieren.")
+            return
+        if QMessageBox.question(w, "Update installieren",
+                                f"Version {downloaded.version} installieren? Launchpad Desktop wird beendet. "
+                                "Der Testinstaller ist unsigniert; Windows-Sicherheitsprüfungen bleiben aktiv. "
+                                "Nach dem Setup Launchpad Desktop erneut starten.") != QMessageBox.StandardButton.Yes:
+            return
+        if w.job is not None or w.pending is not None or w.pending_account is not None:
+            w.status.setText("Bitte laufenden Auftrag abschließen; dann Update installieren.")
+            return
+        try:
+            from .update_download import verify_file
+            verify_file(downloaded.path, downloaded.sha256)
+            os.startfile(str(downloaded.path))
+        except (OSError, ValueError) as exc:
+            w.status.setText("Installer konnte nicht gestartet werden: " + type(exc).__name__)
+            return
+        # Leave the installer file for the running setup, close through the regular lifecycle.
+        self.downloaded = None
+        self.install.setEnabled(False)
+        w.desktop.exit_requested = True
+        w.close()
+
+    def close(self):
+        self.timer.stop()
+        if self.downloaded is not None:
+            self.discard_download(self.downloaded)
+            self.downloaded = None

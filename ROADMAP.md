@@ -993,6 +993,18 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 
 ### LPD.8d – Update-Funktion und Distribution
 
+- 0.1.32: CI-Run 47624812099 erfolgreich (Regression, Setup, installierter
+  Start und Ready-Manifest). Privater Live-Check noch offen.
+- 0.1.33: expliziter Download im bestehenden Worker; erneute Run-/Artefakt-
+  Identitätsprüfung, SHA-256 des Ready-Manifests, exakte Version/HEAD/
+  Plattform/Dateiname, SHA-256 der EXE und MZ-Header. Begrenztes Streaming,
+  keine freie ZIP-Extraktion, HTTPS-Redirect ohne Bearer-Weitergabe,
+  Windows-Zone.Identifier; kein Umgehen von Smart App Control. Separater
+  Installationsklick, normaler Windows-Shell-Start, normaler App-Exit,
+  manueller Neustart. Browser-Alternative bleibt. Vier neue Vertragstests,
+  CI und privater Live-Download/Upgrade noch offen. Signierung, automatischer
+  Neustart und Release Notes bleiben offen.
+
 - 0.1.32 (Teil LPD.8d.1): numerischer Versionsvergleich und begrenzte
   Artefaktsuche über bestehende GitHub-REST-/Credential-Integration,
   Actions: Read erforderlich. Nur neuer, nicht abgelaufener Setup-EXE

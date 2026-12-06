@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.32 – Private Versionsprüfung und Update-Hinweis.
+Aktueller Entwicklungsstand: 0.1.33 – Integrierter Download und geprüfter Installer-Start.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -483,6 +483,18 @@ und Setup selbst ausführen. In-App-Download/Signaturprüfung und
 automatischer Installer-/Neustartpfad bleiben LPD.8d.2.
 Verfügbarkeit auf 100 jüngste Artefakte begrenzt, maximal drei
 Run-Verifikationen. Live-Test mit privatem Token noch offen.
+
+## Integrierte Aktualisierung (0.1.33)
+
+Updates → Update herunterladen und prüfen, danach Geprüftes Update
+installieren. Die App prüft den konkreten GitHub-Run, das Ready-Manifest
+und die SHA-256-Prüfsumme der EXE. Download in temporären Ordner,
+unvollständige Downloads werden entfernt. Windows-Internetmarkierung
+bleibt erhalten. Unsignierter Testinstaller: keine vertrauenswürdige
+Herausgebersignatur; Windows kann weiterhin blockieren. Normaler
+Installer-Start und App-Ende erst auf ausdrückliche Bestätigung.
+Nach Setup erneut über das Startmenü starten. GitHub-Browser-Download
+bleibt verfügbar. CI und realer privater Download/Upgrade noch offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

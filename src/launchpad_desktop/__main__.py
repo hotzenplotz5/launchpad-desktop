@@ -79,6 +79,10 @@ class RefreshJob(QRunnable):
             elif self.mode == "updates_check":
                 from .updates import check_update_action
                 check_update_action(self.ppa, __version__, self.cancelled, publish)
+            elif self.mode == "updates_download":
+                from .update_download import download_action
+                owner, update, directory = self.ppa
+                download_action(owner, __version__, update, self.cancelled, directory, publish)
             elif self.mode == "sources":
                 fetch_sources(self.account, self.ppa, self.offset, self.cancelled, publish)
             else:
@@ -2139,6 +2143,13 @@ class MainWindow(QMainWindow):
     def on_result(self, generation, kind, data):
         if self.closing:
             return
+        if kind == "update_download":
+            if (self.job is not None and self.job.mode == "updates_download"
+                    and self.job.generation == generation and not self.job.cancelled.is_set()):
+                self.updates.receive_download(data)
+            elif data[0] is not None:
+                self.updates.discard_download(data[0])
+            return
         if kind == "update_check":
             if (self.job is not None and self.job.mode == "updates_check"
                     and self.job.generation == generation and not self.job.cancelled.is_set()):
@@ -2510,6 +2521,8 @@ class MainWindow(QMainWindow):
         if (self.job is not None and self.job.mode.startswith("project_assistant_")
                 and self.project_assistant_dialog is not None):
             self.project_assistant_dialog.busy(False)
+        if self.job is not None and self.job.mode == "updates_download":
+            self.updates.download_finished()
         self.job = None
         if self.closing:
             QTimer.singleShot(0, self.close)
@@ -2536,6 +2549,7 @@ class MainWindow(QMainWindow):
             event.ignore()
         else:
             self.desktop.close()
+            self.updates.close()
             event.accept()
             if self.desktop.exit_requested:
                 QTimer.singleShot(0, QApplication.instance().quit)

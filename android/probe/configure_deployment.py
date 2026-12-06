@@ -1,10 +1,57 @@
 """Configure the isolated Qt 6.11.3 evaluation toolchain, not desktop runtime."""
 from importlib.metadata import version
 from pathlib import Path
+import os
+import shutil
+import subprocess
 
 import PySide6
 
 P4A_COMMIT = "3762c88c56e3443efb8eba2a02a2604b680240fd"
+
+
+def replace_once(path, anchor, replacement):
+    source = path.read_text(encoding="utf-8")
+    if source.count(anchor) != 1:
+        raise RuntimeError("Unexpected upstream source: " + str(path.name))
+    path.write_text(source.replace(anchor, replacement), encoding="utf-8")
+
+
+def prepare_mobile_p4a(directory):
+    # Keep the working 3.11 pin. Backport only the Qt JNI bridge from
+    # upstream PRs 3308 (merged) and 3403 (open), in the isolated CI checkout.
+    subprocess.run(["git", "init", str(directory)], check=True)
+    subprocess.run(["git", "-C", str(directory), "fetch", "--depth=1",
+                    "https://github.com/kivy/python-for-android.git", P4A_COMMIT], check=True)
+    subprocess.run(["git", "-C", str(directory), "checkout", "--detach", "FETCH_HEAD"], check=True)
+    actual = subprocess.check_output(["git", "-C", str(directory), "rev-parse", "HEAD"], text=True).strip()
+    if actual != P4A_COMMIT:
+        raise RuntimeError("Unexpected p4a commit")
+    root = directory / "pythonforandroid"
+    bootstraps = root / "bootstraps"
+    relative = Path("build/jni/application/src")
+    qt = bootstraps / "qt" / relative
+    shutil.copyfile(bootstraps / "webview" / relative / "pyjniusjni.c", qt / "pyjniusjni.c")
+    replace_once(qt / "Android.mk", "LOCAL_SRC_FILES := start.c", "LOCAL_SRC_FILES := start.c pyjniusjni.c")
+    recipe = root / "recipes/pyjnius/__init__.py"
+    replace_once(recipe, "from os.path import join", "from os.path import exists, join")
+    replace_once(recipe, "        # Taken from CythonRecipe", """        generic_main_libs = (
+            join(self.ctx.bootstrap.build_dir, 'libs', arch.arch, 'libmain_{}.so'.format(arch.arch)),
+            join(self.ctx.bootstrap.build_dir, 'obj', 'local', arch.arch, 'libmain_{}.so'.format(arch.arch)),
+        )
+        if any(exists(lib) for lib in generic_main_libs):
+            env['PYJNIUS_ANDROID_LIBMAIN'] = 'main_{}'.format(arch.arch)
+
+        # Taken from CythonRecipe""")
+    replace_once(recipe, "            ' -L{}'.format(join(self.ctx.bootstrap.build_dir, 'obj', 'local',",
+                 "            ' -L{}'.format(join(self.ctx.bootstrap.build_dir, 'libs', arch.arch)) +\n"
+                 "            ' -L{}'.format(join(self.ctx.bootstrap.build_dir, 'obj', 'local',")
+    replace_once(recipe.with_name("genericndkbuild_jnienv_getter.patch"),
+                 "+        return ['main', 'log']",
+                 "+        return [getenv('PYJNIUS_ANDROID_LIBMAIN', 'main'), 'log']")
+    compile(recipe.read_text(encoding="utf-8"), str(recipe), "exec")
+    subprocess.run(["git", "-C", str(directory), "diff", "--check"], check=True)
+    print("Mobile-only p4a Qt JNI compatibility patch applied")
 
 
 def configure():
@@ -20,6 +67,11 @@ def configure():
     # Qt 6.11 Android Java bindings require a current Android platform.
     replacement += '\n        self.set_value("app", "android.api", "36")'
     replacement += '\n        self.set_value("app", "android.minapi", "28")'
+    mobile_p4a = os.environ.get("LPD_MOBILE_P4A")
+    if mobile_p4a:
+        directory = Path(mobile_p4a).resolve()
+        prepare_mobile_p4a(directory)
+        replacement += '\n' + f'        self.set_value("app", "p4a.source_dir", {str(directory)!r})'
     # The probe uses urllib, independently of Qt's inferred permissions.
     permission_anchor = '        permissions = ", ".join(permissions)'
     if source.count(permission_anchor) != 1:
@@ -39,6 +91,8 @@ def configure():
     requirements_anchor = '        self.set_value("app", "requirements", "python3,shiboken6,PySide6")'
     if updated.count(requirements_anchor) != 1:
         raise RuntimeError("Unexpected upstream requirements configuration")
+    if mobile_p4a:
+        requirements.append("pyjnius")
     target_requirements = ",".join(["python3", "shiboken6", "PySide6", *requirements])
     updated = updated.replace(
         requirements_anchor,

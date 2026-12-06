@@ -253,3 +253,17 @@ Run [47658354577](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs
 - Technische Evaluation und lesender APK/Emulator-Slice abgeschlossen;
   keine Aussage zu ARM64-Hardware, OAuth/Keystore oder produktiver UI.
 - Gemeinsamer Core wird in den nächsten Phasen ohne Kopie weiter genutzt.
+
+## AndroidKeyStore-Kandidat (Produkt-APK)
+
+Der vorhandene p4a-Pin 3762c88c verwendet PyJNIus 1.7.0; Qt baut
+libmain_<abi>.so aus start.c ohne WebView_AndroidGetJNIEnv. Der isolierte
+Produkt-Runner übernimmt den Linkerfix aus
+https://github.com/kivy/python-for-android/pull/3308 (gemerged 2026-05-02)
+und bindet die bereits im Pin vorhandene webview/pyjniusjni.c in Qt ein
+(analog https://github.com/kivy/python-for-android/pull/3403, noch offen).
+Kein Wechsel des Python-3.11-Pins und keine Änderung des Probe-Builds.
+Die bestehende Produkt-Emulatorprüfung erwartet den Keystore-Ready-Marker
+nach tatsächlichem KeyStore.getInstance/load, nicht bloßen Import.
+Vollständiger AES/GCM-Roundtrip, Prozessneustart mit echtem Token und
+Live-OAuth bleiben bis zum konkreten Nachweis offen.

@@ -103,14 +103,21 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: root.tr("Credentials are held in memory for this session only. Persistent Android Keystore support is not yet available.",
-                                  "Zugangsdaten bleiben nur für diese Sitzung im Arbeitsspeicher. Dauerhafte Android-Keystore-Speicherung ist noch nicht verfügbar.")
+                    text: mobileAuth.storeState === "ready"
+                          ? root.tr("Credentials encrypted by Android Keystore; stored sign-ins are verified again on startup.", "Zugangsdaten durch Android Keystore verschlüsselt; gespeicherte Anmeldungen werden beim Start erneut geprüft.")
+                          : mobileAuth.storeState === "checking"
+                          ? root.tr("Checking Android Keystore…", "Android Keystore wird geprüft…")
+                          : mobileAuth.storeState === "unavailable"
+                          ? root.tr("Android Keystore unavailable. Public views remain available.", "Android Keystore nicht verfügbar. Öffentliche Ansichten bleiben verfügbar.")
+                          : root.tr("Credentials are held in memory for this session only.", "Zugangsdaten bleiben nur für diese Sitzung im Arbeitsspeicher.")
                 }
                 Label { text: "GitHub: " + (mobileAuth.githubAccount || root.tr("Not signed in", "Nicht angemeldet")) }
                 TextField {
                     id: githubAccount
                     visible: mobileAuth.githubAccount === ""
                     Layout.fillWidth: true
+                    text: mobileAuth.githubStoredAccount
+                    readOnly: mobileAuth.githubStoredAccount !== ""
                     placeholderText: root.tr("GitHub account", "GitHub-Konto")
                 }
                 TextField {
@@ -136,7 +143,7 @@ ApplicationWindow {
                     onClicked: { if (remote.openMyRepositories()) { search.text = ""; root.remoteReturnPage = 3; root.page = 2 } }
                 }
                 Button {
-                    visible: mobileAuth.githubAccount !== ""
+                    visible: mobileAuth.githubStoredAccount !== ""
                     enabled: !mobileAuth.busy
                     text: root.tr("Sign out of GitHub", "GitHub abmelden")
                     onClicked: mobileAuth.logoutGithub()
@@ -153,9 +160,11 @@ ApplicationWindow {
                     onClicked: mobileAuth.loginLaunchpad()
                 }
                 Button {
-                    visible: mobileAuth.launchpadAccount !== ""
+                    visible: workspace.account !== ""
                     enabled: !mobileAuth.busy
-                    text: root.tr("Sign out of Launchpad", "Launchpad abmelden")
+                    text: mobileAuth.launchpadAccount
+                          ? root.tr("Sign out of Launchpad", "Launchpad abmelden")
+                          : root.tr("Forget saved Launchpad login", "Gespeicherte Launchpad-Anmeldung entfernen")
                     onClicked: mobileAuth.logoutLaunchpad()
                 }
                 BusyIndicator { running: mobileAuth.busy; visible: running }
@@ -298,8 +307,8 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: root.tr("Launchpad views remain public and read-only; GitHub supports session sign-in.",
-                                  "Launchpad-Ansichten bleiben öffentlich und lesend; GitHub unterstützt die Sitzungsanmeldung.")
+                    text: root.tr("Launchpad views remain public and read-only; GitHub supports signed-in reads.",
+                                  "Launchpad-Ansichten bleiben öffentlich und lesend; GitHub unterstützt angemeldete Lesezugriffe.")
                 }
             }
             ColumnLayout {

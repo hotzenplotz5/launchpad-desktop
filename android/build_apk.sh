@@ -6,7 +6,7 @@ arch="${2:?wheel architecture}"
 abi="${3:?APK ABI}"
 case "$variant" in
   probe) app=LaunchpadMobileEvaluation; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery"; files=(main.py Main.qml verified_https.py) ;;
-  mobile) app=LaunchpadMobile; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery github_actions recipe_admin operations auth"; files=(main.py Main.qml workspace.py remote_views.py mobile_auth.py) ;;
+  mobile) app=LaunchpadMobile; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery github_actions recipe_admin operations auth"; files=(main.py Main.qml workspace.py remote_views.py mobile_auth.py android_credentials.py) ;;
   *) exit 2 ;;
 esac
 case "$arch/$abi" in aarch64/arm64-v8a|x86_64/x86_64) ;; *) exit 2 ;; esac
@@ -20,7 +20,11 @@ source "$RUNNER_TEMP/android-venv/bin/activate"
 python -m pip install PySide6==6.11.3
 python -m pip install -r "$(python -c 'from pathlib import Path; import PySide6; print(Path(PySide6.__file__).parent / "scripts" / "requirements-android.txt")')"
 python -m pip install certifi==2026.11.20
-python "$repo/android/probe/configure_deployment.py"
+if [ "$variant" = mobile ]; then
+  LPD_MOBILE_P4A="$RUNNER_TEMP/p4a-mobile" python "$repo/android/probe/configure_deployment.py"
+else
+  python "$repo/android/probe/configure_deployment.py"
+fi
 mkdir -p "$wheels" "$stage/launchpad_desktop"
 for file in "${files[@]}"; do
   cp "$repo/android/$variant/$file" "$stage/"

@@ -10,6 +10,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from workspace import Workspace
 from remote_views import RemoteViews
 from mobile_auth import MobileAuth, SessionStore
+from android_credentials import AndroidCredentialStore
 from launchpad_desktop.auth import configure_credential_store
 
 
@@ -45,7 +46,12 @@ def main():
             return 1
     settings = QSettings()
     workspace = Workspace(settings)
-    store = SessionStore()
+    if QSysInfo.productType() == "android":
+        # p4a sets ANDROID_PRIVATE to Context.getFilesDir(). Keystore keys
+        # never leave Android; this private directory holds ciphertext only.
+        store = AndroidCredentialStore(Path(os.environ["ANDROID_PRIVATE"]) / "launchpad-credentials")
+    else:
+        store = SessionStore()
     configure_credential_store(lambda: store)
     auth = MobileAuth(workspace, store)
     remote = RemoteViews(workspace, auth=auth)
@@ -58,6 +64,7 @@ def main():
         return 1
     qInfo("LPD_AND_MOBILE_WORKSPACE_START_OK")
     print("LPD_AND_MOBILE_WORKSPACE_START_OK", flush=True)
+    QTimer.singleShot(0, auth.restore)
     if "--smoke" in sys.argv:
         QTimer.singleShot(100, app.quit)
     code = app.exec()

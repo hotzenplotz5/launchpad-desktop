@@ -2,6 +2,8 @@
 
 ## Launchpad Mobile (Entwicklung)
 
+- AndroidKeyStore-Integration als Produkt-Build-Kandidat: verschlüsselte kontogetrennte Credential-Dateien, erneute Identitätsprüfung nach Neustart und lokaler Logout. Android-Evidenz noch offen.
+
 - Lokale Projekte bearbeiten, sortieren und entfernen; stabile Identität und kontobezogene Auswahl bleiben erhalten. Keine Remote-Löschung.
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.

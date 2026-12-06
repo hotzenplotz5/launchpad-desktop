@@ -1403,3 +1403,15 @@ LPD.AND.3: Lokale Projektprofile bearbeiten, Reihenfolge ändern und nach
 expliziter Bestätigung lokal entfernen. Identität, vorhandenes Logo und
 Auswahl beim Editieren erhalten; keine Remote-Löschung. Konto-/Profilgrenzen
 und Persistenz mit zusätzlichen Vertragstests abgedeckt, CI noch offen.
+
+LPD.AND.4: Android-CredentialStore-Kandidat mit nicht exportierbaren
+AndroidKeyStore-AES-256-Schlüsseln, GCM/zufälliger IV, atomarer Ciphertext-
+Datei pro Dienst/Konto im privaten App-Verzeichnis. Gespeicherte Identitäten
+werden beim Start im Worker erneut verifiziert; Kontowechsel trennt die
+sichtbaren Modelle, expliziter Logout entfernt Schlüssel und Ciphertext.
+Keine Klartextablage; Host verwendet weiterhin nur den SessionStore.
+Produkt-APK erhält PyJNIus über isolierten Backport am bisherigen 3.11-Pin
+(Upstream #3308/#3403), Probe und Desktop bleiben unverändert. Host-Tests
+prüfen Dateivertrag/Isolation, der vorhandene Emulator-Smoke prüft zusätzlich
+das echte Öffnen des Keystore-Providers; AES-Roundtrip und Live-OAuth noch
+NOT_VERIFIED. Kein neues Release- oder Freigabegate.

@@ -872,3 +872,12 @@ Token-Austausch und Identitätsprüfung im Worker. GitHub-Akteur getrennt
 vom Ressourceneigentümer; bei Login/Logout Remote-Modelle verwerfen.
 Keystore, Login-Persistenz und authentifizierte Launchpad-Detailansichten
 sind nicht als abgeschlossen zu betrachten.
+
+Mobile Android-CredentialStore (Kandidat): AndroidKeyStore erzeugt pro
+Dienst/Konto nicht exportierbare AES-256-Schlüssel; Ciphertext mit GCM-Tag
+und zufälliger IV atomar in app-privaten Dateien, keine Klartextablage oder
+Secret-Werte in QSettings. QSettings enthält ausschließlich GitHub-Kontonamen
+für erneute Identitätsprüfung; Launchpad nutzt den gewählten Workspace.
+Host verwendet SessionStore, Desktop weiter die nativen Stores. Der
+Qt/JNI-Bridge-Backport betrifft ausschließlich den isolierten Produkt-Build;
+Android-Laufzeitnachweis, AES-Roundtrip und Live-Login stehen noch aus.

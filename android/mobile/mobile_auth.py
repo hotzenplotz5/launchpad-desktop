@@ -1,16 +1,17 @@
 """Mobile sign-in controller; shared core owns both provider protocols."""
 from threading import Event, RLock
 
-from PySide6.QtCore import QObject, Property, QThread, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Property, QThread, QUrl, Signal, Slot, qInfo
 from PySide6.QtGui import QDesktopServices
 
-from launchpad_desktop.auth import SERVICE, connect_account, forget_account
-from launchpad_desktop.git_discovery import connect_github, forget_github
+from launchpad_desktop.auth import SERVICE, CredentialStoreUnavailable, connect_account, forget_account
+from launchpad_desktop.git_discovery import GITHUB_SERVICE, _verified_token, connect_github, forget_github
 from launchpad_desktop.launchpad import Cancelled
 
 
 class SessionStore:
-    """Explicit interim memory-only credential store; never writes to disk."""
+    """Host/session-only credential store; never writes to disk."""
+    persistent = False
     def __init__(self):
         self._values = {}
         self._lock = RLock()
@@ -30,6 +31,8 @@ class SessionStore:
     def clear(self):
         with self._lock:
             self._values.clear()
+
+    close = clear
 
 
 class AuthJob(QThread):
@@ -54,19 +57,34 @@ class AuthJob(QThread):
 
     def run(self):
         try:
-            if self.provider == "github":
+            success = True
+            if self.provider == "store":
+                self.store.probe()
+                qInfo("LPD_AND_MOBILE_KEYSTORE_READY")
+            elif self.provider == "github":
                 if self.action == "login":
                     connect_github(self.account, self._token, self.cancelled, self.store)
+                elif self.action == "restore":
+                    _verified_token(self.account, self.cancelled)
                 else:
-                    forget_github(self.account, self.cancelled, self.store)
-            elif self.action == "login":
-                connect_account(self.account, True, self.cancelled, self.store, self.open_browser)
+                    try:
+                        forget_github(self.account, self.cancelled, self.store)
+                    except CredentialStoreUnavailable:
+                        self.store.delete_password(GITHUB_SERVICE, self.account)
+            elif self.action in ("login", "restore"):
+                success = connect_account(self.account, self.action == "login", self.cancelled,
+                                          self.store, self.open_browser)
             else:
-                forget_account(self.account, self.store)
-            self.completed.emit(self, True, "")
+                try:
+                    forget_account(self.account, self.store)
+                except CredentialStoreUnavailable:
+                    self.store.delete_password(SERVICE, self.account)
+            self.completed.emit(self, success, "")
         except Cancelled:
             self.completed.emit(self, False, "Cancelled")
         except Exception as exc:
+            if self.provider == "store":
+                qInfo("LPD_AND_MOBILE_KEYSTORE_FAILED " + type(exc).__name__)
             status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
             self.completed.emit(self, False, "HTTP " + str(status)
                                 if str(status).isdigit() else type(exc).__name__)
@@ -82,8 +100,11 @@ class MobileAuth(QObject):
         super().__init__()
         self.workspace, self.store = workspace, store
         self._github = ""
+        self._github_saved = workspace.settings.value("mobile/github_account", "", type=str) if store.persistent else ""
         self._launchpad = ""
-        self._error = ""
+        self._errors = {}
+        self._store_state = "checking" if store.persistent else "session"
+        self._pending = []
         self._job = None
         self._workspace_account = workspace.account
         workspace.changed.connect(self._workspace_changed)
@@ -101,8 +122,31 @@ class MobileAuth(QObject):
         return self._launchpad
 
     @Property(str, notify=changed)
+    def githubStoredAccount(self):
+        return self._github_saved or self._github
+
+    @Property(str, notify=changed)
+    def storeState(self):
+        return self._store_state
+
+    @Property(str, notify=changed)
     def error(self):
-        return self._error
+        return " · ".join(provider + ": " + error for provider, error in self._errors.items() if error)
+
+    @Slot()
+    def restore(self):
+        if self.store.persistent:
+            self._pending.append(("store", "probe", "local"))
+            if self._github_saved:
+                self._pending.append(("github", "restore", self._github_saved))
+            if self.workspace.account:
+                self._pending.append(("launchpad", "restore", self.workspace.account))
+            self._next()
+
+    def _next(self):
+        if not self.busy and self._pending:
+            provider, action, account = self._pending.pop(0)
+            self._start(provider, action, account)
 
     @Slot()
     def _workspace_changed(self):
@@ -113,15 +157,19 @@ class MobileAuth(QObject):
         if self._job and self._job.provider == "launchpad":
             self._job.cancelled.set()
         if self._launchpad:
-            self.store.delete_password(SERVICE, self._launchpad)
             self._launchpad = ""
             self.identityChanged.emit()
+        self._pending = [item for item in self._pending if item[0] != "launchpad"]
+        if account:
+            self._pending.append(("launchpad", "restore", account))
+        self._errors.pop("launchpad", None)
+        self._next()
         self.changed.emit()
 
     def _start(self, provider, action, account, token=""):
         if self.busy or not account:
             return False
-        self._error = ""
+        self._errors.pop(provider, None)
         self._job = AuthJob(provider, action, account, token, self.store, self)
         self._job.browserRequested.connect(self._browser)
         self._job.completed.connect(self._receive)
@@ -135,6 +183,8 @@ class MobileAuth(QObject):
         if self._github:
             return False
         account = account.strip().casefold()
+        if self._github_saved and self._github_saved != account:
+            return False
         if not account or not token.strip():
             return False
         return self._start("github", "login", account, token.strip())
@@ -145,16 +195,17 @@ class MobileAuth(QObject):
 
     @Slot(result=bool)
     def logoutGithub(self):
-        return self._start("github", "logout", self._github)
+        return self._start("github", "logout", self.githubStoredAccount)
 
     @Slot(result=bool)
     def logoutLaunchpad(self):
-        return self._start("launchpad", "logout", self._launchpad)
+        return self._start("launchpad", "logout", self.workspace.account)
 
     @Slot()
     def cancel(self):
         if self._job:
             self._job.cancelled.set()
+        self._pending.clear()
 
     @Slot(object, str, object, object)
     def _browser(self, job, url, ready, result):
@@ -168,32 +219,32 @@ class MobileAuth(QObject):
     def _receive(self, job, success, error):
         if job is not self._job:
             return
-        if job.cancelled.is_set() and job.action == "login":
-            # A cancellation arriving just after the core saved a credential must
-            # not leave an invisible signed-in session.
-            if job.provider == "github":
-                forget_github(job.account, Event(), self.store)
-            else:
-                forget_account(job.account, self.store)
-            success, error = False, "Cancelled"
-        if success:
-            account = job.account if job.action == "login" else ""
+        if job.provider == "launchpad" and job.account != self.workspace.account:
+            return
+        if job.provider == "store":
+            self._store_state = "ready" if success else "unavailable"
+        elif success:
+            account = "" if job.action == "logout" else job.account
             if job.provider == "github":
                 self._github = account
+                self._github_saved = account
+                if self.store.persistent:
+                    self.workspace.settings.setValue("mobile/github_account", account)
             else:
                 self._launchpad = account
             self.identityChanged.emit()
-        self._error = error
+        self._errors[job.provider] = error
         self.changed.emit()
 
     @Slot()
     def _finished(self):
         job, self._job = self._job, None
         job.deleteLater()
+        self._next()
         self.changed.emit()
 
     def shutdown(self):
         if self._job:
             self._job.cancelled.set()
             self._job.wait()
-        self.store.clear()
+        self.store.close()

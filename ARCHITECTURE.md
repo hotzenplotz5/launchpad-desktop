@@ -738,6 +738,21 @@ nach erfolgreichem Setup. Normale manuelle und CI-Silent-Installationen
 behalten ihr Verhalten. Windows-Sicherheitsmeldungen bleiben möglich.
 Qt-Vertragstests ergänzt; realer Upgradepfad noch nicht abgenommen.
 
+### Geplanter geführter Einstieg „Projekt neu“ (LPD.8.0b)
+
+Erweiterung des vorhandenen Projektassistenten, kein zweiter Workflow-
+Owner. Kontextbezogene Neu-Aktionen öffnen denselben nativen Assistenten
+am passenden Einstieg; Einzelaktionen bleiben erhalten. Die UI führt
+durch GitHub-Repository, Launchpad-Projekt, Git-Import, Rezept und
+optional ersten Build. Vorhandene Ressourcen werden durch gezielte
+lesende Statusprüfung erkannt und bei Bedarf wiederverwendet.
+Jede explizite Schrittaktion nutzt bestehende Adapter und Worker mit
+Remote-Readback. Bei unbestätigtem Ergebnis erst Zustand prüfen; kein
+blindes Retry, keine automatische Rückabwicklung oder Veröffentlichung.
+Neue API-Fähigkeiten (Projektanlage, private Importquellen) zunächst
+offiziell evaluieren. Keine unnötigen Dialoge oder neuen Pflicht-Gates;
+Daily und Build nur auf ausdrückliche Auswahl. Geplant, nicht implementiert.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

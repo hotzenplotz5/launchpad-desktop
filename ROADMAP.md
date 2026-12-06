@@ -1049,6 +1049,52 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   verständliche Status-/Fehlermeldungen, Auswahl und DPI prüfen.
   Keine Entfernung von Funktionen; auf bestehenden Modulen aufbauen.
 
+### LPD.8.0b – „Projekt neu“: geführter, kontextbezogener Projektassistent
+
+Vom Maintainer am 2026-12-06 beauftragt: in den fachlich passenden
+Hauptbereichen eine gut sichtbare Neu-Aktion; für die übergreifende
+Projektanlage die Bezeichnung „Projekt neu“ (EN: New project).
+
+- [ ] Kontextbezogene Einstiege: GitHub → Projekt neu oder einzelnes
+  Repository; Launchpad Git → neuer Import bzw. Projekt neu ab Import;
+  Rezepte → neues Rezept bzw. Projekt neu ab vorhandener Quelle;
+  PPAs/Pakete → neue PPA. Dashboard kann auf Projekt neu verweisen.
+  Keine künstliche Neu-Aktion in reinen Status-/Historienansichten.
+  Bestehende Einzelaktionen bleiben direkt erreichbar.
+- [ ] GitHub-Einstieg als echter Schritt-für-Schritt-Assistent:
+  1. GitHub-Konto, Repository-Name, Beschreibung, Sichtbarkeit,
+     vorhandenes Repository verwenden oder neues anlegen.
+  2. Launchpad-Projekt auswählen; Neuanlage nur nach Evaluation einer
+     offiziell unterstützten API, sonst verständlicher externer Einstieg.
+  3. Git-Import konfigurieren bzw. vorhandenen Import übernehmen;
+     tatsächlichen Importstatus und Quellbranch prüfen.
+  4. Launchpad-Rezept mit editierbarer Vorlage, Quell-/Packaging-Refs,
+     Versionsmuster, Ziel-PPA, Ubuntu-Serien und Daily-Option einrichten.
+  5. Zusammenfassung der bestätigten Ressourcen mit Links; optional
+     explizit einen ersten Build anfordern und Status anzeigen.
+- [ ] Navigation Zurück/Weiter, sinnvolle Vorbelegung aus dem aktuellen
+  Kontext, sichtbarer Fortschritt, vorhandene Ressourcen überspringen,
+  fehlende Voraussetzungen konkret erläutern. Nach Fehler/Abbruch
+  vorhandene Remote-Ressourcen erneut prüfen und ab dem passenden
+  Schritt fortsetzen; keine automatische Löschung oder Wiederholung
+  unbestätigter Schreibvorgänge.
+- [ ] „Weiter“ führt die klar beschriftete, konkret gewählte Aktion aus;
+  keine redundanten Bestätigungsdialoge. Daily-Builds und erster Build
+  nur bei bewusster Auswahl. Private GitHub-Repositories nicht ungefragt
+  veröffentlichen; Importfähigkeit anhand offizieller API prüfen,
+  bei fehlender Unterstützung den unabhängigen GitHub-Teil nutzbar lassen.
+- [ ] Vorhandenen Projektassistenten (LPD.6/0.1.19), Adapter, Worker,
+  OAuth, GitHub-Zugang und Übersetzungskatalog weiterverwenden.
+  Ein fachlicher Owner, keine parallele Schreibimplementierung.
+- [ ] Abnahme: vollständiger geführter GitHub→Launchpad-Rezept-Ablauf
+  sowie Einstieg mit bestehendem Repository/Import; Tests für
+  Teilerfolg, Abbruch, Wiederaufnahme und API-Fehler, reale Mutationen
+  ausschließlich auf ausdrücklich autorisierten Testressourcen.
+
+Priorisierungsvorschlag: nach den aktuellen Bedienungsfehlern im
+0.2.x-UI-Zyklus, vor der abschließenden Internationalisierung; keine
+zusätzlichen Release-Gates. Status: PLANNED.
+
 ### LPD.8a – Deutsch und Englisch
 
 - 0.1.50: Nutzer-Traceback ModuleNotFoundError launchpad_desktop.i18n.

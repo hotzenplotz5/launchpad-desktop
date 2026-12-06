@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
                                QScrollArea, QComboBox, QDialog, QFormLayout, QLineEdit,
                                QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle)
 from .i18n import tr
-from .project_profiles import load_profiles, save_profiles, profile, selected_profile, save_selection, move_profile
+from .project_profiles import load_profiles, save_profiles, profile, selected_profile, save_selection, move_profile, resource_entries
 
 class ProjectProfilesPanel(QWidget):
     selection_changed = Signal(object)
@@ -95,16 +95,8 @@ class ProjectProfilesPanel(QWidget):
         self.right.setEnabled(0 <= index < len(self.profiles) - 1)
         previous = self.resources.currentData()
         self.resources.clear()
-        if self.selected:
-            for repo in self.selected.repositories:
-                if repo.endswith("/*"):
-                    self.resources.addItem("GitHub · " + repo, ("github_owner", repo[:-2]))
-                else:
-                    self.resources.addItem("GitHub · " + repo, ("github", repo))
-            for project in self.selected.projects:
-                self.resources.addItem("Launchpad · " + project, ("project", project))
-            for ppa in self.selected.ppas:
-                self.resources.addItem("PPA · " + ppa, ("ppa", ppa))
+        for label, kind, value in resource_entries(self.selected):
+            self.resources.addItem(label, (kind, value))
         index = self.resources.findData(previous)
         if index >= 0:
             self.resources.setCurrentIndex(index)

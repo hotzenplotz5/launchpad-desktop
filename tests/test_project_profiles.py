@@ -45,3 +45,14 @@ class ProjectProfilesTests(TestCase):
         self.assertIsNone(selected_profile(settings, "other", values))
         save_selection(settings, "me", None)
         self.assertIsNone(selected_profile(settings, "me", values))
+
+
+    def test_resource_shortcuts_are_explicit_and_never_choose_between_multiple_targets(self):
+        from launchpad_desktop.project_profiles import resource_entries, single_navigation_resource
+        p = profile("yaVDR", ["seahawk1986/*"], ["yavdr"], ["other/ppa"])
+        self.assertEqual(resource_entries(p)[0], ("GitHub · seahawk1986/*", "github_owner", "seahawk1986"))
+        self.assertEqual(single_navigation_resource(p, 7), ("github_owner", "seahawk1986"))
+        self.assertEqual(single_navigation_resource(p, 6), ("project", "yavdr"))
+        self.assertEqual(single_navigation_resource(p, 0), ("ppa", "other/ppa"))
+        self.assertIsNone(single_navigation_resource(p, 1))
+        self.assertIsNone(single_navigation_resource(profile("multi", ["owner/a", "owner/b"]), 7))

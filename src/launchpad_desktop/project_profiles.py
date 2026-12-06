@@ -71,3 +71,25 @@ def move_profile(profiles, selected, delta):
     if 0 <= target < len(values):
         values[index], values[target] = values[target], values[index]
     return tuple(values)
+
+
+def resource_entries(selected):
+    """Stable explicit resource identities, shared by both navigation surfaces."""
+    if selected is None:
+        return ()
+    values = []
+    for repo in selected.repositories:
+        if repo.endswith("/*"):
+            values.append(("GitHub · " + repo, "github_owner", repo[:-2]))
+        else:
+            values.append(("GitHub · " + repo, "github", repo))
+    values.extend(("Launchpad · " + value, "project", value) for value in selected.projects)
+    values.extend(("PPA · " + value, "ppa", value) for value in selected.ppas)
+    return tuple(values)
+
+
+def single_navigation_resource(selected, index):
+    """Use a project shortcut only when the requested provider has one explicit target."""
+    kinds = {0: ("ppa",), 6: ("project",), 7: ("github", "github_owner")}.get(index, ())
+    matches = [(kind, value) for _, kind, value in resource_entries(selected) if kind in kinds]
+    return matches[0] if len(matches) == 1 else None

@@ -34,6 +34,7 @@ from .ui_updates import UpdateIntegration
 from .ui_github_connection import GitHubConnectionControls
 from .ui_action_menu import ContextActionMenu, button_menu
 from .ui_project_profiles import ProjectProfilesPanel
+from .project_profiles import resource_entries, single_navigation_resource
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -301,6 +302,11 @@ class MainWindow(QMainWindow):
         self.project_context.setToolTip(tr("Aktiven Projektkontext wechseln; Ressourcen bleiben unverändert."))
         self.project_context.hide()
         page_header.addWidget(self.project_context)
+        self.project_resource_menu = QPushButton(tr("Projektressourcen …"))
+        self.project_resource_menu.setMenu(QMenu(self.project_resource_menu))
+        self.project_resource_menu.setToolTip(tr("Explizit verknüpfte Ressourcen des aktiven Projekts öffnen."))
+        self.project_resource_menu.hide()
+        page_header.addWidget(self.project_resource_menu)
         self.resource_new = QPushButton()
         self.resource_new.clicked.connect(self.open_context_new)
         page_header.addWidget(self.resource_new)
@@ -951,6 +957,10 @@ class MainWindow(QMainWindow):
             return
         if self.write_in_progress():
             self.set_view(self.detail_query[0] if self.detail_query else "sources")
+            return
+        shortcut = single_navigation_resource(self.project_profiles.selected, index)
+        if shortcut is not None and self.active_account:
+            self.open_profile_resource(*shortcut)
             return
         mode = ("dashboard", "sources", "recipes", "builds", "binaries", "copies",
                 "owned_projects", "github_repositories")[index]
@@ -2276,6 +2286,23 @@ class MainWindow(QMainWindow):
         self.project_context.setCurrentIndex(max(0, self.project_context.findData(selected.id if selected else "")))
         self.project_context.setVisible(bool(self.project_profiles.profiles))
         self.project_context.blockSignals(previous)
+        menu = self.project_resource_menu.menu()
+        menu.clear()
+        for label, kind, value in resource_entries(selected):
+            if kind == "github":
+                submenu = menu.addMenu(label)
+                for text, action_kind, actions in ((tr("Branches"), "github", False),
+                                                    ("GitHub Actions", "github", True),
+                                                    (tr("Projektverwaltung"), "github_project", False)):
+                    action = submenu.addAction(text)
+                    action.triggered.connect(lambda checked=False, k=action_kind, v=value, a=actions:
+                                             self.open_profile_resource(k, v, a))
+            else:
+                action = menu.addAction(label)
+                action.triggered.connect(lambda checked=False, k=kind, v=value:
+                                         self.open_profile_resource(k, v))
+        self.project_resource_menu.setVisible(bool(selected))
+        self.project_resource_menu.setEnabled(bool(menu.actions()))
 
     @Slot(int)
     def change_project_context(self, index):

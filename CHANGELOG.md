@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.66
+
+- Projektressourcen-Menü in allen Ansichten: direkte GitHub-Branches, Actions, Projektkette, Launchpad-Projekt und PPA. Hauptnavigation nutzt eindeutige explizite Projektziele ohne Kontowechsel; mehrere Ziele bleiben auswählbar.
+
 ## 0.1.65
 
 - GitHub-Repositories reversibel archivieren und reaktivieren; explizite Bestätigung, erneute Zustandsprüfung, verifizierter API-Readback und keine automatische Wiederholung. Keine Löschoperation.

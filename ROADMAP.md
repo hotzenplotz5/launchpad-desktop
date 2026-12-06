@@ -1329,3 +1329,5 @@ Maintainer-Auftrag: Dashboard-Kacheln mit frei konfigurierbaren Projekten (z. B.
 0.1.64 (LPD.8.0c/d): dauerhaft gespeicherte aktive Projektkachel, Sortierung und global erreichbarer Kontextwechsler, Rückkehr zur Ressourcenübersicht ohne Kontowechsel. Kein automatischer globaler Filter oder impliziter Schreibzielwechsel. Regressionen ergänzt.
 
 0.1.65 (LPD.8.0f): GitHub-Archivierung und Reaktivierung über dokumentiertes PATCH archived=true/false, getrennt von Löschung. Verbundener Actor, vorherigen Zustand prüfen, Antwort-ID und Zustand bestätigen. Vertrags- und Dialogtests; keine produktive Mutation. Launchpad-Archivierung nicht behauptet.
+
+0.1.66 (LPD.8.0c/e): global erreichbares Projektressourcen-Menü, eindeutige Projektziele für Dashboard, Launchpad Git und GitHub über bestehende Navigation. Mehrere Ziele werden nicht automatisch entschieden; Paket-/Rezeptlisten werden nicht als vollständig projektgefiltert behauptet. Tests ergänzt.

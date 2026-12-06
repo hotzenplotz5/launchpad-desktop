@@ -416,5 +416,7 @@
 <message><source>Das Repository bleibt erhalten, wird aber schreibgeschützt. Die Archivierung kann aufgehoben werden.</source><translation>The repository is preserved but becomes read-only. Archiving can be reversed.</translation></message>
 <message><source>Archivierung bestätigt: </source><translation>Archiving confirmed: </translation></message>
 <message><source>Reaktivierung bestätigt: </source><translation>Unarchiving confirmed: </translation></message>
+<message><source>Projektressourcen …</source><translation>Project resources …</translation></message>
+<message><source>Explizit verknüpfte Ressourcen des aktiven Projekts öffnen.</source><translation>Open explicitly linked resources of the active project.</translation></message>
 </context>
 </TS>

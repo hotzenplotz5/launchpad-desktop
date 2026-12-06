@@ -358,3 +358,35 @@ class ContextViewTests(TestCase):
                 w.open_github_archive()
                 previous = status == "Archiviert"
                 request.assert_called_once_with("github_archive", ("me", "team/repo", previous, not previous))
+
+
+    def test_project_resources_menu_works_in_other_views(self):
+        from unittest.mock import patch
+        from launchpad_desktop.project_profiles import profile
+        w = self.window
+        w.active_account = "me"
+        w.project_profiles.set_account("me")
+        p = profile("yaVDR", ["seahawk1986/*", "owner/repo"], ["yavdr"], ["other/ppa"])
+        w.project_profiles.store([p], p)
+        w.set_view("sources")
+        self.assertFalse(w.project_resource_menu.isHidden())
+        menu = w.project_resource_menu.menu()
+        with patch.object(w, "request_detail") as request:
+            menu.actions()[0].trigger()
+            request.assert_called_once_with("github_repositories", "seahawk1986", 0)
+        with patch.object(w, "open_profile_resource") as open_resource:
+            menu.actions()[1].menu().actions()[1].trigger()
+            open_resource.assert_called_once_with("github", "owner/repo", True)
+
+    def test_navigation_opens_unique_project_owner_without_switching_login(self):
+        from unittest.mock import patch
+        from launchpad_desktop.project_profiles import profile
+        w = self.window
+        w.active_account = "me"
+        w.project_profiles.set_account("me")
+        p = profile("yaVDR", ["seahawk1986/*"])
+        w.project_profiles.store([p], p)
+        with patch.object(w, "request_detail") as request:
+            w.navigate(7)
+            request.assert_called_once_with("github_repositories", "seahawk1986", 0)
+        self.assertEqual(w.active_account, "me")

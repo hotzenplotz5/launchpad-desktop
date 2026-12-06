@@ -816,3 +816,5 @@ Repository-Löschung: repository_delete.py nutzt bestehende authentifizierte Ada
 0.1.64: aktive Projekt-ID und Kachelreihenfolge kontobezogen in QSettings. Ein Projektwechsler im Seitenkopf synchronisiert mit der Dashboard-Kachel und öffnet die Ressourcenauswahl; vorhandene Detailansichten werden beim Wechsel verworfen. Ressourcen- und Schreibziele bleiben explizit.
 
 0.1.65: GitHub-Archivierung nutzt denselben Worker und REST-Adapter; PATCH setzt ausschließlich archived. Zustandsvergleich vor Ausführung und Antwortprüfung nach Mutation, Fehler bleiben sichtbar. Quelle: https://docs.github.com/en/rest/repos/repos#update-a-repository .
+
+0.1.66: resource_entries und single_navigation_resource sind reine lokale Funktionen. Dashboard und Seitenkopf teilen explizite Ressourcenidentitäten. Hauptnavigation nutzt ein eindeutiges PPA-/GitHub-/Launchpad-Projektziel; mehrere Ziele verbleiben im Ressourcenmenü, kein Provider-Vollscan. PPA-Mutationen bleiben bei bestehendem explizitem Account-/Ressourcenziel.

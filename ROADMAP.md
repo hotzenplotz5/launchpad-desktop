@@ -1037,6 +1037,11 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   dessen Repository-Liste, sonst öffentlich. Bestehende Aktionen,
   Worker, Zugänge und Filter bleiben erhalten. Qt-Regression ergänzt,
   Hilfetext- und Navigationstests angepasst; CI/Live offen.
+- 0.1.45: acht originale monochrome Navigationsglyphen über vorhandenes
+  QtSvg, normaler/selektierter Palettenfarbton, Größen 20–60 Pixel,
+  Neuzeichnung bei Paletten-, Schrift- oder Stilwechsel. GitHub-Default
+  nur bei tatsächlich bestätigtem Zugang. Qt-Regression ergänzt;
+  CI und visuelle Windows-/DPI-Abnahme offen.
 - [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
   Einstellungen und Updates als klare zentrale Bereiche; GitHub
   und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen

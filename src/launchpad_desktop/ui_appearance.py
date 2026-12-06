@@ -1,7 +1,8 @@
 """Native Qt appearance controls and read-only dashboard metric cards."""
-from PySide6.QtCore import QSize, Qt, QPointF
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QStyle, QVBoxLayout, QWidget
+from PySide6.QtCore import QByteArray, QEvent, QRectF, QSize, Qt, QPointF
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QListWidget, QVBoxLayout, QWidget
 
 from .dashboard_metrics import COUNTERS, theme_preference
 from .ui_help import set_help
@@ -13,14 +14,56 @@ def apply_theme(value):
     QApplication.instance().styleHints().setColorScheme(scheme)
 
 
+# Original monochrome 24-unit glyphs: one visual language, no brand assets.
+NAV_GLYPHS = (
+    "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z",
+    "M12 3L21 8V16L12 21L3 16V8Z M3 8L12 13L21 8 M12 13V21 M7.5 5.5L16.5 10.5",
+    "M5 3H14L19 8V21H5Z M14 3V8H19 M8 12H16 M8 16H16",
+    "M4 20L13 11 M9 7L13 3L21 11L17 15Z M11 9L15 13",
+    "M3 7L12 3L21 7L12 11Z M3 12L12 16L21 12 M3 17L12 21L21 17",
+    "M8 8H20V21H8Z M16 8V3H4V16H8",
+    "M6 8V16 M6 12H13Q18 12 18 7 M6 2A3 3 0 1 0 6 8A3 3 0 1 0 6 2Z M6 16A3 3 0 1 0 6 22A3 3 0 1 0 6 16Z M18 2A3 3 0 1 0 18 8A3 3 0 1 0 18 2Z",
+    "M3 4H21V20H3Z M3 8H21 M9 11L6 14L9 17 M15 11L18 14L15 17 M13 11L11 17",
+)
+
+
+def navigation_icon(path, palette):
+    icon = QIcon()
+    for role, mode in ((QPalette.ColorRole.Text, QIcon.Mode.Normal),
+                       (QPalette.ColorRole.HighlightedText, QIcon.Mode.Selected)):
+        color = palette.color(role).name()
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+               f'<path d="{path}" fill="none" stroke="{color}" stroke-width="1.7" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+        renderer = QSvgRenderer(QByteArray(svg.encode("ascii")))
+        for pixels in (20, 30, 40, 60):
+            pixmap = QPixmap(pixels, pixels)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            try:
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                renderer.render(painter, QRectF(0, 0, pixels, pixels))
+            finally:
+                painter.end()
+            pixmap.setDevicePixelRatio(pixels / 20)
+            icon.addPixmap(pixmap, mode)
+    return icon
+
+
 def decorate_navigation(widget):
-    icons = ("SP_ComputerIcon", "SP_DirIcon", "SP_FileIcon", "SP_BrowserReload",
-             "SP_DriveHDIcon", "SP_FileDialogDetailedView", "SP_DirLinkIcon", "SP_DriveNetIcon")
     widget.setIconSize(QSize(20, 20))
-    for i, name in enumerate(icons):
+    for i, path in enumerate(NAV_GLYPHS[:widget.count()]):
         item = widget.item(i)
-        item.setIcon(widget.style().standardIcon(getattr(QStyle.StandardPixmap, name)))
+        item.setIcon(navigation_icon(path, widget.palette()))
         item.setSizeHint(QSize(0, max(36, widget.fontMetrics().height() + 16)))
+
+
+class NavigationList(QListWidget):
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.FontChange,
+                            QEvent.Type.StyleChange):
+            decorate_navigation(self)
 
 
 class ConnectionMark(QLabel):

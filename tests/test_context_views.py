@@ -189,3 +189,25 @@ class ContextViewTests(TestCase):
         self.assertEqual(window.git_scope.currentData(), "git_repositories")
         window.set_view("repository_recipes")
         self.assertEqual(window.navigation.currentRow(), 6)
+
+    def test_navigation_icons_are_theme_aware_and_complete(self):
+        from PySide6.QtCore import QSize
+        from PySide6.QtGui import QColor, QIcon, QPalette
+        from launchpad_desktop.ui_appearance import NAV_GLYPHS
+        nav = self.window.navigation
+        self.assertEqual(len(NAV_GLYPHS), nav.count())
+        self.assertEqual(len(set(NAV_GLYPHS)), nav.count())
+        before = nav.item(0).icon().cacheKey()
+        palette = nav.palette()
+        palette.setColor(QPalette.ColorRole.Text, QColor("#e4e4e4"))
+        palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#101010"))
+        nav.setPalette(palette)
+        self.app.processEvents()
+        self.assertNotEqual(nav.item(0).icon().cacheKey(), before)
+        for i in range(nav.count()):
+            icon = nav.item(i).icon()
+            for mode in (QIcon.Mode.Normal, QIcon.Mode.Selected):
+                image = icon.pixmap(QSize(20, 20), mode).toImage()
+                self.assertFalse(image.isNull())
+                self.assertTrue(any(image.pixelColor(x, y).alpha() > 0
+                                    for y in range(image.height()) for x in range(image.width())))

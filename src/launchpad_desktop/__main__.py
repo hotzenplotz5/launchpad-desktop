@@ -23,7 +23,7 @@ from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
 from .repository_preferences import read_association, save_association, forget_association
 from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, GIT_SCOPES, apply_help, dynamic_help, set_help
 from .dashboard_metrics import THEMES, theme_preference
-from .ui_appearance import DashboardPanel, ConnectionMark, apply_theme, decorate_navigation
+from .ui_appearance import DashboardPanel, ConnectionMark, NavigationList, apply_theme, decorate_navigation
 from .ui_layout import WindowLayout, status_item
 from .ui_tables import ResultTable
 from .table_state import detail_identity, unique_index
@@ -142,7 +142,7 @@ class MainWindow(QMainWindow):
         self.navigation_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.navigation_splitter.setChildrenCollapsible(False)
         outer.addWidget(self.navigation_splitter, 1)
-        self.navigation = QListWidget()
+        self.navigation = NavigationList()
         self.navigation.addItems([label for label, _ in NAV_HELP])
         for i, (_, hint) in enumerate(NAV_HELP):
             item = self.navigation.item(i)
@@ -904,7 +904,7 @@ class MainWindow(QMainWindow):
             return
         mode = ("dashboard", "sources", "recipes", "builds", "binaries", "copies",
                 "owned_projects", "github_repositories")[index]
-        if index == 7 and self.github_connection.owner():
+        if index == 7 and self.github_connection.state.state == "connected" and self.github_connection.owner():
             mode = "github_private_repositories"
         self.set_view(mode)
         if index in GIT_SCOPES:

@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.45
+
+- Einheitliche, eigenständige Vektoricons für alle acht Navigationspunkte, auch bei hoher DPI und im Dunkelmodus.
+- GitHub-Vorauswahl nutzt das verbundene Konto nur bei bestätigtem Zugang.
+
 ## 0.1.44
 
 - Separate Hauptnavigation für Launchpad Git und GitHub.

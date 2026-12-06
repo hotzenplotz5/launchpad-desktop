@@ -668,6 +668,15 @@ Verknüpfte Rezeptansichten behalten den Ursprungsanbieter. Die bisherigen
 Repository-, Action- und Recipe-Callbacks bleiben einzige Owner der
 fachlichen Vorgänge. Qt-Regressionen ergänzt; CI/Live offen.
 
+### Einheitliche Navigationsicons (0.1.45)
+
+ui_appearance.py besitzt acht originale SVG-Pfade und rendert sie mit
+vorhandenem QtSvg in mehreren Auflösungen. QPalette bestimmt die Farbe
+für normale und selektierte Einträge, NavigationList aktualisiert bei
+Paletten-, Schrift- und Stiländerung. Keine neue Grafikabhängigkeit;
+keine Änderung der fachlichen Anmelde- oder Aktionsverträge. Qt-Test
+für Vollständigkeit, sichtbare Pixel und Palettenwechsel ergänzt.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

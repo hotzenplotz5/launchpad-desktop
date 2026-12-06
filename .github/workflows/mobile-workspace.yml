@@ -94,8 +94,8 @@ jobs:
         run: bash android/build_apk.sh mobile ${{ matrix.arch }} ${{ matrix.abi }}
       - uses: actions/upload-artifact@v7
         with:
-          name: launchpad-mobile-${{ matrix.abi }}-workspace
-          path: ${{ runner.temp }}/mobile-mobile/LaunchpadMobile-0.1-${{ matrix.abi }}-debug.apk
+          name: launchpad-mobile-${{ matrix.abi }}-${{ github.sha }}
+          path: ${{ runner.temp }}/mobile-mobile/LaunchpadMobile-0.1-${{ matrix.abi }}-${{ github.sha }}-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -109,7 +109,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: launchpad-mobile-x86_64-workspace
+          name: launchpad-mobile-x86_64-${{ github.sha }}
           path: ${{ runner.temp }}/mobile-apk
       - uses: actions/setup-java@v6
         with:
@@ -131,4 +131,4 @@ jobs:
           emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: bash android/mobile/emulator_smoke.sh "$RUNNER_TEMP/mobile-apk/LaunchpadMobile-0.1-x86_64-debug.apk"
+          script: bash android/mobile/emulator_smoke.sh "$RUNNER_TEMP/mobile-apk/LaunchpadMobile-0.1-x86_64-${{ github.sha }}-debug.apk"

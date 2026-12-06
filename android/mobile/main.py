@@ -1,5 +1,8 @@
 """Independent native mobile composition root; local workspace slice."""
+import hashlib
+import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -36,11 +39,27 @@ def configure_android():
     qInfo("LPD_AND_MOBILE_TRANSPORT_READY")
 
 
+def build_identity(directory):
+    """Report the actual unpacked QML identity, never an assumed build number."""
+    try:
+        info = json.loads((directory / "build-info.json").read_text(encoding="utf-8"))
+        commit = info["commit"]
+        if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return "unknown", "invalid"
+        actual = hashlib.sha256((directory / "Main.qml").read_bytes()).hexdigest()
+        return commit, "match" if actual == info["qml_sha256"] else "mismatch"
+    except (OSError, ValueError, KeyError, TypeError):
+        return "unknown", "unverified"
+
+
 def main():
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Material")
     app = QGuiApplication(sys.argv)
     app.setOrganizationName("Launchpad Mobile")
     app.setApplicationName("Launchpad Mobile")
+    commit, payload = build_identity(Path(__file__).resolve().parent)
+    app.setApplicationVersion(commit[:12] + (" !" if payload == "mismatch" else ""))
+    qInfo("LPD_AND_MOBILE_BUILD " + commit + " QML " + payload)
     if QSysInfo.productType() == "android":
         try:
             configure_android()

@@ -108,7 +108,8 @@ def configure():
     ext_anchor = '        include_exts = f"{include_exts},qml,js"'
     if updated.count(ext_anchor) != 1:
         raise RuntimeError("Unexpected upstream asset configuration")
-    updated = updated.replace(ext_anchor, '        include_exts = f"{include_exts},qml,js,pem"')
+    asset_extensions = "qml,js,pem,json" if mobile_p4a else "qml,js,pem"
+    updated = updated.replace(ext_anchor, '        include_exts = f"{include_exts},' + asset_extensions + '"')
     compile(updated, str(path), "exec")
     temporary = path.with_suffix(".tmp")
     temporary.write_text(updated, encoding="utf-8")

@@ -31,6 +31,14 @@ for file in "${files[@]}"; do
 done
 if [ "$variant" = mobile ]; then
   cp "$repo/android/probe/verified_https.py" "$stage/"
+  revision="$(git -C "$repo" rev-parse HEAD)"
+  python - "$stage" "$revision" <<'PY'
+import hashlib, json, pathlib, sys
+stage = pathlib.Path(sys.argv[1])
+info = {"commit": sys.argv[2], "qml_sha256": hashlib.sha256((stage / "Main.qml").read_bytes()).hexdigest()}
+(stage / "build-info.json").write_text(json.dumps(info), encoding="utf-8")
+print("Mobile build identity:", info)
+PY
 fi
 cp "$(python -c 'import certifi; print(certifi.where())')" "$stage/ca-bundle.pem"
 test -s "$stage/ca-bundle.pem"
@@ -63,3 +71,33 @@ test -s "$apk"
 unzip -Z1 "$apk" | grep -Fx "lib/$abi/libpython3.11.so"
 "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$apk" | grep -F android.permission.INTERNET
 sha256sum "$apk"
+
+if [ "$variant" = mobile ]; then
+  # Inspect the final package, not just the staging tree. Diagnostic only;
+  # report a mismatch explicitly without adding a separate CI approval gate.
+  python - "$apk" "$stage" <<'PY'
+import hashlib, io, json, pathlib, sys, tarfile, zipfile
+apk, stage = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+try:
+    expected = json.loads((stage / "build-info.json").read_text(encoding="utf-8"))
+    with zipfile.ZipFile(apk) as archive:
+        with tarfile.open(fileobj=io.BytesIO(archive.read("assets/private.tar")), mode="r:*") as payload:
+            def read(name):
+                matches = [m for m in payload.getmembers()
+                           if m.isfile() and pathlib.PurePosixPath(m.name).name == name]
+                if len(matches) != 1:
+                    raise ValueError(f"{name}: {len(matches)} entries")
+                return payload.extractfile(matches[0]).read()
+            packaged = json.loads(read("build-info.json"))
+            digest = hashlib.sha256(read("Main.qml")).hexdigest()
+    if packaged != expected or digest != expected["qml_sha256"]:
+        print("::warning::Mobile APK payload identity MISMATCH")
+    else:
+        print("Mobile APK payload identity MATCH:", packaged["commit"], digest)
+except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exc:
+    print("::warning::Mobile APK payload identity NOT_VERIFIED:", type(exc).__name__)
+PY
+  "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+  "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n '1p'
+  mv "$apk" "$app-0.1-$abi-$revision-debug.apk"
+fi

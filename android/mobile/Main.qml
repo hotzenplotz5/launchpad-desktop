@@ -274,7 +274,8 @@ ApplicationWindow {
                     elide: Text.ElideRight
                 }
                 Secondary {
-                    text: workspace.account ? "@" + workspace.account : "Mobile"
+                    text: (workspace.account ? "@" + workspace.account + " · " : "") +
+                          "Build " + (Qt.application.version || "dev")
                     elide: Text.ElideRight
                 }
             }
@@ -321,6 +322,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.margins: 16
                 SectionTitle { text: root.tr("Accounts", "Konten") }
+                Secondary { text: "Build " + (Qt.application.version || "dev") }
                 Label {
                     text: root.tr("Workspace settings", "Arbeitsbereich")
                     font.pixelSize: 17

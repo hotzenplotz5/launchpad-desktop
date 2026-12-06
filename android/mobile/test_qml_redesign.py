@@ -8,6 +8,23 @@ import unittest
 
 
 class MobileQmlRedesignTests(unittest.TestCase):
+    def test_build_identity_detects_wrong_qml(self):
+        import hashlib
+        import json
+        from main import build_identity
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            self.assertEqual(build_identity(path), ("unknown", "unverified"))
+            qml = path / "Main.qml"
+            qml.write_bytes(b"new")
+            commit = "a" * 40
+            (path / "build-info.json").write_text(json.dumps({
+                "commit": commit, "qml_sha256": hashlib.sha256(b"new").hexdigest()
+            }), encoding="utf-8")
+            self.assertEqual(build_identity(path), (commit, "match"))
+            qml.write_bytes(b"old")
+            self.assertEqual(build_identity(path), (commit, "mismatch"))
+
     def test_navigation_and_dashboard_at_phone_and_tablet_widths(self):
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen",
                    QT_QUICK_BACKEND="software", QT_QUICK_CONTROLS_STYLE="Material")

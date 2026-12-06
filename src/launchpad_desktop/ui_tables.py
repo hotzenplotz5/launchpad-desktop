@@ -2,6 +2,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView
 
+from .i18n import tr
 from .table_state import column_key, restored_index, valid_widths
 from .ui_layout import status_item
 
@@ -51,7 +52,7 @@ class ResultTable:
             self.clear_selection()
             self.table.clearContents()
             self.table.setColumnCount(len(headers))
-            self.table.setHorizontalHeaderLabels(headers)
+            self.table.setHorizontalHeaderLabels([tr(header) for header in headers])
             self.table.setRowCount(len(rows))
             multiline = mode in ("project_overview", "repository_recipe_project")
             self.table.setWordWrap(multiline)

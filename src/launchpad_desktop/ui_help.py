@@ -106,6 +106,9 @@ ASSISTANT_HELP = {
 
 
 def set_help(widget, message):
+    # Keep metadata usable without Qt for contract tests.
+    from .i18n import tr
+    message = tr(message)
     widget.setToolTip(message)
     widget.setAccessibleDescription(message)
 

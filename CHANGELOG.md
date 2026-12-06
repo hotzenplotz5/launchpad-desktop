@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.46
+
+- Gespeicherte Spracheinstellung System/Deutsch/Englisch (Vorschau), wirksam nach Neustart.
+- Erste Qt-Übersetzung für Hauptnavigation, Einstellungen, Aktionsbeschriftungen und Tabellenköpfe; Detaildialoge und Fehlermeldungen noch nicht vollständig übersetzt.
+
 ## 0.1.45
 
 - Einheitliche, eigenständige Vektoricons für alle acht Navigationspunkte, auch bei hoher DPI und im Dunkelmodus.

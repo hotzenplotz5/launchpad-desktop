@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.42 – Kompakte PPA-Auswahl und Paketansicht.
+Aktueller Entwicklungsstand: 0.1.46 – Englische UI-Vorschau und gespeicherte Sprachwahl.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -13,6 +13,7 @@ angelegte venv unter LOCALAPPDATA wird wiederverwendet:
 $python = "$env:LOCALAPPDATA\LaunchpadDesktop\venv\Scripts\python.exe"
 & $python -m pip install -r requirements.txt
 $env:PYTHONPATH = Join-Path (Get-Location) 'src'
+& $python scripts/compile_translations.py
 & $python -m unittest discover -s tests -v
 & $python -m launchpad_desktop
 ```
@@ -604,3 +605,12 @@ Windows-Sichtprüfung und Live-Abfrage noch offen.
 
 [Änderungen](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)
+
+## Sprache (Vorschau)
+
+Unter Einstellungen → Darstellung & Automatik kann System, Deutsch oder
+Englisch gewählt werden. Die Auswahl gilt nach einem normalen Neustart.
+Der Windows-Installer enthält den kompilierten Qt-Katalog. Im Quellcheckout
+`python scripts/compile_translations.py` ausführen. Die englische Vorschau
+übersetzt die Hauptoberfläche; Detaildialoge und Fehler bleiben teilweise
+Deutsch. Ohne kompilierten Katalog bleibt der deutsche Quelltext sichtbar.

@@ -1,6 +1,7 @@
 """Keep the existing operation owners while reducing visible toolbars."""
 from PySide6.QtWidgets import QMenu, QPushButton, QWidget
 
+from .i18n import tr
 from .ui_help import set_help
 
 
@@ -41,10 +42,10 @@ class ContextActionMenu:
                     button.setParent(self.storage)
         self.reset = reset_columns
         self.reset.setParent(self.storage)
-        self.button = QPushButton("Weitere Aktionen …", parent)
+        self.button = QPushButton(tr("Weitere Aktionen …"), parent)
         self.menu = QMenu(self.button)
         self.button.setMenu(self.menu)
-        set_help(self.button, "Weitere Funktionen der aktuellen Ansicht, einschließlich Tabellenoptionen.")
+        set_help(self.button, tr("Weitere Funktionen der aktuellen Ansicht, einschließlich Tabellenoptionen."))
         self.overflow = ()
         self.primary = ()
         self.menu.aboutToShow.connect(self.populate)

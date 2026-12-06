@@ -28,6 +28,7 @@ class WindowsBuildTests(TestCase):
         self.assertIn("keyring.backends.Windows", args)
         self.assertEqual(args[-1], str(root / "scripts/windows_entry.py"))
         self.assertIn(str(output / "dist"), args)
+        self.assertIn(str(output / "launchpad_en.qm") + ":launchpad_desktop/translations", args)
         self.assertEqual(args[args.index("--icon") + 1], str(output / "app.ico"))
         self.assertEqual(args[args.index("--add-data") + 1], str(root / "src/launchpad_desktop/assets/app.svg") + ":launchpad_desktop/assets")
 

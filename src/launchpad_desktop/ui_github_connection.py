@@ -2,6 +2,7 @@
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import QLabel, QHBoxLayout, QPushButton
 
+from .i18n import tr
 from .github_connection import ACCOUNT_KEY, GitHubConnection, account_candidates
 from .ui_help import set_help
 from .ui_appearance import ConnectionMark
@@ -12,15 +13,15 @@ class GitHubConnectionControls:
         self.window, self.settings = window, settings
         self.state = GitHubConnection()
         self.mark = ConnectionMark()
-        self.label = QLabel("GitHub: Zugang noch nicht geprüft")
+        self.label = QLabel(tr("GitHub: Zugang noch nicht geprüft"))
         self.label.setTextFormat(Qt.TextFormat.PlainText)
         self.label.setWordWrap(False)
-        self.connect = QPushButton("GitHub verbinden …")
+        self.connect = QPushButton(tr("GitHub verbinden …"))
         self.connect.clicked.connect(window.open_github_connection)
-        self.disconnect = QPushButton("GitHub abmelden")
+        self.disconnect = QPushButton(tr("GitHub abmelden"))
         self.disconnect.clicked.connect(window.disconnect_github)
         self.disconnect.setEnabled(False)
-        self.check = QPushButton("Zugang prüfen")
+        self.check = QPushButton(tr("Zugang prüfen"))
         self.check.clicked.connect(lambda: self.request())
         self.layout = QHBoxLayout()
         self.layout.addWidget(self.label, 1)
@@ -55,7 +56,7 @@ class GitHubConnectionControls:
             return
         candidates, self.requested = self.requested, None
         self.timer.stop()
-        self.label.setText("GitHub: Zugang wird geprüft …")
+        self.label.setText(tr("GitHub: Zugang wird geprüft …"))
         self.mark.set_state("pending")
         w.pending = (w.generation, w.active_account, candidates, 0, "github_connection_status", "", "")
         w.start_pending()
@@ -86,9 +87,9 @@ class GitHubConnectionControls:
         elif state.state == "missing":
             self.label.setText("GitHub: kein gespeicherter Zugang" + (" für " + owner if owner else ""))
         else:
-            self.label.setText("GitHub: " + (state.detail or "Zugang nicht bestätigt"))
+            self.label.setText("GitHub: " + (state.detail or tr("Zugang nicht bestätigt")))
         self.label.setToolTip(state.detail or self.label.text())
-        self.connect.setText("GitHub-Zugang ändern …" if self.owner() else "GitHub verbinden …")
+        self.connect.setText(tr("GitHub-Zugang ändern …") if self.owner() else tr("GitHub verbinden …"))
         self.disconnect.setEnabled(bool(owner) and state.state in ("connected", "unverified", "invalid"))
 
     def connected(self, owner):

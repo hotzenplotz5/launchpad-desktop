@@ -677,6 +677,16 @@ Paletten-, Schrift- und Stiländerung. Keine neue Grafikabhängigkeit;
 keine Änderung der fachlichen Anmelde- oder Aktionsverträge. Qt-Test
 für Vollständigkeit, sichtbare Pixel und Palettenwechsel ergänzt.
 
+### Qt-Internationalisierung erster Slice (0.1.46)
+
+Ein Qt-TS-Katalog mit deutschem Quelltext und englischer Übersetzung
+wird mit dem PySide6-lrelease-Werkzeug zu QM kompiliert und vom bestehenden
+Windows-Build eingebunden. i18n.py installiert einen QTranslator beim
+Start anhand der lokalen Sprachpräferenz. Deutsche Quelltexte bleiben
+Fallback; Englisch ist als Vorschau gekennzeichnet. Tabellenschema,
+Auswahl, Statusklassifikation und API-Werte verwenden weiter Originale.
+Kein zweiter UI-Pfad; dynamische Fehler und Dialoge bleiben offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

@@ -49,6 +49,7 @@ def bundle_command(python, root, output):
             "--name", NAME, "--paths", str(root / "src"),
             "--icon", str(output / "app.ico"),
             "--add-data", str(root / "src/launchpad_desktop/assets/app.svg") + ":launchpad_desktop/assets",
+            "--add-data", str(output / "launchpad_en.qm") + ":launchpad_desktop/translations",
             "--distpath", str(output / "dist"), "--workpath", str(output / "work"),
             "--specpath", str(output), "--hidden-import", "keyring.backends.Windows",
             "--collect-data", "launchpadlib", "--collect-data", "lazr.restfulclient",
@@ -95,6 +96,8 @@ def main():
     sys.path.insert(0, str(ROOT / "src"))
     from launchpad_desktop.app_brand import write_windows_icon
     write_windows_icon(output / "app.ico")
+    from compile_translations import compile_catalog
+    compile_catalog(output / "launchpad_en.qm")
     subprocess.run(bundle_command(sys.executable, ROOT, output), cwd=ROOT, check=True)
     bundle = output / "dist" / NAME
     if not (bundle / (NAME + ".exe")).is_file():

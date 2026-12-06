@@ -1051,6 +1051,13 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 
 ### LPD.8a – Deutsch und Englisch
 
+- 0.1.46: gespeicherte Sprache System/Deutsch/Englisch (Vorschau),
+  Qt-TS-Katalog und QM-Compiler im bestehenden Windows-Build. Erste
+  Hauptnavigation, Einstellungen, Aktionsbeschriftungen und Tabellenköpfe
+  übersetzt; dynamische Status-/Fehlertexte und Detaildialoge noch offen.
+  Keine Übersetzung fachlicher IDs, API-Werte oder Daten. Katalogtest
+  und Qt-Ladeprobe ergänzt; CI/Windows-Sichtprüfung offen.
+
 - [ ] UI-Texte, Dialoge, Menüs, Tooltips, Benachrichtigungen und
   Anwenderdokumentation internationalisieren; Qt-Übersetzungskataloge
   und umschaltbare, gespeicherte Sprache. Systemlocale als sinnvoller

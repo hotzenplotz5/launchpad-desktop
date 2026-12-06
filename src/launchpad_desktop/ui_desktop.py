@@ -2,6 +2,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QSystemTrayIcon
 
+from .i18n import tr
 from .app_brand import app_icon
 
 from .build_notices import BuildNoticeTracker
@@ -19,23 +20,23 @@ class DesktopIntegration:
         self.tray.setIcon(app_icon() if icon.isNull() else icon)
         self.tray.setToolTip("Launchpad Desktop")
         self.tray_menu = QMenu(window)
-        self.tray_menu.addAction("Fenster öffnen", self.restore)
-        self.tray_menu.addAction("Beenden", self.request_exit)
+        self.tray_menu.addAction(tr("Fenster öffnen"), self.restore)
+        self.tray_menu.addAction(tr("Beenden"), self.request_exit)
         self.tray.setContextMenu(self.tray_menu)
         self.tray.activated.connect(self.activated)
         self.tray.messageClicked.connect(self.restore)
         self.button = QPushButton("Desktop")
         set_help(self.button, "Optionaler Infobereich und Build-Benachrichtigungen. Kein Autostart; Monitoring bleibt auf der zuletzt geladenen Build-Seite.")
         self.menu = QMenu(self.button)
-        self.keep_open = self.menu.addAction("Beim Schließen im Infobereich weiterlaufen")
+        self.keep_open = self.menu.addAction(tr("Beim Schließen im Infobereich weiterlaufen"))
         self.keep_open.setCheckable(True)
         self.keep_open.setChecked(settings.value("desktop/keep_open", False, type=bool))
-        self.notices = self.menu.addAction("Build-Benachrichtigungen")
+        self.notices = self.menu.addAction(tr("Build-Benachrichtigungen"))
         self.notices.setCheckable(True)
         self.notices.setChecked(settings.value("desktop/build_notices", False, type=bool))
         self.menu.addSeparator()
-        self.menu.addAction("Fensterposition zurücksetzen", self.reset_window)
-        self.menu.addAction("Beenden", self.request_exit)
+        self.menu.addAction(tr("Fensterposition zurücksetzen"), self.reset_window)
+        self.menu.addAction(tr("Beenden"), self.request_exit)
         self.menu.aboutToShow.connect(self.configure)
         self.keep_open.toggled.connect(self.configure)
         self.notices.toggled.connect(self.change_notices)

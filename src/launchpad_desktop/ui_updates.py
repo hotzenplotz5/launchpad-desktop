@@ -13,6 +13,7 @@ from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QMessageBox
 
+from .i18n import tr
 from . import __version__
 from .updates import check_due
 from .ui_help import set_help
@@ -31,27 +32,27 @@ class UpdateIntegration:
         self.set_access_state("unknown")
         set_help(self.button, "Nach neueren verfügbaren privaten Testinstallern suchen; kein automatisches Installieren.")
         self.menu = QMenu(self.button)
-        self.installed_version = self.menu.addAction("Installierte Version: " + __version__)
+        self.installed_version = self.menu.addAction(tr("Installierte Version: ") + __version__)
         self.installed_version.setEnabled(False)
-        self.access = self.menu.addAction("Update-Zugang: noch nicht geprüft")
+        self.access = self.menu.addAction(tr("Update-Zugang: noch nicht geprüft"))
         self.access.setEnabled(False)
         self.menu.addSeparator()
-        self.check = self.menu.addAction("Nach Updates suchen", self.manual_check)
-        self.permissions = self.menu.addAction("GitHub-Token-Berechtigungen prüfen …", self.open_permissions)
-        self.menu.addAction("Windows-Builds im Browser öffnen", self.open_builds)
-        self.auto = self.menu.addAction("Automatisch nach Updates suchen")
+        self.check = self.menu.addAction(tr("Nach Updates suchen"), self.manual_check)
+        self.permissions = self.menu.addAction(tr("GitHub-Token-Berechtigungen prüfen …"), self.open_permissions)
+        self.menu.addAction(tr("Windows-Builds im Browser öffnen"), self.open_builds)
+        self.auto = self.menu.addAction(tr("Automatisch nach Updates suchen"))
         self.auto.setCheckable(True)
         self.auto.setChecked(settings.value("updates/automatic", True, type=bool))
         self.auto.toggled.connect(lambda checked: settings.setValue("updates/automatic", checked))
-        self.integrated = self.menu.addAction("Update herunterladen und prüfen", self.start_download)
+        self.integrated = self.menu.addAction(tr("Update herunterladen und prüfen"), self.start_download)
         self.integrated.setEnabled(False)
-        self.install = self.menu.addAction("Geprüftes Update installieren …", self.install_download)
+        self.install = self.menu.addAction(tr("Geprüftes Update installieren …"), self.install_download)
         self.install.setEnabled(False)
-        self.download = self.menu.addAction("Installer im Browser herunterladen", self.open_download)
+        self.download = self.menu.addAction(tr("Installer im Browser herunterladen"), self.open_download)
         self.download.setEnabled(False)
-        self.notes = self.menu.addAction("Was ist neu? …", self.open_notes)
+        self.notes = self.menu.addAction(tr("Was ist neu? …"), self.open_notes)
         self.notes.setEnabled(False)
-        self.details = self.menu.addAction("Build auf GitHub ansehen", self.open_run)
+        self.details = self.menu.addAction(tr("Build auf GitHub ansehen"), self.open_run)
         self.details.setEnabled(False)
         self.button.setMenu(self.menu)
         self.supported = (sys.platform == "win32" and platform.machine().lower() in ("amd64", "x86_64")
@@ -139,7 +140,7 @@ class UpdateIntegration:
         if error:
             self.access.setText(error)
             self.set_access_state("unverified")
-            self.button.setText("Updates: Zugriff prüfen")
+            self.button.setText(tr("Updates: Zugriff prüfen"))
             self.button.setToolTip(error)
             if manual:
                 self.window.status.setText(error)

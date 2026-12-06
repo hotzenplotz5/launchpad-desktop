@@ -4,12 +4,14 @@ from PySide6.QtWidgets import QLabel, QHBoxLayout, QPushButton
 
 from .github_connection import ACCOUNT_KEY, GitHubConnection, account_candidates
 from .ui_help import set_help
+from .ui_appearance import ConnectionMark
 
 
 class GitHubConnectionControls:
     def __init__(self, window, settings):
         self.window, self.settings = window, settings
         self.state = GitHubConnection()
+        self.mark = ConnectionMark()
         self.label = QLabel("GitHub: Zugang noch nicht geprüft")
         self.label.setTextFormat(Qt.TextFormat.PlainText)
         self.label.setWordWrap(True)
@@ -54,6 +56,7 @@ class GitHubConnectionControls:
         candidates, self.requested = self.requested, None
         self.timer.stop()
         self.label.setText("GitHub: Zugang wird geprüft …")
+        self.mark.set_state("pending")
         w.pending = (w.generation, w.active_account, candidates, 0, "github_connection_status", "", "")
         w.start_pending()
 
@@ -70,6 +73,7 @@ class GitHubConnectionControls:
 
     def receive(self, state):
         self.state = state
+        self.mark.set_state(state.state)
         owner = state.owner
         if state.state == "connected":
             self.settings.setValue(ACCOUNT_KEY, owner)

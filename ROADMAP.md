@@ -991,6 +991,15 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   Kontext und Menü Weitere Aktionen; keine zweite Aktionsleiste.
   Git-Importe nicht auf GitHub-Seiten. UI-Regression ergänzt; reale
   Windows-Sichtprüfung/Feedback noch offen.
+- 0.1.38: Windows-CI erfolgreich, Maintainer-Screenshot zeigt jedoch
+  weiterhin unübersichtlichen aufgeklappten Kontenbereich, fehlende
+  grüne Anmeldehaken und fehlerhafte Lade-/Tabellenanzeige im Dashboard.
+  0.1.39: separate Einstellungen mit zwei Tabs, fester globaler Header
+  und Statusleiste, explizit gezeichnete Anmelde-Statussymbole (nur
+  bestätigt grün), kompakter Dashboard-PPA-Bereich, leere Dashboard-
+  Tabelle bei fehlenden Ergebnissen ausblenden und Fehlertitel setzen.
+  Zwei neue Qt-Tests, bestehende Tests angepasst; echte visuelle
+  Windows-Abnahme und Diagnose der Dashboard-API-Abfrage noch offen.
 - [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
   Einstellungen und Updates als klare zentrale Bereiche; GitHub
   und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen

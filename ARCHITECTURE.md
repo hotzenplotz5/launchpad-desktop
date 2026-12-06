@@ -610,6 +610,16 @@ Keine parallelen produktiven Operationen, keine Änderung der API-
 oder Auth-Verträge. Kontexttests prüfen erreichbare Operationen,
 visuelle Windows-Abnahme bleibt separat.
 
+### Globaler Header und eigenes Einstellungsfenster (0.1.39)
+
+ConnectionMark rendert Zustandsicons aus expliziten Auth-/Probe-
+Ergebnissen, nicht aus Textheuristiken. Hauptfenster mit festem
+Header und QMainWindow-Statusleiste; vorhandene Konten- und
+Einstellungswidgets im separaten, nichtmodalen QDialog mit Tabs.
+Keine neuen API-Operationen. Dashboard begrenzt PPA-Höhe, blendet
+leere Detailtabelle aus und kennzeichnet fehlgeschlagene Abfrage.
+Keine Änderung an Credentials, Operationen oder Worker-Verträgen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

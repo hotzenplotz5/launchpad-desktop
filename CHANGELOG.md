@@ -1,5 +1,11 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.39
+
+- Grüne Haken bei bestätigter Launchpad- und GitHub-Anmeldung, neutrale und Warnsymbole bei anderen Zuständen.
+- Eigenes Einstellungsfenster statt Kontenblock im Arbeitsbereich.
+- Feste Statusleiste, kompakteres Dashboard und klare Fehleranzeige ohne leere Paket-Tabelle.
+
 ## 0.1.38
 
 - Konten und Einstellungen einklappbar; Zugangszustände bleiben sichtbar.

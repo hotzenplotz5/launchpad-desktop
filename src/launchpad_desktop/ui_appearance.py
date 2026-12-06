@@ -1,5 +1,6 @@
 """Native Qt appearance controls and read-only dashboard metric cards."""
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QPointF
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QStyle, QVBoxLayout, QWidget
 
 from .dashboard_metrics import COUNTERS, theme_preference
@@ -20,6 +21,49 @@ def decorate_navigation(widget):
         item = widget.item(i)
         item.setIcon(widget.style().standardIcon(getattr(QStyle.StandardPixmap, name)))
         item.setSizeHint(QSize(0, max(36, widget.fontMetrics().height() + 16)))
+
+
+class ConnectionMark(QLabel):
+    """Real painted status icon; green only after confirmed authentication."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(20, 20)
+        self.set_state("unknown")
+
+    def set_state(self, state):
+        self.state = state
+        color = {"connected": "#16834b", "invalid": "#c43a3a",
+                 "unverified": "#b47713", "ambiguous": "#b47713",
+                 "pending": "#3478ba"}.get(state, "#80858c")
+        pixmap = QPixmap(40, 40)
+        pixmap.setDevicePixelRatio(2)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(color))
+            painter.drawEllipse(1, 1, 18, 18)
+            pen = QPen(QColor("#ffffff"), 2)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            if state == "connected":
+                painter.drawLine(QPointF(5.5, 10), QPointF(8.5, 13))
+                painter.drawLine(QPointF(8.5, 13), QPointF(14.5, 7))
+            elif state in ("invalid", "unverified", "ambiguous"):
+                painter.drawLine(QPointF(10, 5), QPointF(10, 10))
+                painter.drawPoint(QPointF(10, 14))
+            else:
+                painter.drawLine(QPointF(6, 10), QPointF(14, 10))
+        finally:
+            painter.end()
+        self.setPixmap(pixmap)
+        description = {"connected": "Anmeldung bestätigt", "invalid": "Anmeldung fehlgeschlagen",
+                       "pending": "Anmeldung wird geprüft", "unverified": "Zugang nicht bestätigt",
+                       "ambiguous": "Konto auswählen", "missing": "Nicht angemeldet"}.get(state, "Noch nicht geprüft")
+        self.setAccessibleName(description)
+        self.setToolTip(description)
 
 
 class DashboardPanel(QWidget):

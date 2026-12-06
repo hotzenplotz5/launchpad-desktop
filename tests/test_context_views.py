@@ -77,11 +77,13 @@ class ContextViewTests(TestCase):
 
     def test_account_controls_and_secondary_operations_are_grouped(self):
         window = self.window
-        window.settings_button.setChecked(False)
-        self.assertTrue(window.account_panel.isHidden())
-        window.settings_button.setChecked(True)
-        self.assertFalse(window.account_panel.isHidden())
-        window.settings_button.setChecked(False)
+        self.assertFalse(window.settings_dialog.isVisible())
+        window.settings_button.click()
+        self.app.processEvents()
+        self.assertTrue(window.settings_dialog.isVisible())
+        self.assertEqual(window.settings_tabs.count(), 2)
+        window.settings_dialog.close()
+        self.assertFalse(window.settings_dialog.isVisible())
         window.set_view("sources")
         self.assertLessEqual(len(window.context_actions.primary), 2)
         window.context_actions.populate()
@@ -101,3 +103,26 @@ class ContextViewTests(TestCase):
         self.assertIn("Repository erstellen", labels)
         self.assertNotIn("Git-Import erstellen", labels)
         self.assertLessEqual(len(window.context_actions.primary), 2)
+
+    def test_confirmed_github_mark_and_unverified_state(self):
+        from launchpad_desktop.github_connection import GitHubConnection
+        window = self.window
+        self.assertEqual(window.github_connection.mark.state, "unknown")
+        window.github_connection.receive(GitHubConnection("test", "connected"))
+        mark = window.github_connection.mark
+        self.assertEqual(mark.state, "connected")
+        self.assertFalse(mark.pixmap().isNull())
+        self.assertEqual(mark.accessibleName(), "Anmeldung bestätigt")
+        window.github_connection.receive(GitHubConnection("test", "unverified"))
+        self.assertEqual(mark.state, "unverified")
+        self.assertNotEqual(mark.accessibleName(), "Anmeldung bestätigt")
+
+    def test_dashboard_empty_table_not_displayed_and_status_fixed(self):
+        window = self.window
+        window.set_view("dashboard")
+        self.assertTrue(window.sources.isHidden())
+        self.assertEqual(window.ppa_pane.maximumHeight(), 150)
+        self.assertEqual(window.status.parentWidget(), window.statusBar())
+        window.set_view("sources")
+        self.assertFalse(window.sources.isHidden())
+        self.assertGreater(window.ppa_pane.maximumHeight(), 150)

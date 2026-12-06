@@ -11,7 +11,7 @@ from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCurs
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame, QTabWidget, QGroupBox,
 )
 
 from . import __version__
@@ -23,7 +23,7 @@ from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
 from .repository_preferences import read_association, save_association, forget_association
 from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, apply_help, dynamic_help, set_help
 from .dashboard_metrics import THEMES, theme_preference
-from .ui_appearance import DashboardPanel, apply_theme, decorate_navigation
+from .ui_appearance import DashboardPanel, ConnectionMark, apply_theme, decorate_navigation
 from .ui_layout import WindowLayout, status_item
 from .ui_tables import ResultTable
 from .table_state import detail_identity, unique_index
@@ -136,7 +136,9 @@ class MainWindow(QMainWindow):
         self.resize(1160, 800)
 
         central = QWidget()
-        outer = QHBoxLayout(central)
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(12, 8, 12, 8)
+        outer.setSpacing(8)
         self.navigation_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.navigation_splitter.setChildrenCollapsible(False)
         outer.addWidget(self.navigation_splitter)
@@ -146,7 +148,7 @@ class MainWindow(QMainWindow):
             item = self.navigation.item(i)
             item.setToolTip(hint)
             item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, hint)
-        self.navigation.setMinimumWidth(190)
+        self.navigation.setMinimumWidth(175)
         self.navigation.setMaximumWidth(360)
         decorate_navigation(self.navigation)
         self.navigation.setCurrentRow(1)
@@ -160,8 +162,8 @@ class MainWindow(QMainWindow):
         self.navigation_splitter.addWidget(self.content_scroll)
         self.navigation_splitter.setStretchFactor(1, 1)
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(14)
+        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setSpacing(8)
         title = QLabel("Launchpad Desktop")
         font = title.font()
         font.setPointSize(18)
@@ -183,16 +185,23 @@ class MainWindow(QMainWindow):
         self.desktop = DesktopIntegration(self, settings)
         self.updates = UpdateIntegration(self, settings)
         heading_row.addWidget(self.updates.button)
-        self.settings_button = QPushButton("Konten & Einstellungen")
-        self.settings_button.setCheckable(True)
+        self.settings_button = QPushButton("Einstellungen …")
         heading_row.addWidget(self.settings_button)
-        layout.addLayout(heading_row)
+        outer.insertLayout(0, heading_row)
         self.change_theme()
 
-        self.account_panel = QFrame()
-        self.account_panel.setFrameShape(QFrame.Shape.StyledPanel)
+        self.settings_dialog = QDialog(self)
+        self.settings_dialog.setWindowTitle("Launchpad Desktop · Einstellungen")
+        self.settings_dialog.resize(640, 380)
+        settings_layout = QVBoxLayout(self.settings_dialog)
+        self.settings_tabs = QTabWidget()
+        settings_layout.addWidget(self.settings_tabs)
+        self.account_panel = QWidget()
         account_layout = QVBoxLayout(self.account_panel)
-        account_layout.setContentsMargins(12, 10, 12, 10)
+        self.settings_tabs.addTab(self.account_panel, "Konten")
+        launchpad_group = QGroupBox("Launchpad")
+        launchpad_layout = QVBoxLayout(launchpad_group)
+        account_layout.addWidget(launchpad_group)
         controls = QHBoxLayout()
         controls.addWidget(QLabel("Launchpad-Konto:"))
         self.account = QLineEdit(str(settings.value("account", "")))
@@ -202,8 +211,9 @@ class MainWindow(QMainWindow):
         button = QPushButton("Aktualisieren")
         button.clicked.connect(self.refresh)
         controls.addWidget(button)
-        account_layout.addLayout(controls)
+        launchpad_layout.addLayout(controls)
         auth_controls = QHBoxLayout()
+        self.auth_mark = ConnectionMark()
         self.auth_label = QLabel("Launchpad: nicht angemeldet")
         self.auth_label.setTextFormat(Qt.TextFormat.PlainText)
         self.auth_label.setWordWrap(True)
@@ -216,29 +226,41 @@ class MainWindow(QMainWindow):
         cancel_button = QPushButton("Anmeldung abbrechen")
         cancel_button.clicked.connect(self.cancel_login)
         auth_controls.addWidget(cancel_button)
-        account_layout.addLayout(auth_controls)
+        launchpad_layout.addLayout(auth_controls)
         self.github_connection = GitHubConnectionControls(self, settings)
         self.github_connection.layout.removeWidget(self.github_connection.label)
-        account_layout.addLayout(self.github_connection.layout)
+        github_group = QGroupBox("GitHub")
+        github_layout = QVBoxLayout(github_group)
+        github_layout.addLayout(self.github_connection.layout)
+        account_layout.addWidget(github_group)
+        account_layout.addStretch()
         self.github_connect = self.github_connection.connect
         self.github_disconnect = self.github_connection.disconnect
+        general_panel = QWidget()
+        general_layout = QVBoxLayout(general_panel)
+        self.settings_tabs.addTab(general_panel, "Darstellung & Automatik")
         preferences = QHBoxLayout()
         preferences.addWidget(QLabel("Design:"))
         preferences.addWidget(self.theme_choice)
         preferences.addWidget(self.desktop.button)
+        preferences.addStretch()
+        general_layout.addLayout(preferences)
         project_assistant_button = QPushButton("Projektassistent")
         project_assistant_button.clicked.connect(self.open_project_assistant)
-        preferences.addWidget(project_assistant_button)
-        preferences.addStretch()
-        account_layout.addLayout(preferences)
+        heading_row.insertWidget(heading_row.count() - 1, project_assistant_button)
         account_status = QHBoxLayout()
-        account_status.addWidget(self.auth_label, 1)
-        account_status.addWidget(self.github_connection.label, 1)
-        layout.addLayout(account_status)
-        layout.addWidget(self.account_panel)
-        self.settings_button.toggled.connect(self.account_panel.setVisible)
-        self.settings_button.setChecked(not bool(self.account.text().strip()))
-        self.account_panel.setVisible(self.settings_button.isChecked())
+        account_status.setSpacing(6)
+        account_status.addWidget(self.auth_mark)
+        account_status.addWidget(self.auth_label)
+        account_status.addSpacing(20)
+        account_status.addWidget(self.github_connection.mark)
+        account_status.addWidget(self.github_connection.label)
+        account_status.addStretch()
+        outer.insertLayout(1, account_status)
+        close_settings = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close_settings.rejected.connect(self.settings_dialog.reject)
+        settings_layout.addWidget(close_settings)
+        self.settings_button.clicked.connect(self.open_settings)
         self.page_heading = QLabel()
         self.page_heading.setTextFormat(Qt.TextFormat.PlainText)
         self.page_heading.setWordWrap(True)
@@ -454,7 +476,8 @@ class MainWindow(QMainWindow):
         monitor_settings.addWidget(QLabel("Build-Status:"))
         monitor_settings.addWidget(self.build_interval)
         monitor_settings.addStretch()
-        account_layout.addLayout(monitor_settings)
+        general_layout.addLayout(monitor_settings)
+        general_layout.addStretch()
         self.git_open_project = QPushButton("Projekt öffnen")
         self.git_open_project.clicked.connect(self.open_selected_project)
         row_actions.addWidget(self.git_open_project)
@@ -550,9 +573,9 @@ class MainWindow(QMainWindow):
         self.sources.cellDoubleClicked.connect(self.open_git_selection)
         layout.addWidget(self.sources, 2)
         self.update_page_buttons()
-        self.status = QLabel("Konto eingeben und aktualisieren.")
+        self.status = QLabel("Einstellungen öffnen und Launchpad-Konto eingeben.")
         self.status.setWordWrap(True)
-        layout.addWidget(self.status)
+        self.statusBar().addWidget(self.status, 1)
         apply_help({**vars(self), **locals()}, MAIN_HELP)
         self.setCentralWidget(central)
         self.window_layout = WindowLayout(self, settings, self.navigation_splitter, self.ppa_splitter, self.ppa_pane)
@@ -569,6 +592,12 @@ class MainWindow(QMainWindow):
         if self.account.text().strip():
             # Initialize the account and queue I/O before the first navigation event.
             self.refresh()
+
+    @Slot()
+    def open_settings(self):
+        self.settings_dialog.show()
+        self.settings_dialog.raise_()
+        self.settings_dialog.activateWindow()
 
     @Slot()
     def refresh(self):
@@ -592,7 +621,8 @@ class MainWindow(QMainWindow):
             self.pending_account = None
             self.data_stamp = None
             self.authenticated = False
-            self.auth_label.setText("Nicht angemeldet")
+            self.auth_label.setText("Launchpad: Anmeldung wird geprüft …")
+            self.auth_mark.set_state("pending")
         self.active_account = account
         self.clear_details()
         self.set_view("sources")
@@ -627,12 +657,17 @@ class MainWindow(QMainWindow):
         self.result_table.clear()
         self.description.clear()
         self.detail_title.setText("Veröffentlichte Quellpakete")
+        if self.navigation.currentRow() == 0:
+            self.sources.hide()
         self.update_page_buttons()
 
     def update_page_buttons(self):
         busy = self.job is not None or self.pending is not None or self.pending_account is not None
-        self.previous_button.setEnabled(not busy and self.detail_query is not None and self.detail_offset > 0)
-        self.next_button.setEnabled(not busy and self.detail_query is not None and self.detail_has_next)
+        paged = self.detail_query is not None and (self.detail_offset > 0 or self.detail_has_next)
+        self.previous_button.setVisible(paged)
+        self.next_button.setVisible(paged)
+        self.previous_button.setEnabled(not busy and paged and self.detail_offset > 0)
+        self.next_button.setEnabled(not busy and paged and self.detail_has_next)
 
     def open_selected_ppa(self):
         mode = self.navigation.currentRow()
@@ -698,7 +733,10 @@ class MainWindow(QMainWindow):
         self.table.setVisible(mode in PPA_MODES)
         self.count.setVisible(mode in PPA_MODES)
         self.window_layout.set_ppa_visible(mode in PPA_MODES)
-        self.dashboard_panel.setVisible(mode in ("dashboard", "dashboard_multi"))
+        dashboard = mode in ("dashboard", "dashboard_multi")
+        self.dashboard_panel.setVisible(dashboard)
+        self.ppa_pane.setMaximumHeight(150 if dashboard else 16777215)
+        self.sources.setVisible(not dashboard or bool(self.detail_rows and self.detail_query and self.detail_query[0] == mode))
         self.multi_dashboard_button.setVisible(mode in ("dashboard", "dashboard_multi"))
         self.single_dashboard_button.setVisible(mode == "dashboard_multi")
         apply_help(vars(self), dynamic_help(mode))
@@ -2368,17 +2406,19 @@ class MainWindow(QMainWindow):
             return
         if kind == "auth_status":
             self.authenticated = bool(data)
-            self.auth_label.setText("Angemeldet: " + self.active_account if data else "Nicht angemeldet")
+            self.auth_label.setText("Launchpad: " + self.active_account + " · angemeldet" if data else "Launchpad: nicht angemeldet")
+            self.auth_mark.set_state("connected" if data else "missing")
             if self.job is not None and self.job.mode in ("login", "logout"):
                 self.status.setText("Anmeldung bestätigt." if data else "Lokal abgemeldet. Serverberechtigung bleibt bestehen.")
             return
         if kind == "auth_error":
             self.authenticated = False
-            self.auth_label.setText("Anmeldung nicht bestätigt")
+            self.auth_label.setText("Launchpad: Anmeldung nicht bestätigt")
+            self.auth_mark.set_state("invalid")
             if self.job is not None and self.job.mode in ("login", "logout"):
                 self.status.setText(str(data))
             else:
-                self.auth_label.setText(str(data))
+                self.auth_label.setToolTip(str(data))
             return
         if kind == "github_description_saved":
             full_name, description = data
@@ -2464,6 +2504,9 @@ class MainWindow(QMainWindow):
         if kind == "source_error":
             if self.job is not None and self.job.mode in ("dashboard", "dashboard_multi"):
                 self.dashboard_panel.mark_stale()
+                if not self.detail_rows:
+                    self.detail_title.setText("Build-Übersicht konnte nicht geladen werden")
+                    self.sources.hide()
             if self.job is not None and self.job.mode in ("dashboard", "builds", "recipe_builds"):
                 self.build_backoff = min(8, self.build_backoff * 2)
                 seconds = self.build_interval.currentData()
@@ -2542,6 +2585,7 @@ class MainWindow(QMainWindow):
                 self.desktop.tracker.reset()
             self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
                                      [detail_identity(mode, r) for r in data.rows])
+            self.sources.setVisible(mode not in ("dashboard", "dashboard_multi") or bool(data.rows))
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             if self.navigation.currentRow() == 6:
                 self.filter_git_page()
@@ -2650,6 +2694,7 @@ class MainWindow(QMainWindow):
             self.desktop.close()
             self.updates.close()
             self.github_connection.close()
+            self.settings_dialog.close()
             event.accept()
             if self.desktop.exit_requested:
                 QTimer.singleShot(0, QApplication.instance().quit)

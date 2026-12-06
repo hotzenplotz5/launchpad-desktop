@@ -115,7 +115,8 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(window.pending[4], "recipes")
         window.on_result(login.generation, "auth_status", True)
         self.assertTrue(window.authenticated)
-        self.assertEqual(window.auth_label.text(), "Angemeldet: example")
+        self.assertEqual(window.auth_label.text(), "Launchpad: example · angemeldet")
+        self.assertEqual(window.auth_mark.state, "connected")
         window.on_finished(login.generation)
         self.assertEqual(window.job.mode, "recipes")
 

@@ -1374,3 +1374,10 @@ Workflows, Launchpad-Projekt-Git und PPA-Pakete/Builds über unveränderte
 Adapter. Eine paginierte Anfrage gleichzeitig, Abbruch/Verwerfen bei
 Kontextwechsel, Filter nur auf geladener Seite; keine Anmeldung oder Mutation.
 Host-CI und mobile Produkt-APK dieses Slice offen.
+
+Host-CI 47660537288 (e71b2a8): gemeinsame Profile, mobile Tests und
+QML-Start PASS. Erster Produkt-Debug-APK-Workflow für beide ABIs mit
+separater Paketidentität LaunchpadMobile, wiederverwendeter Toolchain und
+verifiziertem TLS-Setup. Emulator prüft echten Produkt-Start; keine
+automatischen Live-Reads, keine Testkonten oder Remote-Mutationen.
+Produkt-APK/Android-UI-Abnahme noch offen.

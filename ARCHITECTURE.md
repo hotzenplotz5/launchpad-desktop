@@ -851,3 +851,9 @@ QThread-Abfrage, maximal ein vorgemerkter neuer Auftrag, Event-Cancellation,
 veraltete Ergebnisse bei Projekt-/Accountwechsel verwerfen. Direktaufrufe
 bestehender read-only Adapter, DTO-Umsetzung für QML, explizite Zielreferenz
 und Seite; keine implizite Authentifizierung oder Schreibaktionen.
+
+Gemeinsames android/build_apk.sh und enable_kvm.sh für Diagnose- und
+Produkt-Workflow; separater Staging-Root, APK-Identität und QSettings.
+Mobile APK bündelt nur die tatsächlich verwendeten Core-Module und den
+bereits verifizierten HTTPS-Helper; kein zweiter REST-Transport.
+Debug-Artefakt, keine Veröffentlichung oder produktive Update-Freigabe.

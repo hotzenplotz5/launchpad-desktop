@@ -25,6 +25,11 @@ ApplicationWindow {
         function onChanged() { if (root.page === 2) root.page = 1 }
     }
 
+    Connections {
+        target: mobileAuth
+        function onIdentityChanged() { if (root.page === 2) root.page = 1 }
+    }
+
     header: ToolBar {
         RowLayout {
             anchors.fill: parent
@@ -87,6 +92,83 @@ ApplicationWindow {
                     text: workspace.error === "invalid_account"
                           ? root.tr("Invalid account name", "Ungültiger Kontoname")
                           : root.tr("Check the project name and resource formats.", "Projektnamen und Ressourcenformate prüfen.")
+                }
+            }
+
+            ColumnLayout {
+                visible: root.page === 3
+                Layout.fillWidth: true
+                Layout.margins: 16
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: root.tr("Credentials are held in memory for this session only. Persistent Android Keystore support is not yet available.",
+                                  "Zugangsdaten bleiben nur für diese Sitzung im Arbeitsspeicher. Dauerhafte Android-Keystore-Speicherung ist noch nicht verfügbar.")
+                }
+                Label { text: "GitHub: " + (mobileAuth.githubAccount || root.tr("Not signed in", "Nicht angemeldet")) }
+                TextField {
+                    id: githubAccount
+                    visible: mobileAuth.githubAccount === ""
+                    Layout.fillWidth: true
+                    placeholderText: root.tr("GitHub account", "GitHub-Konto")
+                }
+                TextField {
+                    id: githubToken
+                    visible: mobileAuth.githubAccount === ""
+                    Layout.fillWidth: true
+                    echoMode: TextInput.Password
+                    inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                    placeholderText: root.tr("Personal access token", "Persönlicher Zugriffstoken")
+                }
+                Button {
+                    text: root.tr("Connect GitHub", "GitHub verbinden")
+                    visible: mobileAuth.githubAccount === ""
+                    enabled: !mobileAuth.busy && githubAccount.text.trim() !== "" && githubToken.text.trim() !== ""
+                    onClicked: {
+                        if (mobileAuth.loginGithub(githubAccount.text, githubToken.text))
+                            githubToken.clear()
+                    }
+                }
+                Button {
+                    visible: mobileAuth.githubAccount !== ""
+                    text: root.tr("My accessible repositories", "Meine freigegebenen Repositories")
+                    onClicked: { if (remote.openMyRepositories()) { search.text = ""; root.page = 2 } }
+                }
+                Button {
+                    visible: mobileAuth.githubAccount !== ""
+                    enabled: !mobileAuth.busy
+                    text: root.tr("Sign out of GitHub", "GitHub abmelden")
+                    onClicked: mobileAuth.logoutGithub()
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: "Launchpad: " + (mobileAuth.launchpadAccount || root.tr("Not signed in", "Nicht angemeldet"))
+                }
+                Button {
+                    text: root.tr("Authorize in system browser", "Im Systembrowser autorisieren")
+                    visible: mobileAuth.launchpadAccount === ""
+                    enabled: !mobileAuth.busy && workspace.account !== ""
+                    onClicked: mobileAuth.loginLaunchpad()
+                }
+                Button {
+                    visible: mobileAuth.launchpadAccount !== ""
+                    enabled: !mobileAuth.busy
+                    text: root.tr("Sign out of Launchpad", "Launchpad abmelden")
+                    onClicked: mobileAuth.logoutLaunchpad()
+                }
+                BusyIndicator { running: mobileAuth.busy; visible: running }
+                Button {
+                    visible: mobileAuth.busy
+                    text: root.tr("Cancel", "Abbrechen")
+                    onClicked: mobileAuth.cancel()
+                }
+                Label {
+                    visible: mobileAuth.error !== ""
+                    text: root.tr("Account operation: ", "Kontovorgang: ") + mobileAuth.error
+                    textFormat: Text.PlainText
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
                 }
             }
 
@@ -180,8 +262,8 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: root.tr("Public read-only access. Authentication follows.",
-                                  "Öffentlicher Lesezugriff. Anmeldung folgt.")
+                    text: root.tr("Launchpad views remain public and read-only; GitHub supports session sign-in.",
+                                  "Launchpad-Ansichten bleiben öffentlich und lesend; GitHub unterstützt die Sitzungsanmeldung.")
                 }
             }
             ColumnLayout {
@@ -197,7 +279,8 @@ ApplicationWindow {
                     wrapMode: Text.Wrap
                 }
                 Label {
-                    text: root.tr("Public data · read only", "Öffentliche Daten · nur lesend")
+                    text: remote.authenticated ? root.tr("Signed-in GitHub · read only", "Angemeldetes GitHub · nur lesend")
+                          : root.tr("Public data · read only", "Öffentliche Daten · nur lesend")
                     Layout.fillWidth: true
                 }
                 Label {
@@ -338,6 +421,12 @@ ApplicationWindow {
                 text: root.tr("Resources", "Ressourcen")
                 checked: root.page === 1
                 onClicked: { remote.clear(); root.page = 1 }
+            }
+            TabButton {
+                Layout.fillWidth: true
+                text: root.tr("Accounts", "Konten")
+                checked: root.page === 3
+                onClicked: { remote.clear(); root.page = 3 }
             }
         }
     }

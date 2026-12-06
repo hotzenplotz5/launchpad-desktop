@@ -11,6 +11,13 @@ from .launchpad import API_VERSION, Cancelled
 SERVICE = "Launchpad Desktop / production / public-write"
 CONSUMER = "Launchpad Desktop"
 SCOPE = "WRITE_PUBLIC"
+_platform_store = None
+
+
+def configure_credential_store(factory):
+    """Set an explicit process-local platform provider from the composition root."""
+    global _platform_store
+    _platform_store = factory
 
 
 class LoginRequired(Exception):
@@ -46,6 +53,8 @@ def secret_service_store():
 
 def credential_store():
     try:
+        if _platform_store is not None:
+            return _platform_store()
         if sys.platform == "win32":
             return windows_store()
         if sys.platform.startswith("linux"):
@@ -88,7 +97,7 @@ def check_identity(lp, account):
         raise AccountMismatch("Authorized Launchpad account differs")
 
 
-def authorize(cancelled):
+def authorize(cancelled, browser_open=None):
     from launchpadlib.credentials import Credentials
     from lazr.restfulclient.errors import HTTPError
 
@@ -96,7 +105,7 @@ def authorize(cancelled):
         raise Cancelled()
     credentials = Credentials(CONSUMER)
     url = credentials.get_request_token(web_root="production")
-    if not webbrowser.open(url + "&allow_permission=" + SCOPE):
+    if not (browser_open or webbrowser.open)(url + "&allow_permission=" + SCOPE):
         raise RuntimeError("Browser could not be opened")
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline:
@@ -111,7 +120,7 @@ def authorize(cancelled):
     raise AuthorizationTimeout()
 
 
-def connect_account(account, interactive, cancelled, store=None):
+def connect_account(account, interactive, cancelled, store=None, browser_open=None):
     if cancelled.is_set():
         raise Cancelled()
     if store is None:
@@ -120,7 +129,8 @@ def connect_account(account, interactive, cancelled, store=None):
     if credentials is None:
         if not interactive:
             return False
-        credentials = authorize(cancelled)
+        credentials = (authorize(cancelled) if browser_open is None
+                       else authorize(cancelled, browser_open))
     if cancelled.is_set():
         raise Cancelled()
     with session(credentials) as lp:

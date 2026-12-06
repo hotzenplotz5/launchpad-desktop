@@ -1344,7 +1344,7 @@ ohne Server. Desktop Windows/Ubuntu und bestehende CI bleiben erhalten.
 | LPD.AND.1 | Gemeinsamer Core und Plattformgrenzen | IN_PROGRESS |
 | LPD.AND.2 | ARM64-Test-APK, Emulator-Start, lesende Live-API | DONE (CI, Hardware offen) |
 | LPD.AND.3 | Projektkacheln, responsive QML, Bottom-Navigation | IN_PROGRESS |
-| LPD.AND.4 | GitHub, Launchpad OAuth, Keystore, Login-Persistenz | PLANNED |
+| LPD.AND.4 | GitHub, Launchpad OAuth, Keystore, Login-Persistenz | IN_PROGRESS |
 | LPD.AND.5 | PPA/Pakete/Rezepte/Builds/Git/Actions/Assistent/Repository-Verwaltung | PLANNED |
 | LPD.AND.6 | Benachrichtigungen, Hintergrundarbeit, Updates | PLANNED |
 | LPD.AND.7 | Signierung, F-Droid/Play-Evaluation, Dokumentation | PLANNED |
@@ -1387,3 +1387,14 @@ mit Step-Status → begrenzte Logvorschau. PPA-Buildlog aus vorhandener
 DTO-Referenz, öffentliche Zugriffe ohne Token; Zurück-Navigation mit
 expliziter vorheriger Seite. Keine Mutation, keine private Log-Freigabe.
 Vier weitere Vertragstests; Android- und Live-Detailabnahme offen.
+
+LPD.AND.4 erster Anmeldeslice: explizite Plattform-Store-Anbindung und
+Systembrowser-Callback im gemeinsamen Auth-Core; Mobile-Kontenansicht,
+GitHub-PAT mit Identitätsprüfung, eigene/freigegebene Repositories und
+GitHub-Drilldown mit bestätigtem Akteur. Launchpad-OAuth nutzt denselben
+Core und Qt-Systembrowser. Anmeldedaten nur im flüchtigen Sitzungsspeicher,
+keine Login-Persistenz, keine produktiven Mutationen. Android Keystore bleibt
+offen: der Python-3.11-p4a-Pin liegt vor dem Qt/PyJNIus-Linkerfix
+https://github.com/kivy/python-for-android/pull/3308; JNI-Runtime separat
+verifizieren, bestehende APK-Basis nicht durch einen unbewiesenen Pinwechsel
+ersetzen. UNIT/CONTRACT und Android-Live-Anmeldung noch NOT_VERIFIED.

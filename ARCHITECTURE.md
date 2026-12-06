@@ -863,3 +863,12 @@ DetailRow-Referenzen (action_id, action_attempt, github_name, log_url) ab.
 Seitengeneration und Zeilenindex verhindern veraltete UI-Auswahl; zurück
 zur expliziten vorherigen Anfrage, Stack bei Workspacewechsel verwerfen.
 Logs über bestehende 2-MiB-Preview-Adapter, Klartext, keine Persistenz.
+
+Mobile Auth: Der Composition-Root wählt einen expliziten Store-Provider
+für die bestehenden Auth-/GitHub-Adapter. Der vorläufige SessionStore
+hält Zugangsdaten ausschließlich im Prozessspeicher, nicht in QSettings
+oder SQLite. OAuth-Browseraufruf auf dem GUI-Thread via Qt Desktop Services;
+Token-Austausch und Identitätsprüfung im Worker. GitHub-Akteur getrennt
+vom Ressourceneigentümer; bei Login/Logout Remote-Modelle verwerfen.
+Keystore, Login-Persistenz und authentifizierte Launchpad-Detailansichten
+sind nicht als abgeschlossen zu betrachten.

@@ -12,6 +12,7 @@ on:
       - 'android/probe/verified_https.py'
       - '.github/workflows/mobile-workspace.yml'
       - 'src/launchpad_desktop/project_profiles.py'
+      - 'src/launchpad_desktop/auth.py'
       - 'src/launchpad_desktop/git_discovery.py'
       - 'src/launchpad_desktop/github_actions.py'
       - 'src/launchpad_desktop/launchpad.py'

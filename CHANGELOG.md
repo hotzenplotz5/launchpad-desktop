@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## Launchpad Mobile (Entwicklung)
+
+- Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
+
 ## 0.1.66
 
 - Projektressourcen-Menü in allen Ansichten: direkte GitHub-Branches, Actions, Projektkette, Launchpad-Projekt und PPA. Hauptnavigation nutzt eindeutige explizite Projektziele ohne Kontowechsel; mehrere Ziele bleiben auswählbar.

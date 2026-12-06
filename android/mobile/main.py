@@ -9,6 +9,8 @@ from PySide6.QtQml import QQmlApplicationEngine
 
 from workspace import Workspace
 from remote_views import RemoteViews
+from mobile_auth import MobileAuth, SessionStore
+from launchpad_desktop.auth import configure_credential_store
 
 
 def configure_android():
@@ -43,10 +45,14 @@ def main():
             return 1
     settings = QSettings()
     workspace = Workspace(settings)
-    remote = RemoteViews(workspace)
+    store = SessionStore()
+    configure_credential_store(lambda: store)
+    auth = MobileAuth(workspace, store)
+    remote = RemoteViews(workspace, auth=auth)
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("workspace", workspace)
     engine.rootContext().setContextProperty("remote", remote)
+    engine.rootContext().setContextProperty("mobileAuth", auth)
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))
     if not engine.rootObjects():
         return 1
@@ -56,6 +62,8 @@ def main():
         QTimer.singleShot(100, app.quit)
     code = app.exec()
     remote.shutdown()
+    auth.shutdown()
+    configure_credential_store(None)
     return code
 
 

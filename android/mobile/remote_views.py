@@ -19,6 +19,7 @@ class Request:
     offset: int = 0
     ids: tuple[int, ...] = ()
     log_url: str = ""
+    github_account: str = ""
 
 
 def read_page(request, cancelled):
@@ -27,13 +28,16 @@ def read_page(request, cancelled):
     if cancelled.is_set():
         raise Cancelled()
     if kind == "github_owner" and view == "repositories":
+        if request.github_account and value.casefold() == request.github_account.casefold():
+            return github_repositories(value, offset, cancelled, authenticated=True, include_shared=True)
         return github_repositories(value, offset, cancelled)
     if kind == "github" and view == "branches":
-        return github_branches(value, offset, cancelled)
+        return (github_branches(value, offset, cancelled, account=request.github_account)
+                if request.github_account else github_branches(value, offset, cancelled))
     if kind == "github" and view in ("workflows", "runs", "jobs"):
-        return actions_page(view, (None, value, *request.ids), offset, cancelled)
+        return actions_page(view, (request.github_account or None, value, *request.ids), offset, cancelled)
     if kind == "github" and view == "job_log":
-        return read_job_log((None, value, *request.ids), cancelled)
+        return read_job_log((request.github_account or None, value, *request.ids), cancelled)
     if kind == "ppa" and view == "build_log":
         return read_public_log(request.log_url, cancelled)
     if kind == "project" and view == "repositories":
@@ -93,10 +97,13 @@ class ReadJob(QThread):
 class RemoteViews(QObject):
     changed = Signal()
 
-    def __init__(self, workspace, reader=read_page):
+    def __init__(self, workspace, reader=read_page, auth=None):
         super().__init__()
         self.workspace = workspace
         self.reader = reader
+        self.auth = auth
+        if auth is not None:
+            auth.identityChanged.connect(self.clear)
         self._request = None
         self._pending = None
         self._job = None
@@ -105,6 +112,10 @@ class RemoteViews(QObject):
         self._history = []
         self._revision = 0
         workspace.changed.connect(self.clear)
+
+    @Property(bool, notify=changed)
+    def authenticated(self):
+        return bool(self._request and self._request.github_account)
 
     @Property(bool, notify=changed)
     def busy(self):
@@ -170,7 +181,7 @@ class RemoteViews(QObject):
         if target is None:
             return False
         self._history.append(self._request)
-        self._submit(target)
+        self._submit(replace(target, github_account=self._request.github_account))
         return True
 
     @Slot(result=bool)
@@ -199,7 +210,17 @@ class RemoteViews(QObject):
                 r["kind"] == kind and r["value"] == value for r in self.workspace.resources):
             return False
         self._history.clear()
-        self._submit(Request(kind, value, view))
+        account = self.auth.githubAccount if self.auth and kind.startswith("github") else ""
+        self._submit(Request(kind, value, view, github_account=account))
+        return True
+
+    @Slot(result=bool)
+    def openMyRepositories(self):
+        if not self.auth or not self.auth.githubAccount:
+            return False
+        self._history.clear()
+        account = self.auth.githubAccount
+        self._submit(Request("github_owner", account, "repositories", github_account=account))
         return True
 
     def _submit(self, request):

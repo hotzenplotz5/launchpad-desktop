@@ -11,7 +11,7 @@ from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCurs
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame,
 )
 
 from . import __version__
@@ -31,6 +31,7 @@ from .ui_desktop import DesktopIntegration
 from .app_brand import app_icon
 from .ui_updates import UpdateIntegration
 from .ui_github_connection import GitHubConnectionControls
+from .ui_action_menu import ContextActionMenu, button_menu
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -163,7 +164,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(14)
         title = QLabel("Launchpad Desktop")
         font = title.font()
-        font.setPointSize(22)
+        font.setPointSize(18)
         font.setBold(True)
         title.setFont(font)
         heading_row = QHBoxLayout()
@@ -179,19 +180,19 @@ class MainWindow(QMainWindow):
         self.theme_choice.setCurrentIndex(self.theme_choice.findData(saved_theme))
         set_help(self.theme_choice, "Farbschema wählen: System, Hell oder Dunkel. Die Unterstützung hängt vom Qt-Plattformstil ab.")
         self.theme_choice.currentIndexChanged.connect(self.change_theme)
-        heading_row.addWidget(QLabel("Design:"))
-        heading_row.addWidget(self.theme_choice)
         self.desktop = DesktopIntegration(self, settings)
-        heading_row.addWidget(self.desktop.button)
         self.updates = UpdateIntegration(self, settings)
         heading_row.addWidget(self.updates.button)
+        self.settings_button = QPushButton("Konten & Einstellungen")
+        self.settings_button.setCheckable(True)
+        heading_row.addWidget(self.settings_button)
         layout.addLayout(heading_row)
         self.change_theme()
-        self.page_heading = QLabel()
-        self.page_heading.setTextFormat(Qt.TextFormat.PlainText)
-        self.page_heading.setWordWrap(True)
-        layout.addWidget(self.page_heading)
 
+        self.account_panel = QFrame()
+        self.account_panel.setFrameShape(QFrame.Shape.StyledPanel)
+        account_layout = QVBoxLayout(self.account_panel)
+        account_layout.setContentsMargins(12, 10, 12, 10)
         controls = QHBoxLayout()
         controls.addWidget(QLabel("Launchpad-Konto:"))
         self.account = QLineEdit(str(settings.value("account", "")))
@@ -201,11 +202,11 @@ class MainWindow(QMainWindow):
         button = QPushButton("Aktualisieren")
         button.clicked.connect(self.refresh)
         controls.addWidget(button)
-        layout.addLayout(controls)
+        account_layout.addLayout(controls)
         auth_controls = QHBoxLayout()
         self.auth_label = QLabel("Launchpad: nicht angemeldet")
         self.auth_label.setTextFormat(Qt.TextFormat.PlainText)
-        auth_controls.addWidget(self.auth_label, 1)
+        self.auth_label.setWordWrap(True)
         login_button = QPushButton("Launchpad anmelden")
         login_button.clicked.connect(self.sign_in)
         auth_controls.addWidget(login_button)
@@ -215,14 +216,37 @@ class MainWindow(QMainWindow):
         cancel_button = QPushButton("Anmeldung abbrechen")
         cancel_button.clicked.connect(self.cancel_login)
         auth_controls.addWidget(cancel_button)
-        project_assistant_button = QPushButton("Projektassistent")
-        project_assistant_button.clicked.connect(self.open_project_assistant)
-        auth_controls.addWidget(project_assistant_button)
-        layout.addLayout(auth_controls)
+        account_layout.addLayout(auth_controls)
         self.github_connection = GitHubConnectionControls(self, settings)
-        layout.addLayout(self.github_connection.layout)
+        self.github_connection.layout.removeWidget(self.github_connection.label)
+        account_layout.addLayout(self.github_connection.layout)
         self.github_connect = self.github_connection.connect
         self.github_disconnect = self.github_connection.disconnect
+        preferences = QHBoxLayout()
+        preferences.addWidget(QLabel("Design:"))
+        preferences.addWidget(self.theme_choice)
+        preferences.addWidget(self.desktop.button)
+        project_assistant_button = QPushButton("Projektassistent")
+        project_assistant_button.clicked.connect(self.open_project_assistant)
+        preferences.addWidget(project_assistant_button)
+        preferences.addStretch()
+        account_layout.addLayout(preferences)
+        account_status = QHBoxLayout()
+        account_status.addWidget(self.auth_label, 1)
+        account_status.addWidget(self.github_connection.label, 1)
+        layout.addLayout(account_status)
+        layout.addWidget(self.account_panel)
+        self.settings_button.toggled.connect(self.account_panel.setVisible)
+        self.settings_button.setChecked(not bool(self.account.text().strip()))
+        self.account_panel.setVisible(self.settings_button.isChecked())
+        self.page_heading = QLabel()
+        self.page_heading.setTextFormat(Qt.TextFormat.PlainText)
+        self.page_heading.setWordWrap(True)
+        page_font = self.page_heading.font()
+        page_font.setPointSize(15)
+        page_font.setBold(True)
+        self.page_heading.setFont(page_font)
+        layout.addWidget(self.page_heading)
 
         self.ppa_splitter = QSplitter(Qt.Orientation.Vertical)
         self.ppa_splitter.setChildrenCollapsible(False)
@@ -237,19 +261,20 @@ class MainWindow(QMainWindow):
         ppa_settings = QPushButton("PPA-Einstellungen")
         set_help(ppa_settings, "Einstellungen, Architekturen und Abhängigkeiten der gewählten öffentlichen PPA anzeigen.")
         ppa_settings.clicked.connect(self.open_ppa_settings)
-        ppa_toolbar.addWidget(ppa_settings)
+
         architectures = QPushButton("Architekturen")
         set_help(architectures, "Aktive Build-Architekturen der PPA anzeigen und bei Anmeldung ändern.")
         architectures.clicked.connect(lambda: self.open_ppa_configuration("ppa_architectures"))
-        ppa_toolbar.addWidget(architectures)
+
         dependencies = QPushButton("Abhängigkeiten")
         set_help(dependencies, "Build-Abhängigkeiten zwischen öffentlichen Ubuntu-PPAs und deren Pin-Prioritäten verwalten.")
         dependencies.clicked.connect(lambda: self.open_ppa_configuration("ppa_dependencies"))
-        ppa_toolbar.addWidget(dependencies)
+
         ppa_create = QPushButton("PPA erstellen")
         set_help(ppa_create, "Eine neue öffentliche Ubuntu-PPA im angemeldeten Konto anlegen.")
         ppa_create.clicked.connect(self.open_ppa_creation)
-        ppa_toolbar.addWidget(ppa_create)
+        self.ppa_menu = button_menu("PPA verwalten …", (ppa_settings, architectures, dependencies, ppa_create), self.ppa_pane)
+        ppa_toolbar.addWidget(self.ppa_menu)
         ppa_layout.addLayout(ppa_toolbar)
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels(["PPA", "Bezeichnung"])
@@ -283,7 +308,7 @@ class MainWindow(QMainWindow):
         reset_columns = QPushButton("Spalten zurücksetzen")
         set_help(reset_columns, "Spaltenbreiten dieser Ansicht auf automatische Werte zurücksetzen.")
         reset_columns.clicked.connect(lambda: self.result_table.reset_widths())
-        detail_controls.addWidget(reset_columns)
+
         layout.addLayout(detail_controls)
         build_controls = QHBoxLayout()
         recipes_button = QPushButton("Rezepte")
@@ -397,7 +422,9 @@ class MainWindow(QMainWindow):
             self.monitor_interval.addItem(label, seconds)
         saved = settings.value("copy_monitor_seconds", 60, type=int)
         self.monitor_interval.setCurrentIndex(max(0, self.monitor_interval.findData(saved)))
-        secondary_actions.addWidget(self.monitor_interval)
+        monitor_settings = QHBoxLayout()
+        monitor_settings.addWidget(QLabel("Kopierstatus:"))
+        monitor_settings.addWidget(self.monitor_interval)
         log_button = QPushButton("Build-Log anzeigen")
         log_button.clicked.connect(self.open_log)
         row_actions.addWidget(log_button)
@@ -424,7 +451,10 @@ class MainWindow(QMainWindow):
             self.build_interval.addItem(label, seconds)
         interval = settings.value("build_monitor_seconds", 60, type=int)
         self.build_interval.setCurrentIndex(max(0, self.build_interval.findData(interval)))
-        secondary_actions.addWidget(self.build_interval)
+        monitor_settings.addWidget(QLabel("Build-Status:"))
+        monitor_settings.addWidget(self.build_interval)
+        monitor_settings.addStretch()
+        account_layout.addLayout(monitor_settings)
         self.git_open_project = QPushButton("Projekt öffnen")
         self.git_open_project.clicked.connect(self.open_selected_project)
         row_actions.addWidget(self.git_open_project)
@@ -489,10 +519,13 @@ class MainWindow(QMainWindow):
         self.git_create = QPushButton("Git-Import erstellen")
         self.git_create.clicked.connect(self.open_import_creation)
         secondary_actions.addWidget(self.git_create)
+        # Existing buttons retain their callbacks and dynamic labels; non-primary
+        # operations live in a context menu, not a second toolbar.
+        self.context_actions = ContextActionMenu(row_actions, secondary_actions,
+                                                 reset_columns, details_pane)
         row_actions.addStretch()
+        row_actions.addWidget(self.context_actions.button)
         layout.addLayout(row_actions)
-        secondary_actions.addStretch()
-        layout.addLayout(secondary_actions)
         self.recipe_actions = (history_button, project_button, edit_button, config_button, create_button, manual_build)
         self.package_actions = (self.open_button, copy_package, copy_multiple, copy_status, compare, chain_button, remove)
         self.build_filters = (self.source_filter, self.state_filter, builds_button)
@@ -660,7 +693,8 @@ class MainWindow(QMainWindow):
         self.navigation.setCurrentRow(index)
         self.navigation.blockSignals(previous)
         label, hint = NAV_HELP[index]
-        self.page_heading.setText(label + " · " + hint)
+        self.page_heading.setText(label)
+        set_help(self.page_heading, hint)
         self.table.setVisible(mode in PPA_MODES)
         self.count.setVisible(mode in PPA_MODES)
         self.window_layout.set_ppa_visible(mode in PPA_MODES)
@@ -683,7 +717,7 @@ class MainWindow(QMainWindow):
             widget.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds", "source_chain_builds"))
         self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds", "source_chain_builds"))
         self.build_refresh.setVisible(mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds"))
-        self.build_interval.setVisible(mode in ("dashboard", "builds", "recipe_builds"))
+
         self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
         self.recipes_button.setText("Rezepte aktualisieren" if mode == "recipes" else "Zurück zu Rezepten")
         self.project_refresh.setVisible(mode == "project_overview")
@@ -711,7 +745,9 @@ class MainWindow(QMainWindow):
         self.repo_recipe_refresh.setVisible(linked)
         self.git_project.setVisible(mode == "git_repositories")
         github = mode.startswith("github_")
-        self.github_owner.setVisible(github and not mode.startswith("github_private_"))
+        self.github_owner.setVisible(mode == "github_repositories")
+        self.git_path.setVisible(mode in ("owned_projects", "personal_repositories", "git_repositories"))
+        self.git_create.setVisible(mode in ("owned_projects", "personal_repositories", "git_repositories"))
         self.git_load.setText("Zurück zu Repositories" if mode in ("github_branches", "github_private_branches") else "Aktualisieren")
         self.git_details.setVisible(mode in ("git_repositories", "personal_repositories"))
         self.git_open_project.setVisible(mode == "owned_projects")
@@ -735,8 +771,31 @@ class MainWindow(QMainWindow):
         self.source_filter.setPlaceholderText("Exakter Binärpaketname (optional)" if mode == "binaries" else "Exakter Paketname (optional)")
         self.binary_refresh.setVisible(mode == "binaries")
         self.binary_status.setVisible(mode == "binaries")
-        for widget in (self.order_refresh, self.order_details, self.monitor_interval):
+        for widget in (self.order_refresh, self.order_details):
             widget.setVisible(mode == "copies")
+        primary = {
+            "sources": (self.package_actions[5], self.package_actions[1]),
+            "recipes": (self.recipe_actions[0], self.recipe_actions[5]),
+            "dashboard": (self.build_details, self.build_refresh),
+            "dashboard_multi": (self.build_details, self.build_refresh),
+            "builds": (self.build_details, self.log_actions[0]),
+            "recipe_builds": (self.build_details, self.log_actions[0]),
+            "binaries": (self.binary_refresh,),
+            "copies": (self.order_refresh, self.order_details),
+            "project_overview": (self.project_refresh,),
+            "source_chain_builds": (self.chain_back, self.chain_switch),
+            "source_chain_binaries": (self.chain_back, self.chain_switch),
+            "owned_projects": (self.git_open_project,),
+            "personal_repositories": (self.git_details, self.repo_recipes),
+            "git_repositories": (self.git_details, self.repo_recipes),
+            "github_repositories": (self.github_branches, self.github_actions),
+            "github_private_repositories": (self.github_branches, self.github_actions),
+            "repository_recipes": (self.repo_recipe_back, self.repo_recipe_chain),
+            "repository_recipe_project": (self.repo_recipe_back, self.repo_recipe_refresh),
+        }.get(mode, ())
+        if actions:
+            primary = (self.actions_back, self.actions_log if action_kind == "jobs" else self.actions_next)
+        self.context_actions.configure(primary)
 
     @Slot(int)
     def navigate(self, index):

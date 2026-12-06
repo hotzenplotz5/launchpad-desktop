@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.37 – Fenstergeometrie und sichere Wiederherstellung.
+Aktueller Entwicklungsstand: 0.1.38 – Kompakter Arbeitsbereich und Kontextmenüs.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -539,6 +539,18 @@ erst nach Auswahl der Ansicht wiederherstellen, außerhalb des Bildschirms
 liegende Fenster einpassen. Breite Aktionsleisten scrollen innerhalb
 des Inhalts, statt das native Fenster zu vergrößern. Drei neue Qt-Tests;
 CI und realer Windows-Fokuswechsel noch offen.
+
+## Kompakter Arbeitsbereich (0.1.38)
+
+Konten & Einstellungen klappt Kontoeingaben, An-/Abmeldung, Design,
+Desktop-Optionen, Projektassistent und Monitoring-Intervalle ein.
+Die beiden Zugangszustände sowie Version und Updates bleiben sichtbar.
+PPA verwalten bündelt PPA-Einstellungen, Architekturen, Abhängigkeiten
+und Erstellung. Je Ansicht bleiben höchstens zwei ausgewählte
+Hauptaktionen in der Aktionsleiste; Weitere Aktionen enthält die
+übrigen kontextabhängigen Befehle und Spalten-Reset. Die ursprünglichen
+Callbacks und Bestätigungsdialoge bleiben erhalten. Git-Import-Aktionen
+erscheinen nicht mehr auf GitHub-Seiten. Windows-Sichtprüfung offen.
 
 [Änderungen](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

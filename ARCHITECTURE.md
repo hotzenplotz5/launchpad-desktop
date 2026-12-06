@@ -600,6 +600,16 @@ maximiert. Expliziter Reset von layout/* und desktop/keep_open,
 keine Änderung von Credentials oder Cache. Windows-Fokusproblem
 gemeldet, nicht reproduziert; offscreen Klick-/Geometrie-Regressionen.
 
+### Kompakter Arbeitsbereich (0.1.38)
+
+Konten und Einstellungen als einklappbarer Bereich, Statuszeile und
+Update-Menü bleiben unabhängig sichtbar. ui_action_menu.py ordnet
+bestehende Buttons nach Kontext; Menüaktionen nutzen dieselben
+Callbacks und übernehmen aktuelle Texte und Enabled-Zustände.
+Keine parallelen produktiven Operationen, keine Änderung der API-
+oder Auth-Verträge. Kontexttests prüfen erreichbare Operationen,
+visuelle Windows-Abnahme bleibt separat.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

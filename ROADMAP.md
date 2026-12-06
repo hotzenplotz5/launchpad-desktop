@@ -984,6 +984,13 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   Gezielte Fenster-Wiederherstellung ohne Löschen von Konten/Tokens/Cache,
   drei Qt-Regressionen für Geometrie, Reset und Navigationsklicks.
   CI und exakter Live-Auslöser noch offen; keine behauptete Reproduktion.
+- 0.1.37: Maintainer bestätigt Fenster wieder bedienbar, meldet jedoch
+  weiterhin chaotische Oberfläche. 0.1.38: tatsächliche Konsolidierung
+  des Arbeitsbereichs: einklappbare Konten/Einstellungen, kompakte
+  Statuszeile, PPA-Verwaltungsmenü, höchstens zwei Hauptaktionen je
+  Kontext und Menü Weitere Aktionen; keine zweite Aktionsleiste.
+  Git-Importe nicht auf GitHub-Seiten. UI-Regression ergänzt; reale
+  Windows-Sichtprüfung/Feedback noch offen.
 - [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
   Einstellungen und Updates als klare zentrale Bereiche; GitHub
   und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen

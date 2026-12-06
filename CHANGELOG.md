@@ -1,5 +1,11 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.38
+
+- Konten und Einstellungen einklappbar; Zugangszustände bleiben sichtbar.
+- PPA-Verwaltungsmenü und kontextabhängige Haupt-/Nebenaktionen statt mehrerer Schaltflächenleisten.
+- Git-Import-Aktionen nur im passenden Launchpad-Kontext.
+
 ## 0.1.37
 
 - Fensterposition und Größe beim Start und Wiederherstellen an Bildschirm anpassen.

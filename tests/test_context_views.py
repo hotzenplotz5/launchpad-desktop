@@ -60,7 +60,6 @@ class ContextViewTests(TestCase):
         window.github_owner.setText("public-other")
         for mode in ("sources", "recipes", "github_repositories", "github_private_repositories"):
             window.set_view(mode)
-            self.assertFalse(window.github_connect.isHidden())
             self.assertFalse(window.github_connection.label.isHidden())
             self.assertEqual(window.updates.owner(), "connected-user")
         self.assertTrue(window.github_owner.isHidden())
@@ -75,3 +74,30 @@ class ContextViewTests(TestCase):
         controls.disconnected()
         self.assertIsNone(controls.requested)
         self.assertFalse(controls.timer.isActive())
+
+    def test_account_controls_and_secondary_operations_are_grouped(self):
+        window = self.window
+        window.settings_button.setChecked(False)
+        self.assertTrue(window.account_panel.isHidden())
+        window.settings_button.setChecked(True)
+        self.assertFalse(window.account_panel.isHidden())
+        window.settings_button.setChecked(False)
+        window.set_view("sources")
+        self.assertLessEqual(len(window.context_actions.primary), 2)
+        window.context_actions.populate()
+        labels = [action.text() for action in window.context_actions.menu.actions()]
+        self.assertIn("Paket entfernen", labels)
+        self.assertIn("Mehrere Pakete kopieren", labels)
+        self.assertNotIn("Rezept erstellen", labels)
+        window.set_view("recipes")
+        window.context_actions.populate()
+        labels = [action.text() for action in window.context_actions.menu.actions()]
+        self.assertIn("Rezept erstellen", labels)
+        self.assertIn("Daily-Einstellungen", labels)
+        self.assertNotIn("Paket entfernen", labels)
+        window.set_view("github_private_repositories")
+        window.context_actions.populate()
+        labels = [action.text() for action in window.context_actions.menu.actions()]
+        self.assertIn("Repository erstellen", labels)
+        self.assertNotIn("Git-Import erstellen", labels)
+        self.assertLessEqual(len(window.context_actions.primary), 2)

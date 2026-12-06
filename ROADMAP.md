@@ -954,10 +954,10 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   verwerfen. Maintainer meldete am 2026-12-06 Anmeldung erst nach
   Aktualisieren sichtbar. Diese Fehlerklasse ist im Code belegt;
   exakte Ursache dieses einzelnen Live-Falls noch nicht nachgewiesen.
-- [ ] Fünf neue Qt-Regressionsfälle (Navigation, Warteschlange, Abbruch,
-  Kontowechsel, Refresh während Login) im Windows-CI und erneuten
-  realen Browser-OAuth auf dem Laptop abnehmen. Kein neuer API-Aufruf
-  oder Token-Speicher; bestehende öffentliche Ansichten bleiben erhalten.
+- [x] Windows-CI 0.1.31: Run 47624239786, Head fbdc2731e37fa014339d3a5a3077276f10d085a0,
+  Regression, Setup und installierter Fensterstart erfolgreich.
+- [ ] Erneuten realen Browser-OAuth auf dem Laptop abnehmen. Kein neuer
+  API-Aufruf oder Token-Speicher; öffentliche Ansichten bleiben erhalten.
 
 ### LPD.8a – Deutsch und Englisch
 
@@ -992,6 +992,17 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   separat nachweisen; bereits belegte Fälle wiederverwenden.
 
 ### LPD.8d – Update-Funktion und Distribution
+
+- 0.1.32 (Teil LPD.8d.1): numerischer Versionsvergleich und begrenzte
+  Artefaktsuche über bestehende GitHub-REST-/Credential-Integration,
+  Actions: Read erforderlich. Nur neuer, nicht abgelaufener Setup-EXE
+  mit Ready-Manifest desselben main-Runs, bestätigtem Workflow und
+  erfolgreichem Abschluss. Ready-Artefakt nach tatsächlichem Test- und
+  Starttest-Erfolg, ohne manuelle Downloads zu sperren. Menü Updates,
+  tägliche abschaltbare Prüfung bei freiem Worker, manueller Check,
+  dezenter Hinweis und Browser-Download. Fünf neue Vertragstests;
+  CI und reale private Versionsprüfung noch offen. Automatischer
+  Download, Release Notes, Tray-Hinweise und Installer-Neustart folgen.
 
 - [ ] LPD.8d.1 (vorgezogen): beim Start asynchron und höchstens einmal
   pro Tag nach neuer verfügbarer Version suchen, manuell über

@@ -29,6 +29,7 @@ from .ui_tables import ResultTable
 from .table_state import detail_identity, unique_index
 from .ui_desktop import DesktopIntegration
 from .app_brand import app_icon
+from .ui_updates import UpdateIntegration
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -75,6 +76,9 @@ class RefreshJob(QRunnable):
                     account_action("resume", self.account, self.cancelled, publish)
             elif self.mode in ("login", "logout"):
                 account_action(self.mode, self.account, self.cancelled, publish)
+            elif self.mode == "updates_check":
+                from .updates import check_update_action
+                check_update_action(self.ppa, __version__, self.cancelled, publish)
             elif self.mode == "sources":
                 fetch_sources(self.account, self.ppa, self.offset, self.cancelled, publish)
             else:
@@ -158,6 +162,8 @@ class MainWindow(QMainWindow):
         heading_row.addWidget(self.theme_choice)
         self.desktop = DesktopIntegration(self, settings)
         heading_row.addWidget(self.desktop.button)
+        self.updates = UpdateIntegration(self, settings)
+        heading_row.addWidget(self.updates.button)
         layout.addLayout(heading_row)
         self.change_theme()
         self.page_heading = QLabel()
@@ -2132,6 +2138,11 @@ class MainWindow(QMainWindow):
     @Slot(int, str, object)
     def on_result(self, generation, kind, data):
         if self.closing:
+            return
+        if kind == "update_check":
+            if (self.job is not None and self.job.mode == "updates_check"
+                    and self.job.generation == generation and not self.job.cancelled.is_set()):
+                self.updates.receive(self.job.ppa, data)
             return
         # Navigation may supersede a detail generation, but account-wide
         # bootstrap results remain valid for the same, still active account.

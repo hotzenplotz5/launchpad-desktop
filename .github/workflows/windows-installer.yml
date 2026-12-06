@@ -109,6 +109,14 @@ jobs:
               if (-not $app.WaitForExit(5000)) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
             }
           }
+      - name: Mark successfully tested installer for update discovery
+        if: steps.tests.outcome == 'success' && steps.smoke.outcome == 'success' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-update-ready-${{ steps.package.outputs.version }}
+          path: ${{ steps.package.outputs.manifest }}
+          retention-days: 14
+          if-no-files-found: error
       - name: Report test results
         if: always()
         run: |

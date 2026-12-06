@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.31 – Automatischer Anmeldestatus bei Ansichtswechseln.
+Aktueller Entwicklungsstand: 0.1.32 – Private Versionsprüfung und Update-Hinweis.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -464,6 +464,25 @@ Ansichtswechsel angezeigt. Explizites Abbrechen und Kontowechsel
 verwerfen alte Ergebnisse. Fünf neue Qt-Regressionsfälle; CI und erneuter
 Live-OAuth noch offen. Update-Hinweise und expliziter Installer-Download
 sind in LPD.8d konkretisiert, noch nicht implementiert.
+
+## Private Update-Hinweise (0.1.32)
+
+Oben im Menü Updates: automatische Prüfung (abschaltbar), manuelle
+Suche, Download des erkannten Installers und Build-Details. Ein
+vorhandener GitHub-Token des gewählten GitHub-Kontos muss Zugriff
+auf hotzenplotz5/launchpad-desktop und Actions: Read haben.
+Keine zusätzlichen Tokens im Installer. Nach dem Start bei freiem
+Worker, höchstens einmal täglich pro Konto; kein automatischer
+Download oder App-Neustart. Fehler beeinträchtigen Launchpad nicht.
+Erst ab 0.1.32 gibt der Workflow nach erfolgreichen Tests und
+Installationsstart ein zusätzliches Update-Bereitschaftsartefakt aus;
+ältere Testinstaller bleiben manuell verfügbar. Nur passende,
+neuere, nicht abgelaufene Installer desselben abgeschlossenen Runs
+werden angeboten. Download öffnet GitHub im Browser; dort anmelden
+und Setup selbst ausführen. In-App-Download/Signaturprüfung und
+automatischer Installer-/Neustartpfad bleiben LPD.8d.2.
+Verfügbarkeit auf 100 jüngste Artefakte begrenzt, maximal drei
+Run-Verifikationen. Live-Test mit privatem Token noch offen.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

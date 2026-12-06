@@ -544,6 +544,19 @@ Kontowechsel, explizite Abmeldung/Abbruch bleiben maßgeblich; kein
 zusätzlicher Worker oder API-Aufruf. Qt-Regressionsfälle ergänzen den
 bestehenden Start-Navigationstest. Windows-/Live-Abnahme offen.
 
+### Private Update-Erkennung (0.1.32)
+
+updates.py nutzt die bestehende REST-/Credential-Integration lesend
+für das feste private Produktrepository. Versionsvergleich,
+Artefaktidentität (Repository/Run/HEAD/main), Ablaufdatum und
+Workflow-Abschluss werden getrennt geprüft. CI schreibt ein
+Ready-Manifest erst nach erfolgreichen Regressionen und Starttest,
+ohne manuelle Artefakte zu blockieren. ui_updates.py nutzt den
+bestehenden Einzelworker nur im Leerlauf, keine neue Authentifizierung,
+keine Hintergrundserver. Ergebnis getrennt von Ansichts-/OAuth-Status;
+keine ungefragte Installation. Browser-Download bewusst als erster
+Slice; integrierter Installer und Signaturprüfung noch offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

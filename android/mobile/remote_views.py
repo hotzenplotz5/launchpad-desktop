@@ -4,11 +4,20 @@ from threading import Event
 
 from PySide6.QtCore import QObject, Property, QThread, Signal, Slot
 
-from launchpad_desktop.git_discovery import github_branches, github_repositories
+from launchpad_desktop.git_discovery import github_branches, github_repositories, owned_projects, personal_repositories
 from launchpad_desktop.github_actions import actions_page, read_job_log
 from launchpad_desktop.launchpad import (Cancelled, DetailPage, DetailRow, LogPreview, PAGE_SIZE,
-                                         list_public_sources, list_public_builds, read_public_log)
-from launchpad_desktop.recipe_admin import list_project_repositories
+                                         list_public_sources, list_public_builds, read_public_log,
+                                         list_public_archives, list_public_recipes, list_public_recipe_builds,
+                                         read_recipe_details, SourcePublication)
+from launchpad_desktop.recipe_admin import list_project_repositories, read_import
+from launchpad_desktop.build_management import dashboard, read_build
+from launchpad_desktop.operations import list_binary_publications
+from launchpad_desktop.publication_chain import publication_chain
+from launchpad_desktop.repository_links import repository_recipes
+from launchpad_desktop.project_overview import project_overview
+from launchpad_desktop.ppa_admin import read_ppa
+from launchpad_desktop.ppa_build_config import read_architectures
 
 
 @dataclass(frozen=True)
@@ -20,6 +29,19 @@ class Request:
     ids: tuple[int, ...] = ()
     log_url: str = ""
     github_account: str = ""
+    lp_account: str = ""
+    reference: str = ""
+    build_kind: str = ""
+    source: SourcePublication | None = None
+
+
+@dataclass(frozen=True)
+class SourceRow(DetailRow):
+    source: SourcePublication | None = None
+
+
+def details(title, fields, summary=""):
+    return DetailPage(title, ("Field", "Value"), tuple(DetailRow((key, str(value))) for key, value in fields), 0, False, summary)
 
 
 def read_page(request, cancelled):
@@ -38,6 +60,42 @@ def read_page(request, cancelled):
         return actions_page(view, (request.github_account or None, value, *request.ids), offset, cancelled)
     if kind == "github" and view == "job_log":
         return read_job_log((request.github_account or None, value, *request.ids), cancelled)
+    if view == "build_log" and kind in ("ppa", "build", "recipe"):
+        return read_public_log(request.log_url, cancelled)
+    if kind == "account":
+        if view == "archives":
+            archives = list_public_archives(value, cancelled)
+            return DetailPage(value + " · PPAs", ("PPA", "Name"),
+                              tuple(DetailRow((a.name, a.display_name)) for a in archives[offset:offset+PAGE_SIZE]),
+                              offset, len(archives) > offset+PAGE_SIZE)
+        readers = {"recipes": list_public_recipes, "owned_projects": owned_projects,
+                   "personal_repositories": personal_repositories}
+        if view in readers:
+            return readers[view](value, offset, cancelled)
+    if kind == "recipe":
+        if view == "recipe_builds":
+            return list_public_recipe_builds(value, offset, cancelled)
+        if view == "project_overview":
+            return project_overview(value, cancelled)
+        if view == "recipe_details":
+            info = read_recipe_details(request.lp_account, value, cancelled)
+            return details(info.name, (("Target", info.current_target), ("Daily", info.daily),
+                                       ("Recipe", info.text)))
+    if kind == "repository":
+        if view == "import_details":
+            info = read_import(value, cancelled)
+            return details(info.name, (("Repository", info.repository), ("Source", info.source_url),
+                                       ("Review", info.review_status), ("Last success", info.last_success),
+                                       ("Branch", info.branch), ("Web", info.web_link)))
+        if view == "repository_recipes":
+            return repository_recipes((value, ""), offset, cancelled, account=request.lp_account)
+    if kind == "build" and view == "build_details":
+        b = read_build(value, request.build_kind, cancelled)
+        fields = (("Archive", b.archive), ("Series", b.series), ("Architecture", b.architecture),
+                  ("State", b.state), ("Created", b.created), ("Started", b.started),
+                  ("Finished", b.finished), ("Duration", b.duration))
+        return DetailPage(b.title, ("Field", "Value"), tuple(DetailRow((k, str(v))) for k,v in fields)
+                          + (DetailRow(("Log", b.web_link), log_url=b.log_url),), 0, False)
     if kind == "ppa" and view == "build_log":
         return read_public_log(request.log_url, cancelled)
     if kind == "project" and view == "repositories":
@@ -46,10 +104,31 @@ def read_page(request, cancelled):
         owner, ppa = value.split("/", 1)
         if view == "builds":
             return list_public_builds(owner, ppa, offset, cancelled)
+        if view == "dashboard":
+            return dashboard(owner, ppa, offset, cancelled)
+        if view == "binaries":
+            return list_binary_publications(owner, ppa, offset, cancelled)
+        if view == "details":
+            info = read_ppa(owner, ppa, cancelled)
+            s = info.settings
+            return details(info.name, (("Name", s.displayname), ("Description", s.description),
+                                       ("Status", info.status), ("Publish", s.publish),
+                                       ("Build debug symbols", s.build_debug_symbols),
+                                       ("Publish debug symbols", s.publish_debug_symbols),
+                                       ("Processors", ", ".join(info.processors) if info.processors is not None else "Unavailable"),
+                                       ("Dependencies", str(info.dependencies) if info.dependencies is not None else "Unavailable")),
+                           "More dependencies available" if info.dependencies_more else "")
+        if view == "architectures":
+            info = read_architectures(owner, ppa, cancelled)
+            return details(info.name, (("Enabled architectures", ", ".join(info.enabled)),))
+        if view in ("source_builds", "source_binaries") and request.source:
+            return publication_chain(owner, (ppa, request.source, None),
+                                     "Binär-Builds" if view == "source_builds" else "Binärpublikationen",
+                                     offset, cancelled)
         if view == "packages":
             page = list_public_sources(owner, ppa, offset, cancelled)
             return DetailPage(value, ("Package", "Version", "Series", "Pocket", "Status"),
-                              tuple(DetailRow((r.name, r.version, r.series, r.pocket, r.status))
+                              tuple(SourceRow((r.name, r.version, r.series, r.pocket, r.status), source=r)
                                     for r in page.rows), offset, page.has_next, page.description)
     raise ValueError("Unsupported public resource view")
 
@@ -66,8 +145,24 @@ def child_requests(request, row):
                                 ids=(*request.ids, row.action_id, row.action_attempt))}
     if kind == "github" and view == "jobs" and row.action_id > 0:
         return {"log": Request(kind, value, "job_log", ids=(row.action_id,))}
-    if kind == "ppa" and view == "builds" and row.log_url:
-        return {"log": Request(kind, value, "build_log", log_url=row.log_url)}
+    if kind == "account" and view == "archives" and row.cells:
+        target = value + "/" + row.cells[0]
+        return {v: Request("ppa", target, v) for v in ("dashboard", "packages", "binaries", "details", "architectures")}
+    if kind == "ppa" and view == "packages" and isinstance(row, SourceRow) and row.source and row.source.link:
+        return {v: Request("ppa", value, v, source=row.source) for v in ("source_builds", "source_binaries")}
+    if row.recipe_link:
+        return {v: Request("recipe", row.recipe_link, v) for v in ("recipe_details", "recipe_builds", "project_overview")}
+    if row.project_name:
+        return {"repositories": Request("project", row.project_name, "repositories")}
+    if row.repository_link:
+        return {v: Request("repository", row.repository_link, v) for v in ("import_details", "repository_recipes")}
+    if view in ("builds", "dashboard", "recipe_builds", "source_builds", "build_details"):
+        actions = {}
+        if row.log_url:
+            actions["log"] = Request(kind, value, "build_log", log_url=row.log_url)
+        if row.build_link and row.build_kind:
+            actions["build_details"] = Request("build", row.build_link, "build_details", build_kind=row.build_kind)
+        return actions
     return {}
 
 
@@ -115,7 +210,9 @@ class RemoteViews(QObject):
 
     @Property(bool, notify=changed)
     def authenticated(self):
-        return bool(self._request and self._request.github_account)
+        r = self._request
+        return bool(r and r.github_account and (r.kind == "github" or
+                    (r.kind == "github_owner" and r.value.casefold() == r.github_account.casefold())))
 
     @Property(bool, notify=changed)
     def busy(self):
@@ -181,7 +278,7 @@ class RemoteViews(QObject):
         if target is None:
             return False
         self._history.append(self._request)
-        self._submit(replace(target, github_account=self._request.github_account))
+        self._submit(replace(target, github_account=self._request.github_account, lp_account=self._request.lp_account))
         return True
 
     @Slot(result=bool)
@@ -205,13 +302,21 @@ class RemoteViews(QObject):
     @Slot(str, str, str, result=bool)
     def open(self, kind, value, view):
         allowed = {"github_owner": ("repositories",), "github": ("branches", "workflows"),
-                   "project": ("repositories",), "ppa": ("packages", "builds")}
+                   "project": ("repositories",), "ppa": ("packages", "builds", "dashboard", "binaries", "details", "architectures")}
         if view not in allowed.get(kind, ()) or not any(
                 r["kind"] == kind and r["value"] == value for r in self.workspace.resources):
             return False
         self._history.clear()
         account = self.auth.githubAccount if self.auth and kind.startswith("github") else ""
-        self._submit(Request(kind, value, view, github_account=account))
+        self._submit(Request(kind, value, view, github_account=account, lp_account=self.workspace.account))
+        return True
+
+    @Slot(str, result=bool)
+    def openAccount(self, view):
+        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories"):
+            return False
+        self._history.clear()
+        self._submit(Request("account", self.workspace.account, view, lp_account=self.workspace.account))
         return True
 
     @Slot(result=bool)
@@ -223,10 +328,11 @@ class RemoteViews(QObject):
         self._submit(Request("github_owner", account, "repositories", github_account=account))
         return True
 
-    def _submit(self, request):
+    def _submit(self, request, preserve=False):
         self._revision += 1
         self._request = self._pending = request
-        self._page = None
+        if not preserve:
+            self._page = None
         self._error = ""
         if self._job:
             self._job.cancelled.set()
@@ -246,7 +352,9 @@ class RemoteViews(QObject):
     @Slot(object, object, str)
     def _receive(self, job, page, error):
         if job is self._job and not job.cancelled.is_set() and job.request == self._request:
-            self._page, self._error = page, error
+            if page is not None:
+                self._page = page
+            self._error = error
             self.changed.emit()
 
     @Slot()
@@ -259,7 +367,7 @@ class RemoteViews(QObject):
     @Slot()
     def refresh(self):
         if self._request and not self.busy:
-            self._submit(self._request)
+            self._submit(self._request, preserve=True)
 
     @Slot(int)
     def turnPage(self, direction):

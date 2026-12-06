@@ -14,9 +14,18 @@ ApplicationWindow {
     function tr(en, de) { return german ? de : en }
     function backRemote() { search.text = ""; if (!remote.back()) page = remoteReturnPage }
     function actionTitle(action) {
-        return action === "log" ? tr("Open log", "Log öffnen") :
-               action === "jobs" ? "Jobs" : action === "runs" ? "Runs" :
-               action === "workflows" ? "Workflows" : "Branches"
+        const labels = {
+            log: tr("Open log", "Log öffnen"), jobs: "Jobs", runs: "Runs",
+            workflows: "Workflows", branches: "Branches", repositories: "Repositories",
+            dashboard: tr("Dashboard", "Build-Übersicht"), packages: tr("Sources", "Quellpakete"),
+            binaries: tr("Binaries", "Binärpakete"), details: tr("PPA details", "PPA-Details"),
+            architectures: tr("Architectures", "Architekturen"), source_builds: tr("Source builds", "Builds der Quelle"),
+            source_binaries: tr("Source binaries", "Binärpublikationen der Quelle"),
+            recipe_details: tr("Recipe details", "Rezeptdetails"), recipe_builds: tr("Recipe builds", "Rezept-Builds"),
+            project_overview: tr("Project chain", "Projektkette"), import_details: tr("Import details", "Importdetails"),
+            repository_recipes: tr("Associated recipes", "Zugeordnete Rezepte"), build_details: tr("Build details", "Build-Details")
+        }
+        return labels[action] || action
     }
     function openResource(kind, value, view) {
         if (remote.open(kind, value, view)) { search.text = ""; remoteReturnPage = 1; page = 2 }
@@ -93,6 +102,34 @@ ApplicationWindow {
                     text: workspace.error === "invalid_account"
                           ? root.tr("Invalid account name", "Ungültiger Kontoname")
                           : root.tr("Check the project name and resource formats.", "Projektnamen und Ressourcenformate prüfen.")
+                }
+            }
+
+            ColumnLayout {
+                visible: root.page === 4
+                Layout.fillWidth: true
+                Layout.margins: 16
+                Label {
+                    text: root.tr("Launchpad account", "Launchpad-Konto")
+                    font.pixelSize: 22
+                    font.bold: true
+                }
+                Repeater {
+                    model: [{view: "archives", label: "PPAs"},
+                            {view: "recipes", label: root.tr("Recipes", "Rezepte")},
+                            {view: "owned_projects", label: root.tr("Owned projects", "Eigene Projekte")},
+                            {view: "personal_repositories", label: root.tr("Personal repositories", "Persönliche Repositories")}]
+                    delegate: Button {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        enabled: workspace.account !== ""
+                        onClicked: {
+                            if (remote.openAccount(modelData.view)) {
+                                search.text = ""; root.remoteReturnPage = 4; root.page = 2
+                            }
+                        }
+                    }
                 }
             }
 
@@ -296,6 +333,12 @@ ApplicationWindow {
                             }
                             Button {
                                 Layout.fillWidth: true
+                                visible: modelData.kind === "ppa"
+                                text: root.tr("Dashboard", "Build-Übersicht")
+                                onClicked: root.openResource(modelData.kind, modelData.value, "dashboard")
+                            }
+                            Button {
+                                Layout.fillWidth: true
                                 visible: modelData.kind === "ppa" || modelData.kind === "github"
                                 text: modelData.kind === "ppa" ? "Builds" : "Workflows"
                                 onClicked: root.openResource(modelData.kind, modelData.value,
@@ -466,6 +509,12 @@ ApplicationWindow {
                 text: root.tr("Resources", "Ressourcen")
                 checked: root.page === 1
                 onClicked: { remote.clear(); root.page = 1 }
+            }
+            TabButton {
+                Layout.fillWidth: true
+                text: "Launchpad"
+                checked: root.page === 4
+                onClicked: { remote.clear(); root.page = 4 }
             }
             TabButton {
                 Layout.fillWidth: true

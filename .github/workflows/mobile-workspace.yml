@@ -19,6 +19,12 @@ on:
       - 'src/launchpad_desktop/recipe_admin.py'
       - 'src/launchpad_desktop/operations.py'
       - 'src/launchpad_desktop/dashboard_metrics.py'
+      - 'src/launchpad_desktop/build_management.py'
+      - 'src/launchpad_desktop/publication_chain.py'
+      - 'src/launchpad_desktop/repository_links.py'
+      - 'src/launchpad_desktop/project_overview.py'
+      - 'src/launchpad_desktop/ppa_admin.py'
+      - 'src/launchpad_desktop/ppa_build_config.py'
   workflow_dispatch:
 
 permissions:

@@ -1415,3 +1415,7 @@ Produkt-APK erhält PyJNIus über isolierten Backport am bisherigen 3.11-Pin
 prüfen Dateivertrag/Isolation, der vorhandene Emulator-Smoke prüft zusätzlich
 das echte Öffnen des Keystore-Providers; AES-Roundtrip und Live-OAuth noch
 NOT_VERIFIED. Kein neues Release- oder Freigabegate.
+
+### Mobile parity inventory
+
+See [ANDROID_PARITY.md](ANDROID_PARITY.md) for implemented paths and outstanding parity work. Account-level Launchpad navigation, PPA dashboard and details, source publication relationships, recipe and Git import details use the existing core read adapters. Android interaction acceptance remains pending.

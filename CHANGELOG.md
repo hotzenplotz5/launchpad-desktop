@@ -189,3 +189,5 @@
 ## 0.1.29
 
 - Eigenständiger Windows-x64-Installer und privater CI-Build.
+
+- Mobile: account-level Launchpad navigation, PPA dashboard and details, recipe/build and import drilldowns, exact source-publication chains, and a desktop/mobile parity inventory.

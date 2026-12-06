@@ -64,8 +64,14 @@ class UpdateIntegration:
         return self.window.github_connection.owner()
 
     def connection_changed(self):
+        # One initial check after a connection check, then at most daily in
+        # a running session. An explicit connection change may check again.
         self.settings.remove("updates/last_check")
         self.settings.remove("updates/last_owner")
+        if self.downloaded is not None:
+            self.discard_download(self.downloaded)
+            self.downloaded = None
+            self.install.setEnabled(False)
         self.available = None
         self.download.setEnabled(False)
         self.integrated.setEnabled(False)
@@ -86,8 +92,11 @@ class UpdateIntegration:
         manual = self.manual_pending
         if not owner:
             if manual:
-                self.manual_pending = False
-                w.status.setText("Updates: GitHub-Zugang oben prüfen. Browser-Anmeldung allein reicht nicht.")
+                if w.github_connection.busy():
+                    w.status.setText("GitHub-Zugang wird geprüft; Update-Suche vorgemerkt.")
+                else:
+                    self.manual_pending = False
+                    w.status.setText("Updates: GitHub-Zugang oben prüfen. Browser-Anmeldung allein reicht nicht.")
             return
         if not manual and not self.auto.isChecked():
             return

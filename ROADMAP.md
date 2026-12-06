@@ -972,6 +972,11 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   Abmeldung und erneute Prüfung, konkretere Update-Fehler.
   Fünf neue Vertragstests und ein Qt-Test; CI/Live noch offen.
   Exakte Ursache des gemeldeten Live-Falls bleibt zu bestätigen.
+- 0.1.36: abgebrochene zentrale Zugangsprüfung nach Navigation erneut
+  vormerken, neuere explizite Auswahl hat Vorrang. Manuelle Update-Suche
+  wartet bei noch laufender Probe; erneuter initialer Check nach
+  Zugangsprüfung, danach tägliches Intervall in laufender Sitzung.
+  Ein weiterer Qt-Test ergänzt, CI/Live offen.
 - [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
   Einstellungen und Updates als klare zentrale Bereiche; GitHub
   und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen

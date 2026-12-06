@@ -64,3 +64,14 @@ class ContextViewTests(TestCase):
             self.assertFalse(window.github_connection.label.isHidden())
             self.assertEqual(window.updates.owner(), "connected-user")
         self.assertTrue(window.github_owner.isHidden())
+
+    def test_interrupted_global_connection_probe_retries(self):
+        controls = self.window.github_connection
+        controls.finished(("old",), True)
+        self.assertEqual(controls.requested, ("old",))
+        controls.requested = ("explicit",)
+        controls.finished(("old",), True)
+        self.assertEqual(controls.requested, ("explicit",))
+        controls.disconnected()
+        self.assertIsNone(controls.requested)
+        self.assertFalse(controls.timer.isActive())

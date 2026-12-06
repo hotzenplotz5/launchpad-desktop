@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.36
+
+- Zugangsprüfung nach Ansichtswechsel fortsetzen und vorgemerkte Update-Suche danach ausführen.
+
 ## 0.1.35
 
 - Zentraler GitHub-Verbindungsstatus unabhängig vom Launchpad-Konto und öffentlichen Repository-Filtern.

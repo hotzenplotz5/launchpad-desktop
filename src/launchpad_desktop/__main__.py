@@ -2555,6 +2555,8 @@ class MainWindow(QMainWindow):
             self.project_assistant_dialog.busy(False)
         if self.job is not None and self.job.mode == "updates_download":
             self.updates.download_finished()
+        if self.job is not None and self.job.mode == "github_connection_status":
+            self.github_connection.finished(self.job.ppa, self.job.cancelled.is_set())
         self.job = None
         if self.closing:
             QTimer.singleShot(0, self.close)

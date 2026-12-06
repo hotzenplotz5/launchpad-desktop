@@ -57,6 +57,17 @@ class GitHubConnectionControls:
         w.pending = (w.generation, w.active_account, candidates, 0, "github_connection_status", "", "")
         w.start_pending()
 
+    def busy(self):
+        job = self.window.job
+        return self.requested is not None or (job is not None and job.mode == "github_connection_status")
+
+    def finished(self, candidates, cancelled):
+        # Navigation cancels low-priority reads. Retry this global probe after
+        # the latest view finishes; never override a newer explicit request.
+        if cancelled and not self.window.closing and self.requested is None:
+            self.requested = candidates
+            self.timer.start()
+
     def receive(self, state):
         self.state = state
         owner = state.owner
@@ -77,9 +88,13 @@ class GitHubConnectionControls:
         self.disconnect.setEnabled(bool(owner) and state.state in ("connected", "unverified", "invalid"))
 
     def connected(self, owner):
+        self.requested = None
+        self.timer.stop()
         self.receive(GitHubConnection(owner, "connected"))
 
     def disconnected(self):
+        self.requested = None
+        self.timer.stop()
         self.settings.setValue(ACCOUNT_KEY, "")
         self.receive(GitHubConnection("", "missing"))
 

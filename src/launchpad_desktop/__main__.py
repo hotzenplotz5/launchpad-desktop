@@ -2758,11 +2758,20 @@ class MainWindow(QMainWindow):
             self.updates.download_finished(self.job.cancelled.is_set())
         if self.job is not None and self.job.mode == "github_connection_status":
             self.github_connection.finished(self.job.ppa, self.job.cancelled.is_set())
+        # Start one package read after the archive bootstrap (cache + live).
+        # Never replace an explicitly queued view or resurrect an old account.
+        load_selected = (self.account_job_active(("archives",))
+                         and self.pending is None and self.detail_query is None
+                         and self.view_mode == "sources"
+                         and self.table.item(self.table.currentRow(), 0) is not None)
         self.job = None
         if self.closing:
             QTimer.singleShot(0, self.close)
         else:
-            self.start_pending()
+            if load_selected:
+                self.open_packages()
+            else:
+                self.start_pending()
             self.update_page_buttons()
             self.updates.advance_update()
 

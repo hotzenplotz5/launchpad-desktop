@@ -188,8 +188,9 @@ class StartupNavigationTests(unittest.TestCase):
         window.on_result(bootstrap.generation, "live",
                          Snapshot((Archive("ppa", "PPA"),), "2026-12-05"))
         window.on_finished(bootstrap.generation)
-        self.assertEqual(len(self.started), 1)
+        self.assertEqual(self.started, [("archives", None, 0), ("sources", "ppa", 0)])
         window.table.cellClicked.emit(0, 0)
+        self.assertEqual(len(self.started), 2)
         self.assertEqual(self.started[-1], ("sources", "ppa", 0))
         self.assertIn("geladen", window.package_empty.text())
         self.assertTrue(window.sources.isHidden())
@@ -213,3 +214,27 @@ class StartupNavigationTests(unittest.TestCase):
         before = len(self.started)
         window.table.cellClicked.emit(0, 0)
         self.assertEqual(len(self.started), before)
+
+    def test_bootstrap_cache_and_live_queue_only_final_selection(self):
+        from launchpad_desktop.cache import Snapshot
+        from launchpad_desktop.launchpad import Archive
+        window = self.window
+        bootstrap = window.job
+        window.on_result(bootstrap.generation, "cache",
+                         Snapshot((Archive("ppa", "PPA"),), "2026-12-05"))
+        window.on_result(bootstrap.generation, "live",
+                         Snapshot((Archive("other", "Other"), Archive("ppa", "PPA")), "2026-12-06"))
+        self.assertEqual(self.started, [("archives", None, 0)])
+        window.on_finished(bootstrap.generation)
+        self.assertEqual(self.started, [("archives", None, 0), ("sources", "ppa", 0)])
+
+    def test_bootstrap_cache_survives_live_error(self):
+        from launchpad_desktop.cache import Snapshot
+        from launchpad_desktop.launchpad import Archive
+        window = self.window
+        bootstrap = window.job
+        window.on_result(bootstrap.generation, "cache",
+                         Snapshot((Archive("ppa", "PPA"),), "2026-12-05"))
+        window.on_result(bootstrap.generation, "error", "HTTP 503")
+        window.on_finished(bootstrap.generation)
+        self.assertEqual(self.started[-1], ("sources", "ppa", 0))

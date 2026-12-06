@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.52
+
+- Die beim Kontostart ausgewählte PPA lädt ihre veröffentlichten Pakete automatisch, einmal nach Cache-/Live-Aktualisierung. Explizite Navigation hat Vorrang.
+
 ## 0.1.51
 
 - „Jetzt aktualisieren“ lädt und prüft das ausgewählte Update, wartet auf laufende Aufträge, startet das Setup ohne normalen Assistenten und öffnet die App nach erfolgreicher Installation erneut.

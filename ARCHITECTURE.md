@@ -738,6 +738,13 @@ nach erfolgreichem Setup. Normale manuelle und CI-Silent-Installationen
 behalten ihr Verhalten. Windows-Sicherheitsmeldungen bleiben möglich.
 Qt-Vertragstests ergänzt; realer Upgradepfad noch nicht abgenommen.
 
+### Automatische Paketliste nach Kontostart (0.1.52)
+
+MainWindow.on_finished startet nach dem bestehenden Archive-Worker
+bei aktiver Paketansicht und ausgewählter PPA genau einen Source-Request.
+Cache-/Live-Snapshots bleiben darstellend; explizite Navigation und
+vorgemerkte Kontoaufträge behalten Vorrang. Kein zusätzlicher Worker.
+
 ### Geplanter geführter Einstieg „Projekt neu“ (LPD.8.0b)
 
 Erweiterung des vorhandenen Projektassistenten, kein zweiter Workflow-

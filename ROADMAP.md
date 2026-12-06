@@ -960,6 +960,11 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   API-Aufruf oder Token-Speicher; öffentliche Ansichten bleiben erhalten.
 
 
+- 0.1.52: Nach Abschluss des PPA-Kontostarts lädt die bestehende Auswahl
+  automatisch ihre Paketliste, ohne doppelte Cache-/Live-Abfrage oder
+  Überschreiben einer vorgemerkten Ansicht. Qt-Regressionen ergänzt;
+  CI und Windows-Live-Abnahme offen.
+
 ### LPD.8.0a – Verständliche Konten und Bedienoberfläche
 
 - 0.1.35: Maintainer meldet „GitHub verbinden“ trotz Verbindung bei

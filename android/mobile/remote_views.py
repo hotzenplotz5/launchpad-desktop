@@ -15,6 +15,7 @@ from launchpad_desktop.launchpad import (Cancelled, DetailPage, DetailRow, LogPr
                                          list_public_archives, list_public_recipes, list_public_recipe_builds,
                                          read_recipe_details, SourcePublication)
 from launchpad_desktop.recipe_admin import list_project_repositories, read_import
+from launchpad_desktop.dashboard_metrics import COUNTERS
 from launchpad_desktop.build_management import BuildDetails, dashboard, read_build, change_build
 from launchpad_desktop.actions_commands import dispatch_workflow, change_run
 from launchpad_desktop.launchpad import WriteUnconfirmed
@@ -343,6 +344,19 @@ class RemoteViews(QObject):
     @Property(str, notify=changed)
     def summary(self):
         return self._page.summary if isinstance(self._page, DetailPage) else ""
+
+    @Property("QVariantList", notify=changed)
+    def dashboardMetrics(self):
+        metrics = self._page.dashboard_metrics if isinstance(self._page, DetailPage) else None
+        if metrics is None:
+            return []
+        return [{"key": key, "value": value}
+                for (key, _, _), value in zip(COUNTERS, metrics.display_values())]
+
+    @Property(str, notify=changed)
+    def dashboardObservedAt(self):
+        metrics = self._page.dashboard_metrics if isinstance(self._page, DetailPage) else None
+        return metrics.observed_at if metrics is not None else ""
 
     @Property(str, notify=changed)
     def error(self):

@@ -162,6 +162,29 @@ ApplicationWindow {
             }
         }
     }
+    function fieldColor(label, value) {
+        const name = String(label).toLowerCase()
+        const state = String(value).toLowerCase()
+        if (!["status", "build-status", "state", "ergebnis", "conclusion"].includes(name))
+            return muted
+        if (["success", "successfully built", "published"].includes(state))
+            return successColor
+        if (["failure", "failed", "failed to build", "failed to upload", "dependency wait", "timed_out", "action_required"].includes(state))
+            return dangerColor
+        if (["queued", "in_progress", "pending", "waiting", "requested", "needs building", "currently building", "gathering build output", "uploading build", "cancelling build"].includes(state))
+            return warningColor
+        return muted
+    }
+    function metricCaption(key) {
+        const labels = {
+            total: tr("Total", "Gesamt"),
+            pending: tr("Waiting / running", "Wartend / laufend"),
+            failed: tr("Errors / dependencies", "Fehler / Abhängigkeiten"),
+            succeeded: tr("Successful", "Erfolgreich"),
+            superseded: tr("Superseded", "Überholt")
+        }
+        return labels[key] || key
+    }
     function resetScroll() {
         if (mainScroll.contentItem)
             mainScroll.contentItem.contentY = mainScroll.contentItem.originY
@@ -292,12 +315,14 @@ ApplicationWindow {
             spacing: 4
 
             ColumnLayout {
+                objectName: "workspaceSettings"
                 visible: root.page === 3
                 Layout.fillWidth: true
                 Layout.margins: 16
+                SectionTitle { text: root.tr("Accounts", "Konten") }
                 Label {
                     text: root.tr("Workspace settings", "Arbeitsbereich")
-                    font.pixelSize: 22
+                    font.pixelSize: 17
                     font.bold: true
                 }
                 Label {
@@ -360,6 +385,7 @@ ApplicationWindow {
             }
 
             ColumnLayout {
+                objectName: "launchpadPage"
                 visible: root.page === 4
                 Layout.fillWidth: true
                 Layout.margins: 16
@@ -489,6 +515,7 @@ ApplicationWindow {
             }
 
             ColumnLayout {
+                objectName: "overviewPage"
                 visible: root.page === 0
                 Layout.fillWidth: true
                 Layout.margins: 16
@@ -643,16 +670,11 @@ ApplicationWindow {
             }
 
             ColumnLayout {
+                objectName: "resourcesPage"
                 visible: root.page === 1
                 Layout.fillWidth: true
                 Layout.margins: 16
-                Label {
-                    text: workspace.selectedName || root.tr("Resources", "Ressourcen")
-                    font.pixelSize: 22
-                    font.bold: true
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                }
+                SectionTitle { text: workspace.selectedName || root.tr("Resources", "Ressourcen"); textFormat: Text.PlainText }
                 Label {
                     visible: workspace.resources.length === 0
                     text: root.tr("Select a project with resources.", "Projekt mit Ressourcen auswählen.")
@@ -708,18 +730,25 @@ ApplicationWindow {
                 }
                 Repeater {
                     model: workspace.resources
-                    delegate: Frame {
+                    delegate: Panel {
                         required property var modelData
-                        Layout.fillWidth: true
                         contentItem: ColumnLayout {
+                            spacing: 8
                             Label {
                                 Layout.fillWidth: true
                                 text: modelData.label
                                 textFormat: Text.PlainText
+                                font.weight: Font.DemiBold
                                 wrapMode: Text.Wrap
                             }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 2
+                                columnSpacing: 6
+                                rowSpacing: 6
                             ActionButton {
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 text: modelData.kind === "ppa" ? root.tr("Packages", "Pakete")
                                       : modelData.kind === "github" ? "Branches" : "Repositories"
                                 onClicked: root.openResource(modelData.kind, modelData.value,
@@ -728,22 +757,27 @@ ApplicationWindow {
                             }
                             ActionButton {
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 visible: modelData.kind === "project"
                                 text: root.actionTitle("import_create")
                                 onClicked: root.openResource(modelData.kind, modelData.value, "import_create")
                             }
                             ActionButton {
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 visible: modelData.kind === "ppa"
+                                primaryAction: true
                                 text: root.tr("Dashboard", "Build-Übersicht")
                                 onClicked: root.openResource(modelData.kind, modelData.value, "dashboard")
                             }
                             ActionButton {
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 visible: modelData.kind === "ppa" || modelData.kind === "github"
                                 text: modelData.kind === "ppa" ? "Builds" : "Workflows"
                                 onClicked: root.openResource(modelData.kind, modelData.value,
                                     modelData.kind === "ppa" ? "builds" : "workflows")
+                            }
                             }
                         }
                     }
@@ -756,33 +790,55 @@ ApplicationWindow {
                 }
             }
             ColumnLayout {
+                objectName: "remotePage"
                 visible: root.page === 2
                 Layout.fillWidth: true
                 Layout.margins: 16
-                Label {
-                    text: remote.title
-                    textFormat: Text.PlainText
-                    font.pixelSize: 22
-                    font.bold: true
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                }
-                Label {
+                SectionTitle { text: remote.title; textFormat: Text.PlainText }
+                Secondary {
                     text: remote.authenticated ? root.tr("Signed-in GitHub", "Angemeldetes GitHub")
                           : root.tr("Public data", "Öffentliche Daten")
                     Layout.fillWidth: true
                 }
-                Label {
-                    visible: remote.summary !== ""
+                Secondary {
+                    visible: remote.summary !== "" && remote.dashboardMetrics.length === 0
                     text: remote.summary
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                 }
-                BusyIndicator { running: remote.busy; visible: running }
+                GridLayout {
+                    objectName: "dashboardCounters"
+                    visible: remote.dashboardMetrics.length > 0
+                    Layout.fillWidth: true
+                    columns: root.width >= 650 ? 3 : 2
+                    columnSpacing: 8
+                    rowSpacing: 8
+                    Repeater {
+                        model: remote.dashboardMetrics
+                        delegate: Metric {
+                            required property var modelData
+                            value: modelData.value
+                            caption: root.metricCaption(modelData.key)
+                            valueColor: modelData.key === "succeeded" ? root.successColor :
+                                        modelData.key === "failed" ? root.dangerColor :
+                                        modelData.key === "pending" ? root.warningColor : root.ink
+                        }
+                    }
+                }
+                Secondary {
+                    visible: remote.dashboardMetrics.length > 0
+                    text: root.tr("Launchpad binary build counters · ", "Launchpad-Binär-Buildzähler · ") + remote.dashboardObservedAt
+                }
+                ProgressBar {
+                    Layout.fillWidth: true
+                    indeterminate: remote.busy
+                    visible: remote.busy
+                }
                 Label {
                     visible: remote.error !== ""
                     text: root.tr("Read failed: ", "Abruf fehlgeschlagen: ") + remote.error
+                    color: root.dangerColor
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                 }
@@ -794,6 +850,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         text: root.tr("Refresh", "Aktualisieren")
+                        primaryAction: true
                         enabled: !remote.busy
                         onClicked: remote.refresh()
                     }
@@ -825,17 +882,21 @@ ApplicationWindow {
                 }
                 Repeater {
                     model: remote.rows
-                    delegate: Frame {
+                    delegate: Panel {
                         id: resultCard
+                        objectName: "resultCard_" + modelData.index
                         required property var modelData
                         Layout.fillWidth: true
                         visible: JSON.stringify(modelData).toLowerCase().includes(search.text.toLowerCase())
                         contentItem: ColumnLayout {
+                            spacing: 5
                             Label {
                                 Layout.fillWidth: true
                                 text: modelData.heading
+                                color: root.ink
+                                font.pixelSize: 16
                                 textFormat: Text.PlainText
-                                font.bold: true
+                                font.weight: Font.DemiBold
                                 wrapMode: Text.Wrap
                             }
                             Repeater {
@@ -844,6 +905,9 @@ ApplicationWindow {
                                     required property var modelData
                                     Layout.fillWidth: true
                                     text: modelData.label + ": " + modelData.value
+                                    color: root.fieldColor(modelData.label, modelData.value)
+                                    font.pixelSize: 13
+                                    font.weight: color === root.muted ? Font.Normal : Font.DemiBold
                                     textFormat: Text.PlainText
                                     wrapMode: Text.WrapAnywhere
                                 }
@@ -858,12 +922,37 @@ ApplicationWindow {
                                     wrapMode: Text.WrapAnywhere
                                 }
                             }
+                            GridLayout {
+                                visible: resultCard.modelData.actions.length > 0 || resultCard.modelData.writeActions.length > 0
+                                Layout.fillWidth: true
+                                columns: root.width >= 650 ? 3 : 2
+                                columnSpacing: 6
+                                rowSpacing: 6
+                            Repeater {
+                                model: resultCard.modelData.actions
+                                delegate: ActionButton {
+                                    required property string modelData
+                                    objectName: "readAction_" + modelData + "_" + resultCard.modelData.index
+                                    Layout.preferredWidth: 1
+                                    text: root.actionTitle(modelData)
+                                    primaryAction: modelData === "dashboard" || modelData === "log"
+                                    enabled: !remote.busy
+                                    onClicked: {
+                                        if (remote.follow(resultCard.modelData.index, modelData,
+                                                          resultCard.modelData.revision)) {
+                                            search.text = ""; Qt.callLater(root.resetScroll)
+                                        }
+                                    }
+                                }
+                            }
                             Repeater {
                                 model: resultCard.modelData.writeActions
-                                delegate: Button {
+                                delegate: ActionButton {
                                     required property string modelData
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     text: root.actionTitle(modelData)
+                                    destructive: ["delete_repo", "remove_source", "cancel_build", "cancel_run", "remove_dependency"].includes(modelData)
                                     enabled: !remote.busy && !remote.commandBusy
                                     onClicked: {
                                         const target = remote.commandTarget(resultCard.modelData.index, modelData,
@@ -880,19 +969,6 @@ ApplicationWindow {
                                     }
                                 }
                             }
-                            Repeater {
-                                model: resultCard.modelData.actions
-                                delegate: Button {
-                                    required property string modelData
-                                    Layout.fillWidth: true
-                                    text: root.actionTitle(modelData)
-                                    enabled: !remote.busy
-                                    onClicked: {
-                                        if (remote.follow(resultCard.modelData.index, modelData,
-                                                          resultCard.modelData.revision))
-                                            search.text = ""
-                                    }
-                                }
                             }
                         }
                     }
@@ -919,12 +995,12 @@ ApplicationWindow {
                     ActionButton {
                         text: root.tr("Previous", "Zurückblättern")
                         enabled: remote.offset > 0 && !remote.busy
-                        onClicked: remote.turnPage(-1)
+                        onClicked: { remote.turnPage(-1); Qt.callLater(root.resetScroll) }
                     }
                     ActionButton {
                         text: root.tr("Next", "Weiterblättern")
                         enabled: remote.hasNext && !remote.busy
-                        onClicked: remote.turnPage(1)
+                        onClicked: { remote.turnPage(1); Qt.callLater(root.resetScroll) }
                     }
                 }
             }

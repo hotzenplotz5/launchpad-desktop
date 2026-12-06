@@ -1,0 +1,90 @@
+# Launchpad Mobile – LPD.AND.0
+
+Stand: 2026-12-06. Ausgangspunkt main 1db2e57211e8e9d54ba72cdc9d56ba44f07f3baf (Desktop 0.1.66).
+Status: IN_PROGRESS, keine Android-Laufzeitabnahme.
+
+## Befund und Entscheidung
+
+- Qt 6.11.3 bleibt erste Kandidatenversion, da Desktop sie bereits verwendet.
+  Offizielle PySide6- und Shiboken6-Wheels für Android aarch64 und x86_64
+  tragen CPython-3.11-Tags. Desktop-Python 3.14.5 bleibt unverändert.
+  Android-Host-Build unter Linux; Zielinterpreter gemäß Qt-Wheel/Toolchain.
+- Qt Quick/QML, eigener Composition-Root, keine WebView. Erst eine
+  diagnostische native App, dann produktive mobile Oberfläche.
+- Die vorhandenen Module project_profiles, dashboard_metrics, build_notices,
+  table_state, repository_preferences und DTOs sind Kandidaten für direkte
+  Wiederverwendung. launchpad, git_discovery, github_actions, application,
+  operations, recipe_admin, ppa_admin, project_assistant und weitere
+  fachliche Module bleiben die einzigen API-/Workflow-Owner.
+- __main__, ui_*, native Dialoge, Tray, Fenstergeometrie, PyInstaller,
+  Windows-Update und QtWidgets sind Desktop-spezifisch. Cache (sqlite3),
+  QSettings und QStandardPaths sind auf Android praktisch zu prüfen.
+  Keine vorsorgliche Verschiebung aller Module.
+- launchpadlib 2.3.0 ohne keyring-Extra zuerst auf Android testen:
+  lazr.restfulclient, wadllib, httplib2, oauthlib, Zertifikatsspeicher
+  und alle transitiven Abhängigkeiten inventarisieren. Pure-Python-Wheel
+  allein belegt keine Android-Funktion. Native Erweiterungen benötigen
+  passende Target-Wheels oder Rezepte. Bestehende devel-Semantik erhalten.
+  Bei nachgewiesenem Problem erst konkrete Abhängigkeit lösen; direkter
+  offizieller REST-Transport mit OAuth 1.0a wäre eine Alternative, nicht
+  vorsorglich eine zweite produktive API-Implementierung.
+- GitHub verwendet bereits urllib/JSON, feste Origin und nicht
+  weitergereichte Authorization-Header. Öffentliche Reads ohne Token
+  testen. Für Anmeldung vorhandenen PAT-Vertrag erhalten, zusätzlich
+  GitHub-App OAuth (PKCE bzw. Device Flow) evaluieren; kein Client-Secret
+  in der APK, keine Registrierung oder Scope-Änderung in diesem Slice.
+- auth.py verwendet Windows Credential Locker oder Linux Secret Service
+  und webbrowser.open. Android braucht eigenen Store mit get_password,
+  set_password, delete_password sowie Systembrowser-Integration.
+  Android Keystore hält einen nicht exportierbaren AES-Schlüssel,
+  verschlüsselte Tokens in app-privatem Speicher; Konten-/Service-Trennung,
+  Logout und Wiederanmeldung testen. Kein Klartext-Fallback. Launchpad
+  Request-Token, Browserfreigabe, Polling/Exchange und lp.me-Prüfung
+  beibehalten, soweit auf Android funktionsfähig.
+- Hintergrundmeldungen später über WorkManager bzw. native Android-
+  Integration; periodische Arbeit ist nicht sekundengenau, kein Server,
+  keine permanent laufende Desktop-Instanz.
+
+## Praktische Probe
+
+android/probe/main.py ist ausschließlich ein Evaluationsprogramm, keine
+Produktfreigabe. Es startet eine QML-Oberfläche, prüft dieselbe
+Projektprofil- und Ressourcenlogik, SQLite und TLS-Basis; gezielter
+öffentlicher GitHub-Read im Worker. Keine API-Schreiboperation.
+Der Android-Workflow kopiert nur die benötigten vorhandenen Core-Dateien
+in ein isoliertes Staging-Verzeichnis (keine zweite Quellcodebasis).
+Host-Smoke mit CPython 3.11 und Desktop-PySide6 ist von Android-Runtime
+getrennt; der ARM64-Build verwendet die offiziellen Target-Wheels.
+launchpadlib wird zunächst im Host-Kompatibilitätstest ohne keyring
+geprüft; Target-Bündelung und Android-Live-Launchpad bleiben offen.
+Keine Änderung an Desktop-Packaging oder bestehenden CI-Gates.
+
+Lokale Umgebung: Python 3.13.5, SSL und SQLite vorhanden; PySide6,
+launchpadlib, lazr, adb und SDK fehlen, GitHub-DNS nicht verfügbar.
+Vollständiger Checkout/Build lokal nicht möglich. CI soll diese Lücke
+für Host-Smoke und APK-Build schließen, nicht als vorweggenommener PASS.
+
+| Nachweis | Stand |
+| --- | --- |
+| Qt-Wheels ARM64/x86_64 | offiziell vorhanden, Download/Build offen |
+| Gemeinsamer Core | Quellbefund, Probe implementiert |
+| Host-QML-Start / Regression | NOT_VERIFIED |
+| Android APK / Emulator / Hardware | NOT_VERIFIED |
+| Android SQLite / TLS / GitHub / Launchpad | NOT_VERIFIED |
+| Android OAuth / Keystore | NOT_VERIFIED |
+
+## Quellen
+
+- https://doc.qt.io/qtforpython-6.11/deployment/deployment-pyside6-android-deploy.html
+- https://doc.qt.io/qtforpython-6.11/overviews/qtdoc-supported-platforms.html
+- https://download.qt.io/official_releases/QtForPython/pyside6/
+- https://download.qt.io/official_releases/QtForPython/shiboken6/
+- https://documentation.ubuntu.com/launchpadlib/introduction.html
+- https://pypi.org/project/launchpadlib/
+- https://pypi.org/project/lazr.restfulclient/
+- https://docs.github.com/en/apps/creating-github-apps/about-creating-github-apps/best-practices-for-creating-a-github-app
+- https://developer.android.com/privacy-and-security/keystore
+- https://developer.android.com/develop/background-work/background-tasks/persistent
+
+Nächste Abnahme: echte APK, tatsächlicher Android-Start und getrennte
+lesende API-Proben. Erst dann LPD.AND.0 abschließend bewerten.

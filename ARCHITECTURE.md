@@ -818,3 +818,16 @@ Repository-Löschung: repository_delete.py nutzt bestehende authentifizierte Ada
 0.1.65: GitHub-Archivierung nutzt denselben Worker und REST-Adapter; PATCH setzt ausschließlich archived. Zustandsvergleich vor Ausführung und Antwortprüfung nach Mutation, Fehler bleiben sichtbar. Quelle: https://docs.github.com/en/rest/repos/repos#update-a-repository .
 
 0.1.66: resource_entries und single_navigation_resource sind reine lokale Funktionen. Dashboard und Seitenkopf teilen explizite Ressourcenidentitäten. Hauptnavigation nutzt ein eindeutiges PPA-/GitHub-/Launchpad-Projektziel; mehrere Ziele verbleiben im Ressourcenmenü, kein Provider-Vollscan. PPA-Mutationen bleiben bei bestehendem explizitem Account-/Ressourcenziel.
+
+### Launchpad Mobile (LPD.AND.0)
+
+Native Qt Quick/QML als eigener mobiler Composition-Root, keine WebView.
+Bestehende fachliche Module und Adapter sind gemeinsamer Core, keine
+parallele Implementierung. Android-spezifisch: Navigation, Lifecycle,
+Systembrowser, Keystore, Benachrichtigungen und APK-Paketierung.
+Die Desktop-Composition, PyInstaller und Windows-/Linux-Workflows bleiben
+unverändert. Erst konkrete Android-Kompatibilitätsprobleme lösen.
+Qt 6.11.3 Target-Wheels verwenden CPython 3.11; Desktop 3.14.5 bleibt.
+Die isolierte Diagnose-App nutzt unveränderte Core-Module aus dem Checkout.
+Die Android-Toolchain und launchpadlib-Target-Abhängigkeiten sind noch
+nicht abgenommen. Details und Nachweise: [ANDROID_EVALUATION.md](ANDROID_EVALUATION.md).

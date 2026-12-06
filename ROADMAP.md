@@ -1331,3 +1331,27 @@ Maintainer-Auftrag: Dashboard-Kacheln mit frei konfigurierbaren Projekten (z. B.
 0.1.65 (LPD.8.0f): GitHub-Archivierung und Reaktivierung über dokumentiertes PATCH archived=true/false, getrennt von Löschung. Verbundener Actor, vorherigen Zustand prüfen, Antwort-ID und Zustand bestätigen. Vertrags- und Dialogtests; keine produktive Mutation. Launchpad-Archivierung nicht behauptet.
 
 0.1.66 (LPD.8.0c/e): global erreichbares Projektressourcen-Menü, eindeutige Projektziele für Dashboard, Launchpad Git und GitHub über bestehende Navigation. Mehrere Ziele werden nicht automatisch entschieden; Paket-/Rezeptlisten werden nicht als vollständig projektgefiltert behauptet. Tests ergänzt.
+
+## LPD.AND – Launchpad Mobile (Android)
+
+Maintainer-Auftrag 2026-12-06: eigenständige native QML-App im selben
+Repository/main, gemeinsamer Python-Core, direkter GitHub-/Launchpad-Zugriff
+ohne Server. Desktop Windows/Ubuntu und bestehende CI bleiben erhalten.
+
+| Phase | Ziel | Status |
+| --- | --- | --- |
+| LPD.AND.0 | Technische Evaluation, Android-Probe, Abhängigkeiten | IN_PROGRESS |
+| LPD.AND.1 | Gemeinsamer Core und Plattformgrenzen | PLANNED |
+| LPD.AND.2 | ARM64-Test-APK, Emulator-Start, lesende Live-API | PLANNED |
+| LPD.AND.3 | Projektkacheln, responsive QML, Bottom-Navigation | PLANNED |
+| LPD.AND.4 | GitHub, Launchpad OAuth, Keystore, Login-Persistenz | PLANNED |
+| LPD.AND.5 | PPA/Pakete/Rezepte/Builds/Git/Actions/Assistent/Repository-Verwaltung | PLANNED |
+| LPD.AND.6 | Benachrichtigungen, Hintergrundarbeit, Updates | PLANNED |
+| LPD.AND.7 | Signierung, F-Droid/Play-Evaluation, Dokumentation | PLANNED |
+
+[Technische Evaluation und getrennte Evidenz](ANDROID_EVALUATION.md).
+DE/EN, hell/dunkel, Suche/Filter, Touch-Listen, Logs, Pull-to-refresh,
+Smartphone/Tablet, Android-Zurück-Navigation. Repository-Löschung mit
+bestehenden mehrfachen Bestätigungen; keine produktiven Testmutationen.
+Keine neue Freigabesperre. Der diagnostische APK-Build ist keine
+Produktabnahme; Android-Python 3.11 separat vom Desktop evaluieren.

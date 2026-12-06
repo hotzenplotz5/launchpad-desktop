@@ -1,4 +1,6 @@
 """Qt-only helpers for status items and persistent split layouts."""
+from html import escape
+
 from PySide6.QtCore import QByteArray, QRect, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QTableWidgetItem
@@ -42,8 +44,12 @@ def status_item(mode, header, text, raw=None):
     if category:
         item.setIcon(_status_icon(category))
         hint = str(text) + " · " + LABELS[category]
-        item.setToolTip(hint)
         item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, hint)
+    else:
+        hint = str(text)
+    if hint:
+        # Qt tooltips support rich text: escape remote package and description text.
+        item.setToolTip("<qt>" + escape(hint).replace("\n", "<br>") + "</qt>")
     return item
 
 

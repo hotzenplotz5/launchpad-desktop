@@ -649,6 +649,16 @@ oder automatische Wiederholung. Fehlertexte stammen aus dem
 vorhandenen Worker; vorhandene Paketergebnisse bleiben bei
 Refresh-Fehler sichtbar.
 
+### Gemeinsame Ergebnistabelle (0.1.43)
+
+ResultTable bleibt Owner der Darstellung und verwendet native Qt-Widgets,
+kompakte schriftabhängige Zeilen und vollständige Zell-Tooltips. Die
+Projektansichten behalten mehrzeilige Darstellung. ui_layout.status_item
+maskiert Remote-Text für die Tooltip-Darstellung, Statusklassifikation und
+Originaltext bleiben unverändert. Kein Eingriff in Auswahlidentitäten,
+Spaltenpräferenzen, DTO-Reihenfolge oder API-Verträge. Qt-Tests ergänzt;
+Ausführung und Windows-Sichtprüfung offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

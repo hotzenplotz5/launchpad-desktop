@@ -1,5 +1,11 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.43
+
+- Kompakte, rasterlose Ergebnistabellen mit linksbündigen Spaltenköpfen und flüssigem Scrollen.
+- Lange Zellinhalte vollständig als Tooltip; Projektübersichten behalten mehrzeilige Zeilen.
+- Spaltenbreiten und Auswahlzuordnung unverändert, auch nach Ansichtswechsel.
+
 ## 0.1.42
 
 - Kompakte PPA-Liste und Laden per einfachem Klick.

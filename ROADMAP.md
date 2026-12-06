@@ -1023,6 +1023,14 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   Auswahlhinweis, Laden, Fehler oder bestätigte leere Ergebnisse statt
   leerer Tabelle, vorhandene Ergebnisse bei Refresh-Fehler behalten.
   Zwei Qt-Tests ergänzt, Windows-Sichtprüfung/Live offen.
+- 0.1.42: Windows-CI Run 47634133069 erfolgreich (Regression, Setup,
+  installierter Start, Ready-Manifest). Visuelle Windows-/Live-Abnahme offen.
+- 0.1.43: gemeinsame Ergebnistabelle mit kompakten, schriftabhängigen
+  Zeilen, alternierenden Farben ohne Raster, linksbündigen Spaltenköpfen,
+  Pixel-Scrollen und vollständigen, sicher dargestellten Zell-Tooltips.
+  Mehrzeilige Projektübersichten bleiben erhalten; Zeilenhöhe wird beim
+  Ansichtswechsel zurückgesetzt. Zwei Qt-Regressionen ergänzt; Ausführung
+  und visuelle Windows-Abnahme noch offen.
 - [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
   Einstellungen und Updates als klare zentrale Bereiche; GitHub
   und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen

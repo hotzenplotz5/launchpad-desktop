@@ -1,5 +1,6 @@
 """Render the existing result table without changing DTO order or action targets."""
-from PySide6.QtWidgets import QHeaderView
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QAbstractItemView, QHeaderView
 
 from .table_state import column_key, restored_index, valid_widths
 from .ui_layout import status_item
@@ -18,6 +19,13 @@ class ResultTable:
         header.setStretchLastSection(False)
         header.sectionResized.connect(self.remember_widths)
         table.setSortingEnabled(False)
+        table.setShowGrid(False)
+        table.setAlternatingRowColors(True)
+        table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        table.verticalHeader().hide()
 
     def clear_selection(self):
         self.table.clearSelection()
@@ -45,8 +53,13 @@ class ResultTable:
             self.table.setColumnCount(len(headers))
             self.table.setHorizontalHeaderLabels(headers)
             self.table.setRowCount(len(rows))
+            multiline = mode in ("project_overview", "repository_recipe_project")
+            self.table.setWordWrap(multiline)
+            row_height = max(26, self.table.fontMetrics().height() + 10)
+            self.table.verticalHeader().setDefaultSectionSize(row_height)
             for i, cells in enumerate(rows):
                 self.table.setRowHidden(i, False)
+                self.table.setRowHeight(i, row_height)
                 for j, value in enumerate(cells):
                     raw = raw_statuses[i] if raw_statuses is not None and headers[j] == "Status" else None
                     self.table.setItem(i, j, status_item(mode, headers[j], value, raw))
@@ -59,7 +72,7 @@ class ResultTable:
             else:
                 for i, width in enumerate(widths):
                     self.table.setColumnWidth(i, width)
-            if mode in ("project_overview", "repository_recipe_project"):
+            if multiline:
                 self.table.resizeRowsToContents()
             if selection is not None:
                 self.table.selectRow(selection)

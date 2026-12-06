@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.41
+
+- Eigener app-lokaler HTTP-Cache für öffentliche Launchpad-Abfragen.
+- PermissionError mit OS-Fehlernummer und sicherer Bibliotheks-Funktionsangabe diagnostizieren.
+
 ## 0.1.40
 
 - Kopfzeile und Anmeldestatus auf Inhaltshöhe begrenzt; Arbeitsbereich nutzt freien Platz.

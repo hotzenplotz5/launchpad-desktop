@@ -7,6 +7,13 @@ from .dashboard_metrics import DashboardMetrics
 
 
 API_VERSION = "devel"
+_public_cache_directory = None
+
+
+def configure_public_cache(directory):
+    """Use a dedicated anonymous HTTP cache in the application data directory."""
+    global _public_cache_directory
+    _public_cache_directory = str(directory)
 
 
 @dataclass(frozen=True)
@@ -22,9 +29,10 @@ class Cancelled(Exception):
 def public_session():
     from launchpadlib.launchpad import Launchpad
 
-    return Launchpad.login_anonymously(
-        "Launchpad Desktop", "production", version=API_VERSION, timeout=30
-    )
+    options = {"version": API_VERSION, "timeout": 30}
+    if _public_cache_directory is not None:
+        options["launchpadlib_dir"] = _public_cache_directory
+    return Launchpad.login_anonymously("Launchpad Desktop", "production", **options)
 
 
 def list_public_archives(account: str, cancelled: Event) -> tuple[Archive, ...]:

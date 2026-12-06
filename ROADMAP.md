@@ -1007,6 +1007,14 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   Links zu Token-Verwaltung und Builds. Zwei Qt-Regressionen ergänzt.
   Keine Token- oder Repository-Rechte geändert; genaue 403-Ursache
   lokal nicht verifiziert. Windows-Sichtprüfung/CI offen.
+- 0.1.40: Maintainer bestätigt per Screenshot kompakte Kopfzeile,
+  beide grünen Kontostatus und grünen Update-Zugang; 0.1.40 läuft.
+  Nach Ergänzung von Actions-Rechten im vorhandenen Token erkannte
+  0.1.39 das Update. In-App-Download/Setup-Pfad nicht explizit bestätigt.
+  Öffentliche Launchpad-PPA-Abfrage meldet weiterhin PermissionError,
+  letzter SQLite-Snapshot sichtbar. 0.1.41: expliziter app-lokaler
+  anonymer launchpadlib-Cache, sichere numerische Fehlerdiagnose,
+  zwei Vertragstests. Genaue Fehlerursache und Windows-Live offen.
 - [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
   Einstellungen und Updates als klare zentrale Bereiche; GitHub
   und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen

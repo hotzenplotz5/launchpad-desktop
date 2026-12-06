@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from . import __version__
 from .application import refresh_archives, fetch_sources, fetch_detail, account_action
 from .cache import Cache
-from .launchpad import PAGE_SIZE
+from .launchpad import PAGE_SIZE, configure_public_cache
 from .operations import CopyRequest
 from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
 from .repository_preferences import read_association, save_association, forget_association
@@ -2723,6 +2723,7 @@ def main():
         from .ui_layout import reset_window_settings
         reset_window_settings(settings)
     directory = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
+    configure_public_cache(directory / "anonymous-http")
     window = MainWindow(Cache(directory / "cache.sqlite3"), settings)
     window.show()
     QTimer.singleShot(0, window.window_layout.ensure_visible)

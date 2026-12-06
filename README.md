@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.40 – Kompakter Header und separater Update-Zugangsstatus.
+Aktueller Entwicklungsstand: 0.1.41 – Lokaler anonymer HTTP-Cache und gezielte Fehlerdiagnose.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -576,6 +576,18 @@ und Actions: Read prüfen (vorhandene Rechte erhalten). Links zu
 Token-Einstellungen und Builds im Browser auch ohne API-Zugriff.
 Zwei neue Qt-Tests für Geometrie und unabhängige Statusanzeige.
 CI/visuelle Abnahme offen; lokale Token-Berechtigungen unbekannt.
+
+## Öffentliche Launchpad-Abfragen (0.1.41)
+
+Anonyme HTTP-Abfragen nutzen nun einen eigenen launchpadlib-Cache
+unter dem AppLocalDataLocation-Verzeichnis (anonymous-http). Der
+bisherige Standardcache wird nicht gelöscht. OAuth-Cache, SQLite-
+Snapshot und Credential Locker bleiben getrennt. Bei PermissionError
+werden errno/winerror und gegebenenfalls die bekannte Bibliotheks-
+Funktion angezeigt, ohne Pfade oder HTTP-/Token-Inhalte. Ein
+PermissionError in der öffentlichen Abfrage wurde auf Windows
+gemeldet; die konkrete Ursache ist noch nicht nachgewiesen.
+Erneuter Live-Refresh und CI stehen aus.
 
 [Änderungen](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

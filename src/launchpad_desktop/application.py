@@ -13,6 +13,22 @@ def error_summary(exc: Exception) -> str:
         status = getattr(exc, "code", None)
     if isinstance(status, int) or (isinstance(status, str) and status.isdecimal()):
         return f"HTTP {status} ({type(exc).__name__})"
+    if isinstance(exc, PermissionError):
+        # Distinguish OS/filesystem failures from HTTP authorization. Do not
+        # include filenames, URL, exception text, local variables or traceback.
+        details = []
+        for name in ("errno", "winerror"):
+            number = getattr(exc, name, None)
+            if type(number) is int:
+                details.append(f"{name}={number}")
+        tb = exc.__traceback__
+        if tb is not None:
+            while tb.tb_next is not None:
+                tb = tb.tb_next
+            module = tb.tb_frame.f_globals.get("__name__", "")
+            if isinstance(module, str) and module.startswith(("launchpad_desktop.", "launchpadlib.", "lazr.", "httplib2", "tempfile", "os", "pathlib", "shutil")):
+                details.append(module + ":" + tb.tb_frame.f_code.co_name)
+        return "PermissionError" + (" (" + ", ".join(details) + ")" if details else "")
     return type(exc).__name__
 
 

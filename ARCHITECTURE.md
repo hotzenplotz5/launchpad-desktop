@@ -629,6 +629,15 @@ bestätigt den Zugriff, /user bestätigt lediglich die Identität.
 Keine Ausweitung von Token-Rechten; Browser-Verwaltung und Builds
 direkt erreichbar. Geometrie- und Status-Regressionen ergänzt.
 
+### Anonymer HTTP-Cache (0.1.41)
+
+Die Komposition setzt launchpadlib_dir für öffentliche Sitzungen auf
+AppLocalDataLocation/anonymous-http (offizieller Parameter). Kein
+Löschen alter Caches, keine Verwendung authentifizierter Credentials
+für öffentliche Leseabfragen. error_summary ergänzt bei PermissionError
+numerische OS-Fehler und bekannte Bibliotheksfunktion, nie Pfade,
+HTTP-Bodies, URLs oder lokale Variablen. Windows-Live-Ursache offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

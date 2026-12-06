@@ -1429,3 +1429,5 @@ Mobile native administration forms reuse reviewed PPA, architecture, dependency,
 Mobile package operations: selected published source identity, target PPA and Ubuntu series, explicit binary inclusion, public comparison and authenticated copy/removal. Existing SQLite copy history and submit_copy retain uncertain intent and check instead of resending. Batch selection and detailed binary status UI remain outstanding. Mocked tests only.
 
 Mobile project assistant: native plan fields, public/credential-aware shared inspection, and separately confirmed repository, project, import, recipe and build steps. Uses the existing project_assistant adapter and editable generated recipe template. No automatic multi-write execution; full device workflow remains unverified.
+
+Mobile UX: persistent German/English and system/light/dark settings, project logo selection with bounded app-local PNG copy and pull-to-refresh gesture. Host CI 47665854007 passed; device validation pending. Opt-in selected-PPA build observation uses the shared transition tracker and a lifecycle-aware foreground timer; suspended-app scheduling, OS notifications and signed updates remain outstanding.

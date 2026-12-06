@@ -20,6 +20,7 @@ on:
       - 'src/launchpad_desktop/operations.py'
       - 'src/launchpad_desktop/dashboard_metrics.py'
       - 'src/launchpad_desktop/build_management.py'
+      - 'src/launchpad_desktop/build_notices.py'
       - 'src/launchpad_desktop/actions_commands.py'
       - 'src/launchpad_desktop/repository_delete.py'
       - 'src/launchpad_desktop/cache.py'

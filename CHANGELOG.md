@@ -201,3 +201,5 @@
 - Mobile: source publication compare/copy/remove and persistent copy history with safe status rechecks.
 
 - Mobile: native project assistant with shared plan inspection and individually confirmed setup/build steps.
+
+- Mobile: persistent language/theme, native project-logo selection and pull-to-refresh; lifecycle-aware opt-in foreground build observation with shared transition tracking.

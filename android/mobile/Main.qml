@@ -161,6 +161,25 @@ ApplicationWindow {
                 textFormat: Text.PlainText
             }
 
+            Frame {
+                visible: buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
+                Layout.fillWidth: true
+                Layout.margins: 16
+                contentItem: ColumnLayout {
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.tr("Observed builds: ", "Beobachtete Builds: ") + buildMonitor.succeeded +
+                              root.tr(" successful, ", " erfolgreich, ") + buildMonitor.failed +
+                              root.tr(" failed", " fehlgeschlagen")
+                    }
+                    Button {
+                        text: root.tr("Dismiss", "Ausblenden")
+                        onClicked: buildMonitor.acknowledge()
+                    }
+                }
+            }
+
             ColumnLayout {
                 visible: root.page === 4
                 Layout.fillWidth: true
@@ -339,6 +358,18 @@ ApplicationWindow {
                     text: root.tr("Select a project with resources.", "Projekt mit Ressourcen auswählen.")
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
+                }
+                CheckBox {
+                    visible: workspace.selectedName !== ""
+                    text: root.tr("Monitor selected PPAs while app is active", "Ausgewählte PPAs bei aktiver App überwachen")
+                    checked: buildMonitor.enabled
+                    onToggled: buildMonitor.setEnabled(checked)
+                }
+                Label {
+                    visible: buildMonitor.enabled && buildMonitor.unavailable > 0
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: root.tr("PPA build lists unavailable: ", "PPA-Buildlisten nicht erreichbar: ") + buildMonitor.unavailable
                 }
                 RowLayout {
                     visible: workspace.selectedName !== ""

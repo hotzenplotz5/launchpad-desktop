@@ -24,7 +24,8 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Project assistant: inspect, repository/project/import/recipe/build steps | Implemented | Full guided-device flow and template options pending |
 | Persistent theme and full localization | Partial | Persistent system/light/dark and German/English switching implemented; complete translated core labels and device review pending |
 | Pull to refresh, optimized large lists | Partial | Refresh button, paging and pull gesture implemented; device gesture and list virtualization pending |
-| Background notifications, updates, lifecycle | Missing | Android implementation and tests |
+| Build monitoring and lifecycle | Partial | Opt-in foreground monitoring of selected PPA build pages with shared transition tracker and pause on inactivity implemented; Android OS notifications and suspended/background scheduling pending |
+| Updates | Missing | Stable APK signing/version identity and authenticated artifact discovery/install pending |
 | Release/signing/documentation | Pending | No publication authorized |
 
 Update with each implementation slice; acceptance remains separate from implementation.

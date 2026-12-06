@@ -8,6 +8,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from workspace import Workspace
+from build_monitor import BuildMonitor
 from remote_views import RemoteViews
 from mobile_auth import MobileAuth, SessionStore
 from android_credentials import AndroidCredentialStore
@@ -59,9 +60,13 @@ def main():
     data_location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
     cache = Cache(Path(data_location) / "mobile.sqlite") if data_location else None
     remote = RemoteViews(workspace, auth=auth, cache=cache)
+    monitor = BuildMonitor(workspace, settings)
+    app.applicationStateChanged.connect(monitor.applicationStateChanged)
+    monitor.applicationStateChanged(app.applicationState())
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("workspace", workspace)
     engine.rootContext().setContextProperty("remote", remote)
+    engine.rootContext().setContextProperty("buildMonitor", monitor)
     engine.rootContext().setContextProperty("mobileAuth", auth)
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))
     if not engine.rootObjects():
@@ -72,6 +77,7 @@ def main():
     if "--smoke" in sys.argv:
         QTimer.singleShot(100, app.quit)
     code = app.exec()
+    monitor.shutdown()
     remote.shutdown()
     auth.shutdown()
     configure_credential_store(None)

@@ -52,7 +52,16 @@ def main():
     if QSysInfo.productType() == "android":
         # p4a sets ANDROID_PRIVATE to Context.getFilesDir(). Keystore keys
         # never leave Android; this private directory holds ciphertext only.
-        store = AndroidCredentialStore(Path(os.environ["ANDROID_PRIVATE"]) / "launchpad-credentials")
+        private = Path(os.environ["ANDROID_PRIVATE"])
+        fixture = private / "lpd-keystore-selftest"
+        phase = ""
+        if fixture.is_file():
+            with fixture.open("rb") as source:
+                requested = source.read(32)
+            fixture.unlink()
+            if requested in (b"write", b"restore"):
+                phase = requested.decode("ascii")
+        store = AndroidCredentialStore(private / "launchpad-credentials", selftest=phase)
     else:
         store = SessionStore()
     configure_credential_store(lambda: store)

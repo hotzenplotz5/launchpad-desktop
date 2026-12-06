@@ -59,7 +59,9 @@ class AuthJob(QThread):
         try:
             success = True
             if self.provider == "store":
-                self.store.probe()
+                phase = self.store.probe()
+                if phase in ("WRITTEN", "RESTORED_AND_REMOVED"):
+                    qInfo("LPD_AND_MOBILE_KEYSTORE_" + phase)
                 qInfo("LPD_AND_MOBILE_KEYSTORE_READY")
             elif self.provider == "github":
                 if self.action == "login":

@@ -277,3 +277,5 @@ Run [47662573734](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs
 ## Product Keystore provider evidence
 
 Run [47664092730](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47664092730), head 6c3ddd68312eef9bcebddef9db180b5ec75f077c: host, ARM64 and x86_64 APK builds and Android emulator all completed successfully. The native provider open/load and product start checks passed. This does not yet verify the AES/GCM credential roundtrip, actual account authorization or login restoration after restart.
+
+Extended the existing product emulator smoke to exercise a synthetic local fixture in an isolated service namespace, through actual AES/GCM encryption, random IV, non-exportable Android key, account isolation, process restart, decryption and removal. The private fixture flag is created only by the debug emulator runner via run-as; normal startup only opens the provider. No real credentials or provider mutations. Results pending.

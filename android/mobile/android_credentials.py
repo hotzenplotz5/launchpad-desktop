@@ -14,8 +14,9 @@ class AndroidCredentialStore:
     _MAGIC = b"LPD1"
     _IV_SIZE = 12
 
-    def __init__(self, directory):
+    def __init__(self, directory, selftest=""):
         self.directory = Path(directory)
+        self.selftest = selftest
         self._lock = RLock()
 
     def _identity(self, service, account):
@@ -33,8 +34,42 @@ class AndroidCredentialStore:
     def probe(self):
         try:
             self._keystore()
+            if self.selftest in ("write", "restore"):
+                return self._probe_persistence(self.selftest)
         except Exception as exc:
             raise CredentialStoreUnavailable() from exc
+        return ""
+
+    def _probe_persistence(self, phase):
+        # Only an explicit app-private debug fixture requests this test.
+        # This namespace is not used by either provider or real credentials.
+        service, account = "lpd-emulator-selftest-v1", "fixture"
+        value = "synthetic-local-fixture-ä"
+        alias, path = self._identity(service, account)
+        if phase == "write":
+            self.delete_password(service, account)
+            try:
+                self.set_password(service, account, value)
+                first = path.read_bytes()
+                self.set_password(service, account, value)
+                second = path.read_bytes()
+                if (first == second or value.encode("utf-8") in second
+                        or self._key(alias, False).getEncoded() is not None
+                        or self.get_password(service, account) != value
+                        or self.get_password(service, "different") is not None):
+                    raise CredentialStoreUnavailable()
+            except Exception:
+                self.delete_password(service, account)
+                raise
+            return "WRITTEN"
+        try:
+            if self.get_password(service, account) != value:
+                raise CredentialStoreUnavailable()
+        finally:
+            self.delete_password(service, account)
+        if self.get_password(service, account) is not None or self._keystore().containsAlias(alias):
+            raise CredentialStoreUnavailable()
+        return "RESTORED_AND_REMOVED"
 
     @staticmethod
     def _bytes(value):

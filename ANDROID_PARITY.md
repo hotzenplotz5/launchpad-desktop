@@ -9,7 +9,7 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Project selection/account separation | Implemented | Device interaction test pending |
 | GitHub PAT / private and shared repos | Implemented | Real login/device verification pending |
 | Launchpad OAuth system browser | Implemented | Real OAuth/device verification pending |
-| Android Keystore / restore / logout | Implemented | Host + ARM64/x86_64 APK + native emulator Keystore probe green (47664092730); real account login, restart and restore verification pending |
+| Android Keystore / restore / logout | Implemented | Host + ARM64/x86_64 APK + native emulator Keystore probe green (47664092730); synthetic AES/GCM restart/restore/delete test added (CI pending); real account login and restore verification pending |
 | GitHub repos / branches / workflows / runs / jobs / logs | Implemented | Full device navigation pending |
 | Launchpad account PPAs / recipes / projects / repositories | Implemented | Host and device regression pending for this slice |
 | PPA source/binary lists, dashboard, details, architecture read | Implemented | Filter parity and device tests pending |

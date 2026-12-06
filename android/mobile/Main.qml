@@ -15,6 +15,9 @@ ApplicationWindow {
     function backRemote() { search.text = ""; if (!remote.back()) page = remoteReturnPage }
     function actionTitle(action) {
         const labels = {
+            retry_build: tr("Retry build", "Build wiederholen"), cancel_build: tr("Cancel build", "Build abbrechen"),
+            dispatch: tr("Start workflow", "Workflow starten"), cancel_run: tr("Cancel run", "Run abbrechen"),
+            rerun_failed: tr("Rerun failed jobs", "Fehlgeschlagene Jobs wiederholen"),
             log: tr("Open log", "Log öffnen"), jobs: "Jobs", runs: "Runs",
             workflows: "Workflows", branches: "Branches", repositories: "Repositories",
             dashboard: tr("Dashboard", "Build-Übersicht"), packages: tr("Sources", "Quellpakete"),
@@ -103,6 +106,15 @@ ApplicationWindow {
                           ? root.tr("Invalid account name", "Ungültiger Kontoname")
                           : root.tr("Check the project name and resource formats.", "Projektnamen und Ressourcenformate prüfen.")
                 }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.margins: 16
+                visible: remote.commandBusy || remote.commandMessage !== ""
+                text: remote.commandBusy ? root.tr("Command in progress…", "Auftrag läuft…") : remote.commandMessage
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
             }
 
             ColumnLayout {
@@ -350,8 +362,8 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: root.tr("Launchpad views remain public and read-only; GitHub supports signed-in reads.",
-                                  "Launchpad-Ansichten bleiben öffentlich und lesend; GitHub unterstützt angemeldete Lesezugriffe.")
+                    text: root.tr("Public browsing; supported commands require the verified account.",
+                                  "Öffentliche Navigation; unterstützte Aktionen benötigen das verifizierte Konto.")
                 }
             }
             ColumnLayout {
@@ -367,8 +379,8 @@ ApplicationWindow {
                     wrapMode: Text.Wrap
                 }
                 Label {
-                    text: remote.authenticated ? root.tr("Signed-in GitHub · read only", "Angemeldetes GitHub · nur lesend")
-                          : root.tr("Public data · read only", "Öffentliche Daten · nur lesend")
+                    text: remote.authenticated ? root.tr("Signed-in GitHub", "Angemeldetes GitHub")
+                          : root.tr("Public data", "Öffentliche Daten")
                     Layout.fillWidth: true
                 }
                 Label {
@@ -442,6 +454,26 @@ ApplicationWindow {
                                     text: modelData
                                     textFormat: Text.PlainText
                                     wrapMode: Text.WrapAnywhere
+                                }
+                            }
+                            Repeater {
+                                model: resultCard.modelData.writeActions
+                                delegate: Button {
+                                    required property string modelData
+                                    Layout.fillWidth: true
+                                    text: root.actionTitle(modelData)
+                                    enabled: !remote.busy && !remote.commandBusy
+                                    onClicked: {
+                                        const target = remote.commandTarget(resultCard.modelData.index, modelData,
+                                                                            resultCard.modelData.revision)
+                                        if (target !== "") {
+                                            commandDialog.rowIndex = resultCard.modelData.index
+                                            commandDialog.revision = resultCard.modelData.revision
+                                            commandDialog.action = modelData
+                                            commandDialog.targetText = target
+                                            commandDialog.open()
+                                        }
+                                    }
                                 }
                             }
                             Repeater {
@@ -521,6 +553,50 @@ ApplicationWindow {
                 text: root.tr("Accounts", "Konten")
                 checked: root.page === 3
                 onClicked: { remote.clear(); root.page = 3 }
+            }
+        }
+    }
+
+    Dialog {
+        id: commandDialog
+        property int rowIndex: -1
+        property int revision: -1
+        property string action: ""
+        property string targetText: ""
+        title: root.actionTitle(action)
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 500)
+        standardButtons: Dialog.Cancel
+        onOpened: { workflowRef.text = ""; workflowInputs.text = "" }
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                text: commandDialog.targetText
+                textFormat: Text.PlainText
+                wrapMode: Text.WrapAnywhere
+            }
+            TextField {
+                id: workflowRef
+                visible: commandDialog.action === "dispatch"
+                Layout.fillWidth: true
+                placeholderText: root.tr("Branch or tag", "Branch oder Tag")
+            }
+            TextArea {
+                id: workflowInputs
+                visible: commandDialog.action === "dispatch"
+                Layout.fillWidth: true
+                placeholderText: root.tr("Optional inputs as JSON object", "Optionale Eingaben als JSON-Objekt")
+            }
+            Button {
+                Layout.fillWidth: true
+                text: root.tr("Confirm command", "Auftrag bestätigen")
+                enabled: !remote.commandBusy && (commandDialog.action !== "dispatch" || workflowRef.text.trim() !== "")
+                onClicked: {
+                    if (remote.runCommand(commandDialog.rowIndex, commandDialog.action, commandDialog.revision,
+                                          workflowRef.text, workflowInputs.text))
+                        commandDialog.close()
+                }
             }
         }
     }

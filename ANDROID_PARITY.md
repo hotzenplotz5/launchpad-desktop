@@ -16,10 +16,10 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Exact source publication build and binary chain | Implemented | Device tests pending |
 | Recipe details/builds, project chain | Implemented | Edit/create/build request pending |
 | Git import details / associated recipes | Implemented | Create/request import pending |
-| Build details/logs | Implemented | Retry/cancel/request pending |
+| Build details/logs; retry/cancel | Implemented | Device tests and recipe build request pending |
 | PPA create/edit/architecture/dependency changes | Missing | Reuse shared mutation adapters |
 | Package copy/compare/remove | Missing | Reuse shared mutation adapters |
-| Workflow dispatch/cancel/rerun | Missing | Reuse shared mutation adapters |
+| Workflow dispatch/cancel/rerun failed jobs | Implemented | Device verification; mocked command routing only |
 | Repository create/edit/archive/restore/delete | Missing | Retain desktop confirmation and readback behavior |
 | Project assistant | Missing | Port existing shared workflows |
 | Persistent theme and full localization | Partial | Complete translated labels and appearance |

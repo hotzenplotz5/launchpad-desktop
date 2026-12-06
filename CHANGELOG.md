@@ -191,3 +191,5 @@
 - Eigenständiger Windows-x64-Installer und privater CI-Build.
 
 - Mobile: account-level Launchpad navigation, PPA dashboard and details, recipe/build and import drilldowns, exact source-publication chains, and a desktop/mobile parity inventory.
+
+- Mobile: confirmed Launchpad build retry/cancel and GitHub workflow/run commands through shared adapters.

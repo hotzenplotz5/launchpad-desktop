@@ -1,5 +1,6 @@
 """Read-only mobile navigation; existing core adapters own all remote calls."""
 from dataclasses import dataclass, replace
+import json
 from threading import Event
 
 from PySide6.QtCore import QObject, Property, QThread, Signal, Slot
@@ -11,7 +12,9 @@ from launchpad_desktop.launchpad import (Cancelled, DetailPage, DetailRow, LogPr
                                          list_public_archives, list_public_recipes, list_public_recipe_builds,
                                          read_recipe_details, SourcePublication)
 from launchpad_desktop.recipe_admin import list_project_repositories, read_import
-from launchpad_desktop.build_management import dashboard, read_build
+from launchpad_desktop.build_management import BuildDetails, dashboard, read_build, change_build
+from launchpad_desktop.actions_commands import dispatch_workflow, change_run
+from launchpad_desktop.launchpad import WriteUnconfirmed
 from launchpad_desktop.operations import list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
@@ -38,6 +41,39 @@ class Request:
 @dataclass(frozen=True)
 class SourceRow(DetailRow):
     source: SourcePublication | None = None
+
+
+@dataclass(frozen=True)
+class BuildRow(DetailRow):
+    reviewed: BuildDetails | None = None
+
+
+def command_options(request, row, lp_actor="", github_actor=""):
+    """Derive commands from reviewed immutable DTOs and verified identities."""
+    if isinstance(row, BuildRow) and row.reviewed and lp_actor and lp_actor == request.lp_account:
+        return (["retry_build"] if row.reviewed.can_retry else []) + (["cancel_build"] if row.reviewed.can_cancel else [])
+    if request.kind == "github" and github_actor and github_actor == request.github_account:
+        if request.view == "workflows" and row.action_id > 0:
+            return ["dispatch"]
+        if request.view == "runs" and row.action_id > 0 and row.action_attempt > 0 and len(row.cells) >= 6:
+            if row.cells[4] != "completed":
+                return ["cancel_run"]
+            if row.cells[5] == "failure":
+                return ["rerun_failed"]
+    return []
+
+
+def execute_command(request, row, command, actor, ref, inputs, cancelled):
+    if command not in command_options(request, row, actor, actor):
+        raise ValueError("Invalid reviewed command")
+    if command in ("retry_build", "cancel_build"):
+        result = change_build(actor, (row.reviewed, "retry" if command == "retry_build" else "cancel"), cancelled)
+        return "Build: " + result.state
+    if command == "dispatch":
+        payload = json.loads(inputs) if inputs.strip() else {}
+        return dispatch_workflow((actor, request.value, row.action_id, ref, payload), cancelled)
+    return change_run((actor, request.value, request.ids[0], row.action_id, row.action_attempt,
+                       row.cells[4], row.cells[5], "cancel" if command == "cancel_run" else "rerun-failed-jobs"), cancelled)
 
 
 def details(title, fields, summary=""):
@@ -95,7 +131,7 @@ def read_page(request, cancelled):
                   ("State", b.state), ("Created", b.created), ("Started", b.started),
                   ("Finished", b.finished), ("Duration", b.duration))
         return DetailPage(b.title, ("Field", "Value"), tuple(DetailRow((k, str(v))) for k,v in fields)
-                          + (DetailRow(("Log", b.web_link), log_url=b.log_url),), 0, False)
+                          + (BuildRow(("Log", b.web_link), log_url=b.log_url, reviewed=b),), 0, False)
     if kind == "ppa" and view == "build_log":
         return read_public_log(request.log_url, cancelled)
     if kind == "project" and view == "repositories":
@@ -189,6 +225,26 @@ class ReadJob(QThread):
                 self.completed.emit(self, None, error)
 
 
+class CommandJob(QThread):
+    completed = Signal(object, str, bool)
+
+    def __init__(self, request, row, command, actor, ref, inputs, parent):
+        super().__init__(parent)
+        self.request, self.row, self.command, self.actor = request, row, command, actor
+        self.ref, self.inputs = ref, inputs
+
+    def run(self):
+        try:
+            result = execute_command(self.request, self.row, self.command, self.actor,
+                                     self.ref, self.inputs, Event())
+            self.completed.emit(self, result, True)
+        except WriteUnconfirmed:
+            self.completed.emit(self, "WriteUnconfirmed — refresh / Aktualisieren; do not resend automatically.", False)
+        except Exception as exc:
+            status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+            self.completed.emit(self, "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__, False)
+
+
 class RemoteViews(QObject):
     changed = Signal()
 
@@ -206,7 +262,20 @@ class RemoteViews(QObject):
         self._error = ""
         self._history = []
         self._revision = 0
+        self._command = None
+        self._command_message = ""
         workspace.changed.connect(self.clear)
+
+    @Property(bool, notify=changed)
+    def commandBusy(self):
+        return self._command is not None
+
+    @Property(str, notify=changed)
+    def commandMessage(self):
+        return self._command_message
+
+    def _actors(self):
+        return (self.auth.launchpadAccount, self.auth.githubAccount) if self.auth else ("", "")
 
     @Property(bool, notify=changed)
     def authenticated(self):
@@ -245,6 +314,7 @@ class RemoteViews(QObject):
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),
                  "actions": list(child_requests(self._request, row)),
+                 "writeActions": command_options(self._request, row, *self._actors()),
                  "index": index, "revision": self._revision}
                 for index, row in enumerate(self._page.rows)]
 
@@ -267,6 +337,62 @@ class RemoteViews(QObject):
     @Property(bool, notify=changed)
     def logTruncated(self):
         return isinstance(self._page, LogPreview) and self._page.truncated
+
+    @Slot(int, str, int, result=str)
+    def commandTarget(self, index, action, revision):
+        if (self.busy or self.commandBusy or revision != self._revision or
+                not isinstance(self._page, DetailPage) or not self._request or
+                not 0 <= index < len(self._page.rows)):
+            return ""
+        row = self._page.rows[index]
+        if action not in command_options(self._request, row, *self._actors()):
+            return ""
+        if isinstance(row, BuildRow):
+            return row.reviewed.title + "\n" + row.reviewed.link + "\n" + row.reviewed.state
+        return self._request.value + "\n" + row.cells[0] + " · ID " + str(row.action_id) + (
+            " · attempt " + str(row.action_attempt) if row.action_attempt else "")
+
+    @Slot(int, str, int, str, str, result=bool)
+    def runCommand(self, index, action, revision, ref, inputs):
+        if not self.commandTarget(index, action, revision):
+            return False
+        if action == "dispatch":
+            try:
+                payload = json.loads(inputs) if inputs.strip() else {}
+                if not ref.strip() or not isinstance(payload, dict) or any(
+                        type(v) not in (str, bool, int, float) for v in payload.values()):
+                    raise ValueError()
+            except (ValueError, TypeError):
+                self._command_message = "Invalid ref or JSON inputs / Ungültiger Ref oder JSON-Eingaben"
+                self.changed.emit()
+                return False
+        lp_actor, github_actor = self._actors()
+        actor = lp_actor if action in ("retry_build", "cancel_build") else github_actor
+        self._command_message = ""
+        self._command = CommandJob(self._request, self._page.rows[index], action, actor, ref, inputs, self)
+        self._command.completed.connect(self._command_received)
+        self._command.finished.connect(self._command_finished)
+        self._command.start()
+        self.changed.emit()
+        return True
+
+    @Slot(object, str, bool)
+    def _command_received(self, job, message, success):
+        if job is not self._command:
+            return
+        # Do not expose private command results after an identity switch.
+        lp_actor, github_actor = self._actors()
+        actor = lp_actor if job.command in ("retry_build", "cancel_build") else github_actor
+        self._command_message = message if actor == job.actor else ""
+        if self._request == job.request and not self.busy and actor == job.actor:
+            self._submit(self._request, preserve=True)
+        self.changed.emit()
+
+    @Slot()
+    def _command_finished(self):
+        job, self._command = self._command, None
+        job.deleteLater()
+        self.changed.emit()
 
     @Slot(int, str, int, result=bool)
     def follow(self, index, action, revision):
@@ -291,6 +417,7 @@ class RemoteViews(QObject):
 
     @Slot()
     def clear(self):
+        self._command_message = ""
         self._request = self._pending = self._page = None
         self._history.clear()
         self._revision += 1
@@ -383,3 +510,5 @@ class RemoteViews(QObject):
         self.clear()
         if self._job:
             self._job.wait()
+        if self._command:
+            self._command.wait()

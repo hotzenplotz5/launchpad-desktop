@@ -32,3 +32,16 @@ class ProjectProfilesTests(TestCase):
     def test_owner_group(self):
         p = profile("yaVDR", ["seahawk1986/*", "seahawk1986/vdr"])
         self.assertEqual(p.repositories, ("seahawk1986/*", "seahawk1986/vdr"))
+
+    def test_selected_project_and_order_persist_per_account(self):
+        from launchpad_desktop.project_profiles import selected_profile, save_selection, move_profile
+        settings = Settings()
+        a, b = profile("A"), profile("B")
+        values = move_profile((a, b), b, -1)
+        self.assertEqual(values, (b, a))
+        save_profiles(settings, "me", values)
+        save_selection(settings, "me", b)
+        self.assertEqual(selected_profile(settings, "me", load_profiles(settings, "me")), b)
+        self.assertIsNone(selected_profile(settings, "other", values))
+        save_selection(settings, "me", None)
+        self.assertIsNone(selected_profile(settings, "me", values))

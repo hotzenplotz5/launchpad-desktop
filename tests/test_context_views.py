@@ -321,3 +321,21 @@ class ContextViewTests(TestCase):
             w.confirm_repository_delete(before)
             confirm.assert_not_called()
             request.assert_not_called()
+
+    def test_project_context_and_sort_order_persist(self):
+        from launchpad_desktop.project_profiles import profile
+        w = self.window
+        w.active_account = "me"
+        w.project_profiles.set_account("me")
+        a, b = profile("A"), profile("B")
+        w.project_profiles.store([a, b], b)
+        w.project_profiles.move(-1)
+        self.assertEqual(w.project_profiles.profiles, (b, a))
+        self.assertEqual(w.project_context.currentText(), "B")
+        w.set_view("sources")
+        self.assertFalse(w.project_context.isHidden())
+        w.project_profiles.set_account("me")
+        self.assertEqual(w.project_profiles.selected, b)
+        w.project_context.setCurrentIndex(0)
+        self.assertIsNone(w.project_profiles.selected)
+        self.assertEqual(w.view_mode, "dashboard")

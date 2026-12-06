@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.64
+
+- Aktiven Projektkontext pro Launchpad-Konto speichern, in allen Ansichten über kompakten Projektwechsler erreichbar. Kacheln links/rechts sortieren, Reihenfolge und Auswahl über Neustarts erhalten.
+
 ## 0.1.63
 
 - Korrigiert Qt-Testbindung des Löschdialogs; Bestätigungsprüfungen unverändert.

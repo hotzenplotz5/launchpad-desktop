@@ -812,3 +812,5 @@ Repository-Löschung: repository_delete.py nutzt bestehende authentifizierte Ada
 0.1.61: Projektprofil erlaubt owner/* als explizite öffentliche Eigentümergruppe und nutzt bestehende paginierte GitHub-Liste. Authentifizierter Scope /user/repos verwendet affiliation=owner,collaborator,organization_member, ohne zweite API-Implementierung. Schreibaktionen nutzen authentifizierten Actor getrennt vom Repository-Eigentümer; serverseitige Berechtigungen bleiben maßgeblich.
 
 0.1.62: Einzelne Profil-Repositories öffnen den bestehenden repository_recipes-Adapter mit kontoabhängiger Zuordnung und korrektem Rücksprung. Fremd-PPA-Dashboards verwenden vorhandene Build-Detail-/Log-Aktionen; authentifizierte Build-Schreiboperation bleibt an die tatsächlich angemeldete Launchpad-Identität und serverseitige Autorisierung gebunden.
+
+0.1.64: aktive Projekt-ID und Kachelreihenfolge kontobezogen in QSettings. Ein Projektwechsler im Seitenkopf synchronisiert mit der Dashboard-Kachel und öffnet die Ressourcenauswahl; vorhandene Detailansichten werden beim Wechsel verworfen. Ressourcen- und Schreibziele bleiben explizit.

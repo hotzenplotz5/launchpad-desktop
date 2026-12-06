@@ -297,6 +297,10 @@ class MainWindow(QMainWindow):
         self.page_heading.setFont(page_font)
         page_header = QHBoxLayout()
         page_header.addWidget(self.page_heading, 1)
+        self.project_context = QComboBox()
+        self.project_context.setToolTip(tr("Aktiven Projektkontext wechseln; Ressourcen bleiben unverändert."))
+        self.project_context.hide()
+        page_header.addWidget(self.project_context)
         self.resource_new = QPushButton()
         self.resource_new.clicked.connect(self.open_context_new)
         page_header.addWidget(self.resource_new)
@@ -595,6 +599,8 @@ class MainWindow(QMainWindow):
         self.description.hide()
         layout.addWidget(self.description)
         self.project_profiles = ProjectProfilesPanel(settings, self.open_profile_resource, self)
+        self.project_profiles.selection_changed.connect(self.sync_project_context)
+        self.project_context.currentIndexChanged.connect(self.change_project_context)
         layout.addWidget(self.project_profiles)
         self.dashboard_panel = DashboardPanel()
         layout.addWidget(self.dashboard_panel)
@@ -2235,6 +2241,32 @@ class MainWindow(QMainWindow):
             target = combo.currentData()
             if self.authenticated and target and target != details.current_target:
                 self.enqueue_detail("recipe_save", (details.link, details.current_target, target))
+
+    def sync_project_context(self, selected):
+        previous = self.project_context.blockSignals(True)
+        self.project_context.clear()
+        self.project_context.addItem(tr("Alle Projekte"), "")
+        for value in self.project_profiles.profiles:
+            self.project_context.addItem(value.name, value.id)
+        self.project_context.setCurrentIndex(max(0, self.project_context.findData(selected.id if selected else "")))
+        self.project_context.setVisible(bool(self.project_profiles.profiles))
+        self.project_context.blockSignals(previous)
+
+    @Slot(int)
+    def change_project_context(self, index):
+        if self.write_in_progress():
+            self.sync_project_context(self.project_profiles.selected)
+            return
+        identity = self.project_context.itemData(index)
+        selected = next((p for p in self.project_profiles.profiles if p.id == identity), None)
+        self.project_profiles.select(selected)
+        self.generation += 1
+        self.pending = None
+        if self.job is not None and not self.account_job_active():
+            self.job.cancelled.set()
+        self.clear_details()
+        self.set_view("dashboard")
+        self.detail_title.setText(tr("Projektressourcen") if selected else tr("Dashboard"))
 
     def open_profile_resource(self, kind, value, actions=False):
         if self.write_in_progress() or not self.active_account:

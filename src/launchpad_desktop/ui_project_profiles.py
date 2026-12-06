@@ -1,13 +1,15 @@
 """Native tiles use the existing MainWindow worker for remote resources."""
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QToolButton,
                                QScrollArea, QComboBox, QDialog, QFormLayout, QLineEdit,
                                QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle)
 from .i18n import tr
-from .project_profiles import load_profiles, save_profiles, profile
+from .project_profiles import load_profiles, save_profiles, profile, selected_profile, save_selection, move_profile
 
 class ProjectProfilesPanel(QWidget):
+    selection_changed = Signal(object)
+
     def __init__(self, settings, open_resource, parent=None):
         super().__init__(parent)
         self.settings, self.open_resource = settings, open_resource
@@ -19,9 +21,17 @@ class ProjectProfilesPanel(QWidget):
         self.add = QPushButton(tr("+ Projekt hinzufügen"))
         self.edit = QPushButton(tr("Projekt bearbeiten"))
         self.remove = QPushButton(tr("Projektkachel entfernen"))
+        self.left = QPushButton("←")
+        self.right = QPushButton("→")
+        self.left.setToolTip(tr("Projekt nach links verschieben"))
+        self.right.setToolTip(tr("Projekt nach rechts verschieben"))
+        self.left.setAccessibleName(self.left.toolTip())
+        self.right.setAccessibleName(self.right.toolTip())
         for button, callback in ((self.add, lambda: self.edit_profile(None)),
                                  (self.edit, lambda: self.edit_profile(self.selected)),
-                                 (self.remove, self.remove_profile)):
+                                 (self.remove, self.remove_profile),
+                                 (self.left, lambda: self.move(-1)),
+                                 (self.right, lambda: self.move(1))):
             button.clicked.connect(callback)
             head.addWidget(button)
         layout.addLayout(head)
@@ -52,8 +62,9 @@ class ProjectProfilesPanel(QWidget):
     def set_account(self, account):
         self.account = account or ""
         self.profiles = load_profiles(self.settings, self.account)
-        self.selected = None
+        self.selected = selected_profile(self.settings, self.account, self.profiles)
         self.render()
+        self.selection_changed.emit(self.selected)
 
     def render(self):
         while self.tile_layout.count():
@@ -79,6 +90,10 @@ class ProjectProfilesPanel(QWidget):
         self.add.setEnabled(bool(self.account))
         self.edit.setEnabled(self.selected is not None)
         self.remove.setEnabled(self.selected is not None)
+        index = self.profiles.index(self.selected) if self.selected in self.profiles else -1
+        self.left.setEnabled(index > 0)
+        self.right.setEnabled(0 <= index < len(self.profiles) - 1)
+        previous = self.resources.currentData()
         self.resources.clear()
         if self.selected:
             for repo in self.selected.repositories:
@@ -90,11 +105,20 @@ class ProjectProfilesPanel(QWidget):
                 self.resources.addItem("Launchpad · " + project, ("project", project))
             for ppa in self.selected.ppas:
                 self.resources.addItem("PPA · " + ppa, ("ppa", ppa))
+        index = self.resources.findData(previous)
+        if index >= 0:
+            self.resources.setCurrentIndex(index)
         self.update_buttons()
 
     def select(self, value):
-        self.selected = value
+        self.selected = value if value in self.profiles else None
+        save_selection(self.settings, self.account, self.selected)
         self.render()
+        self.selection_changed.emit(self.selected)
+
+    def move(self, delta):
+        if self.selected is not None:
+            self.store(move_profile(self.profiles, self.selected, delta), self.selected)
 
     def update_buttons(self, *_):
         target = self.resources.currentData()
@@ -115,7 +139,9 @@ class ProjectProfilesPanel(QWidget):
     def store(self, values, selected):
         save_profiles(self.settings, self.account, values)
         self.profiles, self.selected = tuple(values), selected
+        save_selection(self.settings, self.account, self.selected)
         self.render()
+        self.selection_changed.emit(self.selected)
 
     def edit_profile(self, existing):
         dialog = QDialog(self)

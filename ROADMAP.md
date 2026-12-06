@@ -1325,3 +1325,5 @@ Maintainer-Auftrag: Dashboard-Kacheln mit frei konfigurierbaren Projekten (z. B.
 0.1.62: Direkte Projektketten aus Projektprofilen und Build-Details/Logs für ausdrücklich ausgewählte Fremd-PPAs. UI-Regressionen für alle Löschbestätigungen und Abbruch, keine produktive Mutation. Projektweite Filter und Sortierung weiter offen.
 
 0.1.62 CI: 300 Tests, 1 Fehler auf beiden Plattformen (PySide6 QDialog.exec-Mock bindet self trotz autospec nicht). Installer und Start PASS; Windows-Upgrade 0.1.61 → 0.1.62 mit Neustart und QSettings-Marker PASS; Update-Ready wegen Regression nicht veröffentlicht. 0.1.63 ersetzt ausschließlich fehlerhafte Testbindung durch echte Python-Methodenbindung.
+
+0.1.64 (LPD.8.0c/d): dauerhaft gespeicherte aktive Projektkachel, Sortierung und global erreichbarer Kontextwechsler, Rückkehr zur Ressourcenübersicht ohne Kontowechsel. Kein automatischer globaler Filter oder impliziter Schreibzielwechsel. Regressionen ergänzt.

@@ -51,3 +51,23 @@ def save_profiles(settings, account, profiles):
     if not account:
         raise ValueError("Launchpad account required")
     settings.setValue(KEY + account.casefold(), json.dumps([asdict(p) for p in profiles], ensure_ascii=False))
+
+def selected_profile(settings, account, profiles):
+    if not account:
+        return None
+    identity = settings.value(KEY + account.casefold() + "/selected", "", type=str)
+    return next((p for p in profiles if p.id == identity), None)
+
+def save_selection(settings, account, selected):
+    if account:
+        settings.setValue(KEY + account.casefold() + "/selected", selected.id if selected else "")
+
+def move_profile(profiles, selected, delta):
+    values = list(profiles)
+    if selected not in values or delta not in (-1, 1):
+        return tuple(values)
+    index = values.index(selected)
+    target = index + delta
+    if 0 <= target < len(values):
+        values[index], values[target] = values[target], values[index]
+    return tuple(values)

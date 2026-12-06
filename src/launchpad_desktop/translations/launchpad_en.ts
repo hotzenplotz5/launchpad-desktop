@@ -404,5 +404,10 @@
 <message><source>PPAs (Eigentümer/Name)</source><translation>PPAs (owner/name)</translation></message>
 <message><source>Nur die lokale Projektkachel entfernen? Remote-Ressourcen bleiben unverändert.</source><translation>Remove only the local project tile? Remote resources remain unchanged.</translation></message>
 <message><source>Repository löschen …</source><translation>Delete repository …</translation></message>
+<message><source>Projekt nach links verschieben</source><translation>Move project left</translation></message>
+<message><source>Projekt nach rechts verschieben</source><translation>Move project right</translation></message>
+<message><source>Aktiven Projektkontext wechseln; Ressourcen bleiben unverändert.</source><translation>Switch active project context; resources remain unchanged.</translation></message>
+<message><source>Alle Projekte</source><translation>All projects</translation></message>
+<message><source>Projektressourcen</source><translation>Project resources</translation></message>
 </context>
 </TS>

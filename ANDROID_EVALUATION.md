@@ -140,3 +140,23 @@ Run [47647371988](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs
 - Quellen: https://developer.android.com/tools/sdkmanager und
   https://doc.qt.io/qt-6.11/android.html sowie
   https://github.com/kivy/buildozer/issues/1503 .
+
+## CI-Evidenz: vierter Lauf
+
+Run [47647636849](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47647636849), Head f59755f93421290c4c9aad662b5e0098d1d1bf88:
+
+- Host weiterhin PASS; SDK-Kompatibilitätslink funktioniert.
+- Beide Architekturen erreichen die native Kompilierung. Abbruch in libffi
+  mit undefiniertem LT_SYS_SYMBOL_USCORE; libltdl-dev wird ergänzt (siehe
+  https://github.com/libffi/libffi/issues/210).
+- Unabhängig davon wurde hostpython3 3.14 gebaut, obwohl die Android-Wheels
+  CPython 3.11 verlangen. Qt 6.11.3 setzt p4a.branch=develop ohne Commit-Pin.
+  Der Evaluation-Build pinnt jetzt p4a auf 3762c88c56e3443efb8eba2a02a2604b680240fd
+  (Python-Rezept 3.11.13 direkt im Upstream geprüft). Dieser Pin ist nur
+  für die technische Probe, keine Sicherheits-/Release-Freigabe.
+  Siehe https://github.com/evadeflow/pyside-p4a-example und
+  https://github.com/kivy/python-for-android/blob/3762c88c56e3443efb8eba2a02a2604b680240fd/pythonforandroid/recipes/python3/__init__.py .
+- Isoliertes, versionsgeprüftes Deployment-Konfigurationsskript; kein Patch
+  an Desktop-Python oder Qt-Produktcode. Android API 36, min API 28,
+  INTERNET für die lesende Probe; Java-kompatibler temporärer Paketname.
+  APK- und Laufzeitnachweis weiterhin offen.

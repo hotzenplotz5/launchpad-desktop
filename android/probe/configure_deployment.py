@@ -1,0 +1,39 @@
+"""Configure the isolated Qt 6.11.3 evaluation toolchain, not desktop runtime."""
+from importlib.metadata import version
+from pathlib import Path
+
+import PySide6
+
+P4A_COMMIT = "3762c88c56e3443efb8eba2a02a2604b680240fd"
+
+
+def configure():
+    if version("PySide6") != "6.11.3":
+        raise RuntimeError("Review deployment compatibility for the new Qt version")
+    path = Path(PySide6.__file__).parent / "scripts/deploy_lib/android/buildozer.py"
+    source = path.read_text(encoding="utf-8")
+    anchor = '        self.set_value("app", "p4a.branch", "develop")'
+    if source.count(anchor) != 1 or '"p4a.commit"' in source:
+        raise RuntimeError("Unexpected upstream deployment configuration")
+    # Qt 6.11.3 target wheels require CPython 3.11, unlike current p4a develop.
+    replacement = anchor + '\n' + f'        self.set_value("app", "p4a.commit", "{P4A_COMMIT}")'
+    # Qt 6.11 Android Java bindings require a current Android platform.
+    replacement += '\n        self.set_value("app", "android.api", "36")'
+    replacement += '\n        self.set_value("app", "android.minapi", "28")'
+    # The probe uses urllib, independently of Qt's inferred permissions.
+    permission_anchor = '        permissions = ", ".join(permissions)'
+    if source.count(permission_anchor) != 1:
+        raise RuntimeError("Unexpected upstream permission configuration")
+    updated = source.replace(anchor, replacement).replace(
+        permission_anchor,
+        '        permissions.add("android.permission.INTERNET")\n' + permission_anchor,
+    )
+    compile(updated, str(path), "exec")
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(updated, encoding="utf-8")
+    temporary.replace(path)
+    print(f"Evaluation p4a pin: {P4A_COMMIT}; API 36, min API 28")
+
+
+if __name__ == "__main__":
+    configure()

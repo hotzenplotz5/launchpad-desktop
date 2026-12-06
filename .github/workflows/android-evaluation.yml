@@ -95,11 +95,12 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential autoconf automake libtool pkg-config zip unzip zlib1g-dev libffi-dev libssl-dev libgl1 libegl1 libxkbcommon0
+          sudo apt-get install -y --no-install-recommends build-essential autoconf automake libtool libltdl-dev pkg-config zip unzip zlib1g-dev libffi-dev libssl-dev libgl1 libegl1 libxkbcommon0
           python -m venv "$RUNNER_TEMP/android-venv"
           source "$RUNNER_TEMP/android-venv/bin/activate"
           python -m pip install PySide6==6.11.3
           python -m pip install -r "$(python -c 'from pathlib import Path; import PySide6; print(Path(PySide6.__file__).parent / "scripts" / "requirements-android.txt")')"
+          python android/probe/configure_deployment.py
           mkdir -p "$RUNNER_TEMP/android-wheels" "$RUNNER_TEMP/mobile-probe/launchpad_desktop"
           cp android/probe/main.py android/probe/Main.qml "$RUNNER_TEMP/mobile-probe/"
           for module in __init__ project_profiles dashboard_metrics launchpad git_discovery; do
@@ -125,7 +126,7 @@ jobs:
         run: |
           source "$RUNNER_TEMP/android-venv/bin/activate"
           cd "$RUNNER_TEMP/mobile-probe"
-          pyside6-android-deploy --force --verbose --keep-deployment-files --name "Launchpad Mobile Evaluation" \
+          pyside6-android-deploy --force --verbose --keep-deployment-files --name LaunchpadMobileEvaluation \
             --wheel-pyside "$RUNNER_TEMP/android-wheels/pyside6-6.11.3-6.11.3-cp311-cp311-android_${{ matrix.arch }}.whl" \
             --wheel-shiboken "$RUNNER_TEMP/android-wheels/shiboken6-6.11.3-6.11.3-cp311-cp311-android_${{ matrix.arch }}.whl" \
             --sdk-path "$ANDROID_HOME" --ndk-path "$ANDROID_HOME/ndk/27.2.12479018" \

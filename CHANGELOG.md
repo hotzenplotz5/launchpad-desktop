@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.51
+
+- „Jetzt aktualisieren“ lädt und prüft das ausgewählte Update, wartet auf laufende Aufträge, startet das Setup ohne normalen Assistenten und öffnet die App nach erfolgreicher Installation erneut.
+- Keine zusätzlichen Anwendungs-Bestätigungen; Windows-Sicherheitsmeldungen und Prüfsummen bleiben aktiv.
+
 ## 0.1.50
 
 - Kritischer Startfehler seit 0.1.46 korrigiert: Syntaxfehler in i18n.py verhinderte das Einbinden des Moduls in PyInstaller.

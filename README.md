@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.50 – Reparatur des i18n-Startfehlers.
+Aktueller Entwicklungsstand: 0.1.51 – Ein-Klick-Update mit automatischem Programmneustart.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -654,3 +654,12 @@ nicht als root. Die Paketinstallation benötigt reguläre Paketmanagerrechte;
 Updates erfolgen auf Linux über neue Pakete, nicht den Windows-Updater.
 Ubuntu 24.04 ist die erste Testplattform; andere Releases, Desktop-Sitzungen,
 Live-OAuth und öffentliche Distribution sind noch nicht abgenommen.
+
+## Ein-Klick-Update (ab 0.1.51)
+
+Im Updates-Menü die gewünschte Version mit „Jetzt aktualisieren“ auswählen.
+Download, Prüfung, reguläres Beenden, Setup-Fortschritt und Programmneustart
+folgen ohne weitere App-Bestätigungen. Laufende Aufträge werden abgewartet.
+Windows kann bei unsignierten Testinstallern weiterhin Sicherheitsmeldungen
+zeigen; diese werden nicht umgangen. Der erste Umstieg aus einer älteren
+Version nutzt noch deren bisherigen Installationsablauf.

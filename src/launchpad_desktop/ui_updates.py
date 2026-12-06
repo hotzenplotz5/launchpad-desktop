@@ -25,6 +25,7 @@ class UpdateIntegration:
         self.window, self.settings = window, settings
         self.available = None
         self.downloaded = None
+        self.requested = None
         self.manual_pending = False
         self.manual_running = False
         self.button = QPushButton("Updates")
@@ -44,10 +45,8 @@ class UpdateIntegration:
         self.auto.setCheckable(True)
         self.auto.setChecked(settings.value("updates/automatic", True, type=bool))
         self.auto.toggled.connect(lambda checked: settings.setValue("updates/automatic", checked))
-        self.integrated = self.menu.addAction(tr("Update herunterladen und prüfen"), self.start_download)
+        self.integrated = self.menu.addAction(tr("Jetzt aktualisieren"), self.start_download)
         self.integrated.setEnabled(False)
-        self.install = self.menu.addAction(tr("Geprüftes Update installieren …"), self.install_download)
-        self.install.setEnabled(False)
         self.download = self.menu.addAction(tr("Installer im Browser herunterladen"), self.open_download)
         self.download.setEnabled(False)
         self.notes = self.menu.addAction(tr("Was ist neu? …"), self.open_notes)
@@ -84,10 +83,10 @@ class UpdateIntegration:
         # a running session. An explicit connection change may check again.
         self.settings.remove("updates/last_check")
         self.settings.remove("updates/last_owner")
+        self.requested = None
         if self.downloaded is not None:
             self.discard_download(self.downloaded)
             self.downloaded = None
-            self.install.setEnabled(False)
         self.available = None
         self.download.setEnabled(False)
         self.integrated.setEnabled(False)
@@ -104,6 +103,9 @@ class UpdateIntegration:
     def tick(self):
         w = self.window
         if not self.supported or w.closing or QApplication.activeModalWidget() is not None:
+            return
+        if self.requested is not None:
+            self.advance_update()
             return
         owner = self.owner()
         manual = self.manual_pending
@@ -149,7 +151,8 @@ class UpdateIntegration:
         self.access.setText("Update-Zugang: " + owner + " · bestätigt")
         self.available = update
         self.download.setEnabled(update is not None)
-        self.integrated.setEnabled(update is not None)
+        self.integrated.setEnabled(update is not None and self.requested is None)
+        self.integrated.setText(tr("Jetzt aktualisieren") + (" · " + update.version if update else ""))
         self.details.setEnabled(update is not None)
         self.notes.setEnabled(update is not None)
         if update is None:
@@ -221,76 +224,92 @@ class UpdateIntegration:
         dialog.exec()
 
     def start_download(self):
-        w = self.window
+        # The explicit version-labelled action authorizes both download and install.
+        # Automatic discovery never calls this method.
+        if not self.supported or self.requested is not None:
+            return
         update = self.current()
         if update is None:
             return
-        if w.job is not None or w.pending is not None or w.pending_account is not None:
-            w.status.setText("Bitte laufenden Auftrag abschließen; dann Update herunterladen.")
-            return
         owner = self.owner()
         if not owner:
-            w.status.setText("Updates: GitHub-Zugang oben prüfen. Browser-Anmeldung allein reicht nicht.")
+            self.window.status.setText("Updates: GitHub-Zugang oben prüfen. Browser-Anmeldung allein reicht nicht.")
             return
-        if QMessageBox.question(w, "Update herunterladen",
-                                f"Version {update.version} aus dem privaten GitHub-Build herunterladen und prüfen? "
-                                "Es wird noch nichts installiert.") != QMessageBox.StandardButton.Yes:
+        self.requested = (owner, update)
+        self.integrated.setEnabled(False)
+        self.window.status.setText(tr("Update vorgemerkt. Laufende Aufträge werden zuerst abgeschlossen."))
+        self.advance_update()
+
+    def advance_update(self):
+        w = self.window
+        if self.requested is None or w.closing or QApplication.activeModalWidget() is not None:
             return
-        # The modal confirmation may have allowed an unrelated timer to start.
         if w.job is not None or w.pending is not None or w.pending_account is not None:
-            w.status.setText("Bitte laufenden Auftrag abschließen; dann Update herunterladen.")
+            return
+        owner, update = self.requested
+        if owner != self.owner():
+            self.cancel_update(tr("Update abgebrochen: GitHub-Konto geändert."))
+            return
+        if self.downloaded is not None:
+            self.install_download()
+            return
+        if update.expires_at <= datetime.now(timezone.utc):
+            self.cancel_update(tr("Update nicht mehr verfügbar. Erneut nach Updates suchen."))
             return
         directory = Path(tempfile.gettempdir()) / "LaunchpadDesktop-updates"
         w.pending = (w.generation, w.active_account, (owner, update, directory), 0,
                      "updates_download", "", "")
-        self.integrated.setEnabled(False)
         w.start_pending()
-        w.status.setText("Update wird heruntergeladen und geprüft …")
+        w.status.setText(tr("Update wird heruntergeladen und geprüft …"))
 
     def discard_download(self, downloaded):
         shutil.rmtree(downloaded.path.parent, ignore_errors=True)
 
+    def cancel_update(self, message):
+        self.requested = None
+        if self.downloaded is not None:
+            self.discard_download(self.downloaded)
+            self.downloaded = None
+        self.integrated.setEnabled(self.available is not None)
+        self.window.status.setText(message)
+
     def receive_download(self, result):
         downloaded, error = result
         if error:
-            self.window.status.setText(error + " · Browser-Download bleibt verfügbar.")
+            self.cancel_update(error + " · Browser-Download bleibt verfügbar.")
             return
-        if self.downloaded is not None:
-            self.discard_download(self.downloaded)
+        if self.requested is None or downloaded is None or downloaded.version != self.requested[1].version:
+            if downloaded is not None:
+                self.discard_download(downloaded)
+            self.cancel_update(tr("Update abgebrochen."))
+            return
         self.downloaded = downloaded
-        self.install.setEnabled(True)
-        self.button.setText("Update " + downloaded.version + " bereit")
-        self.window.status.setText("Installer SHA-256 geprüft. Im Menü Updates Installation auswählen.")
+        self.window.status.setText(tr("Installer geprüft. Installation startet nach laufenden Aufträgen …"))
 
-    def download_finished(self):
-        self.integrated.setEnabled(self.available is not None)
+    def download_finished(self, cancelled=False):
+        if self.requested is not None and (cancelled or self.downloaded is None):
+            self.cancel_update(tr("Update abgebrochen. Erneut auswählen, um es zu starten."))
 
     def install_download(self):
         w = self.window
         downloaded = self.downloaded
-        if downloaded is None:
+        if self.requested is None or downloaded is None:
             return
         if w.job is not None or w.pending is not None or w.pending_account is not None or w.write_in_progress():
-            w.status.setText("Bitte laufenden Auftrag abschließen; dann Update installieren.")
-            return
-        if QMessageBox.question(w, "Update installieren",
-                                f"Version {downloaded.version} installieren? Launchpad Desktop wird beendet. "
-                                "Der Testinstaller ist unsigniert; Windows-Sicherheitsprüfungen bleiben aktiv. "
-                                "Im Setup kannst du nach erfolgreicher Installation den Neustart auswählen.") != QMessageBox.StandardButton.Yes:
-            return
-        if w.job is not None or w.pending is not None or w.pending_account is not None:
-            w.status.setText("Bitte laufenden Auftrag abschließen; dann Update installieren.")
             return
         try:
             from .update_download import verify_file
             verify_file(downloaded.path, downloaded.sha256)
-            os.startfile(str(downloaded.path))
+            # Preserve Windows shell and internet-origin protection. /SILENT
+            # shows progress without the ordinary wizard; OS prompts/errors
+            # are not suppressed. The opt-in installer restarts on success.
+            os.startfile(str(downloaded.path), "open", "/SILENT /NORESTART /LPDUPDATE=1")
         except (OSError, ValueError) as exc:
-            w.status.setText("Installer konnte nicht gestartet werden: " + type(exc).__name__)
+            self.cancel_update("Installer konnte nicht gestartet werden: " + type(exc).__name__)
             return
-        # Leave the installer file for the running setup, close through the regular lifecycle.
         self.downloaded = None
-        self.install.setEnabled(False)
+        self.requested = None
+        self.integrated.setEnabled(False)
         w.desktop.exit_requested = True
         w.close()
 

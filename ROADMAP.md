@@ -1120,6 +1120,14 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 
 ### LPD.8d – Update-Funktion und Distribution
 
+- 0.1.51: ausdrückliche versionsbezogene Aktion „Jetzt aktualisieren“
+  ersetzt Download-/Installationsdialoge. Bestehender Worker und
+  Wartezustand für laufende Aufträge; Downloadprüfung bleibt erhalten.
+  Windows-Shell mit /SILENT /NORESTART /LPDUPDATE=1, Inno-Start nur
+  nach erfolgreichem explizitem Silent-Update. Keine Suppression von
+  Windows-Sicherheitsmeldungen, kein Zwangsupdate. Qt-Test ergänzt;
+  reale Upgrade-/Neustartabnahme noch offen.
+
 - 0.1.33: CI-Run 47625556714 erfolgreich (Regression, Setup, installierter
   Fensterstart, Ready-Manifest). Live-Update noch offen.
 - 0.1.34: sichtbare installierte Versionsnummer im Hauptfenster und im

@@ -348,5 +348,13 @@
 <message><source>Fehlgeschlagene Jobs erneut ausführen oder laufenden Run nach Bestätigung abbrechen.</source><translation>Rerun failed jobs or cancel a running run after confirmation.</translation></message>
 <message><source>Binärpublikationen der ausgewählten Quellpublikation anzeigen.</source><translation>Show binary publications for the selected source publication.</translation></message>
 <message><source>Zugehörige Binär-Builds anzeigen.</source><translation>Show associated binary builds.</translation></message>
+<message><source>Jetzt aktualisieren</source><translation>Update now</translation></message>
+<message><source>Update vorgemerkt. Laufende Aufträge werden zuerst abgeschlossen.</source><translation>Update queued. Existing requests will finish first.</translation></message>
+<message><source>Update abgebrochen: GitHub-Konto geändert.</source><translation>Update cancelled: GitHub account changed.</translation></message>
+<message><source>Update nicht mehr verfügbar. Erneut nach Updates suchen.</source><translation>Update no longer available. Check for updates again.</translation></message>
+<message><source>Update wird heruntergeladen und geprüft …</source><translation>Downloading and verifying update …</translation></message>
+<message><source>Update abgebrochen.</source><translation>Update cancelled.</translation></message>
+<message><source>Installer geprüft. Installation startet nach laufenden Aufträgen …</source><translation>Installer verified. Installation starts after existing requests …</translation></message>
+<message><source>Update abgebrochen. Erneut auswählen, um es zu starten.</source><translation>Update cancelled. Select it again to start.</translation></message>
 </context>
 </TS>

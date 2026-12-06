@@ -726,6 +726,18 @@ Windows-Smoke-Test vergleicht den erwarteten Titel mit der tatsächlichen
 Version, damit ein PyInstaller-Fehlerdialog nicht als Hauptfenster gilt.
 Bestehende CI-Semantik und Ready-Manifest-Bedingung bleiben unverändert.
 
+### Ein-Klick-Update (0.1.51)
+
+UpdateIntegration hält die explizite Auswahl (Konto, AvailableUpdate)
+und verarbeitet sie im bestehenden Worker nach Abschluss anderer Aufträge.
+Keine zweite Bestätigung und kein ungefragter Update-Start. Vor der
+Installation erneute lokale SHA-256-Prüfung; Windows-Shell bleibt der
+Startweg. Inno Setup nutzt einen expliziten /LPDUPDATE=1-Parameter mit
+/SILENT; der zusätzliche Run-Eintrag gilt nur für diesen Modus und startet
+nach erfolgreichem Setup. Normale manuelle und CI-Silent-Installationen
+behalten ihr Verhalten. Windows-Sicherheitsmeldungen bleiben möglich.
+Qt-Vertragstests ergänzt; realer Upgradepfad noch nicht abgenommen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

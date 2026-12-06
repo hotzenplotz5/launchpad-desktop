@@ -984,7 +984,7 @@ class MainWindow(QMainWindow):
                             "GitHub-Abfrage läuft …" if mode.startswith("github_") else "Launchpad-Abfrage läuft …")
         self.update_page_buttons()
         if self.job is not None:
-            if not bootstrapping:
+            if not bootstrapping and self.job.mode != "updates_download":
                 self.job.cancelled.set()
         else:
             self.start_pending()
@@ -2755,7 +2755,7 @@ class MainWindow(QMainWindow):
                 and self.project_assistant_dialog is not None):
             self.project_assistant_dialog.busy(False)
         if self.job is not None and self.job.mode == "updates_download":
-            self.updates.download_finished()
+            self.updates.download_finished(self.job.cancelled.is_set())
         if self.job is not None and self.job.mode == "github_connection_status":
             self.github_connection.finished(self.job.ppa, self.job.cancelled.is_set())
         self.job = None
@@ -2764,6 +2764,7 @@ class MainWindow(QMainWindow):
         else:
             self.start_pending()
             self.update_page_buttons()
+            self.updates.advance_update()
 
     def closeEvent(self, event):
         if self.write_in_progress():

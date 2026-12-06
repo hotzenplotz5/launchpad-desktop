@@ -41,3 +41,12 @@ Name: "{autoprograms}\Launchpad Desktop"; Filename: "{app}\LaunchpadDesktop.exe"
 
 [Run]
 Filename: "{app}\LaunchpadDesktop.exe"; Description: "Launchpad Desktop starten"; Flags: nowait postinstall skipifsilent
+
+; Only an explicitly requested in-app silent update starts the application.
+Filename: "{app}\LaunchpadDesktop.exe"; Flags: nowait skipifnotsilent; Check: IsAppUpdate
+
+[Code]
+function IsAppUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:LPDUPDATE|0}') = '1';
+end;

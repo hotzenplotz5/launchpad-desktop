@@ -144,7 +144,7 @@ class ProjectAssistantTests(TestCase):
     def test_recipe_configuration_readback(self):
         self.recipe.recipe_text = "# git-build-recipe format 0.4 deb-version 1"
         self.recipe.build_daily = True
-        self.recipe.distroseries_links = [BASE+"ubuntu/noble"]
+        self.recipe.distroseries = [NS(self_link=BASE+"ubuntu/noble")]
         self.recipe.daily_build_archive_link = BASE+"~lp/+archive/ubuntu/ppa"
         state = inspect_project("lp", self.plan, self.cancel)
         self.assertEqual(state.recipe_text, self.recipe.recipe_text)

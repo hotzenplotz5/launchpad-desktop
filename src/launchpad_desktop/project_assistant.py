@@ -6,7 +6,7 @@ from .git_discovery import _github_get, _repo_path, _verified_token, create_gith
 from .launchpad import Cancelled, WriteUnconfirmed, _api_link, _text, public_session
 from .operations import _session, request_recipe_build
 from .project_overview import github_source_name
-from .recipe_admin import CreateImport, CreateRecipe, NameAlreadyUsed, _get_recipe, _options, create_import, create_recipe
+from .recipe_admin import CreateImport, CreateRecipe, NameAlreadyUsed, _get_recipe, _options, _series_links, create_import, create_recipe
 import re
 
 
@@ -199,7 +199,7 @@ def inspect_project(account, plan, cancelled):
                     recipe_target = _text(getattr(entry, "daily_build_archive_link", ""))
                     recipe_text = _text(getattr(entry, "recipe_text", ""))
                     recipe_daily = getattr(entry, "build_daily", None)
-                    recipe_series = tuple(_text(link) for link in getattr(entry, "distroseries_links", ()))
+                    recipe_series = _series_links(getattr(entry, "distroseries", ()))
                 else:
                     recipe = "Vorhanden · Basisrepository nicht bestätigt"
             else:

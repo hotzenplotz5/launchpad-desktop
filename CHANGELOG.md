@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.55
+
+- Ubuntu-Serien in der Projektzusammenfassung über die bereits verwendete Launchpad-Rezeptoperation auslesen.
+
 ## 0.1.54
 
 - Projektzusammenfassung zeigt bestätigten Rezepttext, Daily-Einstellung, Ziel-PPA und Ubuntu-Serien statt nur lokale Eingaben. Bewusst leere Zielauswahl bleibt bei Aktualisierung und Entwurf erhalten.

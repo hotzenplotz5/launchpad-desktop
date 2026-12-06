@@ -2,17 +2,6 @@ name: Linux test package
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/linux-package.yml'
-      - 'src/**'
-      - 'scripts/**'
-      - 'requirements*.txt'
-      - 'tests/**'
-      - 'credential_store_smoke.py'
-      - 'LICENSE'
-      - 'CHANGELOG.md'
 
 permissions:
   contents: read

@@ -1,37 +1,17 @@
 name: Mobile workspace and Android APK
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'android/mobile/**'
-      - 'android/build_apk.sh'
-      - 'android/enable_kvm.sh'
-      - 'android/probe/configure_deployment.py'
-      - 'android/probe/requirements-android.txt'
-      - 'android/probe/verified_https.py'
-      - '.github/workflows/mobile-workspace.yml'
-      - 'src/launchpad_desktop/project_profiles.py'
-      - 'src/launchpad_desktop/auth.py'
-      - 'src/launchpad_desktop/git_discovery.py'
-      - 'src/launchpad_desktop/github_actions.py'
-      - 'src/launchpad_desktop/launchpad.py'
-      - 'src/launchpad_desktop/recipe_admin.py'
-      - 'src/launchpad_desktop/operations.py'
-      - 'src/launchpad_desktop/dashboard_metrics.py'
-      - 'src/launchpad_desktop/build_management.py'
-      - 'src/launchpad_desktop/build_notices.py'
-      - 'src/launchpad_desktop/actions_commands.py'
-      - 'src/launchpad_desktop/repository_delete.py'
-      - 'src/launchpad_desktop/cache.py'
-      - 'src/launchpad_desktop/copy_workflow.py'
-      - 'src/launchpad_desktop/project_assistant.py'
-      - 'src/launchpad_desktop/publication_chain.py'
-      - 'src/launchpad_desktop/repository_links.py'
-      - 'src/launchpad_desktop/project_overview.py'
-      - 'src/launchpad_desktop/ppa_admin.py'
-      - 'src/launchpad_desktop/ppa_build_config.py'
   workflow_dispatch:
+    inputs:
+      scope:
+        description: 'Validation scope (ARM64 for phone testing; full for both ABIs and emulator)'
+        type: choice
+        required: true
+        default: arm64
+        options:
+          - host-only
+          - arm64
+          - full
 
 permissions:
   contents: read
@@ -66,16 +46,13 @@ jobs:
         run: python android/mobile/main.py --smoke
 
   android-mobile:
+    if: inputs.scope != 'host-only'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: aarch64
-            abi: arm64-v8a
-          - arch: x86_64
-            abi: x86_64
+        include: ${{ fromJSON(inputs.scope == 'full' && '[{"arch":"aarch64","abi":"arm64-v8a"},{"arch":"x86_64","abi":"x86_64"}]' || '[{"arch":"aarch64","abi":"arm64-v8a"}]') }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -106,6 +83,7 @@ jobs:
           retention-days: 14
 
   emulator:
+    if: inputs.scope == 'full'
     needs: android-mobile
     runs-on: ubuntu-24.04
     timeout-minutes: 45

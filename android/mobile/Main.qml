@@ -10,15 +10,16 @@ ApplicationWindow {
     title: "Launchpad Mobile"
     property bool german: Qt.locale().name.startsWith("de")
     property int page: 0
+    property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
-    function backRemote() { search.text = ""; if (!remote.back()) page = 1 }
+    function backRemote() { search.text = ""; if (!remote.back()) page = remoteReturnPage }
     function actionTitle(action) {
         return action === "log" ? tr("Open log", "Log öffnen") :
                action === "jobs" ? "Jobs" : action === "runs" ? "Runs" :
                action === "workflows" ? "Workflows" : "Branches"
     }
     function openResource(kind, value, view) {
-        if (remote.open(kind, value, view)) { search.text = ""; page = 2 }
+        if (remote.open(kind, value, view)) { search.text = ""; remoteReturnPage = 1; page = 2 }
     }
     Connections {
         target: workspace
@@ -132,7 +133,7 @@ ApplicationWindow {
                 Button {
                     visible: mobileAuth.githubAccount !== ""
                     text: root.tr("My accessible repositories", "Meine freigegebenen Repositories")
-                    onClicked: { if (remote.openMyRepositories()) { search.text = ""; root.page = 2 } }
+                    onClicked: { if (remote.openMyRepositories()) { search.text = ""; root.remoteReturnPage = 3; root.page = 2 } }
                 }
                 Button {
                     visible: mobileAuth.githubAccount !== ""
@@ -184,7 +185,7 @@ ApplicationWindow {
                 Button {
                     text: root.tr("Add project", "Projekt hinzufügen")
                     enabled: workspace.account !== ""
-                    onClicked: editor.open()
+                    onClicked: { editor.editingId = ""; editor.open() }
                 }
                 Label {
                     visible: workspace.projects.length === 0
@@ -228,6 +229,41 @@ ApplicationWindow {
                     text: root.tr("Select a project with resources.", "Projekt mit Ressourcen auswählen.")
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
+                }
+                RowLayout {
+                    visible: workspace.selectedName !== ""
+                    Layout.fillWidth: true
+                    Button {
+                        Layout.fillWidth: true
+                        text: root.tr("Edit project", "Projekt bearbeiten")
+                        onClicked: { editor.editingId = workspace.selectedProject.id; editor.open() }
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: root.tr("Remove", "Entfernen")
+                        onClicked: {
+                            removeDialog.targetId = workspace.selectedProject.id
+                            removeDialog.targetName = workspace.selectedName
+                            removeDialog.targetAccount = workspace.account
+                            removeDialog.open()
+                        }
+                    }
+                }
+                RowLayout {
+                    visible: workspace.selectedName !== ""
+                    Layout.fillWidth: true
+                    Button {
+                        Layout.fillWidth: true
+                        text: root.tr("Move earlier", "Nach vorne")
+                        enabled: workspace.canMoveEarlier
+                        onClicked: workspace.moveProject(-1)
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: root.tr("Move later", "Nach hinten")
+                        enabled: workspace.canMoveLater
+                        onClicked: workspace.moveProject(1)
+                    }
                 }
                 Repeater {
                     model: workspace.resources
@@ -433,12 +469,21 @@ ApplicationWindow {
 
     Dialog {
         id: editor
-        title: root.tr("New project", "Neues Projekt")
+        property string editingId: ""
+        property string targetAccount: ""
+        title: editingId ? root.tr("Edit project", "Projekt bearbeiten") : root.tr("New project", "Neues Projekt")
         modal: true
         anchors.centerIn: parent
         width: Math.min(root.width - 32, 500)
         standardButtons: Dialog.Cancel
-        onOpened: { projectName.text = ""; repos.text = ""; lpProjects.text = ""; ppas.text = "" }
+        onOpened: {
+            targetAccount = workspace.account
+            const p = editingId ? workspace.selectedProject : {}
+            projectName.text = p.name || ""
+            repos.text = p.repositories || ""
+            lpProjects.text = p.projects || ""
+            ppas.text = p.ppas || ""
+        }
         contentItem: ColumnLayout {
             TextField {
                 id: projectName
@@ -474,12 +519,38 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: root.tr("Save project", "Projekt speichern")
                 onClicked: {
-                    if (workspace.addProject(projectName.text, repos.text, lpProjects.text, ppas.text))
-                        editor.close()
+                    if (editor.targetAccount !== workspace.account) { editor.close(); return }
+                    const ok = editor.editingId
+                        ? workspace.editProject(editor.editingId, projectName.text, repos.text, lpProjects.text, ppas.text)
+                        : workspace.addProject(projectName.text, repos.text, lpProjects.text, ppas.text)
+                    if (ok) editor.close()
                 }
             }
         }
     }
+    Dialog {
+        id: removeDialog
+        property string targetId: ""
+        property string targetName: ""
+        property string targetAccount: ""
+        title: root.tr("Remove local project", "Lokales Projekt entfernen")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 500)
+        standardButtons: Dialog.Yes | Dialog.No
+        contentItem: Label {
+            text: removeDialog.targetName + "\n" +
+                  root.tr("Only the local bookmark is removed. No remote resource is deleted.",
+                          "Nur das lokale Projektprofil wird entfernt. Keine Remote-Ressource wird gelöscht.")
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+        }
+        onAccepted: {
+            if (workspace.account === targetAccount && workspace.removeProject(targetId))
+                root.page = 0
+        }
+    }
+
     Shortcut {
         sequence: "Back"
         enabled: root.page !== 0

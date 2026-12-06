@@ -2,6 +2,8 @@
 
 ## Launchpad Mobile (Entwicklung)
 
+- Lokale Projekte bearbeiten, sortieren und entfernen; stabile Identität und kontobezogene Auswahl bleiben erhalten. Keine Remote-Löschung.
+
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
 ## 0.1.66

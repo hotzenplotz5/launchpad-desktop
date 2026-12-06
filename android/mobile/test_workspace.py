@@ -51,6 +51,49 @@ class MobileWorkspaceTests(unittest.TestCase):
         self.assertFalse(self.workspace.selectProject("missing"))
         self.assertEqual(self.workspace.selectedName, "")
 
+    def test_edit_preserves_identity_and_selection(self):
+        self.workspace.openWorkspace("example")
+        self.workspace.addProject("Before", "octocat/Hello-World", "", "")
+        identity = self.workspace.selectedProject["id"]
+        self.assertTrue(self.workspace.editProject(identity, "After", "octocat/*", "project", "example/ppa"))
+        self.assertEqual(self.workspace.selectedProject["id"], identity)
+        self.assertEqual(self.workspace.selectedName, "After")
+        reopened = Workspace(self.settings)
+        self.assertEqual(reopened.selectedProject["id"], identity)
+        self.assertEqual(reopened.selectedName, "After")
+        self.assertEqual([r["kind"] for r in reopened.resources], ["github_owner", "project", "ppa"])
+
+    def test_invalid_edit_keeps_profile(self):
+        self.workspace.openWorkspace("example")
+        self.workspace.addProject("Valid", "", "", "")
+        identity = self.workspace.selectedProject["id"]
+        self.assertFalse(self.workspace.editProject(identity, "", "", "", ""))
+        self.assertEqual(self.workspace.selectedName, "Valid")
+
+    def test_move_and_remove_roundtrip(self):
+        self.workspace.openWorkspace("example")
+        self.workspace.addProject("First", "", "", "")
+        self.workspace.addProject("Second", "", "", "")
+        identity = self.workspace.selectedProject["id"]
+        self.assertTrue(self.workspace.canMoveEarlier)
+        self.assertFalse(self.workspace.canMoveLater)
+        self.assertTrue(self.workspace.moveProject(-1))
+        self.assertFalse(self.workspace.moveProject(-1))
+        self.assertEqual([p["name"] for p in Workspace(self.settings).projects], ["Second", "First"])
+        self.assertTrue(self.workspace.removeProject(identity))
+        self.assertFalse(self.workspace.removeProject(identity))
+        reopened = Workspace(self.settings)
+        self.assertEqual(reopened.selectedName, "")
+        self.assertEqual([p["name"] for p in reopened.projects], ["First"])
+
+    def test_remove_other_profile_keeps_selection(self):
+        self.workspace.openWorkspace("example")
+        self.workspace.addProject("First", "", "", "")
+        first = self.workspace.selectedProject["id"]
+        self.workspace.addProject("Second", "", "", "")
+        self.assertTrue(self.workspace.removeProject(first))
+        self.assertEqual(Workspace(self.settings).selectedName, "Second")
+
 
 if __name__ == "__main__":
     unittest.main()

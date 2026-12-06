@@ -1398,3 +1398,8 @@ offen: der Python-3.11-p4a-Pin liegt vor dem Qt/PyJNIus-Linkerfix
 https://github.com/kivy/python-for-android/pull/3308; JNI-Runtime separat
 verifizieren, bestehende APK-Basis nicht durch einen unbewiesenen Pinwechsel
 ersetzen. UNIT/CONTRACT und Android-Live-Anmeldung noch NOT_VERIFIED.
+
+LPD.AND.3: Lokale Projektprofile bearbeiten, Reihenfolge ändern und nach
+expliziter Bestätigung lokal entfernen. Identität, vorhandenes Logo und
+Auswahl beim Editieren erhalten; keine Remote-Löschung. Konto-/Profilgrenzen
+und Persistenz mit zusätzlichen Vertragstests abgedeckt, CI noch offen.

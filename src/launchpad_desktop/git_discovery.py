@@ -234,3 +234,24 @@ def create_github_repository(owner, name, description, private, auto_init, cance
             or _text(result.get("description")) != description):
         raise WriteUnconfirmed()
     return result["full_name"], private
+
+
+def change_github_archived(actor, full_name, previous, desired, cancelled):
+    """Change only archived, checking the observed state and response identity."""
+    if type(previous) is not bool or type(desired) is not bool or previous == desired:
+        raise ValueError("Invalid archive transition")
+    token = _verified_token(actor, cancelled)
+    path = _repo_path(full_name)
+    current, _ = _github_get(path, cancelled, token=token)
+    identity = current.get("id")
+    if (type(identity) is not int or identity <= 0
+            or current.get("full_name", "").casefold() != full_name.casefold()
+            or current.get("archived") is not previous):
+        raise RecipeChanged()
+    _check(cancelled)
+    result = _write(path, cancelled, token, "PATCH", {"archived": desired})
+    if (result.get("id") != identity
+            or result.get("full_name", "").casefold() != full_name.casefold()
+            or result.get("archived") is not desired):
+        raise WriteUnconfirmed()
+    return full_name, desired

@@ -102,3 +102,34 @@ class GitHubAdminTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitHubArchiveTests(unittest.TestCase):
+    def test_archive_and_unarchive_use_only_archived_field(self):
+        from launchpad_desktop.git_discovery import change_github_archived
+        for previous in (False, True):
+            current = {**repo(name="team/example"), "archived": previous}
+            after = {**current, "archived": not previous}
+            with patch("launchpad_desktop.git_discovery._github_token", return_value="dummy"), patch(
+                    "launchpad_desktop.git_discovery._github_get", side_effect=[({"login": "test"}, False),
+                    (current, False), (after, False)]) as api:
+                self.assertEqual(change_github_archived("test", "team/example", previous, not previous, Event()),
+                                 ("team/example", not previous))
+            self.assertEqual(api.call_args.kwargs["body"], {"archived": not previous})
+            self.assertEqual(api.call_args.kwargs["method"], "PATCH")
+
+    def test_stale_state_and_uncertain_response_are_not_retried(self):
+        from launchpad_desktop.git_discovery import change_github_archived
+        current = {**repo(), "archived": True}
+        with patch("launchpad_desktop.git_discovery._github_token", return_value="dummy"), patch(
+                "launchpad_desktop.git_discovery._github_get", side_effect=[({"login": "test"}, False),
+                (current, False)]) as api:
+            with self.assertRaises(RecipeChanged):
+                change_github_archived("test", "test/example", False, True, Event())
+            self.assertEqual(api.call_count, 2)
+        with patch("launchpad_desktop.git_discovery._github_token", return_value="dummy"), patch(
+                "launchpad_desktop.git_discovery._github_get", side_effect=[({"login": "test"}, False),
+                (current, False), TimeoutError()]) as api:
+            with self.assertRaises(WriteUnconfirmed):
+                change_github_archived("test", "test/example", True, False, Event())
+            self.assertEqual(api.call_count, 3)

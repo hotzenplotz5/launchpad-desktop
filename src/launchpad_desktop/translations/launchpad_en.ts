@@ -409,5 +409,12 @@
 <message><source>Aktiven Projektkontext wechseln; Ressourcen bleiben unverändert.</source><translation>Switch active project context; resources remain unchanged.</translation></message>
 <message><source>Alle Projekte</source><translation>All projects</translation></message>
 <message><source>Projektressourcen</source><translation>Project resources</translation></message>
+<message><source>Archivieren / reaktivieren …</source><translation>Archive / unarchive …</translation></message>
+<message><source>Repository reaktivieren</source><translation>Unarchive repository</translation></message>
+<message><source>Repository archivieren</source><translation>Archive repository</translation></message>
+<message><source>Das Repository wird wieder bearbeitbar, soweit deine Rechte dies erlauben.</source><translation>The repository becomes writable again, subject to your permissions.</translation></message>
+<message><source>Das Repository bleibt erhalten, wird aber schreibgeschützt. Die Archivierung kann aufgehoben werden.</source><translation>The repository is preserved but becomes read-only. Archiving can be reversed.</translation></message>
+<message><source>Archivierung bestätigt: </source><translation>Archiving confirmed: </translation></message>
+<message><source>Reaktivierung bestätigt: </source><translation>Unarchiving confirmed: </translation></message>
 </context>
 </TS>

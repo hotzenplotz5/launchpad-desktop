@@ -339,3 +339,22 @@ class ContextViewTests(TestCase):
         w.project_context.setCurrentIndex(0)
         self.assertIsNone(w.project_profiles.selected)
         self.assertEqual(w.view_mode, "dashboard")
+
+    def test_archive_confirmation_uses_connected_actor_and_selected_repository(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from PySide6.QtWidgets import QMessageBox
+        w = self.window
+        for status in ("Aktiv", "Archiviert"):
+            row = SimpleNamespace(github_name="team/repo", cells=("", "", "", "", "", status))
+            with patch.object(w, "selected_detail", return_value=row), patch.object(
+                    w.github_connection, "owner", return_value="me"), patch.object(
+                    QMessageBox, "question", return_value=QMessageBox.StandardButton.No), patch.object(w, "enqueue_detail") as request:
+                w.open_github_archive()
+                request.assert_not_called()
+            with patch.object(w, "selected_detail", return_value=row), patch.object(
+                    w.github_connection, "owner", return_value="me"), patch.object(
+                    QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes), patch.object(w, "enqueue_detail") as request:
+                w.open_github_archive()
+                previous = status == "Archiviert"
+                request.assert_called_once_with("github_archive", ("me", "team/repo", previous, not previous))

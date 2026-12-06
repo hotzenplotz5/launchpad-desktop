@@ -544,6 +544,9 @@ class MainWindow(QMainWindow):
         self.github_edit = QPushButton(tr("Beschreibung bearbeiten"))
         self.github_edit.clicked.connect(self.edit_github_description)
         secondary_actions.addWidget(self.github_edit)
+        self.github_archive = QPushButton(tr("Archivieren / reaktivieren …"))
+        self.github_archive.clicked.connect(self.open_github_archive)
+        secondary_actions.addWidget(self.github_archive)
         self.repository_delete = QPushButton(tr("Repository löschen …"))
         self.repository_delete.clicked.connect(self.open_repository_delete)
         secondary_actions.addWidget(self.repository_delete)
@@ -905,6 +908,7 @@ class MainWindow(QMainWindow):
         self.actions_steps.setVisible(actions and action_kind == "jobs")
         self.actions_log.setVisible(actions and action_kind == "jobs")
         self.github_edit.setVisible(mode in ("github_repositories", "github_private_repositories"))
+        self.github_archive.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.github_create.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.repository_delete.setVisible(mode in ("github_repositories", "github_private_repositories", "git_repositories", "personal_repositories"))
         if not git:
@@ -1020,7 +1024,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -1944,6 +1948,27 @@ class MainWindow(QMainWindow):
         self.request_detail("git_repositories", project, 0)
 
     @Slot()
+    def open_github_archive(self):
+        if self.write_in_progress():
+            return
+        row = self.selected_detail()
+        if row is None or not row.github_name or row.cells[5] not in ("Aktiv", "Archiviert"):
+            self.status.setText(tr("Bitte ein GitHub-Repository auswählen."))
+            return
+        actor = self.github_connection.owner()
+        if not actor:
+            self.status.setText(tr("Bitte zuerst GitHub verbinden."))
+            return
+        previous = row.cells[5] == "Archiviert"
+        title = tr("Repository reaktivieren") if previous else tr("Repository archivieren")
+        explanation = (tr("Das Repository wird wieder bearbeitbar, soweit deine Rechte dies erlauben.") if previous else
+                       tr("Das Repository bleibt erhalten, wird aber schreibgeschützt. Die Archivierung kann aufgehoben werden."))
+        if QMessageBox.question(self, title, row.github_name + "\n\n" + explanation,
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+            self.enqueue_detail("github_archive", (actor, row.github_name, previous, not previous))
+
+    @Slot()
     def open_repository_delete(self):
         if self.write_in_progress():
             return
@@ -2697,6 +2722,19 @@ class MainWindow(QMainWindow):
                                 self.detail_offset, self.detail_query[0], *self.detail_query[2:])
                 if self.job is None:
                     self.start_pending()
+            return
+        if kind == "github_repository_archived":
+            full_name, archived = data
+            rows = list(self.detail_rows)
+            for index, row in enumerate(rows):
+                if row.github_name.casefold() == full_name.casefold() and row.github_name:
+                    cells = list(row.cells)
+                    cells[5] = "Archiviert" if archived else "Aktiv"
+                    rows[index] = replace(row, cells=tuple(cells))
+                    self.sources.setItem(index, 5, QTableWidgetItem(tr(cells[5])))
+            self.detail_rows = tuple(rows)
+            self.filter_git_page()
+            self.status.setText((tr("Archivierung bestätigt: ") if archived else tr("Reaktivierung bestätigt: ")) + full_name)
             return
         if kind == "github_description_saved":
             full_name, description = data

@@ -154,6 +154,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = connect_github(*target, cancelled)
         elif mode == "github_disconnect":
             data = forget_github(target, cancelled)
+        elif mode == "github_archive":
+            from .git_discovery import change_github_archived
+            data = change_github_archived(*target, cancelled)
         elif mode == "github_description":
             data = update_github_description(*target, cancelled)
         elif mode == "github_create":
@@ -254,6 +257,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "request_import": "import_requested", "create_import": "import_created",
                     "github_connect": "github_connected", "github_disconnect": "github_disconnected",
                     "github_description": "github_description_saved", "github_create": "github_repository_created",
+                    "github_archive": "github_repository_archived",
                     "repository_delete_preview": "repository_delete_preview", "repository_delete": "repository_deleted",
                     "github_job_log": "github_job_log", "github_job_log_export": "github_job_log_exported",
                     "github_dispatch": "github_action_accepted",
@@ -290,7 +294,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     message += " · Token ungültig oder abgelaufen. GitHub erneut verbinden."
                 elif status == 403:
                     message += " · Token-Berechtigungen, Repository-Freigabe oder API-Limit prüfen."
-                    if mode in ("github_description", "github_create"):
+                    if mode in ("github_description", "github_create", "github_archive"):
                         message += " Administration: Read and write erforderlich."
                     elif mode in ("github_dispatch", "github_run_command"):
                         message += " Actions: Write für dieses Repository prüfen."

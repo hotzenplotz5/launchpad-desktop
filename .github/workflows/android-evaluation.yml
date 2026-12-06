@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-evaluation.yml'
-      - 'android/**'
+      - 'android/probe/**'
 
 permissions:
   contents: read

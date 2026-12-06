@@ -1343,7 +1343,7 @@ ohne Server. Desktop Windows/Ubuntu und bestehende CI bleiben erhalten.
 | LPD.AND.0 | Technische Evaluation, Android-Probe, Abhängigkeiten | DONE (lesender technischer Nachweis) |
 | LPD.AND.1 | Gemeinsamer Core und Plattformgrenzen | IN_PROGRESS |
 | LPD.AND.2 | ARM64-Test-APK, Emulator-Start, lesende Live-API | DONE (CI, Hardware offen) |
-| LPD.AND.3 | Projektkacheln, responsive QML, Bottom-Navigation | PLANNED |
+| LPD.AND.3 | Projektkacheln, responsive QML, Bottom-Navigation | IN_PROGRESS |
 | LPD.AND.4 | GitHub, Launchpad OAuth, Keystore, Login-Persistenz | PLANNED |
 | LPD.AND.5 | PPA/Pakete/Rezepte/Builds/Git/Actions/Assistent/Repository-Verwaltung | PLANNED |
 | LPD.AND.6 | Benachrichtigungen, Hintergrundarbeit, Updates | PLANNED |
@@ -1361,3 +1361,9 @@ nativer x86_64-Emulatorstart, gemeinsamer Core, SQLite und echte öffentliche
 GitHub-/Launchpad-Reads (8 Repositories, 2 PPAs); ARM64-APK gebaut,
 Hardwaretest nicht erfolgt. Zehn Host-Regressionen PASS. Authentifizierung,
 Keystore, produktive mobile UI und Release bleiben eigene offene Phasen.
+
+Erster mobiler Produkt-Composition-Root unter android/mobile: lokaler
+kontobezogener Workspace, Projektkacheln, explizite Ressourcenübersicht,
+Anlage und Wiederherstellung lokaler Projekte, responsive Spalten und
+DE/EN-Umschaltung. Host-CI und mobile APK-Abnahme noch offen; keine Remote-
+Anmeldung, Schreiboperation, Projektbearbeitung oder vollständige Navigation.

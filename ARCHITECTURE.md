@@ -839,3 +839,9 @@ Der nächste mobile Composition-Root nutzt project_profiles als einzigen
 Owner der lokalen Profilvalidierung, Speicherung und Ressourcenidentität.
 Ein lokal gewählter Workspace-Account ist keine bestätigte Remote-Identität;
 keine Login- oder Schreibberechtigung daraus ableiten.
+
+android/mobile ist vom Diagnoseprogramm android/probe getrennt. QSettings
+nutzt einen separaten Mobile-Namespace und das unveränderte project_profiles-
+Schema. QML zeigt DTO-artige lokale Ressourcen, ohne API-Aufrufe oder
+Berechtigungsableitung. Host-Smoke separat vom Android-Evaluationsworkflow;
+mobile APK-Paketierung und Remote-Worker folgen, keine Desktop-CI-Änderung.

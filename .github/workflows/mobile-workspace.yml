@@ -1,0 +1,41 @@
+name: Mobile workspace host tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/mobile/**'
+      - '.github/workflows/mobile-workspace.yml'
+      - 'src/launchpad_desktop/project_profiles.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mobile-workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: src
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+      XDG_CONFIG_HOME: ${{ runner.temp }}/mobile-smoke-config
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install native Qt host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libegl1 libxkbcommon0 libglib2.0-0t64
+          python -m pip install PySide6==6.11.3
+      - name: Shared profiles regression
+        run: python -m unittest discover -s tests -p test_project_profiles.py -v
+      - name: Mobile workspace regression
+        run: python -m unittest discover -s android/mobile -p test_workspace.py -v
+      - name: Start actual mobile QML on host
+        run: python android/mobile/main.py --smoke

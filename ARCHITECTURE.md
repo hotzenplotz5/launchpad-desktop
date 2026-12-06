@@ -482,6 +482,16 @@ innerhalb der Auswahl entfernen. Einzelresultate und Fehlerberichte
 bleiben getrennt. copy_batch_dialogs.py ist native Qt-Darstellung ohne
 Netzwerkzugriff. Sechs isolierte Tests PASS; Integration/Live offen.
 
+### Windows-Desktop-Integration 0.1.28
+
+build_notices.py ist eine reine Zustandsvergleichslogik mit einer Baseline
+pro Konto/Ansicht/Seite; keine persistente Build-Historie. ui_desktop.py
+kapselt QSystemTrayIcon, lokale Opt-in-Präferenzen und explizites Öffnen/
+Beenden. MainWindow liefert vorhandene Detailresultate und behält den
+Worker-Lifecycle. Kein zusätzlicher Timer oder API-Aufruf, kein Autostart.
+Sechs isolierte Tests PASS. Native Zustellung/Tray-Verhalten und Qt-
+Integration bleiben auf Windows zu prüfen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

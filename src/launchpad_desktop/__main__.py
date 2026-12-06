@@ -27,6 +27,7 @@ from .ui_appearance import DashboardPanel, apply_theme, decorate_navigation
 from .ui_layout import WindowLayout, status_item
 from .ui_tables import ResultTable
 from .table_state import detail_identity, unique_index
+from .ui_desktop import DesktopIntegration
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -153,6 +154,8 @@ class MainWindow(QMainWindow):
         self.theme_choice.currentIndexChanged.connect(self.change_theme)
         heading_row.addWidget(QLabel("Design:"))
         heading_row.addWidget(self.theme_choice)
+        self.desktop = DesktopIntegration(self, settings)
+        heading_row.addWidget(self.desktop.button)
         layout.addLayout(heading_row)
         self.change_theme()
         self.page_heading = QLabel()
@@ -547,6 +550,7 @@ class MainWindow(QMainWindow):
         decorate_navigation(self.navigation)
 
     def clear_details(self):
+        self.desktop.tracker.reset()
         self.dashboard_panel.clear()
         self.repo_mapping_candidate = None
         self.repo_mapping_save.setEnabled(False)
@@ -2376,6 +2380,10 @@ class MainWindow(QMainWindow):
                 if seconds:
                     self.build_timer.setInterval(seconds * 1000)
             mode = self.job.mode if self.job is not None else ""
+            if mode in ("dashboard", "dashboard_multi", "builds", "recipe_builds", "source_chain_builds"):
+                self.desktop.observe((self.active_account, self.detail_query, data.offset), data.rows)
+            else:
+                self.desktop.tracker.reset()
             self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
                                      [detail_identity(mode, r) for r in data.rows])
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
@@ -2467,6 +2475,10 @@ class MainWindow(QMainWindow):
             return
         if not self.closing:
             self.window_layout.save()
+            if self.desktop.should_hide():
+                self.hide()
+                event.ignore()
+                return
         if self.job is not None:
             self.closing = True
             self.pending = None
@@ -2474,7 +2486,10 @@ class MainWindow(QMainWindow):
             self.hide()
             event.ignore()
         else:
+            self.desktop.close()
             event.accept()
+            if self.desktop.exit_requested:
+                QTimer.singleShot(0, QApplication.instance().quit)
 
 
 def main():

@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.27 – Paket-Kopieraufträge in Mehrfachauswahl.
+Aktueller Entwicklungsstand: 0.1.28 – Infobereich und Build-Benachrichtigungen.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -352,6 +352,21 @@ Ergebnisdialog zeigt den Status pro Paket einschließlich Teilausfällen
 und Fehlern beim lokalen Speichern. Keine atomare Sammeltransaktion,
 kein Löschen und keine pauschale Bestätigung der Veröffentlichung.
 Sechs isolierte Orchestrierungstests PASS; Qt-/Windows-/Live-Abnahme offen.
+
+## Infobereich und Benachrichtigungen (0.1.28)
+
+Oben rechts → Desktop: optional beim Schließen im Infobereich weiterlaufen
+und/oder Build-Benachrichtigungen einschalten. Beide Optionen sind zunächst
+aus und lokal gespeichert. Das Tray-Menü öffnet das Fenster oder beendet
+die Anwendung vollständig. Ohne verfügbaren Tray bleibt normales Schließen
+möglich. Die vorhandene Build-Automatik aktualisiert die zuletzt geladene
+Einzel-PPA-/Build-/Recipe-Build-Seite; Mehr-PPA und Paketkette bleiben
+manuell. Meldungen entstehen nur für beobachtete Übergänge bekannter
+aktiver Builds zu Erfolg/Fehler auf derselben Seite. Kein Alarm für alte
+Fehler, kein Vollscan, kein Autostart, keine Meldung nach Prozessende.
+Betriebssystemeinstellungen können die Anzeige unterdrücken. Sechs
+isolierte Tests PASS; zusätzlicher Qt-Test implementiert, Windows-Tray
+und Zustellung noch nicht verifiziert.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

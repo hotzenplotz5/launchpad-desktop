@@ -855,6 +855,24 @@ Auf ausdrücklichen Maintainer-Wunsch vorgezogen, ohne neue Phase oder Gate.
 Abnahme: Installation und Upgrade auf unterstütztem Windows tatsächlich
 getestet, inklusive OAuth, Cache, UI und Deinstallation.
 
+### LPD.7 – Infobereich und Build-Benachrichtigungen (0.1.28)
+
+- Native QSystemTrayIcon-Integration; zwei lokale Opt-in-Optionen
+  (Schließen in Infobereich, Build-Meldungen), standardmäßig aus.
+  Fenster öffnen und explizit beenden, Fallback ohne verfügbaren Tray.
+  Bestehender Schreibschutz und Worker-Lifecycle bleiben erhalten.
+- BuildNoticeTracker vergleicht bestätigte Build-Referenzen und Zustände
+  derselben Ansicht/Seite; nur beobachtete Übergänge aktiv → Erfolg/Fehler,
+  eine zusammengefasste Meldung pro Ergebnis. Kein Alarm aus Historie,
+  kein zusätzlicher Polling-Zyklus, kein Autostart, keine dauerhafte Historie.
+- UNIT=PASS: 6 isolierte Tests Python 3.13.5, exakte Git-Blobs
+  build_notices.py e54a51b und test_build_notices.py 9728d2a.
+  Offscreen-Test für Tray-Fallback ergänzt; Qt fehlt lokal. Windows-
+  Runtime, Benachrichtigungszustellung und Gesamtregression NOT_VERIFIED.
+  Keine produktive Mutation. LPD.7 bleibt IN_PROGRESS.
+- Offen: reproduzierbarer Windows-Build, Installer, privates Update-Konzept
+  und reale Windows-Abnahme. Kein veröffentlichter Installer.
+
 ## LPD.8 – Release 1.0 und Gesamt-Abnahme
 
 - Durchgängige reale Workflows vom Start über PPA/Recipe/Build bis

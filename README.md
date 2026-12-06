@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.39 – Globale Statussymbole und eigenes Einstellungsfenster.
+Aktueller Entwicklungsstand: 0.1.40 – Kompakter Header und separater Update-Zugangsstatus.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -564,6 +564,18 @@ sichtbar. Dashboard-PPA-Bereich kompakter, bei fehlenden Daten
 kein leerer Paket-Tabellenkopf und keine stehengebliebene Ladeanzeige.
 Paginierung nur bei vorhandenen weiteren Seiten. Zwei neue Qt-Tests,
 bestehende UI-/Anmeldetests angepasst; CI und Windows-Sichtprüfung offen.
+
+## Header und Update-Zugang (0.1.40)
+
+Header und Kontenstatus haben feste vertikale SizePolicy; ausschließlich
+der Arbeitsbereich erhält den vertikalen Stretch. Keine mehrzeiligen
+Anmeldelabels im normalen Header. Separates Statussymbol am Update-Menü:
+bestätigte Artefaktabfrage grün, Fehler Warnsymbol. Bei HTTP 403/404
+bestehenden Fine-grained Token auf Zugriff zum privaten Produktrepository
+und Actions: Read prüfen (vorhandene Rechte erhalten). Links zu
+Token-Einstellungen und Builds im Browser auch ohne API-Zugriff.
+Zwei neue Qt-Tests für Geometrie und unabhängige Statusanzeige.
+CI/visuelle Abnahme offen; lokale Token-Berechtigungen unbekannt.
 
 [Änderungen](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

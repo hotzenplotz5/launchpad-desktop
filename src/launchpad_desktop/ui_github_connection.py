@@ -14,7 +14,7 @@ class GitHubConnectionControls:
         self.mark = ConnectionMark()
         self.label = QLabel("GitHub: Zugang noch nicht geprüft")
         self.label.setTextFormat(Qt.TextFormat.PlainText)
-        self.label.setWordWrap(True)
+        self.label.setWordWrap(False)
         self.connect = QPushButton("GitHub verbinden …")
         self.connect.clicked.connect(window.open_github_connection)
         self.disconnect = QPushButton("GitHub abmelden")

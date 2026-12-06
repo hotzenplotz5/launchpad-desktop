@@ -1000,6 +1000,13 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   Tabelle bei fehlenden Ergebnissen ausblenden und Fehlertitel setzen.
   Zwei neue Qt-Tests, bestehende Tests angepasst; echte visuelle
   Windows-Abnahme und Diagnose der Dashboard-API-Abfrage noch offen.
+- 0.1.39: Maintainer-Screenshot bestätigt grüne Haken, zeigt aber
+  überhöhten Header und Update-HTTP-403 trotz GitHub-Identitätsnachweis.
+  0.1.40: feste vertikale Header-/Status-SizePolicy, Stretch nur für
+  Arbeitsbereich, unabhängiger Update-Zugangsindikator und direkte
+  Links zu Token-Verwaltung und Builds. Zwei Qt-Regressionen ergänzt.
+  Keine Token- oder Repository-Rechte geändert; genaue 403-Ursache
+  lokal nicht verifiziert. Windows-Sichtprüfung/CI offen.
 - [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
   Einstellungen und Updates als klare zentrale Bereiche; GitHub
   und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen

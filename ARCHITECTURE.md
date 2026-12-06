@@ -620,6 +620,15 @@ Keine neuen API-Operationen. Dashboard begrenzt PPA-Höhe, blendet
 leere Detailtabelle aus und kennzeichnet fehlgeschlagene Abfrage.
 Keine Änderung an Credentials, Operationen oder Worker-Verträgen.
 
+### Header-Geometrie und Update-Status (0.1.40)
+
+Header/Verbindungszeile als Widgets mit vertikal fester SizePolicy;
+vertikaler Stretch nur am Navigationssplitter. Unabhängiger
+Update-Status am Update-Menü: nur erfolgreiche Artefaktabfrage
+bestätigt den Zugriff, /user bestätigt lediglich die Identität.
+Keine Ausweitung von Token-Rechten; Browser-Verwaltung und Builds
+direkt erreichbar. Geometrie- und Status-Regressionen ergänzt.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.40
+
+- Kopfzeile und Anmeldestatus auf Inhaltshöhe begrenzt; Arbeitsbereich nutzt freien Platz.
+- Eigenes Update-Zugangsstatussymbol und Links zu GitHub-Berechtigungen und Builds.
+
 ## 0.1.39
 
 - Grüne Haken bei bestätigter Launchpad- und GitHub-Anmeldung, neutrale und Warnsymbole bei anderen Zuständen.

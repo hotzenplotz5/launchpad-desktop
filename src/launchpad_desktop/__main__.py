@@ -11,7 +11,7 @@ from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCurs
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame, QTabWidget, QGroupBox,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame, QTabWidget, QGroupBox, QSizePolicy,
 )
 
 from . import __version__
@@ -141,7 +141,7 @@ class MainWindow(QMainWindow):
         outer.setSpacing(8)
         self.navigation_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.navigation_splitter.setChildrenCollapsible(False)
-        outer.addWidget(self.navigation_splitter)
+        outer.addWidget(self.navigation_splitter, 1)
         self.navigation = QListWidget()
         self.navigation.addItems([label for label, _ in NAV_HELP])
         for i, (_, hint) in enumerate(NAV_HELP):
@@ -187,7 +187,11 @@ class MainWindow(QMainWindow):
         heading_row.addWidget(self.updates.button)
         self.settings_button = QPushButton("Einstellungen …")
         heading_row.addWidget(self.settings_button)
-        outer.insertLayout(0, heading_row)
+        header = QWidget(central)
+        header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        header.setLayout(heading_row)
+        heading_row.setContentsMargins(0, 0, 0, 0)
+        outer.insertWidget(0, header, 0)
         self.change_theme()
 
         self.settings_dialog = QDialog(self)
@@ -216,7 +220,7 @@ class MainWindow(QMainWindow):
         self.auth_mark = ConnectionMark()
         self.auth_label = QLabel("Launchpad: nicht angemeldet")
         self.auth_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.auth_label.setWordWrap(True)
+        self.auth_label.setWordWrap(False)
         login_button = QPushButton("Launchpad anmelden")
         login_button.clicked.connect(self.sign_in)
         auth_controls.addWidget(login_button)
@@ -256,7 +260,13 @@ class MainWindow(QMainWindow):
         account_status.addWidget(self.github_connection.mark)
         account_status.addWidget(self.github_connection.label)
         account_status.addStretch()
-        outer.insertLayout(1, account_status)
+        self.connection_bar = QWidget(central)
+        self.connection_bar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.connection_bar.setLayout(account_status)
+        account_status.setContentsMargins(0, 0, 0, 0)
+        outer.insertWidget(1, self.connection_bar, 0)
+        self.auth_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.github_connection.label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         close_settings = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close_settings.rejected.connect(self.settings_dialog.reject)
         settings_layout.addWidget(close_settings)
@@ -574,7 +584,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.sources, 2)
         self.update_page_buttons()
         self.status = QLabel("Einstellungen öffnen und Launchpad-Konto eingeben.")
-        self.status.setWordWrap(True)
+        self.status.setWordWrap(False)
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.statusBar().addWidget(self.status, 1)
         apply_help({**vars(self), **locals()}, MAIN_HELP)
         self.setCentralWidget(central)

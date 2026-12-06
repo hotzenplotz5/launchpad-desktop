@@ -10,12 +10,13 @@ import sys
 import time
 
 from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QMessageBox
 
 from . import __version__
 from .updates import check_due
 from .ui_help import set_help
+from .ui_appearance import ConnectionMark
 
 
 class UpdateIntegration:
@@ -26,6 +27,8 @@ class UpdateIntegration:
         self.manual_pending = False
         self.manual_running = False
         self.button = QPushButton("Updates")
+        self.mark = ConnectionMark()
+        self.set_access_state("unknown")
         set_help(self.button, "Nach neueren verfügbaren privaten Testinstallern suchen; kein automatisches Installieren.")
         self.menu = QMenu(self.button)
         self.installed_version = self.menu.addAction("Installierte Version: " + __version__)
@@ -34,6 +37,8 @@ class UpdateIntegration:
         self.access.setEnabled(False)
         self.menu.addSeparator()
         self.check = self.menu.addAction("Nach Updates suchen", self.manual_check)
+        self.permissions = self.menu.addAction("GitHub-Token-Berechtigungen prüfen …", self.open_permissions)
+        self.menu.addAction("Windows-Builds im Browser öffnen", self.open_builds)
         self.auto = self.menu.addAction("Automatisch nach Updates suchen")
         self.auto.setCheckable(True)
         self.auto.setChecked(settings.value("updates/automatic", True, type=bool))
@@ -60,6 +65,16 @@ class UpdateIntegration:
         else:
             self.button.setEnabled(False)
 
+    def set_access_state(self, state):
+        self.mark.set_state(state)
+        self.button.setIcon(QIcon(self.mark.pixmap()))
+
+    def open_permissions(self):
+        QDesktopServices.openUrl(QUrl("https://github.com/settings/personal-access-tokens"))
+
+    def open_builds(self):
+        QDesktopServices.openUrl(QUrl("https://github.com/hotzenplotz5/launchpad-desktop/actions"))
+
     def owner(self):
         return self.window.github_connection.owner()
 
@@ -78,6 +93,7 @@ class UpdateIntegration:
         self.details.setEnabled(False)
         self.notes.setEnabled(False)
         self.button.setText("Updates")
+        self.set_access_state("unknown")
         self.access.setText("Update-Zugang: " + (self.owner() or "kein bestätigter GitHub-Zugang"))
 
     def manual_check(self):
@@ -108,6 +124,7 @@ class UpdateIntegration:
             return
         self.manual_pending = False
         self.manual_running = manual
+        self.set_access_state("pending")
         # Does not change the view, generation or active Launchpad identity.
         w.pending = (w.generation, w.active_account, owner, 0, "updates_check", "", "")
         w.start_pending()
@@ -121,10 +138,13 @@ class UpdateIntegration:
         manual, self.manual_running = self.manual_running, False
         if error:
             self.access.setText(error)
+            self.set_access_state("unverified")
+            self.button.setText("Updates: Zugriff prüfen")
+            self.button.setToolTip(error)
             if manual:
                 self.window.status.setText(error)
-            self.button.setToolTip(error)
             return
+        self.set_access_state("connected")
         self.access.setText("Update-Zugang: " + owner + " · bestätigt")
         self.available = update
         self.download.setEnabled(update is not None)

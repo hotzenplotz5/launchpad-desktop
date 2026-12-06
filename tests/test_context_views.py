@@ -126,3 +126,27 @@ class ContextViewTests(TestCase):
         window.set_view("sources")
         self.assertFalse(window.sources.isHidden())
         self.assertGreater(window.ppa_pane.maximumHeight(), 150)
+
+    def test_header_stays_compact_when_window_grows(self):
+        window = self.window
+        window.show()
+        for width, height in ((1000, 650), (1500, 900)):
+            window.resize(width, height)
+            self.app.processEvents()
+            central = window.centralWidget()
+            self.assertLess(window.navigation_splitter.geometry().top(),
+                            5 * window.fontMetrics().height() + 40)
+            self.assertGreater(window.navigation_splitter.height(), central.height() * 0.65)
+            self.assertLessEqual(window.connection_bar.height(),
+                                 2 * window.fontMetrics().height() + 12)
+
+    def test_update_permission_failure_does_not_change_github_login(self):
+        from launchpad_desktop.github_connection import GitHubConnection
+        window = self.window
+        window.github_connection.receive(GitHubConnection("test", "connected"))
+        window.updates.receive("test", (None, "HTTP 403"))
+        self.assertEqual(window.github_connection.mark.state, "connected")
+        self.assertEqual(window.updates.mark.state, "unverified")
+        self.assertEqual(window.updates.button.text(), "Updates: Zugriff prüfen")
+        window.updates.receive("test", (None, ""))
+        self.assertEqual(window.updates.mark.state, "connected")

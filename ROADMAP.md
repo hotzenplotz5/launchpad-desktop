@@ -1,6 +1,6 @@
 # Launchpad Desktop – Roadmap
 
-Stand: 2026-12-05 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
+Stand: 2026-12-06 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
 
 ## Produktziel
 
@@ -26,8 +26,8 @@ Installationssperre durch diese Roadmap.
 | LPD.4 | Rezepte und Git-Importe | IN_PROGRESS |
 | LPD.5 | Erweiterte Paket-/PPA-Verwaltung | IN_PROGRESS |
 | LPD.6 | GitHub-Integration | IN_PROGRESS |
-| LPD.7 | Windows-Integration und Distribution | PLANNED |
-| LPD.8 | Abnahme und Release 1.0 | PLANNED |
+| LPD.7 | Windows-Integration und Distribution | IN_PROGRESS |
+| LPD.8 | Internationalisierung, Linux, Abnahme und Release 1.0 | IN_PROGRESS |
 
 Statuswerte: PLANNED, IN_PROGRESS, IMPLEMENTED, ACCEPTED, BLOCKED.
 IMPLEMENTED bedeutet nicht automatisch ACCEPTED. Testnachweise separat:
@@ -908,7 +908,99 @@ getestet, inklusive OAuth, Cache, UI und Deinstallation.
   den tatsächlichen Run und Artefaktstatus nachprüfen. Windows-Laptop-
   Abnahme, OAuth, Upgrade/Deinstallation und Distribution offen.
 
-## LPD.8 – Release 1.0 und Gesamt-Abnahme
+### LPD.7 – Erste Installer-Abnahme (0.1.29)
+
+- CI-Run [47620092102](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47620092102),
+  Head 471383b23d046fc28de54c12df9940a92336e8b2: Windows-x64-Build,
+  Setup-Kompilierung, 205 Regressionstests und installierter Fensterstart
+  laut Run/Job-Log erfolgreich. Setup-Artefakt 15974879243, Manifest
+  15975690459. Keine öffentliche Veröffentlichung.
+- Maintainer am 2026-12-06: Installation auf Laptop ohne Python/Git/
+  Entwicklungsumgebung erfolgreich; unsigniertes Setup zunächst von
+  Smart App Control blockiert, danach installiert; Smart App Control
+  wieder aktiviert, installierte Anwendung läuft weiterhin.
+  WINDOWS-BUILD=PASS, INSTALLER=PASS und WINDOWS-RUNTIME=PASS für
+  diesen Installations-/Startpfad. Kein Beleg für weitere Schreibaktionen,
+  Upgrade/Deinstallation oder andere Windows-Konfigurationen.
+- Vertrauenswürdige Codesignierung für die Distribution evaluieren;
+  weder Deaktivierung von Sicherheitsfunktionen noch öffentliche
+  Freigabe als regulären Installationsweg voraussetzen.
+
+### LPD.7 – Eigenständiges App-Icon (0.1.30)
+
+- Eigene geometrische Paket-/Aufwärtspfeil-Grafik in Blau/Türkis,
+  kein Original-Launchpad-Logo oder fremder Icon-Asset. SVG als
+  gemeinsame Quelle für Qt-Fenster, Taskleiste, Tray, EXE und Setup.
+  ICO mit sieben Größen (16–256 px) aus dem SVG beim Windows-Build.
+  Vier fokussierte Tests PASS; unabhängige Dekodierung aller sieben
+  ICO-Größen und Transparenz mit Pillow (CairoSVG statt Qt). Qt-Rendering,
+  neuer Installer und sichtbares Windows-Icon separat abnehmen.
+- Vor öffentlicher Freigabe auch Produktname, Markenhinweise und
+  mögliche Verwechslungsgefahr prüfen; keine offizielle Zugehörigkeit
+  zu Canonical/Launchpad behaupten.
+
+## LPD.8 – Internationalisierung, Linux, Release 1.0 und Gesamt-Abnahme
+
+Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
+(2026-12-06), zusätzlich zur bisherigen Gesamt-Abnahme:
+
+### LPD.8a – Deutsch und Englisch
+
+- [ ] UI-Texte, Dialoge, Menüs, Tooltips, Benachrichtigungen und
+  Anwenderdokumentation internationalisieren; Qt-Übersetzungskataloge
+  und umschaltbare, gespeicherte Sprache. Systemlocale als sinnvoller
+  Standard, bestehendes Deutsch erhalten. Remote-Statuswerte,
+  Paketnamen und API-Verträge unverändert lassen.
+- [ ] Englische und deutsche Texte in allen Kernworkflows, auch bei
+  Fehlern, prüfen; Layout, Skalierung und Übersetzungslücken testen.
+
+### LPD.8b – Native Linux-Version
+
+- [ ] Bestehende Python/PySide6-Anwendung plattformübergreifend
+  betreiben, ohne zweite Produktimplementierung. Ubuntu LTS zuerst,
+  Linux Credential Store (z.B. Secret Service) und OAuth separat
+  evaluieren; kein Klartext-Fallback. Cache, Einstellungen, Pfade,
+  Qt-Tray, Benachrichtigungen und Desktop-Integration prüfen.
+- [ ] Geeignete Distribution (z.B. .deb und/oder AppImage) evaluieren,
+  native Desktop-Datei/Icons, Build und Test auf frischem Linux-System.
+  Windows-Verhalten und bestehende Nutzerprofile erhalten.
+
+### LPD.8c – Reale Funktionsabnahme
+
+- [ ] Jede implementierte Launchpad-/GitHub-Schreiboperation einzeln
+  praktisch abnehmen: PPA, Abhängigkeit, Architekturen, Paketkopie/
+  Mehrfachkopie und Entfernung, Rezepte, Git-Importe, Build-Anforderung,
+  Retry/Cancel, GitHub-Repository und Beschreibung, Actions-Befehle
+  sowie Projektassistent. Autorisierte konkrete Testressourcen,
+  Remote-Readback und Fehlerfälle; keine ungefragten produktiven
+  Mutationen. Lesende Funktionen, Offline, Anmeldungen, Windows/Linux
+  separat nachweisen; bereits belegte Fälle wiederverwenden.
+
+### LPD.8d – Update-Funktion und Distribution
+
+- [ ] In-App-Versionsprüfung, verständliche Release Notes und
+  bewusst ausgelöste Installation. Für private Builds authentifizierter
+  Zugriff ohne eingebettete Tokens; für öffentliche Releases
+  verifizierbare Herkunft, Prüfsummen und vertrauenswürdige Signierung
+  evaluieren. Keine ungefragte Installation. Upgrade, Erhalt von Cache/
+  Einstellungen/Credentials, Deinstallation und Fehlerbehandlung testen.
+- [ ] Drittanbieter-Lizenzen, Marken-/Namensprüfung, signierte
+  Windows-Distribution und Linux-Pakete vor öffentlicher Bereitstellung
+  klären. Keine Veröffentlichung oder Änderung der Repository-Sichtbarkeit
+  ohne Maintainer-Entscheidung.
+
+### LPD.8e – Präsentation und Community
+
+- [ ] Professionelle echte Screenshots (Deutsch/Englisch, Hell/Dunkel,
+  Projektkette, Builds, PPAs), kurze Video-Demo der wichtigsten
+  Workflows. Private Konten, Logs und Token aus Aufnahmen heraushalten.
+- [ ] Englische und deutsche Projektvorstellung, Startanleitung,
+  Funktionsübersicht, bekannte Grenzen und Feedback-/Issue-Weg.
+  Nach Abnahme und Freigabe Vorstellung in Ubuntu-/Launchpad-Community
+  und optional Kontakt zum Launchpad-Team. Keine automatische Publikation.
+
+### Bestehende Release-1.0-Abnahme
+
 
 - Durchgängige reale Workflows vom Start über PPA/Recipe/Build bis
   Log und Publishing-Status, einschließlich Fehler und Offline-Nutzung.

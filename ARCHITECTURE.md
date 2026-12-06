@@ -514,6 +514,25 @@ verknüpfen die Setup-EXE mit dem Checkout. Regression und installierter
 Start sind separate Prüfergebnisse, keine neuen Pflicht-Gates.
 Erste CI-Ausführung und reale Laptop-Abnahme offen.
 
+### Eigenständiges Branding (0.1.30)
+
+Ein originales SVG unter launchpad_desktop/assets/app.svg als einzige
+Grafikquelle; app_brand.py rendert sie mit QtSvg in festen Größen
+für QIcon. Der Windows-Build erzeugt daraus ein mehrgrößiges 32-Bit-ICO
+für PyInstaller und Inno Setup; SVG wird ins Bundle aufgenommen.
+Kein Markenlogo und keine neue Grafikabhängigkeit. Vier reine Tests
+PASS, sieben ICO-Größen unabhängig dekodiert; Qt/Windows-Build offen.
+
+### Erweiterung des Produktziels
+
+LPD.8 umfasst nun Qt-Internationalisierung (DE/EN), native
+Linux-Integration mit geprüftem Secret-Service/Keyring-Backend,
+plattformbezogene Paketierung, verifizierbare Updates und
+praktische Abnahme aller Schreiboperationen. Bestehende UI-/Worker-/
+Adaptergrenzen erhalten; keine zweite Linux-Implementierung.
+Dokumentation, Screenshots, Video-Demo und Community-Vorstellung
+sind Release-Arbeit, keine zusätzlichen Installationsgates.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

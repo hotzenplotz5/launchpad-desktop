@@ -1,6 +1,8 @@
 """Opt-in desktop integration; no new worker or polling."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QStyle, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QSystemTrayIcon
+
+from .app_brand import app_icon
 
 from .build_notices import BuildNoticeTracker
 from .ui_help import set_help
@@ -13,7 +15,8 @@ class DesktopIntegration:
         self.exit_requested = False
         self.tracker = BuildNoticeTracker()
         self.tray = QSystemTrayIcon(window)
-        self.tray.setIcon(window.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
+        icon = window.windowIcon()
+        self.tray.setIcon(app_icon() if icon.isNull() else icon)
         self.tray.setToolTip("Launchpad Desktop")
         self.tray_menu = QMenu(window)
         self.tray_menu.addAction("Fenster öffnen", self.restore)

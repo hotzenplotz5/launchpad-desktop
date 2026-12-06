@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.29 – Windows-Buildweg und Installer-Konfiguration.
+Aktueller Entwicklungsstand: 0.1.30 – Eigenständiges App-Icon und erweiterte Release-Roadmap.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -435,7 +435,26 @@ unter Artifacts die Setup-EXE herunterladen und starten. Setup ist
 zunächst unsigniert. Regressionstests und installierter Start werden
 separat ausgewiesen; ein erzeugtes Testartefakt ist keine Freigabe und
 kein Beleg für erfolgreiche Tests. Keine produktiven API-Mutationen.
-Die erste tatsächliche Build-/Installationsabnahme ist noch offen.
+Erster Windows-Build und Installation/Fensterstart auf dem Laptop am
+2026-12-06 bestätigt (Run 47620092102). Das unsignierte Setup wurde
+zunächst von Smart App Control blockiert; nach Installation läuft die
+Anwendung auch mit wieder aktiviertem Smart App Control. Weitere
+Windows-/Upgrade-/Live-Funktionsabnahmen und vertrauenswürdige
+Signierung bleiben offen.
+
+## Eigenständiges App-Icon und internationale Roadmap (0.1.30)
+
+Das eigene blau-türkise Paket-/Aufwärtspfeil-Symbol stammt aus
+src/launchpad_desktop/assets/app.svg. Keine übernommene Launchpad-
+Logografik. Qt verwendet dieses SVG für Fenster und Tray, der
+Windows-Build erzeugt daraus die ICO-Ressource für EXE und Setup.
+Vier isolierte Tests PASS; neuer Windows-Build und sichtbare Icons
+noch zu prüfen. Produktname/Markenhinweise vor öffentlicher Freigabe
+gesondert bewerten.
+
+Die Roadmap umfasst jetzt Deutsch/Englisch, native Linux-Version,
+praktische Schreiboperations-Abnahme, Updates, echte Screenshots,
+Video-Demo und Community-Vorstellung.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

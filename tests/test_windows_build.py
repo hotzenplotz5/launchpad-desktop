@@ -28,6 +28,8 @@ class WindowsBuildTests(TestCase):
         self.assertIn("keyring.backends.Windows", args)
         self.assertEqual(args[-1], str(root / "scripts/windows_entry.py"))
         self.assertIn(str(output / "dist"), args)
+        self.assertEqual(args[args.index("--icon") + 1], str(output / "app.ico"))
+        self.assertEqual(args[args.index("--add-data") + 1], str(root / "src/launchpad_desktop/assets/app.svg") + ":launchpad_desktop/assets")
 
     def test_installer_defines_version_and_bundle(self):
         output = Path("a folder/output")
@@ -35,6 +37,7 @@ class WindowsBuildTests(TestCase):
         self.assertIn("/DAppVersion=0.1.29", args)
         self.assertIn("/DBundleDir=" + str(output / "dist/LaunchpadDesktop"), args)
         self.assertIn("/O" + str(output), args)
+        self.assertIn("/DAppIcon=" + str(output / "app.ico"), args)
 
     def test_manifest_hashes_all_nested_files(self):
         with TemporaryDirectory() as directory:

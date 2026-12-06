@@ -6,6 +6,10 @@
   #error BundleDir must be supplied by build_windows.py
 #endif
 
+#ifndef AppIcon
+  #error AppIcon must be supplied by build_windows.py
+#endif
+
 [Setup]
 AppId=LaunchpadDesktop
 AppName=Launchpad Desktop
@@ -20,6 +24,7 @@ MinVersion=10.0
 CloseApplications=yes
 RestartApplications=no
 UninstallDisplayIcon={app}\LaunchpadDesktop.exe
+SetupIconFile={#AppIcon}
 OutputBaseFilename=LaunchpadDesktop-{#AppVersion}-win-x64-setup
 Compression=lzma2
 SolidCompression=yes

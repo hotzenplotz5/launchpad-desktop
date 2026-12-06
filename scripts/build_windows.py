@@ -32,6 +32,8 @@ def require_windows(system, machine, pointer_size):
 def bundle_command(python, root, output):
     return [str(python), "-m", "PyInstaller", "--noconfirm", "--onedir", "--windowed", "--noupx",
             "--name", NAME, "--paths", str(root / "src"),
+            "--icon", str(output / "app.ico"),
+            "--add-data", str(root / "src/launchpad_desktop/assets/app.svg") + ":launchpad_desktop/assets",
             "--distpath", str(output / "dist"), "--workpath", str(output / "work"),
             "--specpath", str(output), "--hidden-import", "keyring.backends.Windows",
             "--collect-data", "launchpadlib", "--collect-data", "lazr.restfulclient",
@@ -42,6 +44,7 @@ def bundle_command(python, root, output):
 def installer_command(compiler, root, output, version):
     return [str(compiler), "/DAppVersion=" + version,
             "/DBundleDir=" + str(output / "dist" / NAME),
+            "/DAppIcon=" + str(output / "app.ico"),
             "/O" + str(output), str(root / "scripts" / "windows_installer.iss")]
 
 
@@ -74,6 +77,9 @@ def main():
     base.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix=f"{version}-{head[:12]}-", dir=base))
     print(f"BUILD_DIR={output}", flush=True)
+    sys.path.insert(0, str(ROOT / "src"))
+    from launchpad_desktop.app_brand import write_windows_icon
+    write_windows_icon(output / "app.ico")
     subprocess.run(bundle_command(sys.executable, ROOT, output), cwd=ROOT, check=True)
     bundle = output / "dist" / NAME
     if not (bundle / (NAME + ".exe")).is_file():

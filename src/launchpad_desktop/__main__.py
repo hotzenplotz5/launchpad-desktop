@@ -28,6 +28,7 @@ from .ui_layout import WindowLayout, status_item
 from .ui_tables import ResultTable
 from .table_state import detail_identity, unique_index
 from .ui_desktop import DesktopIntegration
+from .app_brand import app_icon
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -2497,6 +2498,7 @@ def main():
     app.setOrganizationName("LaunchpadDesktop")
     app.setApplicationName("Launchpad Desktop")
     app.setApplicationVersion(__version__)
+    app.setWindowIcon(app_icon())
     settings = QSettings()
     directory = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
     window = MainWindow(Cache(directory / "cache.sqlite3"), settings)

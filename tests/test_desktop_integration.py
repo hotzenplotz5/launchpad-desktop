@@ -33,3 +33,14 @@ class DesktopTests(TestCase):
                 self.assertTrue(settings.value("desktop/keep_open", type=bool))
                 integration.close()
             window.close()
+
+    def test_original_icon_render_and_ico(self):
+        from launchpad_desktop.app_brand import app_icon, ICON_SIZES, write_windows_icon
+        icon = app_icon()
+        self.assertFalse(icon.isNull())
+        self.assertEqual({(s.width(), s.height()) for s in icon.availableSizes()},
+                         {(s, s) for s in ICON_SIZES})
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "app.ico"
+            write_windows_icon(path)
+            self.assertGreater(path.stat().st_size, 1000)

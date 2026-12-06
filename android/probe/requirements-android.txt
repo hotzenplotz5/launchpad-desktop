@@ -1,0 +1,11 @@
+# Exact host-tested Launchpad dependencies plus the Android CA bundle.
+launchpadlib==2.3.0
+lazr.restfulclient==4.1.0
+lazr.uri==4.0.0
+wadllib==2.1.0
+httplib2==0.32.1
+oauthlib==4.0.1
+distro==1.9.0
+pyparsing==3.3.3
+pysocks==1.7.1
+certifi==2026.11.20

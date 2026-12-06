@@ -35,9 +35,21 @@ ApplicationWindow {
             wrapMode: Text.Wrap
             text: "No API request yet"
         }
+        Button {
+            Layout.fillWidth: true
+            text: "Read public Launchpad PPAs"
+            onClicked: probe.readLaunchpad()
+        }
+        Label {
+            id: launchpadStatus
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: "No Launchpad request yet"
+        }
         Connections {
             target: probe
             function onStatus(message) { remoteStatus.text = message }
+            function onLaunchpadStatus(message) { launchpadStatus.text = message }
         }
         Item { Layout.fillHeight: true }
     }

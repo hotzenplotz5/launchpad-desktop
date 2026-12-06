@@ -30,7 +30,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgl1 libegl1 libxkbcommon0 libglib2.0-0t64
-          python -m pip install PySide6==6.11.3 launchpadlib==2.3.0
+          python -m pip install PySide6==6.11.3 -r android/probe/requirements-android.txt
       - name: Shared core regression
         run: python -m unittest discover -s tests -p test_project_profiles.py -v
       - name: QML host startup (not Android runtime)
@@ -40,7 +40,7 @@ jobs:
           python -m pip check
           python - <<'PY'
           from importlib.metadata import version
-          for package in ('launchpadlib', 'lazr.restfulclient', 'wadllib', 'httplib2', 'oauthlib'):
+          for package in ('launchpadlib', 'lazr.restfulclient', 'lazr.uri', 'wadllib', 'httplib2', 'oauthlib', 'distro', 'pyparsing', 'pysocks', 'certifi'):
               print(package, version(package))
           PY
       - name: Host Launchpad public read
@@ -147,7 +147,7 @@ jobs:
   emulator:
     needs: android-probe
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:

@@ -176,3 +176,18 @@ Run [47648619862](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs
   auf Android automatisch; kein Zugangstoken und keine Schreiboperation.
 - Emulator und GitHub-TLS-Handshake sind bis zum tatsächlichen Ergebnis
   NOT_VERIFIED. Launchpadlib ist weiterhin nicht im Target gebündelt.
+
+## Android-Launchpad-Transport: nächste praktische Probe
+
+Host-Lauf 47650023055 bestätigt erneut die beiden öffentlichen Reads und
+liefert die vollständige Paketliste ohne keyring-Extra. Die neun konkret
+installierten Launchpad-Abhängigkeiten werden in requirements-android.txt
+festgelegt und an die p4a-Zielkonfiguration übergeben. certifi 2026.11.20
+(https://pypi.org/project/certifi/2026.11.20/) ergänzt die Mozilla-CA-Datei
+für den eingebetteten Python/OpenSSL-Transport; Zertifikatsprüfung bleibt
+aktiv. Nur Android setzt SSL_CERT_FILE und den app-privaten Launchpad-Cache.
+Der vorhandene list_public_archives-Adapter bleibt unverändert. Zwei
+unabhängige Worker und getrennte Laufzeitmarker für GitHub und Launchpad.
+Keine Anmeldung, kein Keyring-Extra und keine API-Schreiboperation.
+Die Target-Bündelung und Android-Live-Reads sind bis zur CI-Auswertung
+NOT_VERIFIED; der frühere Emulator-Lauf war bei diesem Commit noch aktiv.

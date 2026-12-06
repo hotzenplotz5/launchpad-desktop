@@ -28,6 +28,22 @@ def configure():
         permission_anchor,
         '        permissions.add("android.permission.INTERNET")\n' + permission_anchor,
     )
+    # Keep one dependency inventory for host and Android. No keyring extra.
+    requirements = [
+        line.strip()
+        for line in Path(__file__).with_name("requirements-android.txt").read_text(
+            encoding="utf-8"
+        ).splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    requirements_anchor = '        self.set_value("app", "requirements", "python3,shiboken6,PySide6")'
+    if updated.count(requirements_anchor) != 1:
+        raise RuntimeError("Unexpected upstream requirements configuration")
+    target_requirements = ",".join(["python3", "shiboken6", "PySide6", *requirements])
+    updated = updated.replace(
+        requirements_anchor,
+        f'        self.set_value("app", "requirements", "{target_requirements}")',
+    )
     compile(updated, str(path), "exec")
     temporary = path.with_suffix(".tmp")
     temporary.write_text(updated, encoding="utf-8")

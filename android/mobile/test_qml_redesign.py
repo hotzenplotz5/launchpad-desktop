@@ -17,9 +17,11 @@ class MobileQmlRedesignTests(unittest.TestCase):
 
 
 def scenario():
-    from PySide6.QtCore import QMetaObject, QSettings, Qt, QUrl
+    from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QSettings, Qt, QUrl
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
+    # Register Qt Quick wrapper types before creating the QML window.
+    from PySide6.QtQuick import QQuickItem, QQuickWindow
     from PySide6.QtTest import QTest
 
     from launchpad_desktop.dashboard_metrics import DashboardMetrics
@@ -81,7 +83,9 @@ def scenario():
             root = engine.rootObjects()[0]
             root.setWidth(360)
             root.setHeight(780)
-            item = lambda name: find(root.contentItem(), name)
+            content = root.property("contentItem")
+            assert isinstance(content, QQuickItem), type(content)
+            item = lambda name: find(content, name)
             wait(lambda: item("overviewPage") is not None)
             assert item("overviewPage").isVisible()
             assert not item("workspaceSettings").isVisible()
@@ -121,6 +125,7 @@ def scenario():
             remote.shutdown()
             auth.shutdown()
             engine.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             app.processEvents()
 
 

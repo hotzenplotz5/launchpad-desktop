@@ -5,7 +5,9 @@ from threading import Event
 
 from PySide6.QtCore import QObject, Property, QThread, Signal, Slot
 
-from launchpad_desktop.git_discovery import github_branches, github_repositories, owned_projects, personal_repositories
+from launchpad_desktop.git_discovery import (github_branches, github_repositories, owned_projects, personal_repositories,
+                                             update_github_description, create_github_repository, change_github_archived)
+from launchpad_desktop.repository_delete import DeletePreview, preview_repository, delete_repository
 from launchpad_desktop.github_actions import actions_page, read_job_log
 from launchpad_desktop.launchpad import (Cancelled, DetailPage, DetailRow, LogPreview, PAGE_SIZE,
                                          list_public_sources, list_public_builds, read_public_log,
@@ -47,7 +49,32 @@ class BuildRow(DetailRow):
     reviewed: BuildDetails | None = None
 
 
+@dataclass(frozen=True)
+class DeleteRow(DetailRow):
+    reviewed: DeletePreview | None = None
+
+
+@dataclass(frozen=True)
+class CreateRow(DetailRow):
+    pass
+
+
+def command_actor(command, row, lp_actor, github_actor):
+    if command in ("retry_build", "cancel_build") or (command == "delete_repo" and row.reviewed.provider == "launchpad"):
+        return lp_actor
+    return github_actor
+
+
 def command_options(request, row, lp_actor="", github_actor=""):
+    if isinstance(row, DeleteRow) and row.reviewed and row.reviewed.allowed:
+        before = row.reviewed
+        actor = github_actor if before.provider == "github" else lp_actor
+        return ["delete_repo"] if actor and actor == before.account else []
+    if request.kind == "github_owner" and github_actor and github_actor == request.github_account == request.value:
+        if isinstance(row, CreateRow):
+            return ["create_repo"]
+        if row.github_name and len(row.cells) >= 6:
+            return ["edit_description", "restore_repo" if row.cells[5] == "Archiviert" else "archive_repo"]
     """Derive commands from reviewed immutable DTOs and verified identities."""
     if isinstance(row, BuildRow) and row.reviewed and lp_actor and lp_actor == request.lp_account:
         return (["retry_build"] if row.reviewed.can_retry else []) + (["cancel_build"] if row.reviewed.can_cancel else [])
@@ -68,6 +95,26 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled):
     if command in ("retry_build", "cancel_build"):
         result = change_build(actor, (row.reviewed, "retry" if command == "retry_build" else "cancel"), cancelled)
         return "Build: " + result.state
+    if command == "delete_repo":
+        before = row.reviewed
+        if ref != before.name or inputs != "confirmed":
+            raise ValueError("Deletion confirmation mismatch")
+        result = delete_repository(actor, before, cancelled)
+        return "Repository deleted: " + result.name
+    if command == "edit_description":
+        name, description = update_github_description(actor, row.github_name, row.cells[1], ref, cancelled)
+        return "Description updated: " + name
+    if command in ("archive_repo", "restore_repo"):
+        previous = row.cells[5] == "Archiviert"
+        name, archived = change_github_archived(actor, row.github_name, previous, not previous, cancelled)
+        return name + (" · archived" if archived else " · active")
+    if command == "create_repo":
+        options = json.loads(inputs)
+        name = ref.strip()
+        if not name or "/" in name or type(options.get("private")) is not bool or type(options.get("auto_init")) is not bool or not isinstance(options.get("description"), str):
+            raise ValueError("Invalid repository creation options")
+        full_name, private = create_github_repository(actor, name, options["description"], options["private"], options["auto_init"], cancelled)
+        return "Repository created: " + full_name
     if command == "dispatch":
         payload = json.loads(inputs) if inputs.strip() else {}
         return dispatch_workflow((actor, request.value, row.action_id, ref, payload), cancelled)
@@ -97,6 +144,15 @@ def read_page(request, cancelled):
         return read_job_log((request.github_account or None, value, *request.ids), cancelled)
     if view == "build_log" and kind in ("ppa", "build", "recipe"):
         return read_public_log(request.log_url, cancelled)
+    if view == "delete_preview" and kind in ("github", "repository"):
+        provider = "github" if kind == "github" else "launchpad"
+        actor = request.github_account if provider == "github" else request.lp_account
+        if not actor:
+            raise ValueError("Sign in first")
+        before = preview_repository(actor, (provider, actor, value), cancelled)
+        return DetailPage(before.name, ("Repository", "Warning"),
+                          (DeleteRow((before.name, before.warning), reviewed=before),), 0, False,
+                          "" if before.allowed else "Deletion unavailable / Löschen nicht möglich")
     if kind == "account":
         if view == "archives":
             archives = list_public_archives(value, cancelled)
@@ -170,7 +226,8 @@ def child_requests(request, row):
     kind, view, value = request.kind, request.view, request.value
     if kind == "github_owner" and view == "repositories" and row.github_name:
         return {"branches": Request("github", row.github_name, "branches"),
-                "workflows": Request("github", row.github_name, "workflows")}
+                "workflows": Request("github", row.github_name, "workflows"),
+                **({"delete_preview": Request("github", row.github_name, "delete_preview")} if request.github_account and request.github_account.casefold() == request.value.casefold() else {})}
     if kind == "github" and view == "workflows" and row.action_id > 0:
         return {"runs": Request(kind, value, "runs", ids=(row.action_id,))}
     if kind == "github" and view == "runs" and row.action_id > 0 and row.action_attempt > 0:
@@ -188,7 +245,7 @@ def child_requests(request, row):
     if row.project_name:
         return {"repositories": Request("project", row.project_name, "repositories")}
     if row.repository_link:
-        return {v: Request("repository", row.repository_link, v) for v in ("import_details", "repository_recipes")}
+        return {v: Request("repository", row.repository_link, v) for v in ("import_details", "repository_recipes", "delete_preview")}
     if view in ("builds", "dashboard", "recipe_builds", "source_builds", "build_details"):
         actions = {}
         if row.log_url:
@@ -302,6 +359,33 @@ class RemoteViews(QObject):
     def loaded(self):
         return self._page is not None
 
+    @Property(bool, notify=changed)
+    def canCreateRepository(self):
+        r = self._request
+        return bool(r and r.kind == "github_owner" and r.view == "repositories" and
+                    r.github_account and r.github_account == r.value == self._actors()[1] and
+                    isinstance(self._page, DetailPage))
+
+    def _row_actions(self, row):
+        actions = child_requests(self._request, row)
+        lp_actor, github_actor = self._actors()
+        target = actions.get("delete_preview")
+        if target and not (github_actor and github_actor == self._request.github_account if target.kind == "github"
+                           else lp_actor and lp_actor == self._request.lp_account):
+            actions.pop("delete_preview")
+        return actions
+
+    def _command_row(self, index):
+        if index == -1 and self.canCreateRepository:
+            return CreateRow(("New repository",))
+        if isinstance(self._page, DetailPage) and 0 <= index < len(self._page.rows):
+            return self._page.rows[index]
+        return None
+
+    @Property(int, notify=changed)
+    def revision(self):
+        return self._revision
+
     @Property("QVariantList", notify=changed)
     def rows(self):
         if not isinstance(self._page, DetailPage) or self._request is None:
@@ -310,7 +394,7 @@ class RemoteViews(QObject):
                  "fields": [{"label": label, "value": cell}
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),
-                 "actions": list(child_requests(self._request, row)),
+                 "actions": list(self._row_actions(row)),
                  "writeActions": command_options(self._request, row, *self._actors()),
                  "index": index, "revision": self._revision}
                 for index, row in enumerate(self._page.rows)]
@@ -338,12 +422,17 @@ class RemoteViews(QObject):
     @Slot(int, str, int, result=str)
     def commandTarget(self, index, action, revision):
         if (self.busy or self.commandBusy or revision != self._revision or
-                not isinstance(self._page, DetailPage) or not self._request or
-                not 0 <= index < len(self._page.rows)):
+                not isinstance(self._page, DetailPage) or not self._request):
             return ""
-        row = self._page.rows[index]
-        if action not in command_options(self._request, row, *self._actors()):
+        row = self._command_row(index)
+        if row is None or action not in command_options(self._request, row, *self._actors()):
             return ""
+        if isinstance(row, DeleteRow):
+            return row.reviewed.name
+        if isinstance(row, CreateRow):
+            return self._request.value
+        if row.github_name:
+            return row.github_name
         if isinstance(row, BuildRow):
             return row.reviewed.title + "\n" + row.reviewed.link + "\n" + row.reviewed.state
         return self._request.value + "\n" + row.cells[0] + " · ID " + str(row.action_id) + (
@@ -363,10 +452,13 @@ class RemoteViews(QObject):
                 self._command_message = "Invalid ref or JSON inputs / Ungültiger Ref oder JSON-Eingaben"
                 self.changed.emit()
                 return False
+        row = self._command_row(index)
+        if action == "delete_repo" and (ref != row.reviewed.name or inputs != "confirmed"):
+            return False
         lp_actor, github_actor = self._actors()
-        actor = lp_actor if action in ("retry_build", "cancel_build") else github_actor
+        actor = command_actor(action, row, lp_actor, github_actor)
         self._command_message = ""
-        self._command = CommandJob(self._request, self._page.rows[index], action, actor, ref, inputs, self)
+        self._command = CommandJob(self._request, row, action, actor, ref, inputs, self)
         self._command.completed.connect(self._command_received)
         self._command.finished.connect(self._command_finished)
         self._command.start()
@@ -379,10 +471,13 @@ class RemoteViews(QObject):
             return
         # Do not expose private command results after an identity switch.
         lp_actor, github_actor = self._actors()
-        actor = lp_actor if job.command in ("retry_build", "cancel_build") else github_actor
+        actor = command_actor(job.command, job.row, lp_actor, github_actor)
         self._command_message = message if actor == job.actor else ""
         if self._request == job.request and not self.busy and actor == job.actor:
-            self._submit(self._request, preserve=True)
+            if success and job.command == "delete_repo" and self._history:
+                self._submit(self._history.pop())
+            else:
+                self._submit(self._request, preserve=True)
         self.changed.emit()
 
     @Slot()
@@ -397,7 +492,7 @@ class RemoteViews(QObject):
                 not isinstance(self._page, DetailPage) or not self._request or
                 not 0 <= index < len(self._page.rows)):
             return False
-        target = child_requests(self._request, self._page.rows[index]).get(action)
+        target = self._row_actions(self._page.rows[index]).get(action)
         if target is None:
             return False
         self._history.append(self._request)

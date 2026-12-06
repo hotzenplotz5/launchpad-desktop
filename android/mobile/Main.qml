@@ -15,6 +15,9 @@ ApplicationWindow {
     function backRemote() { search.text = ""; if (!remote.back()) page = remoteReturnPage }
     function actionTitle(action) {
         const labels = {
+            create_repo: tr("Create repository", "Repository erstellen"), edit_description: tr("Edit description", "Beschreibung bearbeiten"),
+            archive_repo: tr("Archive repository", "Repository archivieren"), restore_repo: tr("Restore repository", "Repository reaktivieren"),
+            delete_preview: tr("Review deletion", "Löschung prüfen"), delete_repo: tr("Delete repository", "Repository löschen"),
             retry_build: tr("Retry build", "Build wiederholen"), cancel_build: tr("Cancel build", "Build abbrechen"),
             dispatch: tr("Start workflow", "Workflow starten"), cancel_run: tr("Cancel run", "Run abbrechen"),
             rerun_failed: tr("Rerun failed jobs", "Fehlgeschlagene Jobs wiederholen"),
@@ -409,6 +412,19 @@ ApplicationWindow {
                         onClicked: remote.refresh()
                     }
                 }
+                Button {
+                    visible: remote.canCreateRepository
+                    enabled: !remote.busy && !remote.commandBusy
+                    text: root.actionTitle("create_repo")
+                    onClicked: {
+                        commandDialog.rowIndex = -1
+                        commandDialog.revision = remote.revision
+                        commandDialog.action = "create_repo"
+                        commandDialog.targetText = remote.commandTarget(-1, "create_repo", remote.revision)
+                        commandDialog.initialDescription = ""
+                        commandDialog.open()
+                    }
+                }
                 TextField {
                     id: search
                     visible: !remote.isLog
@@ -471,6 +487,8 @@ ApplicationWindow {
                                             commandDialog.revision = resultCard.modelData.revision
                                             commandDialog.action = modelData
                                             commandDialog.targetText = target
+                                            commandDialog.initialDescription = modelData === "edit_description" && resultCard.modelData.fields.length
+                                                ? resultCard.modelData.fields[0].value : ""
                                             commandDialog.open()
                                         }
                                     }
@@ -563,12 +581,22 @@ ApplicationWindow {
         property int revision: -1
         property string action: ""
         property string targetText: ""
+        property string initialDescription: ""
         title: root.actionTitle(action)
         modal: true
         anchors.centerIn: parent
         width: Math.min(root.width - 32, 500)
         standardButtons: Dialog.Cancel
-        onOpened: { workflowRef.text = ""; workflowInputs.text = "" }
+        onOpened: {
+            workflowRef.text = ""
+            workflowInputs.text = ""
+            descriptionField.text = initialDescription
+            repositoryName.text = ""
+            privateRepo.checked = true
+            initRepo.checked = false
+            consequences.checked = false
+            typedName.text = ""
+        }
         contentItem: ColumnLayout {
             Label {
                 Layout.fillWidth: true
@@ -588,17 +616,89 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 placeholderText: root.tr("Optional inputs as JSON object", "Optionale Eingaben als JSON-Objekt")
             }
+            TextField {
+                id: repositoryName
+                Layout.fillWidth: true
+                visible: commandDialog.action === "create_repo"
+                placeholderText: root.tr("Repository name", "Repository-Name")
+            }
+            TextArea {
+                id: descriptionField
+                Layout.fillWidth: true
+                visible: commandDialog.action === "create_repo" || commandDialog.action === "edit_description"
+                placeholderText: root.tr("Description", "Beschreibung")
+            }
+            CheckBox {
+                id: privateRepo
+                visible: commandDialog.action === "create_repo"
+                text: root.tr("Private repository", "Privates Repository")
+            }
+            CheckBox {
+                id: initRepo
+                visible: commandDialog.action === "create_repo"
+                text: root.tr("Initialize with README", "Mit README initialisieren")
+            }
+            Label {
+                visible: commandDialog.action === "delete_repo"
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.tr("Source, branches, issues or connected import data may be permanently lost.", "Quellcode, Branches, Issues oder verbundene Importdaten können unwiederbringlich verloren gehen.")
+            }
+            CheckBox {
+                id: consequences
+                visible: commandDialog.action === "delete_repo"
+                text: root.tr("I understand the consequences", "Ich habe die Konsequenzen verstanden")
+            }
+            TextField {
+                id: typedName
+                visible: commandDialog.action === "delete_repo"
+                Layout.fillWidth: true
+                placeholderText: root.tr("Enter full repository name", "Vollständigen Repository-Namen eingeben")
+            }
             Button {
                 Layout.fillWidth: true
                 text: root.tr("Confirm command", "Auftrag bestätigen")
-                enabled: !remote.commandBusy && (commandDialog.action !== "dispatch" || workflowRef.text.trim() !== "")
+                enabled: !remote.commandBusy
+                         && (commandDialog.action !== "dispatch" || workflowRef.text.trim() !== "")
+                         && (commandDialog.action !== "create_repo" || repositoryName.text.trim() !== "")
+                         && (commandDialog.action !== "delete_repo" || (consequences.checked && typedName.text === commandDialog.targetText))
                 onClicked: {
-                    if (remote.runCommand(commandDialog.rowIndex, commandDialog.action, commandDialog.revision,
-                                          workflowRef.text, workflowInputs.text))
+                    if (commandDialog.action === "delete_repo") {
+                        finalDelete.rowIndex = commandDialog.rowIndex
+                        finalDelete.revision = commandDialog.revision
+                        finalDelete.fullName = typedName.text
+                        commandDialog.close()
+                        finalDelete.open()
+                        return
+                    }
+                    const ref = commandDialog.action === "create_repo" ? repositoryName.text :
+                                commandDialog.action === "edit_description" ? descriptionField.text : workflowRef.text
+                    const inputs = commandDialog.action === "create_repo"
+                        ? JSON.stringify({description: descriptionField.text, private: privateRepo.checked, auto_init: initRepo.checked})
+                        : workflowInputs.text
+                    if (remote.runCommand(commandDialog.rowIndex, commandDialog.action, commandDialog.revision, ref, inputs))
                         commandDialog.close()
                 }
             }
         }
+    }
+
+    Dialog {
+        id: finalDelete
+        property int rowIndex: -1
+        property int revision: -1
+        property string fullName: ""
+        title: root.tr("Permanently delete?", "Endgültig löschen?")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 500)
+        standardButtons: Dialog.Yes | Dialog.No
+        contentItem: Label {
+            text: finalDelete.fullName + "\n" + root.tr("Actually delete this repository now?", "Dieses Repository jetzt tatsächlich löschen?")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        onAccepted: remote.runCommand(rowIndex, "delete_repo", revision, fullName, "confirmed")
     }
 
     Dialog {

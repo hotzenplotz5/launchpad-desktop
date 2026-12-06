@@ -20,7 +20,7 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | PPA create/edit/architecture/dependency changes | Missing | Reuse shared mutation adapters |
 | Package copy/compare/remove | Missing | Reuse shared mutation adapters |
 | Workflow dispatch/cancel/rerun failed jobs | Implemented | Device verification; mocked command routing only |
-| Repository create/edit/archive/restore/delete | Missing | Retain desktop confirmation and readback behavior |
+| GitHub repository create/description/archive/restore; GitHub and Launchpad delete | Implemented | Shared permission/identity checks and multi-step deletion confirmation; device verification pending |
 | Project assistant | Missing | Port existing shared workflows |
 | Persistent theme and full localization | Partial | Complete translated labels and appearance |
 | Pull to refresh, optimized large lists | Partial | Refresh button and paging exist; gesture and virtualization pending |

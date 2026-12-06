@@ -99,6 +99,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/android-venv"
           source "$RUNNER_TEMP/android-venv/bin/activate"
           python -m pip install PySide6==6.11.3
+          python -m pip install -r "$(python -c 'from pathlib import Path; import PySide6; print(Path(PySide6.__file__).parent / "scripts" / "requirements-android.txt")')"
           mkdir -p "$RUNNER_TEMP/android-wheels" "$RUNNER_TEMP/mobile-probe/launchpad_desktop"
           cp android/probe/main.py android/probe/Main.qml "$RUNNER_TEMP/mobile-probe/"
           for module in __init__ project_profiles dashboard_metrics launchpad git_discovery; do

@@ -66,7 +66,7 @@ für Host-Smoke und APK-Build schließen, nicht als vorweggenommener PASS.
 
 | Nachweis | Stand |
 | --- | --- |
-| Qt-Wheels ARM64/x86_64 | ARM64-Download PASS; x86_64 und Build offen |
+| Qt-Wheels ARM64/x86_64 | ARM64/x86_64-Download PASS; APK-Build offen |
 | Gemeinsamer Core | Quellbefund, Probe implementiert |
 | Host-QML-Start / Regression | PASS (6 Tests, erster Run) |
 | Android APK / Emulator / Hardware | NOT_VERIFIED |
@@ -109,3 +109,16 @@ Run [47646519872](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs
 
 Quellen zur Build-Umgebung: https://github.com/android-actions/setup-android
 und https://doc.qt.io/qt-6.11/android.html.
+
+## CI-Evidenz: zweiter Lauf
+
+Run [47646998836](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47646998836), Head 15ac6d8202c6c0f678871ed787f57c83669930f6:
+
+- Host: 6/6 Regressionen, QML-Start, SQLite, TLS-Kontext, pip check PASS.
+- Echte öffentliche API-Abfragen über vorhandene Adapter: 2 Launchpad-PPAs
+  (hotzenplotz5), 8 GitHub-Repositories (octocat), beide PASS auf Linux.
+- Beide Android-Architekturen: SDK/JDK-Einrichtung und Wheel-Download PASS.
+- APK-Deployment FAIL vor Kompilierung: PySide6 meldet jinja2, pkginfo,
+  tqdm und packaging==24.1 als fehlend. Die mitgelieferte
+  scripts/requirements-android.txt wird jetzt im isolierten Build-venv
+  installiert. Desktop-Anforderungen bleiben unverändert.

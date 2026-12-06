@@ -113,12 +113,19 @@ jobs:
           test -d "$ANDROID_HOME/ndk/27.2.12479018"
           java -version
           sdkmanager --version
+          # Buildozer 1.5.0 still resolves the legacy SDK tools path.
+          if [ ! -x "$ANDROID_HOME/tools/bin/sdkmanager" ]; then
+            sdkmanager_path="$(command -v sdkmanager)"
+            mkdir -p "$ANDROID_HOME/tools/bin"
+            ln -s "$sdkmanager_path" "$ANDROID_HOME/tools/bin/sdkmanager"
+          fi
+          "$ANDROID_HOME/tools/bin/sdkmanager" --version
       - name: Build native ${{ matrix.abi }} evaluation APK
         shell: bash
         run: |
           source "$RUNNER_TEMP/android-venv/bin/activate"
           cd "$RUNNER_TEMP/mobile-probe"
-          pyside6-android-deploy --force --verbose --name "Launchpad Mobile Evaluation" \
+          pyside6-android-deploy --force --verbose --keep-deployment-files --name "Launchpad Mobile Evaluation" \
             --wheel-pyside "$RUNNER_TEMP/android-wheels/pyside6-6.11.3-6.11.3-cp311-cp311-android_${{ matrix.arch }}.whl" \
             --wheel-shiboken "$RUNNER_TEMP/android-wheels/shiboken6-6.11.3-6.11.3-cp311-cp311-android_${{ matrix.arch }}.whl" \
             --sdk-path "$ANDROID_HOME" --ndk-path "$ANDROID_HOME/ndk/27.2.12479018" \

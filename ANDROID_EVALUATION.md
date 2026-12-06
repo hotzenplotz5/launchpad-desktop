@@ -122,3 +122,21 @@ Run [47646998836](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs
   tqdm und packaging==24.1 als fehlend. Die mitgelieferte
   scripts/requirements-android.txt wird jetzt im isolierten Build-venv
   installiert. Desktop-Anforderungen bleiben unverändert.
+
+## CI-Evidenz: dritter Lauf
+
+Run [47647371988](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47647371988), Head 2bdbefcb9454b52ae01528250dceda2816a8b89d:
+
+- Host-Job mit allen bisherigen Prüfungen erfolgreich.
+- Qt-Deployment-Abhängigkeiten installiert; beide Architekturen erreichen
+  Buildozer 1.5.0 und python-for-android. SDK/NDK und Java erkannt.
+- APK FAIL: Buildozer erwartet den alten SDK-Pfad tools/bin/sdkmanager;
+  Google liefert das Werkzeug unter cmdline-tools/<version>/bin.
+  Kompatibilitätslink ausschließlich auf dem isolierten Runner, anschließend
+  Versionsprobe über den alten Pfad. Keine Änderung der SDK-Funktion oder
+  Desktop-Abhängigkeiten. NDK r27c gemäß Qt 6.11 bleibt gesetzt; das aktuelle
+  python-for-android develop empfiehlt r28c, dessen tatsächliche Eignung
+  für die Qt-Wheels noch offen ist. Deployment-Dateien für Diagnose erhalten.
+- Quellen: https://developer.android.com/tools/sdkmanager und
+  https://doc.qt.io/qt-6.11/android.html sowie
+  https://github.com/kivy/buildozer/issues/1503 .

@@ -14,10 +14,10 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Launchpad account PPAs / recipes / projects / repositories | Implemented | Host and device regression pending for this slice |
 | PPA source/binary lists, dashboard, details, architecture read | Implemented | Filter parity and device tests pending |
 | Exact source publication build and binary chain | Implemented | Device tests pending |
-| Recipe details/builds, project chain | Implemented | Edit/create/build request pending |
-| Git import details / associated recipes | Implemented | Create/request import pending |
-| Build details/logs; retry/cancel | Implemented | Device tests and recipe build request pending |
-| PPA create/edit/architecture/dependency changes | Missing | Reuse shared mutation adapters |
+| Recipe details/builds, project chain, edit/create/build request | Implemented | Device verification pending |
+| Git import details / associated recipes / create/request | Implemented | Device verification pending |
+| Build details/logs; retry/cancel | Implemented | Device tests pending |
+| PPA create/edit/architecture/dependency changes | Implemented | Native typed forms; device verification pending |
 | Package copy/compare/remove | Missing | Reuse shared mutation adapters |
 | Workflow dispatch/cancel/rerun failed jobs | Implemented | Device verification; mocked command routing only |
 | GitHub repository create/description/archive/restore; GitHub and Launchpad delete | Implemented | Shared permission/identity checks and multi-step deletion confirmation; device verification pending |

@@ -195,3 +195,5 @@
 - Mobile: confirmed Launchpad build retry/cancel and GitHub workflow/run commands through shared adapters.
 
 - Mobile: GitHub repository administration and multi-confirmation GitHub/Launchpad repository deletion via shared adapters.
+
+- Mobile: native PPA, architecture, dependency, recipe and Git import administration forms using existing authenticated adapters.

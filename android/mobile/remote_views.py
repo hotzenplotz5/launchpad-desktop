@@ -21,8 +21,7 @@ from launchpad_desktop.operations import list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
-from launchpad_desktop.ppa_admin import read_ppa
-from launchpad_desktop.ppa_build_config import read_architectures
+from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields
 
 
 @dataclass(frozen=True)
@@ -60,12 +59,14 @@ class CreateRow(DetailRow):
 
 
 def command_actor(command, row, lp_actor, github_actor):
-    if command in ("retry_build", "cancel_build") or (command == "delete_repo" and row.reviewed.provider == "launchpad"):
+    if isinstance(row, AdminRow) or command in ("retry_build", "cancel_build") or (command == "delete_repo" and row.reviewed.provider == "launchpad"):
         return lp_actor
     return github_actor
 
 
 def command_options(request, row, lp_actor="", github_actor=""):
+    if isinstance(row, AdminRow):
+        return admin_options(request, row, lp_actor)
     if isinstance(row, DeleteRow) and row.reviewed and row.reviewed.allowed:
         before = row.reviewed
         actor = github_actor if before.provider == "github" else lp_actor
@@ -92,6 +93,8 @@ def command_options(request, row, lp_actor="", github_actor=""):
 def execute_command(request, row, command, actor, ref, inputs, cancelled):
     if command not in command_options(request, row, actor, actor):
         raise ValueError("Invalid reviewed command")
+    if isinstance(row, AdminRow):
+        return execute_admin(request, row, command, actor, inputs, cancelled)
     if command in ("retry_build", "cancel_build"):
         result = change_build(actor, (row.reviewed, "retry" if command == "retry_build" else "cancel"), cancelled)
         return "Build: " + result.state
@@ -131,6 +134,9 @@ def read_page(request, cancelled):
     kind, value, view, offset = request.kind, request.value, request.view, request.offset
     if cancelled.is_set():
         raise Cancelled()
+    admin = admin_page(request, cancelled)
+    if admin is not None:
+        return admin
     if kind == "github_owner" and view == "repositories":
         if request.github_account and value.casefold() == request.github_account.casefold():
             return github_repositories(value, offset, cancelled, authenticated=True, include_shared=True)
@@ -168,16 +174,7 @@ def read_page(request, cancelled):
             return list_public_recipe_builds(value, offset, cancelled)
         if view == "project_overview":
             return project_overview(value, cancelled)
-        if view == "recipe_details":
-            info = read_recipe_details(request.lp_account, value, cancelled)
-            return details(info.name, (("Target", info.current_target), ("Daily", info.daily),
-                                       ("Recipe", info.text)))
     if kind == "repository":
-        if view == "import_details":
-            info = read_import(value, cancelled)
-            return details(info.name, (("Repository", info.repository), ("Source", info.source_url),
-                                       ("Review", info.review_status), ("Last success", info.last_success),
-                                       ("Branch", info.branch), ("Web", info.web_link)))
         if view == "repository_recipes":
             return repository_recipes((value, ""), offset, cancelled, account=request.lp_account)
     if kind == "build" and view == "build_details":
@@ -197,19 +194,6 @@ def read_page(request, cancelled):
             return dashboard(owner, ppa, offset, cancelled)
         if view == "binaries":
             return list_binary_publications(owner, ppa, offset, cancelled)
-        if view == "details":
-            info = read_ppa(owner, ppa, cancelled)
-            s = info.settings
-            return details(info.name, (("Name", s.displayname), ("Description", s.description),
-                                       ("Status", info.status), ("Publish", s.publish),
-                                       ("Build debug symbols", s.build_debug_symbols),
-                                       ("Publish debug symbols", s.publish_debug_symbols),
-                                       ("Processors", ", ".join(info.processors) if info.processors is not None else "Unavailable"),
-                                       ("Dependencies", str(info.dependencies) if info.dependencies is not None else "Unavailable")),
-                           "More dependencies available" if info.dependencies_more else "")
-        if view == "architectures":
-            info = read_architectures(owner, ppa, cancelled)
-            return details(info.name, (("Enabled architectures", ", ".join(info.enabled)),))
         if view in ("source_builds", "source_binaries") and request.source:
             return publication_chain(owner, (ppa, request.source, None),
                                      "Binär-Builds" if view == "source_builds" else "Binärpublikationen",
@@ -243,7 +227,8 @@ def child_requests(request, row):
     if row.recipe_link:
         return {v: Request("recipe", row.recipe_link, v) for v in ("recipe_details", "recipe_builds", "project_overview")}
     if row.project_name:
-        return {"repositories": Request("project", row.project_name, "repositories")}
+        return {"repositories": Request("project", row.project_name, "repositories"),
+                "import_create": Request("project", row.project_name, "import_create")}
     if row.repository_link:
         return {v: Request("repository", row.repository_link, v) for v in ("import_details", "repository_recipes", "delete_preview")}
     if view in ("builds", "dashboard", "recipe_builds", "source_builds", "build_details"):
@@ -427,6 +412,8 @@ class RemoteViews(QObject):
         row = self._command_row(index)
         if row is None or action not in command_options(self._request, row, *self._actors()):
             return ""
+        if isinstance(row, AdminRow):
+            return row.target
         if isinstance(row, DeleteRow):
             return row.reviewed.name
         if isinstance(row, CreateRow):
@@ -437,6 +424,12 @@ class RemoteViews(QObject):
             return row.reviewed.title + "\n" + row.reviewed.link + "\n" + row.reviewed.state
         return self._request.value + "\n" + row.cells[0] + " · ID " + str(row.action_id) + (
             " · attempt " + str(row.action_attempt) if row.action_attempt else "")
+
+    @Slot(int, str, int, result="QVariantList")
+    def commandFields(self, index, action, revision):
+        if not self.commandTarget(index, action, revision):
+            return []
+        return form_fields(self._command_row(index), action)
 
     @Slot(int, str, int, str, str, result=bool)
     def runCommand(self, index, action, revision, ref, inputs):
@@ -521,7 +514,7 @@ class RemoteViews(QObject):
     @Slot(str, str, str, result=bool)
     def open(self, kind, value, view):
         allowed = {"github_owner": ("repositories",), "github": ("branches", "workflows"),
-                   "project": ("repositories",), "ppa": ("packages", "builds", "dashboard", "binaries", "details", "architectures")}
+                   "project": ("repositories", "import_create"), "ppa": ("packages", "builds", "dashboard", "binaries", "details", "architectures")}
         if view not in allowed.get(kind, ()) or not any(
                 r["kind"] == kind and r["value"] == value for r in self.workspace.resources):
             return False
@@ -532,7 +525,7 @@ class RemoteViews(QObject):
 
     @Slot(str, result=bool)
     def openAccount(self, view):
-        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories"):
+        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories", "ppa_create", "recipe_create"):
             return False
         self._history.clear()
         self._submit(Request("account", self.workspace.account, view, lp_account=self.workspace.account))

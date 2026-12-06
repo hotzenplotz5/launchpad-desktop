@@ -1423,3 +1423,5 @@ See [ANDROID_PARITY.md](ANDROID_PARITY.md) for implemented paths and outstanding
 Mobile commands: reviewed Launchpad build retry/cancel and GitHub workflow dispatch, run cancel and failed-job rerun use the existing core with explicit target confirmation, identity checks and no automatic resend. CI tests route only mocked requests; real mutations are not part of acceptance.
 
 Mobile repository administration: GitHub creation, description, archive/restore and GitHub/Launchpad deletion preview and execution through existing core. Deletion retains consequence checkbox, exact full-name entry, second explicit confirmation, immutable ID check and readback. Only mocked regression tests, no live destructive test.
+
+Mobile native administration forms reuse reviewed PPA, architecture, dependency, recipe and Git import DTOs. Public PPA creation/edit, architecture/dependency changes, recipe create/edit/daily target/build request and public Git import create/request are implemented; form routing is tested without production mutations. Device validation remains open.

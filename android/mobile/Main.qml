@@ -15,6 +15,13 @@ ApplicationWindow {
     function backRemote() { search.text = ""; if (!remote.back()) page = remoteReturnPage }
     function actionTitle(action) {
         const labels = {
+            create_ppa: tr("Create public PPA", "Öffentliche PPA erstellen"), save_ppa: tr("Edit PPA", "PPA bearbeiten"),
+            save_architectures: tr("Edit architectures", "Architekturen bearbeiten"), add_dependency: tr("Add dependency", "Abhängigkeit hinzufügen"),
+            priority_dependency: tr("Change priority", "Priorität ändern"), remove_dependency: tr("Remove dependency", "Abhängigkeit entfernen"),
+            create_recipe: tr("Create recipe", "Rezept erstellen"), save_recipe_text: tr("Edit recipe text", "Rezepttext bearbeiten"),
+            save_recipe_settings: tr("Edit settings", "Einstellungen bearbeiten"), set_recipe_target: tr("Set daily target", "Daily-Ziel setzen"),
+            request_recipe_build: tr("Request build", "Build anfordern"), request_import: tr("Request import", "Import anfordern"),
+            import_create: tr("New Git import", "Neuer Git-Import"), create_import: tr("Create Git import", "Git-Import erstellen"),
             create_repo: tr("Create repository", "Repository erstellen"), edit_description: tr("Edit description", "Beschreibung bearbeiten"),
             archive_repo: tr("Archive repository", "Repository archivieren"), restore_repo: tr("Restore repository", "Repository reaktivieren"),
             delete_preview: tr("Review deletion", "Löschung prüfen"), delete_repo: tr("Delete repository", "Repository löschen"),
@@ -133,7 +140,9 @@ ApplicationWindow {
                     model: [{view: "archives", label: "PPAs"},
                             {view: "recipes", label: root.tr("Recipes", "Rezepte")},
                             {view: "owned_projects", label: root.tr("Owned projects", "Eigene Projekte")},
-                            {view: "personal_repositories", label: root.tr("Personal repositories", "Persönliche Repositories")}]
+                            {view: "personal_repositories", label: root.tr("Personal repositories", "Persönliche Repositories")},
+                            {view: "ppa_create", label: root.actionTitle("create_ppa")},
+                            {view: "recipe_create", label: root.actionTitle("create_recipe")}]
                     delegate: Button {
                         required property var modelData
                         Layout.fillWidth: true
@@ -345,6 +354,12 @@ ApplicationWindow {
                                 onClicked: root.openResource(modelData.kind, modelData.value,
                                     modelData.kind === "ppa" ? "packages" :
                                     modelData.kind === "github" ? "branches" : "repositories")
+                            }
+                            Button {
+                                Layout.fillWidth: true
+                                visible: modelData.kind === "project"
+                                text: root.actionTitle("import_create")
+                                onClicked: root.openResource(modelData.kind, modelData.value, "import_create")
                             }
                             Button {
                                 Layout.fillWidth: true
@@ -582,6 +597,13 @@ ApplicationWindow {
         property string action: ""
         property string targetText: ""
         property string initialDescription: ""
+        property var formFields: []
+        property var formValues: ({})
+        function setValue(key, value) {
+            let copy = Object.assign({}, formValues)
+            copy[key] = value
+            formValues = copy
+        }
         title: root.actionTitle(action)
         modal: true
         anchors.centerIn: parent
@@ -596,6 +618,10 @@ ApplicationWindow {
             initRepo.checked = false
             consequences.checked = false
             typedName.text = ""
+            formFields = remote.commandFields(rowIndex, action, revision)
+            let values = ({})
+            for (const f of formFields) values[f.key] = f.value
+            formValues = values
         }
         contentItem: ColumnLayout {
             Label {
@@ -655,6 +681,75 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 placeholderText: root.tr("Enter full repository name", "Vollständigen Repository-Namen eingeben")
             }
+            ScrollView {
+                visible: commandDialog.formFields.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(formBody.implicitHeight, root.height * 0.48)
+                contentWidth: availableWidth
+                ColumnLayout {
+                    id: formBody
+                    width: parent.width
+                    Repeater {
+                        model: commandDialog.formFields
+                        delegate: ColumnLayout {
+                            id: formItem
+                            required property var modelData
+                            property var spec: modelData
+                            Layout.fillWidth: true
+                            Label {
+                                visible: formItem.spec.kind !== "bool"
+                                Layout.fillWidth: true
+                                text: root.tr(formItem.spec.en, formItem.spec.de)
+                                wrapMode: Text.Wrap
+                            }
+                            TextField {
+                                visible: formItem.spec.kind === "text"
+                                Layout.fillWidth: true
+                                text: formItem.spec.value || ""
+                                onTextEdited: commandDialog.setValue(formItem.spec.key, text)
+                            }
+                            TextArea {
+                                visible: formItem.spec.kind === "multiline"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 100
+                                text: formItem.spec.value || ""
+                                wrapMode: TextEdit.WrapAnywhere
+                                onTextChanged: if (visible) commandDialog.setValue(formItem.spec.key, text)
+                            }
+                            CheckBox {
+                                visible: formItem.spec.kind === "bool"
+                                text: root.tr(formItem.spec.en, formItem.spec.de)
+                                checked: formItem.spec.value === true
+                                onToggled: commandDialog.setValue(formItem.spec.key, checked)
+                            }
+                            ComboBox {
+                                visible: formItem.spec.kind === "select"
+                                Layout.fillWidth: true
+                                model: formItem.spec.choices
+                                textRole: "label"
+                                valueRole: "value"
+                                currentIndex: formItem.spec.choices.findIndex(x => x.value === formItem.spec.value)
+                                onActivated: commandDialog.setValue(formItem.spec.key, currentValue)
+                            }
+                            Repeater {
+                                model: formItem.spec.kind === "multi" ? formItem.spec.choices : []
+                                delegate: CheckBox {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: modelData.label
+                                    checked: (formItem.spec.value || []).includes(modelData.value)
+                                    onToggled: {
+                                        let selected = (commandDialog.formValues[formItem.spec.key] || []).slice()
+                                        if (checked && !selected.includes(modelData.value)) selected.push(modelData.value)
+                                        if (!checked) selected = selected.filter(x => x !== modelData.value)
+                                        commandDialog.setValue(formItem.spec.key, selected)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Button {
                 Layout.fillWidth: true
                 text: root.tr("Confirm command", "Auftrag bestätigen")
@@ -673,7 +768,8 @@ ApplicationWindow {
                     }
                     const ref = commandDialog.action === "create_repo" ? repositoryName.text :
                                 commandDialog.action === "edit_description" ? descriptionField.text : workflowRef.text
-                    const inputs = commandDialog.action === "create_repo"
+                    const inputs = commandDialog.formFields.length > 0 ? JSON.stringify(commandDialog.formValues)
+                        : commandDialog.action === "create_repo"
                         ? JSON.stringify({description: descriptionField.text, private: privateRepo.checked, auto_init: initRepo.checked})
                         : workflowInputs.text
                     if (remote.runCommand(commandDialog.rowIndex, commandDialog.action, commandDialog.revision, ref, inputs))

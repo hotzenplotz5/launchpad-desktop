@@ -118,18 +118,34 @@ jobs:
       - name: Windows upgrade and automatic restart smoke test
         id: upgrade
         continue-on-error: true
+        timeout-minutes: 8
         env:
           GH_TOKEN: ${{ github.token }}
           SETUP_PATH: ${{ steps.package.outputs.installer }}
           EXPECTED_VERSION: ${{ steps.package.outputs.version }}
         run: |
           Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
-          python scripts/download_upgrade_baseline.py
+          Write-Host 'Downloading and verifying the older installer'
+          python -u scripts/download_upgrade_baseline.py
           if ($LASTEXITCODE -ne 0) { throw 'Baseline download failed' }
+          Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
           $baseline = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'lpd-upgrade-baseline.json') -Raw | ConvertFrom-Json
           $dir = Join-Path $env:RUNNER_TEMP 'Launchpad Desktop install test'
-          $old = Start-Process -FilePath $baseline.path -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=""$dir""") -PassThru -Wait
+          # Start from an actual older installation, not a downgrade over current files.
+          $uninstaller = Join-Path $dir 'unins000.exe'
+          if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {
+            Write-Host 'Removing the preceding clean-install smoke test installation'
+            $remove = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru
+            if (-not $remove.WaitForExit(60000)) { throw 'Smoke-test uninstall did not exit' }
+            if ($remove.ExitCode -ne 0) { throw "Smoke-test uninstall exit: $($remove.ExitCode)" }
+          }
+          if (Test-Path -LiteralPath (Join-Path $dir 'LaunchpadDesktop.exe')) { throw 'Previous smoke-test installation remains' }
+          Write-Host "Installing verified baseline $($baseline.version)"
+          $oldLog = Join-Path $env:RUNNER_TEMP 'lpd-baseline-install.log'
+          $old = Start-Process -FilePath $baseline.path -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=""$dir""", "/LOG=""$oldLog""") -PassThru
+          if (-not $old.WaitForExit(120000)) { throw 'Baseline setup did not exit' }
           if ($old.ExitCode -ne 0) { throw "Baseline setup exit: $($old.ExitCode)" }
+          Write-Host 'Starting baseline application'
           $app = Start-Process -FilePath (Join-Path $dir 'LaunchpadDesktop.exe') -PassThru
           try {
             if ($app.WaitForExit(8000)) { throw "Baseline app exited: $($app.ExitCode)" }
@@ -141,7 +157,12 @@ jobs:
               if (-not $app.WaitForExit(5000)) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
             }
           }
-          $setup = Start-Process -FilePath $env:SETUP_PATH -ArgumentList @('/SILENT', '/NORESTART', '/LPDUPDATE=1', "/DIR=""$dir""") -PassThru
+          # Synthetic profile marker in the actual per-user QSettings namespace.
+          python -c "from PySide6.QtCore import QSettings; s=QSettings('LaunchpadDesktop','Launchpad Desktop'); s.setValue('ci_upgrade_marker', 'preserve-me'); s.sync(); assert s.value('ci_upgrade_marker') == 'preserve-me'"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not prepare settings preservation check' }
+          Write-Host 'Installing current version in update mode'
+          $upgradeLog = Join-Path $env:RUNNER_TEMP 'lpd-upgrade-install.log'
+          $setup = Start-Process -FilePath $env:SETUP_PATH -ArgumentList @('/SILENT', '/NORESTART', '/LPDUPDATE=1', "/DIR=""$dir""", "/LOG=""$upgradeLog""") -PassThru
           if (-not $setup.WaitForExit(120000)) { throw 'Upgrade setup did not exit' }
           if ($setup.ExitCode -ne 0) { throw "Upgrade setup exit: $($setup.ExitCode)" }
           $expected = "Launchpad Desktop $env:EXPECTED_VERSION"
@@ -153,7 +174,9 @@ jobs:
             }
             if (-not $restarted) { throw "Installer did not restart $expected" }
             "Verified upgrade: $($baseline.version) -> $env:EXPECTED_VERSION; automatic restart: $expected" >> $env:GITHUB_STEP_SUMMARY
-            Write-Host "Verified upgrade: $($baseline.version) -> $env:EXPECTED_VERSION; automatic restart: $expected"
+            python -c "from PySide6.QtCore import QSettings; s=QSettings('LaunchpadDesktop','Launchpad Desktop'); assert s.value('ci_upgrade_marker') == 'preserve-me'; s.remove('ci_upgrade_marker'); s.sync()"
+            if ($LASTEXITCODE -ne 0) { throw 'Profile marker was not preserved' }
+            Write-Host "Verified upgrade: $($baseline.version) -> $env:EXPECTED_VERSION; automatic restart: $expected; profile marker preserved"
           } finally {
             if ($restarted -and -not $restarted.HasExited) {
               [void]$restarted.CloseMainWindow()

@@ -24,6 +24,7 @@ def main():
         if (run.get("workflow_id") != WORKFLOW_ID or run.get("status") != "completed"
                 or run.get("conclusion") != "success"):
             continue
+        print(f"Downloading baseline {candidate.version}, run {candidate.run_id}", flush=True)
         # Only the credential source differs on CI; HTTP and verification are real.
         with patch.object(update_download, "_github_token", return_value=token):
             installer = update_download.download_update("ci", "0.0.0", candidate, cancel,

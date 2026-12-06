@@ -1,7 +1,7 @@
 # Launchpad Mobile – LPD.AND.0
 
 Stand: 2026-12-06. Ausgangspunkt main 1db2e57211e8e9d54ba72cdc9d56ba44f07f3baf (Desktop 0.1.66).
-Status: IN_PROGRESS, keine Android-Laufzeitabnahme.
+Status: AND.0/AND.2 technischer lesender Nachweis PASS; Hardware, Authentifizierung und Produktabnahme offen.
 
 ## Befund und Entscheidung
 
@@ -70,11 +70,11 @@ für Host-Smoke und APK-Build schließen, nicht als vorweggenommener PASS.
 | Gemeinsamer Core | Quellbefund, Probe implementiert |
 | Host-QML-Start / Regression | PASS (6 Tests, erster Run) |
 | Android APK | PASS (beide ABIs, Run 47648619862) |
-| Android Emulator | QML/Core/SQLite/TLS-Kontext PASS (Run 47650023055); Netz offen |
+| Android Emulator | PASS (Run 47658354577, API 35 x86_64) |
 | Android Hardware | NOT_VERIFIED |
 | Android SQLite / TLS-Kontext | PASS (Run 47650023055) |
 | Android Launchpad HTTPS | PASS, 2 PPAs (Run 47654497386) |
-| Android GitHub HTTPS | FAIL, TLS verify_code=20 (Run 47654497386) |
+| Android GitHub HTTPS | PASS, 8 Repositories (Run 47658354577) |
 | Android OAuth / Keystore | NOT_VERIFIED |
 
 ## Quellen
@@ -238,3 +238,18 @@ Run [47656025594](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs
   src/emulator-manager.ts geprüft). Größeres Boot-Zeitbudget; die echten
   App-/API-Marker bleiben unverändert erforderlich, kein continue-on-error
   für die Laufzeitabnahme. Keine Änderung des Anwendungscodes.
+
+## CI-Evidenz: zehnter Lauf – technischer Nachweis PASS
+
+Run [47658354577](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47658354577), Head f22f4072642709894d1fcc1eb94318b3b0578b21:
+
+- Alle vier Jobs abgeschlossen, success; KVM verfügbar, Emulator API 35 gebootet.
+- APK-Installation success. Logmarker: LPD_AND_QML_START_OK,
+  LPD_AND_CORE_SQLITE_TLS_OK, LPD_AND_GITHUB_READ_OK count=8,
+  LPD_AND_LAUNCHPAD_READ_OK count=2. App-Prozess weiterhin vorhanden.
+  am start -W meldete zunächst timeout; die späteren realen Marker und
+  Prozessprüfung belegen erfolgreichen Start.
+- ARM64-Artefakt 15992070905, x86_64-Artefakt 15991995793, private Debug-APKs.
+- Technische Evaluation und lesender APK/Emulator-Slice abgeschlossen;
+  keine Aussage zu ARM64-Hardware, OAuth/Keystore oder produktiver UI.
+- Gemeinsamer Core wird in den nächsten Phasen ohne Kopie weiter genutzt.

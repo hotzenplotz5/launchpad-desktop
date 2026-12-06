@@ -1340,9 +1340,9 @@ ohne Server. Desktop Windows/Ubuntu und bestehende CI bleiben erhalten.
 
 | Phase | Ziel | Status |
 | --- | --- | --- |
-| LPD.AND.0 | Technische Evaluation, Android-Probe, Abhängigkeiten | IN_PROGRESS |
-| LPD.AND.1 | Gemeinsamer Core und Plattformgrenzen | PLANNED |
-| LPD.AND.2 | ARM64-Test-APK, Emulator-Start, lesende Live-API | PLANNED |
+| LPD.AND.0 | Technische Evaluation, Android-Probe, Abhängigkeiten | DONE (lesender technischer Nachweis) |
+| LPD.AND.1 | Gemeinsamer Core und Plattformgrenzen | IN_PROGRESS |
+| LPD.AND.2 | ARM64-Test-APK, Emulator-Start, lesende Live-API | DONE (CI, Hardware offen) |
 | LPD.AND.3 | Projektkacheln, responsive QML, Bottom-Navigation | PLANNED |
 | LPD.AND.4 | GitHub, Launchpad OAuth, Keystore, Login-Persistenz | PLANNED |
 | LPD.AND.5 | PPA/Pakete/Rezepte/Builds/Git/Actions/Assistent/Repository-Verwaltung | PLANNED |
@@ -1355,3 +1355,9 @@ Smartphone/Tablet, Android-Zurück-Navigation. Repository-Löschung mit
 bestehenden mehrfachen Bestätigungen; keine produktiven Testmutationen.
 Keine neue Freigabesperre. Der diagnostische APK-Build ist keine
 Produktabnahme; Android-Python 3.11 separat vom Desktop evaluieren.
+
+2026-12-06: Run 47658354577, Head f22f4072642709894d1fcc1eb94318b3b0578b21: alle vier Jobs PASS,
+nativer x86_64-Emulatorstart, gemeinsamer Core, SQLite und echte öffentliche
+GitHub-/Launchpad-Reads (8 Repositories, 2 PPAs); ARM64-APK gebaut,
+Hardwaretest nicht erfolgt. Zehn Host-Regressionen PASS. Authentifizierung,
+Keystore, produktive mobile UI und Release bleiben eigene offene Phasen.

@@ -829,5 +829,13 @@ Die Desktop-Composition, PyInstaller und Windows-/Linux-Workflows bleiben
 unverändert. Erst konkrete Android-Kompatibilitätsprobleme lösen.
 Qt 6.11.3 Target-Wheels verwenden CPython 3.11; Desktop 3.14.5 bleibt.
 Die isolierte Diagnose-App nutzt unveränderte Core-Module aus dem Checkout.
-Die Android-Toolchain und launchpadlib-Target-Abhängigkeiten sind noch
-nicht abgenommen. Details und Nachweise: [ANDROID_EVALUATION.md](ANDROID_EVALUATION.md).
+Android-Toolchain, launchpadlib-Target-Bündelung und lesende HTTPS-
+Kommunikation wurden in Run 47658354577 unter Android API 35 (x86_64)
+bestätigt. ARM64-Build erfolgreich, Hardware und OAuth/Keystore offen.
+Expliziter verifizierter SSLContext für urllib, gebündelte CA-Datei und
+Android-System-CAs, app-privater Cache; keine API-Duplikation. Details und Nachweise: [ANDROID_EVALUATION.md](ANDROID_EVALUATION.md).
+
+Der nächste mobile Composition-Root nutzt project_profiles als einzigen
+Owner der lokalen Profilvalidierung, Speicherung und Ressourcenidentität.
+Ein lokal gewählter Workspace-Account ist keine bestätigte Remote-Identität;
+keine Login- oder Schreibberechtigung daraus ableiten.

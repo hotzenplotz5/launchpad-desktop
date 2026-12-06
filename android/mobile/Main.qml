@@ -15,6 +15,12 @@ ApplicationWindow {
     function backRemote() { search.text = ""; if (!remote.back()) page = remoteReturnPage }
     function actionTitle(action) {
         const labels = {
+            inspect_project: tr("Inspect project chain", "Projektkette prüfen"),
+            assistant_repository: tr("Create GitHub repository", "GitHub-Repository erstellen"),
+            assistant_project: tr("Register Launchpad project", "Launchpad-Projekt registrieren"),
+            assistant_import: tr("Create Git import", "Git-Import erstellen"),
+            assistant_recipe: tr("Create recipe", "Rezept erstellen"),
+            assistant_build: tr("Request build", "Build anfordern"),
             copy_review: tr("Copy or compare source", "Quelle kopieren oder vergleichen"),
             copy_package: tr("Submit package copy", "Kopierauftrag senden"), compare_copy: tr("Compare publications", "Publikationen vergleichen"),
             remove_source: tr("Remove source publication", "Quellpublikation entfernen"), check_copy: tr("Check copy status", "Kopierstatus prüfen"),
@@ -146,7 +152,8 @@ ApplicationWindow {
                             {view: "personal_repositories", label: root.tr("Personal repositories", "Persönliche Repositories")},
                             {view: "ppa_create", label: root.actionTitle("create_ppa")},
                             {view: "recipe_create", label: root.actionTitle("create_recipe")},
-                            {view: "copy_history", label: root.tr("Copy history", "Kopierhistorie")}]
+                            {view: "copy_history", label: root.tr("Copy history", "Kopierhistorie")},
+                            {view: "project_assistant", label: root.tr("Project assistant", "Projektassistent")}]
                     delegate: Button {
                         required property var modelData
                         Layout.fillWidth: true

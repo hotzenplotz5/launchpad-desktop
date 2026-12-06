@@ -21,7 +21,7 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Package copy/compare/remove, persistent copy status | Implemented | Batch selection, complete comparison details and device verification pending |
 | Workflow dispatch/cancel/rerun failed jobs | Implemented | Device verification; mocked command routing only |
 | GitHub repository create/description/archive/restore; GitHub and Launchpad delete | Implemented | Shared permission/identity checks and multi-step deletion confirmation; device verification pending |
-| Project assistant | Missing | Port existing shared workflows |
+| Project assistant: inspect, repository/project/import/recipe/build steps | Implemented | Full guided-device flow and template options pending |
 | Persistent theme and full localization | Partial | Complete translated labels and appearance |
 | Pull to refresh, optimized large lists | Partial | Refresh button and paging exist; gesture and virtualization pending |
 | Background notifications, updates, lifecycle | Missing | Android implementation and tests |

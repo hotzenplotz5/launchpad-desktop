@@ -12,6 +12,7 @@ from launchpad_desktop.recipe_admin import (
 from launchpad_desktop.operations import (save_recipe_text, request_recipe_build, read_choices, CopyRequest,
                                           compare_publications, check_copy, remove_publication)
 from launchpad_desktop.copy_workflow import submit_copy
+from launchpad_desktop.project_assistant import ProjectPlan, inspect_project, recipe_template, execute_project_step
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,13 @@ class CopyReview:
     choices: object
 
 
+@dataclass(frozen=True)
+class ProjectReview:
+    plan: ProjectPlan
+    status: object
+    account: str
+
+
 def copy_summary(result):
     return (result.request.name + " " + result.request.version + " · " + result.state
             + " · " + result.request.target + "/" + result.request.to_series
@@ -54,6 +62,28 @@ def row(name, value, reviewed=None, commands=(), target="", dependency=None):
 
 def admin_page(request, cancelled, cache=None):
     kind, view, value = request.kind, request.view, request.value
+    if kind == "account" and view == "project_assistant":
+        return page(value + " · Project assistant", [row("Project chain", value, commands=("inspect_project",), target=value)],
+                    "Inspect first; every creation/build step requires explicit confirmation.")
+    if kind == "assistant" and request.plan:
+        plan = request.plan
+        status = inspect_project(value, plan, cancelled)
+        review = ProjectReview(plan, status, value)
+        github_cmd = () if status.github_exists else ("assistant_repository",)
+        project_cmd = ("assistant_project",) if status.project == "Nicht vorhanden" else ()
+        import_cmd = ("assistant_import",) if status.github_public and status.project_exists and status.imported == "Nicht vorhanden" else ()
+        recipe_cmd = ("assistant_recipe",) if status.github_public and status.import_matches and status.recipe == "Nicht vorhanden" and status.options else ()
+        build_cmd = ("assistant_build",) if status.github_public and status.recipe_matches and status.options else ()
+        target = plan.full_name + "\n" + plan.path(value) + "\n" + plan.recipe_name
+        rows = [row("GitHub", status.github, review, github_cmd, target),
+                row("Launchpad project", status.project, review, project_cmd, target),
+                row("Git import", status.imported, review, import_cmd, target),
+                row("Recipe", status.recipe, review, recipe_cmd, target),
+                row("Build", status.recipe_target or "—", review, build_cmd, target)]
+        if status.options_error:
+            rows.append(row("Options", status.options_error))
+        return page(plan.full_name + " · Project assistant", rows,
+                    "No automatic chain execution. Refresh rechecks observed identities.")
     if kind == "account" and view == "copy_history":
         if cache is None:
             return page("Copy history", [], "Local history unavailable")
@@ -124,17 +154,20 @@ def admin_page(request, cancelled, cache=None):
     return None
 
 
-def admin_options(request, row, actor):
+def admin_options(request, row, actor, github_actor=""):
     if not isinstance(row, AdminRow):
         return []
-    public = ["compare_copy"] if "compare_copy" in row.commands else []
+    public = [c for c in ("compare_copy", "inspect_project") if c in row.commands]
+    if ("assistant_repository" in row.commands and github_actor
+            and github_actor.casefold() == row.reviewed.plan.github_owner.casefold()):
+        public.append("assistant_repository")
     if not actor or actor != request.lp_account:
         return public
     if request.kind == "ppa" and request.value.split("/", 1)[0] != actor:
         return public
     if request.kind == "account" and request.value != actor:
         return public
-    return list(row.commands)
+    return list(dict.fromkeys(public + [c for c in row.commands if c != "assistant_repository"]))
 
 
 def field(key, en, de, kind="text", value="", choices=()):
@@ -150,6 +183,30 @@ def form_fields(row, command):
     if not isinstance(row, AdminRow):
         return []
     b = row.reviewed
+    if command == "inspect_project":
+        return [field("owner", "GitHub owner", "GitHub-Eigentümer"),
+                field("repository", "Repository", "Repository"),
+                field("project", "Launchpad project", "Launchpad-Projekt"),
+                field("import_name", "Git import name", "Git-Importname"),
+                field("recipe", "Recipe name", "Rezeptname")]
+    if command == "assistant_repository":
+        return [field("description", "Description", "Beschreibung", "multiline"),
+                field("private", "Private (not suitable for anonymous import)", "Privat (kein anonymer Import)", "bool", False),
+                field("auto_init", "Initialize with README", "Mit README initialisieren", "bool", True)]
+    if command == "assistant_project":
+        return [field("title", "Project title", "Projekttitel", value=b.plan.project),
+                field("summary", "Public summary", "Öffentliche Kurzbeschreibung"),
+                field("description", "Description", "Beschreibung", "multiline")]
+    if command == "assistant_recipe":
+        text = recipe_template(b.account, b.plan, b.status.default_branch)
+        return [field("text", "Recipe text", "Rezepttext", "multiline", text),
+                field("description", "Description", "Beschreibung", "multiline"),
+                field("daily", "Daily builds", "Daily-Builds", "bool", False),
+                field("archive", "Daily target", "Daily-Ziel", "select", "", [("", "No target / Kein Ziel"), *options(b.status.options.archives)]),
+                field("series", "Ubuntu series", "Ubuntu-Serien", "multi", [], options(b.status.options.series))]
+    if command == "assistant_build":
+        return [field("archive", "Build target", "Build-Ziel", "select", "", options(b.status.options.archives, True)),
+                field("series", "Ubuntu series", "Ubuntu-Serie", "select", "", options(b.status.options.series, True))]
     if command in ("copy_package", "compare_copy"):
         archives = [(v, v) for v in b.choices.archives if v != b.ppa]
         series = [(v, v) for v in dict.fromkeys((b.source.series, *b.choices.series))]
@@ -230,11 +287,35 @@ def validated_fields(row, command, inputs):
     return values
 
 
+def assistant_plan(row, inputs):
+    v = validated_fields(row, "inspect_project", inputs)
+    return ProjectPlan(v["owner"].strip(), v["repository"].strip(), v["project"].strip(),
+                       v["import_name"].strip(), v["recipe"].strip())
+
+
 def execute_admin(request, row, command, actor, inputs, cancelled, cache=None):
-    if command not in admin_options(request, row, actor):
+    if command not in admin_options(request, row, actor, actor):
         raise ValueError("Invalid reviewed administration command")
     v = validated_fields(row, command, inputs)
     b = row.reviewed
+    if command.startswith("assistant_"):
+        step = command.removeprefix("assistant_")
+        if step == "repository":
+            payload = (v["description"], v["private"], v["auto_init"])
+        elif step == "project":
+            payload = (v["title"], v["summary"], v["description"])
+        elif step == "import":
+            payload = None
+        elif step == "recipe":
+            if not v["text"].strip():
+                raise ValueError("Recipe text required")
+            payload = CreateRecipe(b.plan.recipe_name, v["text"], v["archive"],
+                                   RecipeSettings(v["description"], v["daily"], tuple(sorted(set(v["series"])))))
+        elif step == "build":
+            payload = (v["archive"], v["series"])
+        else:
+            raise ValueError("Unknown assistant step")
+        return execute_project_step(b.account, (b.plan, step, payload), cancelled)
     if command in ("copy_package", "compare_copy"):
         source = b.source
         copy = CopyRequest(b.ppa, v["archive"], source.name, source.version, source.series,

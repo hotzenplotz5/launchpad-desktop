@@ -22,7 +22,8 @@ from launchpad_desktop.operations import list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
-from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields
+from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan
+from launchpad_desktop.project_assistant import ProjectPlan
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class Request:
     lp_account: str = ""
     build_kind: str = ""
     source: SourcePublication | None = None
+    plan: ProjectPlan | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,8 @@ class CreateRow(DetailRow):
 
 
 def command_actor(command, row, lp_actor, github_actor):
+    if command == "assistant_repository":
+        return github_actor
     if command == "compare_copy":
         return row.reviewed.owner
     if isinstance(row, AdminRow) or command in ("retry_build", "cancel_build") or (command == "delete_repo" and row.reviewed.provider == "launchpad"):
@@ -69,7 +73,7 @@ def command_actor(command, row, lp_actor, github_actor):
 
 def command_options(request, row, lp_actor="", github_actor=""):
     if isinstance(row, AdminRow):
-        return admin_options(request, row, lp_actor)
+        return admin_options(request, row, lp_actor, github_actor)
     if isinstance(row, DeleteRow) and row.reviewed and row.reviewed.allowed:
         before = row.reviewed
         actor = github_actor if before.provider == "github" else lp_actor
@@ -452,6 +456,17 @@ class RemoteViews(QObject):
                 self.changed.emit()
                 return False
         row = self._command_row(index)
+        if action == "inspect_project":
+            try:
+                plan = assistant_plan(row, inputs)
+            except (ValueError, TypeError):
+                self._command_message = "Invalid project plan / Ungültiger Projektplan"
+                self.changed.emit()
+                return False
+            self._history.append(self._request)
+            self._submit(Request("assistant", self.workspace.account, "inspect",
+                                 lp_account=self.workspace.account, plan=plan))
+            return True
         if action == "delete_repo" and (ref != row.reviewed.name or inputs != "confirmed"):
             return False
         lp_actor, github_actor = self._actors()
@@ -531,7 +546,7 @@ class RemoteViews(QObject):
 
     @Slot(str, result=bool)
     def openAccount(self, view):
-        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories", "ppa_create", "recipe_create", "copy_history"):
+        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories", "ppa_create", "recipe_create", "copy_history", "project_assistant"):
             return False
         self._history.clear()
         self._submit(Request("account", self.workspace.account, view, lp_account=self.workspace.account))

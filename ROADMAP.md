@@ -1315,3 +1315,5 @@ Windows-Upgrade-CI: Mehrere Läufe blieben nach erfolgreichem installiertem Star
 ### LPD.8.0c–f – Projektorientierter Arbeitsbereich und Repository-Verwaltung
 
 Maintainer-Auftrag: Dashboard-Kacheln mit frei konfigurierbaren Projekten (z. B. VDR-Suite, yaVDR), kontenübergreifenden Ressourcenzuordnungen und Repository-Löschung mit mehrfacher expliziter Bestätigung. 0.1.58: lokale kontobezogene Profile, Logos, direkte Branch-/Actions-, Launchpad-Projekt- und öffentliche PPA-Dashboard-Einstiege; kein automatischer Kontowechsel oder Vollscan. Noch offen: vollständige projektweite Ansichtsfilter, kollaborative GitHub-Liste, Sortierung und Live-Abnahme. Löschung separat evaluieren; keine produktive Testlöschung.
+
+0.1.59 (LPD.8.0f): Repository-Löschung über dokumentierte GitHub DELETE/204 bzw. Launchpad devel git_repository DELETE, canBeDeleted und lp_delete. Vorschau, Namenseingabe, Checkbox, endgültige Bestätigung; Remote-Identität vor Ausführung erneut prüfen. Keine echten Ressourcen gelöscht; Vertragstests/CI, Live-Abnahme offen. Archivierung separat offen.

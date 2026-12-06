@@ -105,6 +105,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode in ("ppa_save", "ppa_create"):
             from .ppa_admin import save_ppa, create_ppa
             data = (save_ppa if mode == "ppa_save" else create_ppa)(account, target, cancelled)
+        elif mode in ("repository_delete_preview", "repository_delete"):
+            from .repository_delete import preview_repository, delete_repository
+            data = (preview_repository if mode == "repository_delete_preview" else delete_repository)(account, target, cancelled)
         elif mode == "project_assistant_inspect":
             from .project_assistant import inspect_project
             data = inspect_project(account, target, cancelled)
@@ -251,6 +254,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "request_import": "import_requested", "create_import": "import_created",
                     "github_connect": "github_connected", "github_disconnect": "github_disconnected",
                     "github_description": "github_description_saved", "github_create": "github_repository_created",
+                    "repository_delete_preview": "repository_delete_preview", "repository_delete": "repository_deleted",
                     "github_job_log": "github_job_log", "github_job_log_export": "github_job_log_exported",
                     "github_dispatch": "github_action_accepted",
                     "github_run_command": "github_action_accepted",

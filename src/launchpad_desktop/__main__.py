@@ -540,6 +540,9 @@ class MainWindow(QMainWindow):
         self.github_edit = QPushButton(tr("Beschreibung bearbeiten"))
         self.github_edit.clicked.connect(self.edit_github_description)
         secondary_actions.addWidget(self.github_edit)
+        self.repository_delete = QPushButton(tr("Repository löschen …"))
+        self.repository_delete.clicked.connect(self.open_repository_delete)
+        secondary_actions.addWidget(self.repository_delete)
         self.github_create = QPushButton(tr("Repository erstellen"))
         self.github_create.clicked.connect(self.new_github_repository)
         secondary_actions.addWidget(self.github_create)
@@ -897,6 +900,7 @@ class MainWindow(QMainWindow):
         self.actions_log.setVisible(actions and action_kind == "jobs")
         self.github_edit.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.github_create.setVisible(mode in ("github_repositories", "github_private_repositories"))
+        self.repository_delete.setVisible(mode in ("github_repositories", "github_private_repositories", "git_repositories", "personal_repositories"))
         if not git:
             for row in range(self.sources.rowCount()):
                 self.sources.setRowHidden(row, False)
@@ -1010,7 +1014,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -1929,6 +1933,57 @@ class MainWindow(QMainWindow):
         self.request_detail("git_repositories", project, 0)
 
     @Slot()
+    def open_repository_delete(self):
+        if self.write_in_progress():
+            return
+        row = self.selected_detail()
+        if row is None:
+            self.status.setText("Bitte ein Repository auswählen.")
+            return
+        if row.github_name:
+            owner = self.github_connection.owner()
+            if not owner:
+                self.status.setText("Bitte zuerst GitHub verbinden.")
+                return
+            self.enqueue_detail("repository_delete_preview", ("github", owner, row.github_name))
+        elif row.repository_link and self.authenticated:
+            self.enqueue_detail("repository_delete_preview", ("launchpad", self.active_account, row.repository_link))
+        else:
+            self.status.setText("Zum Löschen bitte zuerst Launchpad anmelden und ein Repository auswählen.")
+
+    def confirm_repository_delete(self, before):
+        if not before.allowed:
+            QMessageBox.information(self, "Repository löschen", "Löschung laut API derzeit nicht möglich. Berechtigungen oder Repository-Zustand prüfen.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Repository löschen")
+        layout = QVBoxLayout(dialog)
+        warning = QLabel(before.provider + " · " + before.name + "\n" + before.warning)
+        warning.setTextFormat(Qt.TextFormat.PlainText)
+        warning.setWordWrap(True)
+        layout.addWidget(warning)
+        check = QCheckBox("Ich habe die Konsequenzen verstanden.")
+        layout.addWidget(check)
+        layout.addWidget(QLabel("Vollständigen Repository-Namen eingeben:"))
+        name = QLineEdit()
+        layout.addWidget(name)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        delete = buttons.addButton("Repository löschen", QDialogButtonBox.ButtonRole.DestructiveRole)
+        def update():
+            delete.setEnabled(check.isChecked() and name.text() == before.name)
+        check.toggled.connect(update)
+        name.textChanged.connect(update)
+        delete.clicked.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        update()
+        if dialog.exec() == QDialog.DialogCode.Accepted and QMessageBox.warning(self, "Endgültig löschen?",
+                before.provider + " · " + before.name + "\nDieses Repository jetzt tatsächlich löschen?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+            self.enqueue_detail("repository_delete", before)
+
+    @Slot()
     def open_repository_recipes(self):
         self._open_repository_recipes(edit=False)
 
@@ -2582,6 +2637,17 @@ class MainWindow(QMainWindow):
                 self.status.setText(str(data))
             else:
                 self.auth_label.setToolTip(str(data))
+            return
+        if kind == "repository_delete_preview":
+            self.confirm_repository_delete(data)
+            return
+        if kind == "repository_deleted":
+            self.status.setText("Löschung bestätigt: " + data.name + " · Liste aktualisieren.")
+            QMessageBox.information(self, "Repository gelöscht", self.status.text())
+            # Keep local project bookmarks explicit; do not delete other resources.
+            if self.detail_query:
+                self.pending = (self.generation, self.active_account, self.detail_query[1],
+                                self.detail_offset, self.detail_query[0], *self.detail_query[2:])
             return
         if kind == "github_description_saved":
             full_name, description = data

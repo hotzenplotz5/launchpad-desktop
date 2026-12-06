@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.59
+
+- Repository-Löschung für GitHub und Launchpad mit authentifizierter Vorschau, Checkbox, exakter Namenseingabe und abschließender Bestätigung; Identität vor DELETE erneut prüfen, keine automatische Wiederholung oder clientseitige Kaskade.
+
 ## 0.1.58
 
 - Dashboard-Projektkacheln mit frei wählbarem Namen, Logo und expliziten GitHub-Repositories, Launchpad-Projekten sowie PPAs unterschiedlicher Eigentümer. Direkte native Ressourceneinstiege ohne Kontowechsel.

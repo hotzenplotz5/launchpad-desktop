@@ -11,7 +11,7 @@ activity="$(adb shell cmd package resolve-activity --brief -a android.intent.act
 [[ "$activity" == "$package/"* ]]
 adb logcat -c
 logs="$(mktemp)"
-adb logcat -v brief > "$logs" &
+adb logcat -b main -b system -b crash -v brief > "$logs" &
 log_pid=$!
 trap 'kill "$log_pid" 2>/dev/null || true; rm -f "$logs"' EXIT
 adb shell am start -W -n "$activity"
@@ -25,5 +25,9 @@ for ((i=0;i<180;i++)); do
     if grep -Eq 'LPD_AND_MOBILE_(INIT_FAILED|KEYSTORE_FAILED)' "$logs"; then break; fi
     sleep 2
 done
-grep -E 'LPD_AND_MOBILE_|QQmlApplicationEngine|module .* is not installed|FATAL EXCEPTION|ModuleNotFoundError|ImportError|UnsatisfiedLinkError|Traceback' "$logs" | tail -n 60 || true
+echo "Android startup markers not observed; collect bounded emulator-only diagnostics"
+adb shell pidof "$package" || true
+adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity|$package" | tail -n 12 || true
+adb logcat -d -b main -b system -b crash -v brief >> "$logs" || true
+grep -Ei 'LPD_AND_MOBILE_|QQmlApplicationEngine|module .* is not installed|FATAL EXCEPTION|ModuleNotFoundError|ImportError|UnsatisfiedLinkError|Traceback|PythonActivity|python-for-android|qt\.core|QtActivity|linker.*(error|cannot)|ANR in org\.launchpadmobile' "$logs" | tail -n 100 || true
 exit 1

@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.30 – Eigenständiges App-Icon und erweiterte Release-Roadmap.
+Aktueller Entwicklungsstand: 0.1.31 – Automatischer Anmeldestatus bei Ansichtswechseln.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -455,6 +455,15 @@ gesondert bewerten.
 Die Roadmap umfasst jetzt Deutsch/Englisch, native Linux-Version,
 praktische Schreiboperations-Abnahme, Updates, echte Screenshots,
 Video-Demo und Community-Vorstellung.
+
+## Automatischer Anmeldestatus (0.1.31)
+
+Kontoaufträge werden unabhängig von Ansichtsaufträgen vorgemerkt.
+Ein bestätigtes OAuth-Ergebnis desselben aktiven Kontos wird auch nach
+Ansichtswechsel angezeigt. Explizites Abbrechen und Kontowechsel
+verwerfen alte Ergebnisse. Fünf neue Qt-Regressionsfälle; CI und erneuter
+Live-OAuth noch offen. Update-Hinweise und expliziter Installer-Download
+sind in LPD.8d konkretisiert, noch nicht implementiert.
 
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

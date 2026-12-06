@@ -944,6 +944,21 @@ getestet, inklusive OAuth, Cache, UI und Deinstallation.
 Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 (2026-12-06), zusätzlich zur bisherigen Gesamt-Abnahme:
 
+### LPD.8.0 – Aktuelle Bedienungsfehler (Vorrang vor neuen Funktionen)
+
+- [x] 0.1.31: Kontoaufträge unabhängig von Ansichtswechseln vormerken;
+  bestätigte OAuth-Ergebnisse für dasselbe aktive Konto direkt anzeigen,
+  ohne manuellen Refresh. Expliziter Abbruch und Kontowechsel bleiben
+  wirksam. Ursache: vorher konnte Navigation laufende/queued Login-
+  Aufträge abbrechen oder deren Ergebnis über die View-Generation
+  verwerfen. Maintainer meldete am 2026-12-06 Anmeldung erst nach
+  Aktualisieren sichtbar. Diese Fehlerklasse ist im Code belegt;
+  exakte Ursache dieses einzelnen Live-Falls noch nicht nachgewiesen.
+- [ ] Fünf neue Qt-Regressionsfälle (Navigation, Warteschlange, Abbruch,
+  Kontowechsel, Refresh während Login) im Windows-CI und erneuten
+  realen Browser-OAuth auf dem Laptop abnehmen. Kein neuer API-Aufruf
+  oder Token-Speicher; bestehende öffentliche Ansichten bleiben erhalten.
+
 ### LPD.8a – Deutsch und Englisch
 
 - [ ] UI-Texte, Dialoge, Menüs, Tooltips, Benachrichtigungen und
@@ -978,12 +993,25 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 
 ### LPD.8d – Update-Funktion und Distribution
 
-- [ ] In-App-Versionsprüfung, verständliche Release Notes und
-  bewusst ausgelöste Installation. Für private Builds authentifizierter
-  Zugriff ohne eingebettete Tokens; für öffentliche Releases
-  verifizierbare Herkunft, Prüfsummen und vertrauenswürdige Signierung
-  evaluieren. Keine ungefragte Installation. Upgrade, Erhalt von Cache/
-  Einstellungen/Credentials, Deinstallation und Fehlerbehandlung testen.
+- [ ] LPD.8d.1 (vorgezogen): beim Start asynchron und höchstens einmal
+  pro Tag nach neuer verfügbarer Version suchen, manuell über
+  „Nach Updates suchen“ jederzeit; optional abschaltbar. Nur tatsächlich
+  fertig gebaute, plattformpassende Installer melden, nicht bloß Commits.
+  Installierte/verfügbare Version und Release Notes anzeigen; dezenter
+  Hinweis bzw. optionale Tray-Benachrichtigung einmal pro Version.
+  „Jetzt aktualisieren“, „Später“ und manueller Download als Alternative.
+  Offline-/403-/Rate-Limit-Fehler dürfen App und Login nicht behindern.
+- [ ] LPD.8d.2: privater Update-Kanal über offiziell unterstützten
+  authentifizierten GitHub-Zugriff (bestehende Zugangsdaten nur bei
+  passender Berechtigung; keine eingebetteten Tokens, keine Änderung der
+  Sichtbarkeit). Bis ein dauerhaftes Release-Verfahren gewählt ist,
+  Ablaufdatum temporärer CI-Artefakte berücksichtigen. Version und
+  Herkunft prüfen; kein Update auf einen älteren oder fehlgeschlagenen
+  Build. Update nur auf ausdrücklichen Klick, sicherer Download,
+  Prüfsummen/Signatur, vorhandene Schreibaufträge zuerst abschließen,
+  regulären App-Exit und Installer-/Neustartpfad nutzen. Kein Zwangsupdate.
+  Windows-Upgrade, Cache/Einstellungen/Credentials, Fehlerbehandlung,
+  Linux-Paketmanager-Integration separat abnehmen.
 - [ ] Drittanbieter-Lizenzen, Marken-/Namensprüfung, signierte
   Windows-Distribution und Linux-Pakete vor öffentlicher Bereitstellung
   klären. Keine Veröffentlichung oder Änderung der Repository-Sichtbarkeit

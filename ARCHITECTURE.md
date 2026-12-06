@@ -533,6 +533,17 @@ Adaptergrenzen erhalten; keine zweite Linux-Implementierung.
 Dokumentation, Screenshots, Video-Demo und Community-Vorstellung
 sind Release-Arbeit, keine zusätzlichen Installationsgates.
 
+### Kontoaufträge unabhängig von der Ansicht (0.1.31)
+
+MainWindow hält zusätzlich zum letzten Ansichtsauftrag einen einzelnen
+Kontoauftrag; derselbe I/O-Worker verarbeitet diesen vor der Ansicht.
+Ein laufender Kontoauftrag bleibt bei Navigation im selben Konto gültig.
+Auth-Resultate werden anhand des tatsächlich laufenden Auftrags,
+Kontos und Cancel-Events akzeptiert, nicht allein der View-Generation.
+Kontowechsel, explizite Abmeldung/Abbruch bleiben maßgeblich; kein
+zusätzlicher Worker oder API-Aufruf. Qt-Regressionsfälle ergänzen den
+bestehenden Start-Navigationstest. Windows-/Live-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

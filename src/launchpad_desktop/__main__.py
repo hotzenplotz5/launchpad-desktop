@@ -93,6 +93,7 @@ class MainWindow(QMainWindow):
         self.pool.setMaxThreadCount(1)
         self.job = None
         self.pending = None
+        self.pending_account = None
         self.generation = 0
         self.active_account = None
         self.authenticated = False
@@ -529,6 +530,7 @@ class MainWindow(QMainWindow):
             self.table.setRowCount(0)
             self.count.setText("Noch keine Daten für dieses Konto geladen")
         if account != self.active_account:
+            self.pending_account = None
             self.data_stamp = None
             self.authenticated = False
             self.auth_label.setText("Nicht angemeldet")
@@ -539,7 +541,8 @@ class MainWindow(QMainWindow):
         self.status.setText("Aktualisiere öffentliche PPA-Daten …")
         self.pending = (self.generation, account, None, 0, "archives", "", "")
         if self.job is not None:
-            self.job.cancelled.set()
+            if not self.account_job_active(("login", "logout")):
+                self.job.cancelled.set()
         else:
             self.start_pending()
 
@@ -568,7 +571,7 @@ class MainWindow(QMainWindow):
         self.update_page_buttons()
 
     def update_page_buttons(self):
-        busy = self.job is not None or self.pending is not None
+        busy = self.job is not None or self.pending is not None or self.pending_account is not None
         self.previous_button.setEnabled(not busy and self.detail_query is not None and self.detail_offset > 0)
         self.next_button.setEnabled(not busy and self.detail_query is not None and self.detail_has_next)
 
@@ -729,7 +732,7 @@ class MainWindow(QMainWindow):
         elif self.table.currentRow() < 0:
             self.generation += 1
             self.pending = None
-            if self.job is not None:
+            if self.job is not None and not self.account_job_active():
                 self.job.cancelled.set()
             self.clear_details()
             self.status.setText("Bitte eine PPA auswählen.")
@@ -771,12 +774,11 @@ class MainWindow(QMainWindow):
         self.generation += 1
         self.pending = (self.generation, self.active_account, target, offset,
                         mode, source_name, build_state)
-        # An account bootstrap owns PPA/cache and credential state, not the
-        # selected detail view. Let it finish before executing the latest view.
-        bootstrapping = (self.job is not None and self.job.mode == "archives"
-                         and self.job.account == self.active_account
-                         and not self.job.cancelled.is_set())
-        self.status.setText("Kontodaten werden geladen · Ansicht vorgemerkt …" if bootstrapping else
+        # Account-wide work survives navigation within the same account.
+        bootstrapping = self.account_job_active()
+        authenticating = self.account_job_active(("login", "logout")) or self.pending_account is not None
+        self.status.setText("Kontozugriff läuft · Ansicht vorgemerkt …" if authenticating else
+                            "Kontodaten werden geladen · Ansicht vorgemerkt …" if bootstrapping else
                             "GitHub-Abfrage läuft …" if mode.startswith("github_") else "Launchpad-Abfrage läuft …")
         self.update_page_buttons()
         if self.job is not None:
@@ -797,6 +799,10 @@ class MainWindow(QMainWindow):
     def sign_in(self):
         self.account_command("login")
 
+    def account_job_active(self, modes=("archives", "login", "logout")):
+        return (self.job is not None and self.job.mode in modes
+                and self.job.account == self.active_account and not self.job.cancelled.is_set())
+
     def account_command(self, mode):
         if self.write_in_progress():
             return
@@ -804,23 +810,38 @@ class MainWindow(QMainWindow):
         if not account or account != self.active_account:
             self.status.setText("Bitte zuerst das gewünschte Konto aktualisieren.")
             return
-        if mode == "login" and ((self.pending is not None and self.pending[4] == "login")
-                or (self.job is not None and self.job.mode == "login" and not self.job.cancelled.is_set())):
-            self.status.setText("Anmeldung läuft bereits.")
+        if ((self.pending_account is not None and self.pending_account[4] == mode)
+                or (self.pending_account is None and self.account_job_active((mode,)))):
+            self.status.setText("Kontozugriff läuft bereits.")
             return
-        self.enqueue_detail(mode, None)
-        if mode == "login":
-            self.status.setText("Anmeldung läuft. Falls nötig, Zugriff im Browser genehmigen.")
+        # The account request has its own queue. A view request cannot replace it.
+        # Keep the view generation unchanged so existing read results stay valid.
+        self.pending_account = (self.generation, account, None, 0, mode, "", "")
+        if self.job is not None:
+            if self.account_job_active(("login", "logout")):
+                self.job.cancelled.set()  # explicit opposite account command
+            elif not self.account_job_active(("archives",)):
+                self.job.cancelled.set()
+                if self.pending is None and self.detail_query:
+                    view, target, name, state = self.detail_query
+                    self.pending = (self.generation, account, target, self.detail_offset,
+                                    "load_copies" if view == "copies" else view, name, state)
+        else:
+            self.start_pending()
+        self.status.setText("Anmeldung läuft. Falls nötig, Zugriff im Browser genehmigen."
+                            if mode == "login" else "Lokale Abmeldung läuft …")
+        self.update_page_buttons()
 
     @Slot()
     def cancel_login(self):
-        if self.pending is not None and self.pending[4] == "login":
-            self.pending = None
-            self.generation += 1
-            self.status.setText("Anmeldung abgebrochen.")
-        elif self.job is not None and self.job.mode == "login" and self.pending is None:
+        cancelled = False
+        if self.pending_account is not None and self.pending_account[4] == "login":
+            self.pending_account = None
+            cancelled = True
+        if self.account_job_active(("login",)):
             self.job.cancelled.set()
-            self.generation += 1
+            cancelled = True
+        if cancelled:
             self.status.setText("Anmeldung abgebrochen.")
         self.update_page_buttons()
 
@@ -1636,7 +1657,7 @@ class MainWindow(QMainWindow):
         if not project:
             self.generation += 1
             self.pending = None
-            if self.job is not None:
+            if self.job is not None and not self.account_job_active():
                 self.job.cancelled.set()
             self.clear_details()
             self.detail_title.setText("Git-Importe")
@@ -2085,11 +2106,20 @@ class MainWindow(QMainWindow):
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.show()
 
+    def take_pending(self):
+        if self.closing:
+            return None
+        if self.pending_account is not None:
+            request, self.pending_account = self.pending_account, None
+            return request
+        request, self.pending = self.pending, None
+        return request
+
     def start_pending(self):
-        if self.pending is None or self.closing:
+        request = self.take_pending()
+        if request is None:
             return
-        generation, account, ppa, offset, mode, source_name, build_state = self.pending
-        self.pending = None
+        generation, account, ppa, offset, mode, source_name, build_state = request
         job = RefreshJob(generation, account, self.cache, ppa, offset, mode, source_name, build_state)
         job.signals.result.connect(self.on_result, Qt.ConnectionType.QueuedConnection)
         job.signals.finished.connect(self.on_finished, Qt.ConnectionType.QueuedConnection)
@@ -2110,7 +2140,13 @@ class MainWindow(QMainWindow):
                               and self.job.account == self.active_account
                               and not self.job.cancelled.is_set()
                               and kind in ("copies_loaded", "cache", "live", "warning", "error", "auth_status", "auth_error"))
-        if generation != self.generation and not background_archive:
+        # Auth results belong to the account, not to the current detail page.
+        auth_result = kind in ("auth_status", "auth_error")
+        if auth_result:
+            if (not self.account_job_active()
+                    or self.job.generation != generation):
+                return
+        elif generation != self.generation and not background_archive:
             return
         if self.job is not None and self.job.mode.startswith("project_assistant_"):
             dialog = self.project_assistant_dialog
@@ -2483,6 +2519,7 @@ class MainWindow(QMainWindow):
         if self.job is not None:
             self.closing = True
             self.pending = None
+            self.pending_account = None
             self.job.cancelled.set()
             self.hide()
             event.ignore()

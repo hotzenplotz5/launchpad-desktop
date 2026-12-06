@@ -31,10 +31,10 @@ class StartupNavigationTests(unittest.TestCase):
         self.started = []
 
         def start(window):
-            if window.pending is None:
+            request = window.take_pending()
+            if request is None:
                 return
-            generation, account, target, offset, mode, _, _ = window.pending
-            window.pending = None
+            generation, account, target, offset, mode, _, _ = request
             window.job = SimpleNamespace(generation=generation, account=account,
                                          mode=mode, cancelled=Event())
             self.started.append((mode, target, offset))
@@ -48,6 +48,7 @@ class StartupNavigationTests(unittest.TestCase):
     def close_window(self):
         self.window.job = None
         self.window.pending = None
+        self.window.pending_account = None
         self.window.close()
         self.window.deleteLater()
         self.app.processEvents()
@@ -103,3 +104,71 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertFalse(window.authenticated)
         window.on_finished(old.generation)
         self.assertEqual(window.job.account, "other")
+
+    def test_login_result_survives_navigation_without_refresh(self):
+        window = self.window
+        window.on_finished(window.job.generation)
+        window.sign_in()
+        login = window.job
+        window.navigation.setCurrentRow(2)
+        self.assertFalse(login.cancelled.is_set())
+        self.assertEqual(window.pending[4], "recipes")
+        window.on_result(login.generation, "auth_status", True)
+        self.assertTrue(window.authenticated)
+        self.assertEqual(window.auth_label.text(), "Angemeldet: example")
+        window.on_finished(login.generation)
+        self.assertEqual(window.job.mode, "recipes")
+
+    def test_queued_login_survives_bootstrap_navigation(self):
+        window = self.window
+        bootstrap = window.job
+        window.sign_in()
+        window.navigation.setCurrentRow(2)
+        self.assertEqual(window.pending_account[4], "login")
+        self.assertEqual(window.pending[4], "recipes")
+        self.assertFalse(bootstrap.cancelled.is_set())
+        window.on_finished(bootstrap.generation)
+        self.assertEqual(window.job.mode, "login")
+        window.on_result(window.job.generation, "auth_status", True)
+        self.assertTrue(window.authenticated)
+        window.on_finished(window.job.generation)
+        self.assertEqual(window.job.mode, "recipes")
+
+    def test_cancel_login_ignores_late_success_and_preserves_view(self):
+        window = self.window
+        window.on_finished(window.job.generation)
+        window.sign_in()
+        login = window.job
+        window.navigation.setCurrentRow(2)
+        window.cancel_login()
+        self.assertTrue(login.cancelled.is_set())
+        window.on_result(login.generation, "auth_status", True)
+        self.assertFalse(window.authenticated)
+        window.on_finished(login.generation)
+        self.assertEqual(window.job.mode, "recipes")
+
+    def test_account_switch_ignores_old_login(self):
+        window = self.window
+        window.on_finished(window.job.generation)
+        window.sign_in()
+        login = window.job
+        window.account.setText("other")
+        window.refresh()
+        self.assertTrue(login.cancelled.is_set())
+        window.on_result(login.generation, "auth_status", True)
+        self.assertFalse(window.authenticated)
+        window.on_finished(login.generation)
+        self.assertEqual(window.job.account, "other")
+        self.assertEqual(window.job.mode, "archives")
+
+    def test_refresh_same_account_preserves_running_login(self):
+        window = self.window
+        window.on_finished(window.job.generation)
+        window.sign_in()
+        login = window.job
+        window.refresh()
+        self.assertFalse(login.cancelled.is_set())
+        window.on_result(login.generation, "auth_status", True)
+        self.assertTrue(window.authenticated)
+        window.on_finished(login.generation)
+        self.assertEqual(window.job.mode, "archives")

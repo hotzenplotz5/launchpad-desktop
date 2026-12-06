@@ -279,3 +279,9 @@ Run [47662573734](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs
 Run [47664092730](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47664092730), head 6c3ddd68312eef9bcebddef9db180b5ec75f077c: host, ARM64 and x86_64 APK builds and Android emulator all completed successfully. The native provider open/load and product start checks passed. This does not yet verify the AES/GCM credential roundtrip, actual account authorization or login restoration after restart.
 
 Extended the existing product emulator smoke to exercise a synthetic local fixture in an isolated service namespace, through actual AES/GCM encryption, random IV, non-exportable Android key, account isolation, process restart, decryption and removal. The private fixture flag is created only by the debug emulator runner via run-as; normal startup only opens the provider. No real credentials or provider mutations. Results pending.
+
+## First real-device feedback (2026-12-06)
+
+Maintainer installed ARM64 product build from run 47666303651 (head 880680ee); screenshots show native startup, local workspace, navigation and actual public PPA records. Initial Launchpad OAuth reported ServerNotFoundError; maintainer subsequently reported successful sign-in. GitHub sign-in reported unsuccessful, exact error unknown. No device restart/credential restoration or live mutations verified. UI density and appearance rejected; redesign implemented as native QML presentation changes. These are maintainer observations, not synthetic CI acceptance.
+
+Redesign host run 47678885531 (fbd38f2): host QML start and regression job passed; new Android runtime verification and visual acceptance on hardware remain pending.

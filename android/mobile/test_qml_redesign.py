@@ -1,0 +1,131 @@
+"""Run the actual mobile QML with isolated local DTO fixtures, never live credentials."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+class MobileQmlRedesignTests(unittest.TestCase):
+    def test_navigation_and_dashboard_at_phone_and_tablet_widths(self):
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen",
+                   QT_QUICK_BACKEND="software", QT_QUICK_CONTROLS_STYLE="Material")
+        result = subprocess.run([sys.executable, __file__, "--scenario"],
+                                env=env, capture_output=True, text=True, timeout=40)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+def scenario():
+    from PySide6.QtCore import QMetaObject, QSettings, Qt, QUrl
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtQml import QQmlApplicationEngine
+    from PySide6.QtTest import QTest
+
+    from launchpad_desktop.dashboard_metrics import DashboardMetrics
+    from launchpad_desktop.launchpad import DetailPage, DetailRow
+    from build_monitor import BuildMonitor
+    from mobile_auth import MobileAuth, SessionStore
+    from remote_views import RemoteViews
+    from workspace import Workspace
+
+    app = QGuiApplication([sys.argv[0]])
+    requests = []
+    metrics = DashboardMetrics.from_counters(
+        "test-ppa", {"total": 12, "pending": 3, "failed": 2, "succeeded": 7},
+        "2026-12-06T00:00:00+00:00")
+
+    def read(request, cancelled):
+        requests.append(request)
+        if request.view == "archives":
+            return DetailPage("Test archives", ("PPA", "Name"),
+                              (DetailRow(("test-ppa", "Test archive")),), 0, False)
+        if request.view == "dashboard":
+            assert request.value == "example/test-ppa"
+            return DetailPage("Test builds", ("Package", "Build-Status"),
+                              (DetailRow(("sample", "Successfully built")),), 0, False,
+                              metrics.summary(), dashboard_metrics=metrics)
+        raise AssertionError(request)
+
+    def wait(predicate):
+        for _ in range(100):
+            if predicate():
+                return
+            QTest.qWait(20)
+        raise AssertionError("QML condition did not become true")
+
+    def find(item, name):
+        if item.objectName() == name:
+            return item
+        for child in item.childItems():
+            found = find(child, name)
+            if found is not None:
+                return found
+        return None
+
+    with tempfile.TemporaryDirectory() as directory:
+        settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+        workspace = Workspace(settings, Path(directory) / "logos")
+        assert workspace.openWorkspace("example")
+        assert workspace.addProject("Example", "", "", "example/test-ppa")
+        auth = MobileAuth(workspace, SessionStore())
+        remote = RemoteViews(workspace, reader=read, auth=auth)
+        monitor = BuildMonitor(workspace, settings)
+        engine = QQmlApplicationEngine()
+        for name, obj in (("workspace", workspace), ("remote", remote),
+                          ("mobileAuth", auth), ("buildMonitor", monitor)):
+            engine.rootContext().setContextProperty(name, obj)
+        try:
+            engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))
+            assert engine.rootObjects(), "Main.qml failed to load"
+            root = engine.rootObjects()[0]
+            root.setWidth(360)
+            root.setHeight(780)
+            item = lambda name: find(root.contentItem(), name)
+            wait(lambda: item("overviewPage") is not None)
+            assert item("overviewPage").isVisible()
+            assert not item("workspaceSettings").isVisible()
+            root.setProperty("page", 3)
+            wait(lambda: item("workspaceSettings").isVisible())
+            assert not item("overviewPage").isVisible()
+            workspace.setTheme("dark")
+            wait(lambda: root.property("darkMode"))
+            workspace.setTheme("light")
+            wait(lambda: not root.property("darkMode"))
+            root.setProperty("page", 4)
+            assert remote.openAccount("archives")
+            root.setProperty("remoteReturnPage", 4)
+            root.setProperty("page", 2)
+            wait(lambda: remote.loaded and not remote.busy)
+            wait(lambda: item("readAction_dashboard_0") is not None)
+            action = item("readAction_dashboard_0")
+            assert action.isVisible() and action.isEnabled()
+            wait(lambda: action.width() > 0)
+            assert QMetaObject.invokeMethod(action, "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy and bool(remote.dashboardMetrics))
+            assert [v["value"] for v in remote.dashboardMetrics] == ["12", "3", "2", "7", "—"]
+            assert remote.dashboardObservedAt == metrics.observed_at
+            assert item("dashboardCounters").isVisible()
+            assert not item("workspaceSettings").isVisible()
+            root.setWidth(820)
+            wait(lambda: item("dashboardCounters").property("columns") == 3)
+            root.setWidth(360)
+            wait(lambda: item("dashboardCounters").property("columns") == 2)
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy)
+            assert remote.dashboardMetrics == []
+            assert [r.view for r in requests] == ["archives", "dashboard", "archives"]
+            root.close()
+        finally:
+            monitor.shutdown()
+            remote.shutdown()
+            auth.shutdown()
+            engine.deleteLater()
+            app.processEvents()
+
+
+if __name__ == "__main__":
+    if "--scenario" in sys.argv:
+        scenario()
+    else:
+        unittest.main()

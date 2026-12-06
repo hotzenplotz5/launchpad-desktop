@@ -8,10 +8,10 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Projects add/edit/sort/remove | Implemented | Logo picker with app-private PNG copy implemented; device content URI interaction pending |
 | Project selection/account separation | Implemented | Device interaction test pending |
 | GitHub PAT / private and shared repos | Implemented | Real login/device verification pending |
-| Launchpad OAuth system browser | Implemented | Real OAuth/device verification pending |
+| Launchpad OAuth system browser | Implemented | Maintainer reported successful real device sign-in 2026-12-06; restoration/logout still pending |
 | Android Keystore / restore / logout | Implemented | Host + ARM64/x86_64 APK + native emulator Keystore probe green (47664092730); synthetic AES/GCM restart/restore/delete test added (CI pending); real account login and restore verification pending |
 | GitHub repos / branches / workflows / runs / jobs / logs | Implemented | Full device navigation pending |
-| Launchpad account PPAs / recipes / projects / repositories | Implemented | Host and device regression pending for this slice |
+| Launchpad account PPAs / recipes / projects / repositories | Implemented | Maintainer screenshots confirm public PPA list on ARM64; other interactions pending |
 | PPA source/binary lists, dashboard, details, architecture read | Implemented | Filter parity and device tests pending |
 | Exact source publication build and binary chain | Implemented | Device tests pending |
 | Recipe details/builds, project chain, edit/create/build request | Implemented | Device verification pending |
@@ -27,5 +27,7 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Build monitoring and lifecycle | Partial | Opt-in foreground monitoring of selected PPA build pages with shared transition tracker and pause on inactivity implemented; Android OS notifications and suspended/background scheduling pending |
 | Updates | Missing | Stable APK signing/version identity and authenticated artifact discovery/install pending |
 | Release/signing/documentation | Pending | No publication authorized |
+
+| Mobile UI/UX redesign | Implemented | Native overview, compact cards, server build counters, icon navigation, account settings separated; new UI runtime and device acceptance pending |
 
 Update with each implementation slice; acceptance remains separate from implementation.

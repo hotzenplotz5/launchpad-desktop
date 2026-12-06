@@ -881,3 +881,5 @@ für erneute Identitätsprüfung; Launchpad nutzt den gewählten Workspace.
 Host verwendet SessionStore, Desktop weiter die nativen Stores. Der
 Qt/JNI-Bridge-Backport betrifft ausschließlich den isolierten Produkt-Build;
 Android-Laufzeitnachweis, AES-Roundtrip und Live-Login stehen noch aus.
+
+Mobile UI redesign uses presentation-only QML components in Main.qml (Panel, ActionButton, Metric, NavItem), shared color tokens for light/dark and responsive action grids. Dashboard derives local metrics solely from existing Workspace and BuildMonitor properties; PPA dashboard renders the shared DashboardMetrics DTO through RemoteViews without parsing summaries or issuing an additional request. Local account settings are shown only on Accounts. All existing RemoteViews row index/revision and explicit command confirmation routes remain unchanged. The offscreen regression exercises actual QML navigation and PPA drilldown using isolated fixture DTOs; no provider credentials or mutations.

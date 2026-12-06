@@ -68,8 +68,9 @@ ApplicationWindow {
             implicitHeight: 44
             radius: 9
             color: !actionButton.enabled ? root.subtleColor :
-                   actionButton.primaryAction ? root.accent :
+                   actionButton.primaryAction ? (actionButton.down ? Qt.darker(root.accent, 1.15) : root.accent) :
                    actionButton.down ? root.outline : root.subtleColor
+            border.color: actionButton.activeFocus ? root.accent : "transparent"
             opacity: actionButton.enabled ? 1 : 0.55
         }
         contentItem: Label {
@@ -341,6 +342,9 @@ ApplicationWindow {
                         onAccepted: workspace.openWorkspace(text)
                     }
                     ActionButton {
+                        Layout.fillWidth: false
+                        Layout.preferredWidth: 92
+                        primaryAction: true
                         text: root.tr("Open", "Öffnen")
                         onClicked: workspace.openWorkspace(accountField.text)
                     }
@@ -349,7 +353,7 @@ ApplicationWindow {
                     visible: workspace.error !== ""
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    color: palette.brightText
+                    color: root.dangerColor
                     text: workspace.error === "invalid_account"
                           ? root.tr("Invalid account name", "Ungültiger Kontoname")
                           : root.tr("Check the project name and resource formats.", "Projektnamen und Ressourcenformate prüfen.")
@@ -441,63 +445,81 @@ ApplicationWindow {
                           ? root.tr("Android Keystore unavailable. Public views remain available.", "Android Keystore nicht verfügbar. Öffentliche Ansichten bleiben verfügbar.")
                           : root.tr("Credentials are held in memory for this session only.", "Zugangsdaten bleiben nur für diese Sitzung im Arbeitsspeicher.")
                 }
-                SectionTitle { text: "GitHub" }
-                Secondary { text: mobileAuth.githubAccount ? "✓  @" + mobileAuth.githubAccount : root.tr("Not signed in", "Nicht angemeldet") }
-                Secondary {
-                    visible: mobileAuth.githubAccount === ""
-                    text: root.tr("Use a personal access token to connect your account.", "Mit einem persönlichen Zugriffstoken verbinden.")
-                }
-                TextField {
-                    id: githubAccount
-                    visible: mobileAuth.githubAccount === ""
-                    Layout.fillWidth: true
-                    text: mobileAuth.githubStoredAccount
-                    readOnly: mobileAuth.githubStoredAccount !== ""
-                    placeholderText: root.tr("GitHub account", "GitHub-Konto")
-                }
-                TextField {
-                    id: githubToken
-                    visible: mobileAuth.githubAccount === ""
-                    Layout.fillWidth: true
-                    echoMode: TextInput.Password
-                    inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
-                    placeholderText: root.tr("Personal access token", "Persönlicher Zugriffstoken")
-                }
-                ActionButton {
-                    text: root.tr("Connect GitHub", "GitHub verbinden")
-                    visible: mobileAuth.githubAccount === ""
-                    enabled: !mobileAuth.busy && githubAccount.text.trim() !== "" && githubToken.text.trim() !== ""
-                    onClicked: {
-                        if (mobileAuth.loginGithub(githubAccount.text, githubToken.text))
-                            githubToken.clear()
+                Panel {
+                    contentItem: ColumnLayout {
+                        spacing: 8
+                        SectionTitle { text: "GitHub" }
+                        Secondary {
+                            text: mobileAuth.githubAccount ? "✓  @" + mobileAuth.githubAccount : root.tr("Not signed in", "Nicht angemeldet")
+                            color: mobileAuth.githubAccount ? root.successColor : root.muted
+                        }
+                        Secondary {
+                            visible: mobileAuth.githubAccount === ""
+                            text: root.tr("Use a personal access token to connect your account.", "Mit einem persönlichen Zugriffstoken verbinden.")
+                        }
+                        TextField {
+                            id: githubAccount
+                            visible: mobileAuth.githubAccount === ""
+                            Layout.fillWidth: true
+                            text: mobileAuth.githubStoredAccount
+                            readOnly: mobileAuth.githubStoredAccount !== ""
+                            placeholderText: root.tr("GitHub account", "GitHub-Konto")
+                        }
+                        TextField {
+                            id: githubToken
+                            visible: mobileAuth.githubAccount === ""
+                            Layout.fillWidth: true
+                            echoMode: TextInput.Password
+                            inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                            placeholderText: root.tr("Personal access token", "Persönlicher Zugriffstoken")
+                        }
+                        ActionButton {
+                            primaryAction: true
+                            text: root.tr("Connect GitHub", "GitHub verbinden")
+                            visible: mobileAuth.githubAccount === ""
+                            enabled: !mobileAuth.busy && githubAccount.text.trim() !== "" && githubToken.text.trim() !== ""
+                            onClicked: {
+                                if (mobileAuth.loginGithub(githubAccount.text, githubToken.text))
+                                    githubToken.clear()
+                            }
+                        }
+                        ActionButton {
+                            visible: mobileAuth.githubAccount !== ""
+                            text: root.tr("My accessible repositories", "Meine freigegebenen Repositories")
+                            onClicked: { if (remote.openMyRepositories()) { search.text = ""; root.remoteReturnPage = 3; root.page = 2 } }
+                        }
+                        ActionButton {
+                            visible: mobileAuth.githubStoredAccount !== ""
+                            enabled: !mobileAuth.busy
+                            text: root.tr("Sign out of GitHub", "GitHub abmelden")
+                            onClicked: mobileAuth.logoutGithub()
+                        }
                     }
                 }
-                ActionButton {
-                    visible: mobileAuth.githubAccount !== ""
-                    text: root.tr("My accessible repositories", "Meine freigegebenen Repositories")
-                    onClicked: { if (remote.openMyRepositories()) { search.text = ""; root.remoteReturnPage = 3; root.page = 2 } }
-                }
-                ActionButton {
-                    visible: mobileAuth.githubStoredAccount !== ""
-                    enabled: !mobileAuth.busy
-                    text: root.tr("Sign out of GitHub", "GitHub abmelden")
-                    onClicked: mobileAuth.logoutGithub()
-                }
-                SectionTitle { text: "Launchpad" }
-                Secondary { text: mobileAuth.launchpadAccount ? "✓  @" + mobileAuth.launchpadAccount : root.tr("Not signed in", "Nicht angemeldet") }
-                ActionButton {
-                    text: root.tr("Authorize in system browser", "Im Systembrowser autorisieren")
-                    visible: mobileAuth.launchpadAccount === ""
-                    enabled: !mobileAuth.busy && workspace.account !== ""
-                    onClicked: mobileAuth.loginLaunchpad()
-                }
-                ActionButton {
-                    visible: workspace.account !== ""
-                    enabled: !mobileAuth.busy
-                    text: mobileAuth.launchpadAccount
-                          ? root.tr("Sign out of Launchpad", "Launchpad abmelden")
-                          : root.tr("Forget saved Launchpad login", "Gespeicherte Launchpad-Anmeldung entfernen")
-                    onClicked: mobileAuth.logoutLaunchpad()
+                Panel {
+                    contentItem: ColumnLayout {
+                        spacing: 8
+                        SectionTitle { text: "Launchpad" }
+                        Secondary {
+                            text: mobileAuth.launchpadAccount ? "✓  @" + mobileAuth.launchpadAccount : root.tr("Not signed in", "Nicht angemeldet")
+                            color: mobileAuth.launchpadAccount ? root.successColor : root.muted
+                        }
+                        ActionButton {
+                            primaryAction: true
+                            text: root.tr("Authorize in system browser", "Im Systembrowser autorisieren")
+                            visible: mobileAuth.launchpadAccount === ""
+                            enabled: !mobileAuth.busy && workspace.account !== ""
+                            onClicked: mobileAuth.loginLaunchpad()
+                        }
+                        ActionButton {
+                            visible: workspace.account !== ""
+                            enabled: !mobileAuth.busy
+                            text: mobileAuth.launchpadAccount
+                                  ? root.tr("Sign out of Launchpad", "Launchpad abmelden")
+                                  : root.tr("Forget saved Launchpad login", "Gespeicherte Launchpad-Anmeldung entfernen")
+                            onClicked: mobileAuth.logoutLaunchpad()
+                        }
+                    }
                 }
                 BusyIndicator { running: mobileAuth.busy; visible: running }
                 ActionButton {
@@ -508,6 +530,7 @@ ApplicationWindow {
                 Label {
                     visible: mobileAuth.error !== ""
                     text: root.tr("Account operation: ", "Kontovorgang: ") + mobileAuth.error
+                    color: root.dangerColor
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -683,9 +706,14 @@ ApplicationWindow {
                 }
                 CheckBox {
                     visible: workspace.selectedName !== ""
-                    text: root.tr("Monitor selected PPAs while app is active", "Ausgewählte PPAs bei aktiver App überwachen")
+                    text: root.tr("Monitor PPA builds", "PPA-Builds überwachen")
+                    Accessible.description: root.tr("Monitor selected PPAs while app is active", "Ausgewählte PPAs bei aktiver App überwachen")
                     checked: buildMonitor.enabled
                     onToggled: buildMonitor.setEnabled(checked)
+                }
+                Secondary {
+                    visible: workspace.selectedName !== ""
+                    text: root.tr("Selected PPAs only, while the app is active.", "Nur gewählte PPAs bei aktiver App.")
                 }
                 Label {
                     visible: buildMonitor.enabled && buildMonitor.unavailable > 0
@@ -703,6 +731,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         Layout.fillWidth: true
+                        destructive: true
                         text: root.tr("Remove", "Entfernen")
                         onClicked: {
                             removeDialog.targetId = workspace.selectedProject.id

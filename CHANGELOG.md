@@ -2,6 +2,8 @@
 
 ## Launchpad Mobile (Entwicklung)
 
+- Native mobile UI/UX redesign: Übersicht mit Projekten und beobachteter Build-Aktivität, kompakte Karten und Aktionsraster, echte Launchpad-Buildzähler, Icon-Navigation, konsistente Hell-/Dunkel-Farben; Arbeitsbereich nur unter Konten. Keine Änderung der Remote-Adapter.
+
 - AndroidKeyStore-Integration als Produkt-Build-Kandidat: verschlüsselte kontogetrennte Credential-Dateien, erneute Identitätsprüfung nach Neustart und lokaler Logout. Android-Evidenz noch offen.
 
 - Lokale Projekte bearbeiten, sortieren und entfernen; stabile Identität und kontobezogene Auswahl bleiben erhalten. Keine Remote-Löschung.

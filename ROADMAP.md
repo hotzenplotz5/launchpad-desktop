@@ -894,6 +894,20 @@ getestet, inklusive OAuth, Cache, UI und Deinstallation.
   IN_PROGRESS bis Windows-Build, Installation, Upgrade, Deinstallation
   und funktionsbezogener Abnahme. Keine bitidentische Reproduktion belegt.
 
+### LPD.7 – Privater Windows-Testinstaller per GitHub Actions
+
+- Windows Server 2025 x64, Python 3.14.5, bestehende gepinnte
+  Build-Abhängigkeiten, vorhandenes Inno Setup des Runners. Push auf
+  main bei relevanten Eingaben sowie workflow_dispatch; keine
+  Branch-Protection oder verpflichtenden CI-Gates.
+- Setup-EXE einzeln (upload-artifact v7, archive=false) und Manifest
+  separat, 14 Tage Aufbewahrung, privates Repository unverändert.
+  Regression und installierter Start getrennt vom Artefakt ausgewiesen.
+  Keine produktive Launchpad-/GitHub-Mutation durch App-Tests.
+- CI/WINDOWS-BUILD/INSTALLER/WINDOWS-RUNTIME zunächst NOT_VERIFIED;
+  den tatsächlichen Run und Artefaktstatus nachprüfen. Windows-Laptop-
+  Abnahme, OAuth, Upgrade/Deinstallation und Distribution offen.
+
 ## LPD.8 – Release 1.0 und Gesamt-Abnahme
 
 - Durchgängige reale Workflows vom Start über PPA/Recipe/Build bis

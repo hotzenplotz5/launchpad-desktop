@@ -420,5 +420,22 @@ Setup kompiliert oder gestartet; OAuth/Qt-Plugins/Upgrade/Deinstallation
 sowie Drittanbieter-Lizenzhinweise vor Distribution noch zu prüfen.
 Kein Release-Artefakt veröffentlicht.
 
+## Privater Windows-Testinstaller über GitHub Actions
+
+Der Workflow [Windows test installer](https://github.com/hotzenplotz5/launchpad-desktop/actions/workflows/windows-installer.yml)
+baut auf Windows Server 2025 mit x64-Python 3.14.5 und dem vorhandenen
+Buildskript die Setup-EXE. Automatisch bei Änderungen an Build-Eingaben
+auf main oder manuell über Run workflow. Der Installer wird als einzelnes
+privates Artefakt ohne ZIP hochgeladen, das Manifest separat (14 Tage).
+Kein öffentlicher Release und kein eingebetteter GitHub-Token.
+
+Für einen Test auf einem Windows-x64-Rechner ohne Entwicklungsumgebung:
+im eigenen GitHub-Konto anmelden, den konkreten Workflow-Run öffnen,
+unter Artifacts die Setup-EXE herunterladen und starten. Setup ist
+zunächst unsigniert. Regressionstests und installierter Start werden
+separat ausgewiesen; ein erzeugtes Testartefakt ist keine Freigabe und
+kein Beleg für erfolgreiche Tests. Keine produktiven API-Mutationen.
+Die erste tatsächliche Build-/Installationsabnahme ist noch offen.
+
 [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

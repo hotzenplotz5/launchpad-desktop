@@ -504,6 +504,16 @@ Release-Upload und kein automatisches Update. Fünf isolierte Tests PASS;
 Windows-Build, Installer, vollständige Reproduzierbarkeit und Rechte-/
 Lizenzprüfung vor Distribution offen.
 
+### Windows-Testbuild in GitHub Actions
+
+.github/workflows/windows-installer.yml orchestriert den bestehenden
+lokalen Buildweg auf einem Windows-x64-Runner. Keine zweite Packaging-
+Implementierung. Nur lesende Repository-Berechtigung, kein privater
+App-Token, private Artefakte statt Release. Build-Manifest und SHA-256
+verknüpfen die Setup-EXE mit dem Checkout. Regression und installierter
+Start sind separate Prüfergebnisse, keine neuen Pflicht-Gates.
+Erste CI-Ausführung und reale Laptop-Abnahme offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

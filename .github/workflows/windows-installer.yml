@@ -1,0 +1,117 @@
+name: Windows test installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-installer.yml'
+      - 'src/**'
+      - 'scripts/**'
+      - 'requirements*.txt'
+      - 'tests/**'
+      - 'LICENSE'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      PYTHONPATH: src
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14.5'
+          architecture: x64
+      - name: Install build dependencies
+        run: |
+          python -m pip install -r requirements-build.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Regression tests (report separately from packaging)
+        id: tests
+        continue-on-error: true
+        run: |
+          python -m unittest discover -s tests -v
+          exit $LASTEXITCODE
+      - name: Build Windows installer
+        id: package
+        run: |
+          $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($compiler) {
+            $iscc = $compiler.Source
+          } else {
+            $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          }
+          if (-not (Test-Path -LiteralPath $iscc -PathType Leaf)) { throw "Inno Setup compiler not found: $iscc" }
+          python scripts/build_windows.py --iscc $iscc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $files = @(Get-ChildItem -LiteralPath '.build/windows' -Filter 'build-manifest.json' -Recurse -File)
+          if ($files.Count -ne 1) { throw 'Expected exactly one build manifest' }
+          $manifest = Get-Content -LiteralPath $files[0].FullName -Raw | ConvertFrom-Json
+          if ($manifest.git_head -ne $env:GITHUB_SHA) { throw 'Unexpected build commit' }
+          $setup = Join-Path $files[0].DirectoryName $manifest.installer.file
+          if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne $manifest.installer.sha256) { throw 'Installer hash mismatch' }
+          "installer=$setup" >> $env:GITHUB_OUTPUT
+          "manifest=$($files[0].FullName)" >> $env:GITHUB_OUTPUT
+          "version=$($manifest.app_version)" >> $env:GITHUB_OUTPUT
+          "### Windows x64 test installer" >> $env:GITHUB_STEP_SUMMARY
+          "File: $($manifest.installer.file)" >> $env:GITHUB_STEP_SUMMARY
+          "Commit: $($manifest.git_head)" >> $env:GITHUB_STEP_SUMMARY
+          "SHA-256: $($manifest.installer.sha256)" >> $env:GITHUB_STEP_SUMMARY
+          "Regression test step: ${{ steps.tests.outcome }}" >> $env:GITHUB_STEP_SUMMARY
+      - name: Upload standalone setup EXE (private artifact)
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.installer }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload build provenance
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-build-manifest
+          path: ${{ steps.package.outputs.manifest }}
+          if-no-files-found: error
+          retention-days: 14
+      - name: Installed executable smoke test
+        id: smoke
+        continue-on-error: true
+        env:
+          SETUP_PATH: ${{ steps.package.outputs.installer }}
+        run: |
+          Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
+          $dir = Join-Path $env:RUNNER_TEMP 'Launchpad Desktop install test'
+          $log = Join-Path $env:RUNNER_TEMP 'launchpad-desktop-install.log'
+          $setup = Start-Process -FilePath $env:SETUP_PATH -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=""$dir""", "/LOG=""$log""") -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Setup exit code: $($setup.ExitCode)" }
+          $exe = Join-Path $dir 'LaunchpadDesktop.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Installed EXE missing' }
+          $app = Start-Process -FilePath $exe -PassThru
+          try {
+            if ($app.WaitForExit(8000)) { throw "Application exited early: $($app.ExitCode)" }
+            $app.Refresh()
+            if ($app.MainWindowHandle -eq 0) { throw 'No main window detected on runner' }
+            'Installed EXE started and main window detected.' >> $env:GITHUB_STEP_SUMMARY
+          } finally {
+            if (-not $app.HasExited) {
+              [void]$app.CloseMainWindow()
+              if (-not $app.WaitForExit(5000)) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
+            }
+          }
+      - name: Report test results
+        if: always()
+        run: |
+          "Regression: ${{ steps.tests.outcome }}" >> $env:GITHUB_STEP_SUMMARY
+          "Installed startup: ${{ steps.smoke.outcome }}" >> $env:GITHUB_STEP_SUMMARY
+          "Private installer artifact: ${{ steps.upload.outputs.artifact-url }}" >> $env:GITHUB_STEP_SUMMARY

@@ -12,11 +12,166 @@ ApplicationWindow {
     title: "Launchpad Mobile"
     property bool german: workspace.language === "de"
     Material.theme: workspace.theme === "dark" ? Material.Dark : workspace.theme === "light" ? Material.Light : Material.System
+    // Shared presentation tokens; provider state remains in the existing controllers.
+    readonly property bool darkMode: workspace.theme === "dark" ||
+                        (workspace.theme === "system" && Qt.styleHints.colorScheme === Qt.Dark)
+    readonly property color canvasColor: darkMode ? "#10151e" : "#f4f6fa"
+    readonly property color surfaceColor: darkMode ? "#1a2331" : "#ffffff"
+    readonly property color subtleColor: darkMode ? "#253347" : "#edf2f8"
+    readonly property color ink: darkMode ? "#eef3fa" : "#172334"
+    readonly property color muted: darkMode ? "#a5b4c8" : "#526378"
+    readonly property color outline: darkMode ? "#344459" : "#dce3ed"
+    readonly property color accent: darkMode ? "#8abaff" : "#225eb5"
+    readonly property color successColor: darkMode ? "#70d6a5" : "#187347"
+    readonly property color dangerColor: darkMode ? "#ff9696" : "#b72e37"
+    readonly property color warningColor: darkMode ? "#f5c46b" : "#8a5708"
+    Material.primary: accent
+    Material.accent: accent
+    Material.foreground: ink
+    Material.background: canvasColor
+    color: canvasColor
+
+    component SectionTitle: Label {
+        font.pixelSize: 22
+        font.weight: Font.DemiBold
+        color: root.ink
+        wrapMode: Text.Wrap
+        Layout.fillWidth: true
+    }
+    component Secondary: Label {
+        color: root.muted
+        font.pixelSize: 13
+        wrapMode: Text.Wrap
+        Layout.fillWidth: true
+    }
+    component Panel: Frame {
+        padding: 14
+        Layout.fillWidth: true
+        background: Rectangle {
+            radius: 14
+            color: root.surfaceColor
+            border.color: root.outline
+        }
+    }
+    component ActionButton: Button {
+        id: actionButton
+        property bool primaryAction: false
+        property bool destructive: false
+        padding: 9
+        horizontalPadding: 12
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.minimumHeight: 44
+        font.pixelSize: 13
+        font.weight: Font.Medium
+        background: Rectangle {
+            implicitHeight: 44
+            radius: 9
+            color: !actionButton.enabled ? root.subtleColor :
+                   actionButton.primaryAction ? root.accent :
+                   actionButton.down ? root.outline : root.subtleColor
+            opacity: actionButton.enabled ? 1 : 0.55
+        }
+        contentItem: Label {
+            text: actionButton.text
+            textFormat: Text.PlainText
+            font: actionButton.font
+            color: !actionButton.enabled ? root.muted :
+                   actionButton.primaryAction ? (root.darkMode ? "#10151e" : "#ffffff") :
+                   actionButton.destructive ? root.dangerColor : root.ink
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
+        }
+    }
+    component Metric: Panel {
+        id: metric
+        property string value: "–"
+        property string caption: ""
+        property color valueColor: root.ink
+        padding: 12
+        Layout.preferredWidth: 1
+        contentItem: ColumnLayout {
+            spacing: 4
+            Label {
+                text: metric.value
+                font.pixelSize: 27
+                font.weight: Font.DemiBold
+                color: metric.valueColor
+            }
+            Secondary { text: metric.caption }
+        }
+    }
+    component NavItem: Button {
+        id: nav
+        property int glyph: 0
+        property bool active: false
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.preferredHeight: 60
+        Layout.minimumWidth: 0
+        padding: 3
+        background: Rectangle {
+            radius: 12
+            color: nav.active ? root.subtleColor : "transparent"
+        }
+        contentItem: ColumnLayout {
+            spacing: 3
+            Canvas {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 23
+                Layout.preferredHeight: 23
+                property color strokeColor: nav.active ? root.accent : root.muted
+                onStrokeColorChanged: requestPaint()
+                onPaint: {
+                    const c = getContext("2d")
+                    c.clearRect(0, 0, width, height)
+                    c.strokeStyle = strokeColor
+                    c.lineWidth = 1.8
+                    c.lineCap = "round"
+                    c.lineJoin = "round"
+                    c.beginPath()
+                    if (nav.glyph === 0) {
+                        c.rect(3,3,7,7); c.rect(13,3,7,7)
+                        c.rect(3,13,7,7); c.rect(13,13,7,7)
+                    } else if (nav.glyph === 1) {
+                        c.moveTo(2,7); c.lineTo(9,7); c.lineTo(11,10)
+                        c.lineTo(21,10); c.lineTo(21,20); c.lineTo(2,20)
+                        c.closePath(); c.moveTo(2,7); c.lineTo(2,4); c.lineTo(10,4)
+                    } else if (nav.glyph === 2) {
+                        c.moveTo(3,8); c.lineTo(11.5,3); c.lineTo(20,8)
+                        c.lineTo(20,17); c.lineTo(11.5,21); c.lineTo(3,17); c.closePath()
+                        c.moveTo(3,8); c.lineTo(11.5,12); c.lineTo(20,8)
+                        c.moveTo(11.5,12); c.lineTo(11.5,21)
+                    } else {
+                        c.arc(11.5,7,4,0,Math.PI*2)
+                        c.moveTo(3,21); c.quadraticCurveTo(3,13,11.5,13)
+                        c.quadraticCurveTo(20,13,20,21)
+                    }
+                    c.stroke()
+                }
+            }
+            Label {
+                text: nav.text
+                font.pixelSize: 11
+                font.weight: nav.active ? Font.DemiBold : Font.Normal
+                color: nav.active ? root.accent : root.muted
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+            }
+        }
+    }
+    function resetScroll() {
+        if (mainScroll.contentItem)
+            mainScroll.contentItem.contentY = mainScroll.contentItem.originY
+    }
+    onPageChanged: Qt.callLater(root.resetScroll)
     property bool pullArmed: false
     property int page: 0
     property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
-    function backRemote() { search.text = ""; if (!remote.back()) page = remoteReturnPage }
+    function backRemote() { search.text = ""; if (!remote.back()) page = remoteReturnPage; else resetScroll() }
     function actionTitle(action) {
         const labels = {
             inspect_project: tr("Inspect project chain", "Projektkette prüfen"),
@@ -67,15 +222,37 @@ ApplicationWindow {
     }
 
     header: ToolBar {
+        implicitHeight: 58
+        background: Rectangle {
+            color: root.surfaceColor
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.outline }
+        }
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 16
-            anchors.rightMargin: 12
-            Label {
-                text: "Launchpad Mobile"
-                font.pixelSize: 20
-                font.bold: true
+            anchors.rightMargin: 10
+            ToolButton {
+                visible: root.page === 2
+                text: "‹"
+                font.pixelSize: 30
+                Accessible.name: root.tr("Back", "Zurück")
+                onClicked: root.backRemote()
+            }
+            ColumnLayout {
                 Layout.fillWidth: true
+                spacing: 0
+                Label {
+                    Layout.fillWidth: true
+                    text: "Launchpad"
+                    color: root.ink
+                    font.pixelSize: 20
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
+                Secondary {
+                    text: workspace.account ? "@" + workspace.account : "Mobile"
+                    elide: Text.ElideRight
+                }
             }
             ToolButton {
                 text: workspace.theme === "dark" ? "☾" : workspace.theme === "light" ? "☀" : "◐"
@@ -94,6 +271,7 @@ ApplicationWindow {
         id: mainScroll
         anchors.fill: parent
         contentWidth: availableWidth
+        clip: true
         Component.onCompleted: contentItem.boundsBehavior = Flickable.DragOverBounds
         Connections {
             target: mainScroll.contentItem
@@ -111,13 +289,14 @@ ApplicationWindow {
         }
         ColumnLayout {
             width: parent.width
-            spacing: 16
+            spacing: 4
 
             ColumnLayout {
+                visible: root.page === 3
                 Layout.fillWidth: true
                 Layout.margins: 16
                 Label {
-                    text: root.tr("Local workspace", "Lokaler Arbeitsbereich")
+                    text: root.tr("Workspace settings", "Arbeitsbereich")
                     font.pixelSize: 22
                     font.bold: true
                 }
@@ -136,7 +315,7 @@ ApplicationWindow {
                         placeholderText: root.tr("Account name", "Kontoname")
                         onAccepted: workspace.openWorkspace(text)
                     }
-                    Button {
+                    ActionButton {
                         text: root.tr("Open", "Öffnen")
                         onClicked: workspace.openWorkspace(accountField.text)
                     }
@@ -161,8 +340,8 @@ ApplicationWindow {
                 textFormat: Text.PlainText
             }
 
-            Frame {
-                visible: buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
+            Panel {
+                visible: root.page !== 0 && buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
                 Layout.fillWidth: true
                 Layout.margins: 16
                 contentItem: ColumnLayout {
@@ -173,7 +352,7 @@ ApplicationWindow {
                               root.tr(" successful, ", " erfolgreich, ") + buildMonitor.failed +
                               root.tr(" failed", " fehlgeschlagen")
                     }
-                    Button {
+                    ActionButton {
                         text: root.tr("Dismiss", "Ausblenden")
                         onClicked: buildMonitor.acknowledge()
                     }
@@ -184,11 +363,18 @@ ApplicationWindow {
                 visible: root.page === 4
                 Layout.fillWidth: true
                 Layout.margins: 16
-                Label {
-                    text: root.tr("Launchpad account", "Launchpad-Konto")
-                    font.pixelSize: 22
-                    font.bold: true
+                SectionTitle { text: "Launchpad" }
+                Secondary { text: root.tr("Archives, recipes and project administration", "Paketarchive, Rezepte und Projektverwaltung") }
+                ActionButton {
+                    visible: workspace.account === ""
+                    text: root.tr("Choose workspace", "Arbeitsbereich wählen")
+                    onClicked: root.page = 3
                 }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: root.width >= 600 ? 3 : 2
+                    rowSpacing: 8
+                    columnSpacing: 8
                 Repeater {
                     model: [{view: "archives", label: "PPAs"},
                             {view: "recipes", label: root.tr("Recipes", "Rezepte")},
@@ -198,9 +384,10 @@ ApplicationWindow {
                             {view: "recipe_create", label: root.actionTitle("create_recipe")},
                             {view: "copy_history", label: root.tr("Copy history", "Kopierhistorie")},
                             {view: "project_assistant", label: root.tr("Project assistant", "Projektassistent")}]
-                    delegate: Button {
+                    delegate: ActionButton {
                         required property var modelData
-                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 56
                         text: modelData.label
                         enabled: workspace.account !== ""
                         onClicked: {
@@ -209,6 +396,7 @@ ApplicationWindow {
                             }
                         }
                     }
+                }
                 }
             }
 
@@ -227,7 +415,12 @@ ApplicationWindow {
                           ? root.tr("Android Keystore unavailable. Public views remain available.", "Android Keystore nicht verfügbar. Öffentliche Ansichten bleiben verfügbar.")
                           : root.tr("Credentials are held in memory for this session only.", "Zugangsdaten bleiben nur für diese Sitzung im Arbeitsspeicher.")
                 }
-                Label { text: "GitHub: " + (mobileAuth.githubAccount || root.tr("Not signed in", "Nicht angemeldet")) }
+                SectionTitle { text: "GitHub" }
+                Secondary { text: mobileAuth.githubAccount ? "✓  @" + mobileAuth.githubAccount : root.tr("Not signed in", "Nicht angemeldet") }
+                Secondary {
+                    visible: mobileAuth.githubAccount === ""
+                    text: root.tr("Use a personal access token to connect your account.", "Mit einem persönlichen Zugriffstoken verbinden.")
+                }
                 TextField {
                     id: githubAccount
                     visible: mobileAuth.githubAccount === ""
@@ -244,7 +437,7 @@ ApplicationWindow {
                     inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                     placeholderText: root.tr("Personal access token", "Persönlicher Zugriffstoken")
                 }
-                Button {
+                ActionButton {
                     text: root.tr("Connect GitHub", "GitHub verbinden")
                     visible: mobileAuth.githubAccount === ""
                     enabled: !mobileAuth.busy && githubAccount.text.trim() !== "" && githubToken.text.trim() !== ""
@@ -253,29 +446,26 @@ ApplicationWindow {
                             githubToken.clear()
                     }
                 }
-                Button {
+                ActionButton {
                     visible: mobileAuth.githubAccount !== ""
                     text: root.tr("My accessible repositories", "Meine freigegebenen Repositories")
                     onClicked: { if (remote.openMyRepositories()) { search.text = ""; root.remoteReturnPage = 3; root.page = 2 } }
                 }
-                Button {
+                ActionButton {
                     visible: mobileAuth.githubStoredAccount !== ""
                     enabled: !mobileAuth.busy
                     text: root.tr("Sign out of GitHub", "GitHub abmelden")
                     onClicked: mobileAuth.logoutGithub()
                 }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: "Launchpad: " + (mobileAuth.launchpadAccount || root.tr("Not signed in", "Nicht angemeldet"))
-                }
-                Button {
+                SectionTitle { text: "Launchpad" }
+                Secondary { text: mobileAuth.launchpadAccount ? "✓  @" + mobileAuth.launchpadAccount : root.tr("Not signed in", "Nicht angemeldet") }
+                ActionButton {
                     text: root.tr("Authorize in system browser", "Im Systembrowser autorisieren")
                     visible: mobileAuth.launchpadAccount === ""
                     enabled: !mobileAuth.busy && workspace.account !== ""
                     onClicked: mobileAuth.loginLaunchpad()
                 }
-                Button {
+                ActionButton {
                     visible: workspace.account !== ""
                     enabled: !mobileAuth.busy
                     text: mobileAuth.launchpadAccount
@@ -284,7 +474,7 @@ ApplicationWindow {
                     onClicked: mobileAuth.logoutLaunchpad()
                 }
                 BusyIndicator { running: mobileAuth.busy; visible: running }
-                Button {
+                ActionButton {
                     visible: mobileAuth.busy
                     text: root.tr("Cancel", "Abbrechen")
                     onClicked: mobileAuth.cancel()
@@ -302,37 +492,147 @@ ApplicationWindow {
                 visible: root.page === 0
                 Layout.fillWidth: true
                 Layout.margins: 16
-                Label {
-                    text: root.tr("Projects", "Projekte")
-                    font.pixelSize: 22
-                    font.bold: true
+                spacing: 12
+                SectionTitle { text: root.tr("Overview", "Übersicht") }
+                Secondary { text: root.tr("Your projects and build activity", "Deine Projekte und Build-Aktivität") }
+                Panel {
+                    visible: workspace.account === ""
+                    contentItem: ColumnLayout {
+                        Label {
+                            text: root.tr("Get started", "Erste Schritte")
+                            font.weight: Font.DemiBold
+                            color: root.ink
+                        }
+                        Secondary { text: root.tr("Choose a local workspace in Accounts to organize projects and browse Launchpad.", "Wähle unter Konten einen Arbeitsbereich für Projekte und Launchpad.") }
+                        ActionButton {
+                            text: root.tr("Open accounts", "Konten öffnen")
+                            primaryAction: true
+                            onClicked: root.page = 3
+                        }
+                    }
                 }
-                Button {
-                    text: root.tr("Add project", "Projekt hinzufügen")
-                    enabled: workspace.account !== ""
-                    onClicked: { editor.editingId = ""; editor.open() }
-                }
-                Label {
-                    visible: workspace.projects.length === 0
-                    text: root.tr("No local projects yet.", "Noch keine lokalen Projekte.")
+                RowLayout {
                     Layout.fillWidth: true
-                    wrapMode: Text.Wrap
+                    spacing: 8
+                    Metric { value: String(workspace.projects.length); caption: root.tr("Local projects", "Lokale Projekte") }
+                    Metric { value: String(buildMonitor.targetCount); caption: root.tr("Selected PPAs", "Gewählte PPAs") }
+                }
+                Panel {
+                    contentItem: ColumnLayout {
+                        spacing: 8
+                        Label {
+                            text: root.tr("Build activity", "Build-Aktivität")
+                            color: root.ink
+                            font.weight: Font.DemiBold
+                        }
+                        Secondary {
+                            text: !buildMonitor.enabled ? root.tr("Monitoring is off.", "Überwachung ist aus.") :
+                                  buildMonitor.targetCount === 0 ? root.tr("Select a project with PPAs.", "Wähle ein Projekt mit PPAs.") :
+                                  root.tr("Observed changes in selected PPAs while active; not total builds.", "Beobachtete Änderungen in gewählten PPAs bei aktiver App; keine Gesamtzahlen.")
+                        }
+                        RowLayout {
+                            visible: buildMonitor.enabled && buildMonitor.targetCount > 0
+                            Layout.fillWidth: true
+                            Metric { value: String(buildMonitor.succeeded); caption: root.tr("Successful", "Erfolgreich"); valueColor: root.successColor }
+                            Metric { value: String(buildMonitor.failed); caption: root.tr("Failed", "Fehlgeschlagen"); valueColor: root.dangerColor }
+                        }
+                        Secondary {
+                            visible: buildMonitor.enabled && buildMonitor.unavailable > 0
+                            color: root.warningColor
+                            text: root.tr("Unavailable PPAs: ", "Nicht erreichbare PPAs: ") + buildMonitor.unavailable
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            ActionButton {
+                                text: root.tr("Resources", "Ressourcen")
+                                onClicked: root.page = 1
+                            }
+                            ActionButton {
+                                text: root.tr("Browse PPAs", "PPAs öffnen")
+                                enabled: workspace.account !== ""
+                                onClicked: {
+                                    if (remote.openAccount("archives")) {
+                                        search.text = ""; root.remoteReturnPage = 0; root.page = 2
+                                    }
+                                }
+                            }
+                        }
+                        ActionButton {
+                            visible: buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
+                            text: root.tr("Clear activity", "Aktivität zurücksetzen")
+                            onClicked: buildMonitor.acknowledge()
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    SectionTitle { text: root.tr("Projects", "Projekte") }
+                    ActionButton {
+                        Layout.fillWidth: false
+                        text: root.tr("+ Add", "+ Neu")
+                        primaryAction: true
+                        enabled: workspace.account !== ""
+                        onClicked: { editor.editingId = ""; editor.open() }
+                    }
+                }
+                Secondary {
+                    visible: workspace.projects.length === 0
+                    text: root.tr("No local projects yet. Add a project to group repositories and PPAs.", "Noch keine lokalen Projekte. Lege ein Projekt für Repositories und PPAs an.")
                 }
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: root.width >= 700 ? 3 : root.width >= 450 ? 2 : 1
+                    columns: root.width >= 700 ? 3 : root.width >= 500 ? 2 : 1
                     Repeater {
                         model: workspace.projects
                         delegate: Button {
+                            id: projectCard
                             required property var modelData
                             Layout.fillWidth: true
-                            Layout.minimumHeight: 88
-                            text: modelData.name + "\n" + modelData.resourceCount + " " + root.tr("resources", "Ressourcen")
-                            icon.source: modelData.logo
-                            icon.width: 40
-                            icon.height: 40
-                            icon.color: "transparent"
-                            highlighted: modelData.selected
+                            Layout.minimumHeight: 76
+                            padding: 12
+                            Accessible.name: modelData.name
+                            background: Rectangle {
+                                radius: 14
+                                color: projectCard.down ? root.subtleColor : root.surfaceColor
+                                border.color: projectCard.modelData.selected ? root.accent : root.outline
+                            }
+                            contentItem: RowLayout {
+                                spacing: 12
+                                Rectangle {
+                                    Layout.preferredWidth: 44
+                                    Layout.preferredHeight: 44
+                                    radius: 11
+                                    color: root.subtleColor
+                                    Image {
+                                        anchors.fill: parent
+                                        anchors.margins: 5
+                                        source: projectCard.modelData.logo
+                                        fillMode: Image.PreserveAspectFit
+                                        sourceSize.width: 96
+                                        sourceSize.height: 96
+                                    }
+                                    Label {
+                                        anchors.centerIn: parent
+                                        visible: !projectCard.modelData.logo
+                                        text: projectCard.modelData.name.slice(0, 2).toUpperCase()
+                                        font.weight: Font.DemiBold
+                                        color: root.accent
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: projectCard.modelData.name
+                                        textFormat: Text.PlainText
+                                        color: root.ink
+                                        font.weight: Font.DemiBold
+                                        wrapMode: Text.Wrap
+                                    }
+                                    Secondary { text: projectCard.modelData.resourceCount + " " + root.tr("resources", "Ressourcen") }
+                                }
+                                Label { text: "›"; font.pixelSize: 24; color: root.muted }
+                            }
                             onClicked: {
                                 if (workspace.selectProject(modelData.id))
                                     root.page = 1
@@ -374,12 +674,12 @@ ApplicationWindow {
                 RowLayout {
                     visible: workspace.selectedName !== ""
                     Layout.fillWidth: true
-                    Button {
+                    ActionButton {
                         Layout.fillWidth: true
                         text: root.tr("Edit project", "Projekt bearbeiten")
                         onClicked: { editor.editingId = workspace.selectedProject.id; editor.open() }
                     }
-                    Button {
+                    ActionButton {
                         Layout.fillWidth: true
                         text: root.tr("Remove", "Entfernen")
                         onClicked: {
@@ -393,13 +693,13 @@ ApplicationWindow {
                 RowLayout {
                     visible: workspace.selectedName !== ""
                     Layout.fillWidth: true
-                    Button {
+                    ActionButton {
                         Layout.fillWidth: true
                         text: root.tr("Move earlier", "Nach vorne")
                         enabled: workspace.canMoveEarlier
                         onClicked: workspace.moveProject(-1)
                     }
-                    Button {
+                    ActionButton {
                         Layout.fillWidth: true
                         text: root.tr("Move later", "Nach hinten")
                         enabled: workspace.canMoveLater
@@ -418,7 +718,7 @@ ApplicationWindow {
                                 textFormat: Text.PlainText
                                 wrapMode: Text.Wrap
                             }
-                            Button {
+                            ActionButton {
                                 Layout.fillWidth: true
                                 text: modelData.kind === "ppa" ? root.tr("Packages", "Pakete")
                                       : modelData.kind === "github" ? "Branches" : "Repositories"
@@ -426,19 +726,19 @@ ApplicationWindow {
                                     modelData.kind === "ppa" ? "packages" :
                                     modelData.kind === "github" ? "branches" : "repositories")
                             }
-                            Button {
+                            ActionButton {
                                 Layout.fillWidth: true
                                 visible: modelData.kind === "project"
                                 text: root.actionTitle("import_create")
                                 onClicked: root.openResource(modelData.kind, modelData.value, "import_create")
                             }
-                            Button {
+                            ActionButton {
                                 Layout.fillWidth: true
                                 visible: modelData.kind === "ppa"
                                 text: root.tr("Dashboard", "Build-Übersicht")
                                 onClicked: root.openResource(modelData.kind, modelData.value, "dashboard")
                             }
-                            Button {
+                            ActionButton {
                                 Layout.fillWidth: true
                                 visible: modelData.kind === "ppa" || modelData.kind === "github"
                                 text: modelData.kind === "ppa" ? "Builds" : "Workflows"
@@ -488,17 +788,17 @@ ApplicationWindow {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Button {
+                    ActionButton {
                         text: root.tr("Back", "Zurück")
                         onClicked: root.backRemote()
                     }
-                    Button {
+                    ActionButton {
                         text: root.tr("Refresh", "Aktualisieren")
                         enabled: !remote.busy
                         onClicked: remote.refresh()
                     }
                 }
-                Button {
+                ActionButton {
                     visible: remote.canCreateRepository
                     enabled: !remote.busy && !remote.commandBusy
                     text: root.actionTitle("create_repo")
@@ -616,12 +916,12 @@ ApplicationWindow {
                 RowLayout {
                     visible: !remote.isLog
                     Layout.fillWidth: true
-                    Button {
+                    ActionButton {
                         text: root.tr("Previous", "Zurückblättern")
                         enabled: remote.offset > 0 && !remote.busy
                         onClicked: remote.turnPage(-1)
                     }
-                    Button {
+                    ActionButton {
                         text: root.tr("Next", "Weiterblättern")
                         enabled: remote.hasNext && !remote.busy
                         onClicked: remote.turnPage(1)
@@ -632,30 +932,37 @@ ApplicationWindow {
     }
 
     footer: ToolBar {
+        implicitHeight: 68
+        background: Rectangle {
+            color: root.surfaceColor
+            Rectangle { width: parent.width; height: 1; color: root.outline }
+        }
         RowLayout {
             anchors.fill: parent
-            TabButton {
-                Layout.fillWidth: true
-                text: root.tr("Projects", "Projekte")
-                checked: root.page === 0
+            anchors.margins: 4
+            spacing: 2
+            NavItem {
+                glyph: 0
+                text: root.tr("Overview", "Übersicht")
+                active: root.page === 0 || (root.page === 2 && root.remoteReturnPage === 0)
                 onClicked: { remote.clear(); root.page = 0 }
             }
-            TabButton {
-                Layout.fillWidth: true
+            NavItem {
+                glyph: 1
                 text: root.tr("Resources", "Ressourcen")
-                checked: root.page === 1
+                active: root.page === 1 || (root.page === 2 && root.remoteReturnPage === 1)
                 onClicked: { remote.clear(); root.page = 1 }
             }
-            TabButton {
-                Layout.fillWidth: true
+            NavItem {
+                glyph: 2
                 text: "Launchpad"
-                checked: root.page === 4
+                active: root.page === 4 || (root.page === 2 && root.remoteReturnPage === 4)
                 onClicked: { remote.clear(); root.page = 4 }
             }
-            TabButton {
-                Layout.fillWidth: true
+            NavItem {
+                glyph: 3
                 text: root.tr("Accounts", "Konten")
-                checked: root.page === 3
+                active: root.page === 3 || (root.page === 2 && root.remoteReturnPage === 3)
                 onClicked: { remote.clear(); root.page = 3 }
             }
         }
@@ -821,7 +1128,7 @@ ApplicationWindow {
                     }
                 }
             }
-            Button {
+            ActionButton {
                 Layout.fillWidth: true
                 text: root.tr("Confirm command", "Auftrag bestätigen")
                 enabled: !remote.commandBusy
@@ -908,11 +1215,11 @@ ApplicationWindow {
                     sourceSize.height: 128
                     fillMode: Image.PreserveAspectFit
                 }
-                Button {
+                ActionButton {
                     text: root.tr("Choose logo", "Logo auswählen")
                     onClicked: logoPicker.open()
                 }
-                Button {
+                ActionButton {
                     text: root.tr("Remove logo", "Logo entfernen")
                     onClicked: { editor.pendingLogo = ""; editor.clearLogo = true }
                 }
@@ -942,7 +1249,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
             }
-            Button {
+            ActionButton {
                 Layout.fillWidth: true
                 text: root.tr("Save project", "Projekt speichern")
                 onClicked: {

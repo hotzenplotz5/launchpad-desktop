@@ -2,10 +2,12 @@
 from dataclasses import dataclass
 from urllib.error import HTTPError
 
-from .git_discovery import _github_get, _repo_path, create_github_repository
-from .launchpad import Cancelled, _api_link, _text, public_session
+from .git_discovery import _github_get, _repo_path, _verified_token, create_github_repository
+from .launchpad import Cancelled, WriteUnconfirmed, _api_link, _text, public_session
+from .operations import _session, request_recipe_build
 from .project_overview import github_source_name
-from .recipe_admin import CreateImport, CreateRecipe, _get_recipe, _options, create_import, create_recipe
+from .recipe_admin import CreateImport, CreateRecipe, NameAlreadyUsed, _get_recipe, _options, create_import, create_recipe
+import re
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,14 @@ class ProjectStatus:
     recipe: str
     options: object = None
     options_error: str = ""
+    github_exists: bool = False
+    github_public: bool = False
+    project_exists: bool = False
+    import_matches: bool = False
+    recipe_matches: bool = False
+    default_branch: str = ""
+    recipe_link: str = ""
+    recipe_target: str = ""
 
 
 def _reason(exc):
@@ -78,41 +88,110 @@ def _reason(exc):
     return "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
 
 
+def _project_or_none(lp, name):
+    try:
+        return lp.projects[name]
+    except KeyError:
+        return None
+    except Exception as exc:
+        status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+        if str(status) == "404":
+            return None
+        raise
+
+
+def create_project(account, plan, payload, cancelled, session_factory=None):
+    """Documented devel projects.new_project; explicit public registration."""
+    title, summary, description = (value.strip() for value in payload)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", plan.project) or not title or not summary:
+        raise ValueError("Launchpad project name, title and summary required")
+    factory = _session(session_factory)
+    failure = None
+    _check(cancelled)
+    with factory(account) as lp:
+        if _project_or_none(lp, plan.project) is not None:
+            raise NameAlreadyUsed()
+        _check(cancelled)
+        try:
+            lp.projects.new_project(name=plan.project, display_name=title, title=title,
+                                    summary=summary, description=description)
+        except Exception as exc:
+            failure = exc
+    try:
+        with factory(account) as lp:
+            project = _project_or_none(lp, plan.project)
+            if (project is not None and project.name == plan.project
+                    and project.display_name == title and project.title == title
+                    and project.summary == summary and _text(project.description) == description
+                    and project.registrant_link == lp.me.self_link):
+                return _api_link(project.self_link)
+    except Exception as exc:
+        raise WriteUnconfirmed() from exc
+    raise WriteUnconfirmed() from failure
+
+
 def inspect_project(account, plan, cancelled):
     _validate(plan)
     _check(cancelled)
+    github_exists = github_public = False
+    branch = ""
     try:
         data = _public_repo(plan, cancelled)
-        github = "Öffentlich bestätigt · Standardbranch: " + _text(data.get("default_branch"))
+        github_exists = github_public = True
+        branch = _text(data.get("default_branch"))
+        github = "Öffentlich bestätigt · Standardbranch: " + branch
     except Cancelled:
         raise
     except HTTPError as exc:
         github = "Öffentlich nicht sichtbar (HTTP 404; Existenz nicht ausgeschlossen)" if exc.code == 404 else "Nicht bestätigt: " + _reason(exc)
+        if exc.code == 404:
+            try:
+                token = _verified_token(plan.github_owner, cancelled)
+                data, _ = _github_get(_repo_path(plan.full_name), cancelled, token=token)
+                if _text(data.get("full_name")).casefold() == plan.full_name.casefold():
+                    github_exists = True
+                    github_public = data.get("private") is False
+                    branch = _text(data.get("default_branch"))
+                    github = ("Öffentlich bestätigt" if github_public else "Privat bestätigt · anonymer Git-Import nicht verfügbar") + " · Standardbranch: " + branch
+            except Cancelled:
+                raise
+            except Exception:
+                pass  # Public 404 never proves absence; creation adapter checks authenticated identity.
     except Exception as exc:
         github = "Nicht bestätigt: " + _reason(exc)
     _check(cancelled)
     project = imported = recipe = "Nicht geprüft"
     options = None
     options_error = ""
+    project_exists = import_matches = recipe_matches = False
+    recipe_link = recipe_target = ""
     try:
         lp = public_session()
     except Exception as exc:
         _check(cancelled)
-        return ProjectStatus(github, "Launchpad nicht erreichbar: " + _reason(exc), imported, recipe)
+        return ProjectStatus(github, "Launchpad nicht erreichbar: " + _reason(exc), imported, recipe,
+                             github_exists=github_exists, github_public=github_public, default_branch=branch)
     repo = None
     for stage in ("project", "import", "recipe", "options"):
         _check(cancelled)
         try:
             if stage == "project":
-                project = "Vorhanden: " + _text(lp.projects[plan.project].name)
+                entry = _project_or_none(lp, plan.project)
+                project_exists = entry is not None
+                project = "Vorhanden: " + _text(entry.name) if project_exists else "Nicht vorhanden"
             elif stage == "import":
-                repo, _, imported = _import_state(lp, account, plan)
+                repo, import_matches, imported = _import_state(lp, account, plan)
+                if repo is not None and import_matches:
+                    branch = _text(getattr(repo, "default_branch", "")) or branch
             elif stage == "recipe":
                 entry = _get_recipe(lp.people[account], plan.recipe_name)
                 if entry is None:
                     recipe = "Nicht vorhanden"
                 elif repo is not None and entry.base_git_repository_link == repo.self_link:
                     recipe = "Vorhanden · Basisrepository bestätigt"
+                    recipe_matches = import_matches
+                    recipe_link = _text(getattr(entry, "self_link", ""))
+                    recipe_target = _text(getattr(entry, "daily_build_archive_link", ""))
                 else:
                     recipe = "Vorhanden · Basisrepository nicht bestätigt"
             else:
@@ -130,12 +209,24 @@ def inspect_project(account, plan, cancelled):
             else:
                 options_error = message
     _check(cancelled)
-    return ProjectStatus(github, project, imported, recipe, options, options_error)
+    return ProjectStatus(github, project, imported, recipe, options, options_error,
+                         github_exists, github_public, project_exists, import_matches,
+                         recipe_matches, branch, recipe_link, recipe_target)
 
 
-def recipe_template(account, plan):
+def recipe_template(account, plan, branch="", version="{debupstream}-0~{revtime}",
+                    packaging_ref="", packaging_source=""):
     _validate(plan)
-    return "# git-build-recipe format 0.4 deb-version {debupstream}-0~{revtime}\nlp:" + plan.path(account) + "\n"
+    if not version or any(any(c.isspace() for c in value) for value in
+                          (branch, version, packaging_ref, packaging_source)):
+        raise ValueError("Recipe template fields must be single tokens")
+    source = "lp:" + plan.path(account)
+    text = "# git-build-recipe format 0.4 deb-version " + version + "\n"
+    text += source + (" " + branch if branch else "") + "\n"
+    if packaging_ref or packaging_source:
+        text += "nest-part packaging " + (packaging_source or source) + " debian debian"
+        text += (" " + packaging_ref if packaging_ref else "") + "\n"
+    return text
 
 
 def execute_project_step(account, target, cancelled):
@@ -144,20 +235,38 @@ def execute_project_step(account, target, cancelled):
     _validate(plan)
     _check(cancelled)
     if step == "repository":
-        name, private = create_github_repository(plan.github_owner, plan.repository, payload, False, True, cancelled)
+        description, visibility, auto_init = (payload, False, True) if isinstance(payload, str) else payload
+        name, private = create_github_repository(plan.github_owner, plan.repository, description, visibility, auto_init, cancelled)
         return "GitHub-Repository bestätigt: " + name + (" (privat)" if private else " (öffentlich)")
+    if step == "project":
+        link = create_project(account, plan, payload, cancelled)
+        return "Launchpad-Projekt bestätigt: " + link
     if step == "import":
         _public_repo(plan, cancelled)
         result = create_import(account, CreateImport(plan.project, plan.import_name, plan.clone_url), cancelled)
         return "Import-Ressource bestätigt: " + result.name + " · Review/Import-Erfolg separat prüfen."
     if step == "recipe":
-        if not isinstance(payload, CreateRecipe) or payload.name != plan.recipe_name or payload.settings.daily:
+        if not isinstance(payload, CreateRecipe) or payload.name != plan.recipe_name:
             raise ValueError("Unexpected recipe request")
+        if payload.settings.daily and (not payload.target or not payload.settings.series):
+            raise ValueError("Daily-Builds require an explicit target and series")
         _public_repo(plan, cancelled)
         repo, matches, _ = _import_state(public_session(), account, plan)
         if repo is None or not matches:
             raise ValueError("Launchpad import source not confirmed")
         _check(cancelled)
         link = create_recipe(account, payload, cancelled)
-        return "Rezept bestätigt: " + link + " · Daily-Builds aus; kein Build angefordert."
+        return "Rezept bestätigt: " + link + (" · Daily-Builds aktiv" if payload.settings.daily else " · Daily-Builds aus") + "; kein manueller Build angefordert."
+    if step == "build":
+        _public_repo(plan, cancelled)
+        lp = public_session()
+        repo, matches, _ = _import_state(lp, account, plan)
+        recipe = _get_recipe(lp.people[account], plan.recipe_name)
+        if not matches or repo is None or recipe is None or recipe.base_git_repository_link != repo.self_link:
+            raise ValueError("Recipe and import source not confirmed")
+        archive, series = payload
+        if not archive or not series:
+            raise ValueError("Build target and Ubuntu series required")
+        link, state = request_recipe_build(account, (recipe.self_link, archive, series), cancelled)
+        return "Build angefordert: " + link + " · " + state
     raise ValueError("Unknown setup step")

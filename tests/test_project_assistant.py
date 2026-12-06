@@ -24,6 +24,7 @@ class ProjectAssistantTests(TestCase):
                      git_repositories=NS(getByPath=Mock(return_value=self.repo)), load=Mock(return_value=self.entry))
         self.remote = self.mock("_github_get", return_value=({"full_name":"owner/repo", "private":False, "default_branch":"main"}, False))
         self.mock("public_session", return_value=self.lp)
+        self.mock("_verified_token", return_value="test-token")
         self.mock("_options", return_value="options")
         self.create_repo = self.mock("create_github_repository", return_value=("owner/repo", False))
         self.create_import = self.mock("create_import", return_value=NS(name="mirror"))
@@ -90,3 +91,52 @@ class ProjectAssistantTests(TestCase):
         with self.assertRaises(Cancelled):
             inspect_project("lp", self.plan, self.cancel)
         self.remote.assert_not_called()
+
+    def test_explicit_private_repository_creation(self):
+        execute_project_step("lp", (self.plan, "repository", ("desc", True, False)), self.cancel)
+        self.create_repo.assert_called_once_with("owner", "repo", "desc", True, False, self.cancel)
+        self.create_import.assert_not_called()
+
+    def test_private_repository_readback(self):
+        self.remote.side_effect = [HTTPError("https://api.github.com", 404, "Not Found", {}, None),
+                                   ({"full_name": "owner/repo", "private": True, "default_branch": "main"}, False)]
+        state = inspect_project("lp", self.plan, self.cancel)
+        self.assertTrue(state.github_exists)
+        self.assertFalse(state.github_public)
+
+    def test_explicit_daily_recipe_and_build(self):
+        request = CreateRecipe("package", "text", BASE+"ppa", RecipeSettings("desc", True, (BASE+"ubuntu/noble",)))
+        execute_project_step("lp", (self.plan, "recipe", request), self.cancel)
+        self.create_recipe.assert_called_once_with("lp", request, self.cancel)
+        self.recipe.self_link = BASE+"recipe"
+        build = self.mock("request_recipe_build", return_value=(BASE+"build", "Needs building"))
+        execute_project_step("lp", (self.plan, "build", ("ppa", "noble")), self.cancel)
+        build.assert_called_once_with("lp", (BASE+"recipe", "ppa", "noble"), self.cancel)
+
+    def test_template_branch_packaging_and_version(self):
+        result = recipe_template("lp", self.plan, "main", "1.0+{revtime}", "debian", "lp:packaging")
+        self.assertIn("deb-version 1.0+{revtime}\n", result)
+        self.assertIn("lp:~lp/project/+git/mirror main\n", result)
+        self.assertIn("nest-part packaging lp:packaging debian debian debian\n", result)
+
+    def test_project_creation_readback_and_no_duplicate(self):
+        from contextlib import contextmanager
+        from launchpad_desktop.project_assistant import create_project
+        from launchpad_desktop.recipe_admin import NameAlreadyUsed
+        class Projects(dict):
+            pass
+        projects = Projects()
+        person = NS(self_link=BASE+"~lp")
+        def create(**kwargs):
+            projects["project"] = NS(**kwargs, self_link=BASE+"project",
+                                     registrant_link=person.self_link)
+        projects.new_project = Mock(side_effect=create)
+        @contextmanager
+        def factory(account):
+            yield NS(projects=projects, me=person)
+        payload = ("Title", "Summary", "Description")
+        self.assertEqual(create_project("lp", self.plan, payload, self.cancel, factory), BASE+"project")
+        with self.assertRaises(NameAlreadyUsed):
+            create_project("lp", self.plan, payload, self.cancel, factory)
+        projects.new_project.assert_called_once_with(name="project", display_name="Title",
+                                                      title="Title", summary="Summary", description="Description")

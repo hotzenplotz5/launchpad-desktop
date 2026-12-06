@@ -493,3 +493,19 @@ Operation (move=False), Statusprüfung und lokale Einzelauftragsverfolgung
 werden pro ausgewähltem CopyRequest wiederverwendet. Sequenzieller Batch
 ist keine serverseitige Transaktion. 6 isolierte Orchestrierungstests PASS;
 Qt, Windows und produktive Kopieraufträge nicht neu verifiziert.
+
+
+## LPD.8.0b – Geführte Projektanlage
+
+Offizielle devel-Referenz: https://api.launchpad.net/devel/#projects,
+projects.new_project (POST, 201 Location); Pflichtfelder name, display_name,
+title und summary. Explizite öffentliche Registrierung, bestehende Namen
+nicht überschreiben; OAuth WRITE_PUBLIC und frischer Readback einschließlich
+Registrant. Keine Aussage über Live-Berechtigung ohne realen Test.
+newCodeImport exportiert keine GitHub-Token-/Credential-Parameter; private
+GitHub-Repositories können separat angelegt und gelesen werden, werden
+nicht automatisch veröffentlicht oder mit Tokens an Launchpad übermittelt.
+Git-Rezeptvorlage: https://ubuntu.com/docs/launchpad/user/explanation/packaging/packaging/,
+optionale Refs, deb-version und nest-part packaging. Daily-Option und
+manueller Build verwenden vorhandene createRecipe/requestBuild-Adapter.
+Keine produktiven Mutationen im Entwicklungstest.

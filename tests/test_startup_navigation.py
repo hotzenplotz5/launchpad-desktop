@@ -172,3 +172,9 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertTrue(window.authenticated)
         window.on_finished(login.generation)
         self.assertEqual(window.job.mode, "archives")
+
+    def test_installed_version_visible_independent_of_updates(self):
+        from launchpad_desktop import __version__
+        self.assertEqual(self.window.version_label.text(), "Version " + __version__)
+        self.assertEqual(self.window.updates.installed_version.text(),
+                         "Installierte Version: " + __version__)

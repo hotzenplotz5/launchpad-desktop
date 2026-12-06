@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.33 – Integrierter Download und geprüfter Installer-Start.
+Aktueller Entwicklungsstand: 0.1.34 – Sichtbare Version, Release Notes und Setup-Startoption.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -496,5 +496,17 @@ Installer-Start und App-Ende erst auf ausdrückliche Bestätigung.
 Nach Setup erneut über das Startmenü starten. GitHub-Browser-Download
 bleibt verfügbar. CI und realer privater Download/Upgrade noch offen.
 
-[Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
+## Versionsanzeige und Release Notes (0.1.34)
+
+Die installierte Version steht dauerhaft im Hauptfenster und im
+Updates-Menü. „Was ist neu?“ lädt die versionsbezogenen Änderungen
+aus dem SHA-256-geprüften Ready-Manifest des gewählten Builds, ohne
+die EXE herunterzuladen. Das Manifest enthält den exakten Abschnitt
+aus CHANGELOG.md; ältere Builds ohne Notes werden entsprechend
+gekennzeichnet. Nach erfolgreicher interaktiver Installation bietet
+Setup die vorausgewählte Startoption an; kein Autostart und kein Start
+bei stiller Installation. CI und tatsächlicher Upgrade-/Neustartpfad
+auf dem Laptop noch offen.
+
+[Änderungen](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

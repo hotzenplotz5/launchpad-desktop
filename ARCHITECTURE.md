@@ -568,6 +568,17 @@ Betriebssystemschutz. UI-Download im bestehenden Worker, gesonderter
 expliziter Installationsklick, regulärer App-Exit. Kein automatischer
 Neustart oder behauptete Authenticode-Signatur. Windows-Live offen.
 
+### Versionsanzeige, Release Notes und Setup-Startoption (0.1.34)
+
+Die UI nutzt __version__ für Fenster und dauerhaft sichtbare
+Versionsanzeige; der vorhandene Build-Helfer liest dieselbe Quelle
+und den exakten Abschnitt aus CHANGELOG.md. Versionsbezogene Notes
+liegen im bestehenden Ready-Manifest, werden bedarfsgerecht über
+denselben prüfenden Download-Adapter geladen und als Klartext gezeigt.
+Inno Setup bietet den Start nach erfolgreicher interaktiver
+Installation an; keine separate Update-EXE, kein Autostart, kein
+Start bei silent Setup. Upgrade und Startoption auf Windows offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

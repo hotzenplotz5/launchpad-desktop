@@ -1,0 +1,30 @@
+# Launchpad Desktop – Änderungen
+
+## 0.1.34
+
+- Installierte Versionsnummer dauerhaft im Hauptfenster und im Updates-Menü sichtbar.
+- Versionsbezogene Änderungsinformationen aus dem geprüften Build-Manifest.
+- Setup bietet den Start von Launchpad Desktop nach erfolgreicher Installation an.
+
+## 0.1.33
+
+- Integrierter Download und SHA-256-Prüfung privater Testinstaller.
+- Separater Installationsklick mit regulärem App-Ende.
+
+## 0.1.32
+
+- Automatische und manuelle Suche nach neueren privaten Windows-Testinstallern.
+- Update-Hinweis und Browser-Download.
+
+## 0.1.31
+
+- Anmeldeergebnis unabhängig von Ansichtswechseln anzeigen.
+
+## 0.1.30
+
+- Eigenständiges blau-türkises App-Icon.
+- Roadmap für Englisch, Linux und öffentliche Distribution erweitert.
+
+## 0.1.29
+
+- Eigenständiger Windows-x64-Installer und privater CI-Build.

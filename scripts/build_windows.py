@@ -24,6 +24,21 @@ def app_version(source):
     return match.group(1)
 
 
+def release_notes(source, version):
+    """Select only the exact version's section, never another build's notes."""
+    heading = "## " + version
+    lines = source.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == heading:
+            result = []
+            for item in lines[i + 1:]:
+                if item.startswith("## "):
+                    break
+                result.append(item)
+            return "\n".join(result).strip()[:12000]
+    return ""
+
+
 def require_windows(system, machine, pointer_size):
     if system != "win32" or machine.lower() not in ("amd64", "x86_64") or pointer_size != 8:
         raise RuntimeError("Run the build on Windows with x64 Python")
@@ -87,6 +102,7 @@ def main():
     shutil.copyfile(ROOT / "LICENSE", bundle / "LICENSE.txt")
     manifest = {"app_version": version, "git_head": head, "source_dirty_at_start": dirty,
                 "python": platform.python_version(), "platform": "windows-x64",
+                "release_notes": release_notes((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), version),
                 "packages": dict(sorted((d.metadata["Name"], d.version) for d in importlib.metadata.distributions()
                                         if d.metadata["Name"])),
                 "bundle_files_sha256": file_hashes(bundle)}

@@ -38,3 +38,6 @@ Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 Name: "{autoprograms}\Launchpad Desktop"; Filename: "{app}\LaunchpadDesktop.exe"
+
+[Run]
+Filename: "{app}\LaunchpadDesktop.exe"; Description: "Launchpad Desktop starten"; Flags: nowait postinstall skipifsilent

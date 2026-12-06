@@ -79,6 +79,10 @@ class RefreshJob(QRunnable):
             elif self.mode == "updates_check":
                 from .updates import check_update_action
                 check_update_action(self.ppa, __version__, self.cancelled, publish)
+            elif self.mode == "updates_notes":
+                from .update_download import notes_action
+                owner, update = self.ppa
+                notes_action(owner, __version__, update, self.cancelled, publish)
             elif self.mode == "updates_download":
                 from .update_download import download_action
                 owner, update, directory = self.ppa
@@ -155,6 +159,10 @@ class MainWindow(QMainWindow):
         title.setFont(font)
         heading_row = QHBoxLayout()
         heading_row.addWidget(title, 1)
+        self.version_label = QLabel(f"Version {__version__}")
+        self.version_label.setTextFormat(Qt.TextFormat.PlainText)
+        set_help(self.version_label, "Aktuell installierte Programmversion.")
+        heading_row.addWidget(self.version_label)
         self.theme_choice = QComboBox()
         for key, label in THEMES:
             self.theme_choice.addItem(label, key)
@@ -2142,6 +2150,11 @@ class MainWindow(QMainWindow):
     @Slot(int, str, object)
     def on_result(self, generation, kind, data):
         if self.closing:
+            return
+        if kind == "update_notes":
+            if (self.job is not None and self.job.mode == "updates_notes"
+                    and self.job.generation == generation and not self.job.cancelled.is_set()):
+                self.updates.receive_notes(data)
             return
         if kind == "update_download":
             if (self.job is not None and self.job.mode == "updates_download"

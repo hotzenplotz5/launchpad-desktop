@@ -9,7 +9,7 @@ import json
 from zipfile import ZipFile
 
 from launchpad_desktop.updates import AvailableUpdate, REPOSITORY_ID, WORKFLOW_ID
-from launchpad_desktop.update_download import download_update, verify_file, manifest_hash, read_single_zip
+from launchpad_desktop.update_download import download_update, verify_file, manifest_hash, read_single_zip, release_notes, notes_action
 
 
 class DownloadTests(TestCase):
@@ -81,3 +81,20 @@ class DownloadTests(TestCase):
                         result = download_update("owner", "0.1.32", self.update, Event(), root / "updates")
                         self.assertEqual(result.path.read_bytes(), self.payload)
                         self.assertEqual(result.sha256, self.digest)
+
+    def test_release_notes_optional_and_bounded(self):
+        self.assertEqual(release_notes({}), "")
+        self.assertEqual(release_notes({"release_notes": "  Version notes  "}), "Version notes")
+        self.assertEqual(release_notes({"release_notes": ["unexpected"]}), "")
+        self.assertEqual(release_notes({"release_notes": "x" * 12001}), "")
+
+    def test_notes_action_reads_only_verified_manifest(self):
+        results = []
+        manifest = dict(self.manifest, release_notes="Neue Version")
+        with patch("launchpad_desktop.update_download.eligible_artifacts",
+                   return_value=("token", self.name, 21, "sha256:" + "a"*64)), \
+             patch("launchpad_desktop.update_download.read_verified_manifest",
+                   return_value=(manifest, self.digest)) as read:
+            notes_action("owner", "0.1.32", self.update, Event(), lambda *x: results.append(x))
+            read.assert_called_once()
+        self.assertEqual(results, [("update_notes", ("0.1.33", "Neue Version", ""))])

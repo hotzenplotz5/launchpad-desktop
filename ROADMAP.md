@@ -993,6 +993,16 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 
 ### LPD.8d – Update-Funktion und Distribution
 
+- 0.1.33: CI-Run 47625556714 erfolgreich (Regression, Setup, installierter
+  Fensterstart, Ready-Manifest). Live-Update noch offen.
+- 0.1.34: sichtbare installierte Versionsnummer im Hauptfenster und im
+  Updates-Menü; Versionsabschnitt aus CHANGELOG.md im Build-Manifest,
+  auf Wunsch separat SHA-256-geprüft abrufbar. Inno Setup bietet nach
+  erfolgreicher interaktiver Installation die vorausgewählte Startoption
+  (postinstall/skipifsilent). Keine zusätzlichen Zugangsdaten, kein
+  Autostart, keine ungefragte Installation. Vier zusätzliche Tests;
+  CI, Live-Notes, Upgrade und tatsächlicher Neustart noch offen.
+
 - 0.1.32: CI-Run 47624812099 erfolgreich (Regression, Setup, installierter
   Start und Ready-Manifest). Privater Live-Check noch offen.
 - 0.1.33: expliziter Download im bestehenden Worker; erneute Run-/Artefakt-

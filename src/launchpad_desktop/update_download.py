@@ -29,6 +29,11 @@ class DownloadedInstaller:
     sha256: str
 
 
+def release_notes(manifest):
+    value = manifest.get("release_notes", "")
+    return value.strip() if isinstance(value, str) and len(value) <= 12000 else ""
+
+
 def check(cancelled):
     if cancelled.is_set():
         raise Cancelled()
@@ -98,7 +103,7 @@ def verify_file(path, expected):
             raise ValueError("Installer SHA-256 mismatch")
 
 
-def download_update(owner, installed, update, cancelled, directory):
+def eligible_artifacts(owner, installed, update, cancelled):
     check(cancelled)
     if version_key(update.version) <= version_key(installed):
         raise ValueError("Not a newer version")
@@ -127,16 +132,41 @@ def download_update(owner, installed, update, cancelled, directory):
     ready_digest = ready[0].get("digest", "")
     if not re.fullmatch(r"sha256:[a-f0-9]{64}", ready_digest):
         raise ValueError("Missing ready manifest digest")
+    return token, filename, ready[0]["id"], ready_digest
+
+
+def read_verified_manifest(token, filename, ready_id, ready_digest, update, work, cancelled):
+    manifest_zip = work / "manifest.zip"
+    actual = fetch_artifact(ready_id, token, manifest_zip, MAX_MANIFEST, cancelled)
+    if "sha256:" + actual != ready_digest:
+        raise ValueError("Manifest artifact SHA-256 mismatch")
+    manifest = json.loads(read_single_zip(manifest_zip, "build-manifest.json", MAX_MANIFEST))
+    expected = manifest_hash(manifest, update, filename)
+    manifest_zip.unlink()
+    return manifest, expected
+
+
+def notes_action(owner, installed, update, cancelled, publish):
+    try:
+        token, filename, ready_id, ready_digest = eligible_artifacts(owner, installed, update, cancelled)
+        with tempfile.TemporaryDirectory(prefix="lpd-notes-") as directory:
+            manifest, _ = read_verified_manifest(token, filename, ready_id, ready_digest, update, Path(directory), cancelled)
+        result = (update.version, release_notes(manifest), "")
+    except Cancelled:
+        return
+    except Exception as exc:
+        result = (update.version, "", "Änderungen konnten nicht geladen werden: " + error_summary(exc))
+    if not cancelled.is_set():
+        publish("update_notes", result)
+
+
+def download_update(owner, installed, update, cancelled, directory):
+    token, filename, ready_id, ready_digest = eligible_artifacts(owner, installed, update, cancelled)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="update-", dir=directory))
     try:
-        manifest_zip = work / "manifest.zip"
-        actual = fetch_artifact(ready[0]["id"], token, manifest_zip, MAX_MANIFEST, cancelled)
-        if "sha256:" + actual != ready_digest:
-            raise ValueError("Manifest artifact SHA-256 mismatch")
-        manifest = json.loads(read_single_zip(manifest_zip, "build-manifest.json", MAX_MANIFEST))
-        expected = manifest_hash(manifest, update, filename)
+        _, expected = read_verified_manifest(token, filename, ready_id, ready_digest, update, work, cancelled)
         partial = work / "installer.download"
         actual = fetch_artifact(update.artifact_id, token, partial, MAX_SETUP, cancelled)
         destination = work / filename
@@ -161,7 +191,6 @@ def download_update(owner, installed, update, cancelled, directory):
             # Preserve Windows internet-origin checks for programmatic downloads.
             with open(str(destination) + ":Zone.Identifier", "w", encoding="ascii") as zone:
                 zone.write("[ZoneTransfer]\nZoneId=3\n")
-        manifest_zip.unlink()
         partial.unlink(missing_ok=True)
         return DownloadedInstaller(update.version, destination, expected)
     except BaseException:

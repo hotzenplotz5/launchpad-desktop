@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from scripts.build_windows import app_version, bundle_command, digest, file_hashes, installer_command, require_windows
+from scripts.build_windows import app_version, bundle_command, digest, file_hashes, installer_command, require_windows, release_notes
 
 
 class WindowsBuildTests(TestCase):
@@ -49,3 +49,9 @@ class WindowsBuildTests(TestCase):
             self.assertEqual(hashes["nested/data"], "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
             self.assertEqual(hashes["app.exe"], digest(root / "app.exe"))
             self.assertEqual(len(hashes), 2)
+
+    def test_exact_release_notes(self):
+        source = "# Änderungen\n\n## 0.1.34\n\nNeu\n\n## 0.1.33\n\nAlt\n"
+        self.assertEqual(release_notes(source, "0.1.34"), "Neu")
+        self.assertEqual(release_notes(source, "0.1.33"), "Alt")
+        self.assertEqual(release_notes(source, "0.1.3"), "")

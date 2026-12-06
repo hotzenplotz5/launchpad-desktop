@@ -28,6 +28,9 @@ class UpdateIntegration:
         self.button = QPushButton("Updates")
         set_help(self.button, "Nach neueren verfügbaren privaten Testinstallern suchen; kein automatisches Installieren.")
         self.menu = QMenu(self.button)
+        self.installed_version = self.menu.addAction("Installierte Version: " + __version__)
+        self.installed_version.setEnabled(False)
+        self.menu.addSeparator()
         self.check = self.menu.addAction("Nach Updates suchen", self.manual_check)
         self.auto = self.menu.addAction("Automatisch nach Updates suchen")
         self.auto.setCheckable(True)
@@ -39,7 +42,9 @@ class UpdateIntegration:
         self.install.setEnabled(False)
         self.download = self.menu.addAction("Installer im Browser herunterladen", self.open_download)
         self.download.setEnabled(False)
-        self.details = self.menu.addAction("Build und Änderungen ansehen", self.open_run)
+        self.notes = self.menu.addAction("Was ist neu? …", self.open_notes)
+        self.notes.setEnabled(False)
+        self.details = self.menu.addAction("Build auf GitHub ansehen", self.open_run)
         self.details.setEnabled(False)
         self.button.setMenu(self.menu)
         self.supported = (sys.platform == "win32" and platform.machine().lower() in ("amd64", "x86_64")
@@ -101,6 +106,7 @@ class UpdateIntegration:
         self.download.setEnabled(update is not None)
         self.integrated.setEnabled(update is not None)
         self.details.setEnabled(update is not None)
+        self.notes.setEnabled(update is not None)
         if update is None:
             self.button.setText("Updates")
             self.button.setToolTip("Keine neuere verfügbare Testversion gefunden.")
@@ -124,6 +130,7 @@ class UpdateIntegration:
         self.download.setEnabled(False)
         self.integrated.setEnabled(False)
         self.details.setEnabled(False)
+        self.notes.setEnabled(False)
         self.window.status.setText("Update nicht mehr verfügbar. Erneut nach Updates suchen.")
         return None
 
@@ -136,6 +143,37 @@ class UpdateIntegration:
         update = self.current()
         if update is not None:
             QDesktopServices.openUrl(QUrl(update.run_url))
+
+    def open_notes(self):
+        w = self.window
+        update = self.current()
+        if update is None:
+            return
+        if w.job is not None or w.pending is not None or w.pending_account is not None:
+            w.status.setText("Bitte laufenden Auftrag abschließen; dann Änderungen laden.")
+            return
+        owner = self.owner()
+        if not owner:
+            w.status.setText("Für private Updates zuerst GitHub verbinden.")
+            return
+        w.pending = (w.generation, w.active_account, (owner, update), 0,
+                     "updates_notes", "", "")
+        w.start_pending()
+        w.status.setText("Änderungen werden geladen …")
+
+    def receive_notes(self, result):
+        version, notes, error = result
+        if error:
+            self.window.status.setText(error)
+            return
+        dialog = QMessageBox(self.window)
+        dialog.setWindowTitle("Was ist neu? · " + version)
+        from PySide6.QtCore import Qt
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText("Version " + version)
+        dialog.setInformativeText(notes or "Für diese ältere Testversion sind keine eigenen Release Notes hinterlegt.")
+        dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+        dialog.exec()
 
     def start_download(self):
         w = self.window
@@ -193,7 +231,7 @@ class UpdateIntegration:
         if QMessageBox.question(w, "Update installieren",
                                 f"Version {downloaded.version} installieren? Launchpad Desktop wird beendet. "
                                 "Der Testinstaller ist unsigniert; Windows-Sicherheitsprüfungen bleiben aktiv. "
-                                "Nach dem Setup Launchpad Desktop erneut starten.") != QMessageBox.StandardButton.Yes:
+                                "Im Setup kannst du nach erfolgreicher Installation den Neustart auswählen.") != QMessageBox.StandardButton.Yes:
             return
         if w.job is not None or w.pending is not None or w.pending_account is not None:
             w.status.setText("Bitte laufenden Auftrag abschließen; dann Update installieren.")

@@ -197,3 +197,5 @@
 - Mobile: GitHub repository administration and multi-confirmation GitHub/Launchpad repository deletion via shared adapters.
 
 - Mobile: native PPA, architecture, dependency, recipe and Git import administration forms using existing authenticated adapters.
+
+- Mobile: source publication compare/copy/remove and persistent copy history with safe status rechecks.

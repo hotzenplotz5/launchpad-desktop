@@ -15,6 +15,9 @@ ApplicationWindow {
     function backRemote() { search.text = ""; if (!remote.back()) page = remoteReturnPage }
     function actionTitle(action) {
         const labels = {
+            copy_review: tr("Copy or compare source", "Quelle kopieren oder vergleichen"),
+            copy_package: tr("Submit package copy", "Kopierauftrag senden"), compare_copy: tr("Compare publications", "Publikationen vergleichen"),
+            remove_source: tr("Remove source publication", "Quellpublikation entfernen"), check_copy: tr("Check copy status", "Kopierstatus prüfen"),
             create_ppa: tr("Create public PPA", "Öffentliche PPA erstellen"), save_ppa: tr("Edit PPA", "PPA bearbeiten"),
             save_architectures: tr("Edit architectures", "Architekturen bearbeiten"), add_dependency: tr("Add dependency", "Abhängigkeit hinzufügen"),
             priority_dependency: tr("Change priority", "Priorität ändern"), remove_dependency: tr("Remove dependency", "Abhängigkeit entfernen"),
@@ -142,7 +145,8 @@ ApplicationWindow {
                             {view: "owned_projects", label: root.tr("Owned projects", "Eigene Projekte")},
                             {view: "personal_repositories", label: root.tr("Personal repositories", "Persönliche Repositories")},
                             {view: "ppa_create", label: root.actionTitle("create_ppa")},
-                            {view: "recipe_create", label: root.actionTitle("create_recipe")}]
+                            {view: "recipe_create", label: root.actionTitle("create_recipe")},
+                            {view: "copy_history", label: root.tr("Copy history", "Kopierhistorie")}]
                     delegate: Button {
                         required property var modelData
                         Layout.fillWidth: true

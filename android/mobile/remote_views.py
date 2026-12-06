@@ -1,6 +1,7 @@
 """Read-only mobile navigation; existing core adapters own all remote calls."""
 from dataclasses import dataclass, replace
 import json
+from functools import partial
 from threading import Event
 
 from PySide6.QtCore import QObject, Property, QThread, Signal, Slot
@@ -59,6 +60,8 @@ class CreateRow(DetailRow):
 
 
 def command_actor(command, row, lp_actor, github_actor):
+    if command == "compare_copy":
+        return row.reviewed.owner
     if isinstance(row, AdminRow) or command in ("retry_build", "cancel_build") or (command == "delete_repo" and row.reviewed.provider == "launchpad"):
         return lp_actor
     return github_actor
@@ -90,11 +93,11 @@ def command_options(request, row, lp_actor="", github_actor=""):
     return []
 
 
-def execute_command(request, row, command, actor, ref, inputs, cancelled):
+def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=None):
     if command not in command_options(request, row, actor, actor):
         raise ValueError("Invalid reviewed command")
     if isinstance(row, AdminRow):
-        return execute_admin(request, row, command, actor, inputs, cancelled)
+        return execute_admin(request, row, command, actor, inputs, cancelled, cache)
     if command in ("retry_build", "cancel_build"):
         result = change_build(actor, (row.reviewed, "retry" if command == "retry_build" else "cancel"), cancelled)
         return "Build: " + result.state
@@ -129,12 +132,12 @@ def details(title, fields, summary=""):
     return DetailPage(title, ("Field", "Value"), tuple(DetailRow((key, str(value))) for key, value in fields), 0, False, summary)
 
 
-def read_page(request, cancelled):
+def read_page(request, cancelled, cache=None):
     """One explicit, bounded public read; no local account implies authentication."""
     kind, value, view, offset = request.kind, request.value, request.view, request.offset
     if cancelled.is_set():
         raise Cancelled()
-    admin = admin_page(request, cancelled)
+    admin = admin_page(request, cancelled, cache)
     if admin is not None:
         return admin
     if kind == "github_owner" and view == "repositories":
@@ -223,7 +226,7 @@ def child_requests(request, row):
         target = value + "/" + row.cells[0]
         return {v: Request("ppa", target, v) for v in ("dashboard", "packages", "binaries", "details", "architectures")}
     if kind == "ppa" and view == "packages" and isinstance(row, SourceRow) and row.source and row.source.link:
-        return {v: Request("ppa", value, v, source=row.source) for v in ("source_builds", "source_binaries")}
+        return {v: Request("ppa", value, v, source=row.source) for v in (("source_builds", "source_binaries", "copy_review", "remove_source") if row.source.status == "Published" else ("source_builds", "source_binaries"))}
     if row.recipe_link:
         return {v: Request("recipe", row.recipe_link, v) for v in ("recipe_details", "recipe_builds", "project_overview")}
     if row.project_name:
@@ -267,15 +270,15 @@ class ReadJob(QThread):
 class CommandJob(QThread):
     completed = Signal(object, str, bool)
 
-    def __init__(self, request, row, command, actor, ref, inputs, parent):
+    def __init__(self, request, row, command, actor, ref, inputs, parent, cache=None):
         super().__init__(parent)
         self.request, self.row, self.command, self.actor = request, row, command, actor
-        self.ref, self.inputs = ref, inputs
+        self.ref, self.inputs, self.cache = ref, inputs, cache
 
     def run(self):
         try:
             result = execute_command(self.request, self.row, self.command, self.actor,
-                                     self.ref, self.inputs, Event())
+                                     self.ref, self.inputs, Event(), self.cache)
             self.completed.emit(self, result, True)
         except WriteUnconfirmed:
             self.completed.emit(self, "WriteUnconfirmed — refresh / Aktualisieren; do not resend automatically.", False)
@@ -287,10 +290,11 @@ class CommandJob(QThread):
 class RemoteViews(QObject):
     changed = Signal()
 
-    def __init__(self, workspace, reader=read_page, auth=None):
+    def __init__(self, workspace, reader=read_page, auth=None, cache=None):
         super().__init__()
         self.workspace = workspace
-        self.reader = reader
+        self.cache = cache
+        self.reader = partial(reader, cache=cache) if reader is read_page else reader
         self.auth = auth
         if auth is not None:
             auth.identityChanged.connect(self.clear)
@@ -354,6 +358,8 @@ class RemoteViews(QObject):
     def _row_actions(self, row):
         actions = child_requests(self._request, row)
         lp_actor, github_actor = self._actors()
+        if not lp_actor or lp_actor != self._request.lp_account or (self._request.kind == "ppa" and self._request.value.split("/", 1)[0] != lp_actor):
+            actions.pop("remove_source", None)
         target = actions.get("delete_preview")
         if target and not (github_actor and github_actor == self._request.github_account if target.kind == "github"
                            else lp_actor and lp_actor == self._request.lp_account):
@@ -451,7 +457,7 @@ class RemoteViews(QObject):
         lp_actor, github_actor = self._actors()
         actor = command_actor(action, row, lp_actor, github_actor)
         self._command_message = ""
-        self._command = CommandJob(self._request, row, action, actor, ref, inputs, self)
+        self._command = CommandJob(self._request, row, action, actor, ref, inputs, self, self.cache)
         self._command.completed.connect(self._command_received)
         self._command.finished.connect(self._command_finished)
         self._command.start()
@@ -525,7 +531,7 @@ class RemoteViews(QObject):
 
     @Slot(str, result=bool)
     def openAccount(self, view):
-        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories", "ppa_create", "recipe_create"):
+        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories", "ppa_create", "recipe_create", "copy_history"):
             return False
         self._history.clear()
         self._submit(Request("account", self.workspace.account, view, lp_account=self.workspace.account))

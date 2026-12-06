@@ -1425,3 +1425,5 @@ Mobile commands: reviewed Launchpad build retry/cancel and GitHub workflow dispa
 Mobile repository administration: GitHub creation, description, archive/restore and GitHub/Launchpad deletion preview and execution through existing core. Deletion retains consequence checkbox, exact full-name entry, second explicit confirmation, immutable ID check and readback. Only mocked regression tests, no live destructive test.
 
 Mobile native administration forms reuse reviewed PPA, architecture, dependency, recipe and Git import DTOs. Public PPA creation/edit, architecture/dependency changes, recipe create/edit/daily target/build request and public Git import create/request are implemented; form routing is tested without production mutations. Device validation remains open.
+
+Mobile package operations: selected published source identity, target PPA and Ubuntu series, explicit binary inclusion, public comparison and authenticated copy/removal. Existing SQLite copy history and submit_copy retain uncertain intent and check instead of resending. Batch selection and detailed binary status UI remain outstanding. Mocked tests only.

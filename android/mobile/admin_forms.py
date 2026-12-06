@@ -9,7 +9,9 @@ from launchpad_desktop.recipe_admin import (
     RecipeConfig, RecipeSettings, CreateRecipe, CreateImport, ImportDetails, RecipeOptions,
     recipe_config, recipe_options, create_recipe, save_recipe_settings, read_import, request_import, create_import,
 )
-from launchpad_desktop.operations import save_recipe_text, request_recipe_build
+from launchpad_desktop.operations import (save_recipe_text, request_recipe_build, read_choices, CopyRequest,
+                                          compare_publications, check_copy, remove_publication)
+from launchpad_desktop.copy_workflow import submit_copy
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,22 @@ class RecipeReview:
     config: RecipeConfig
 
 
+@dataclass(frozen=True)
+class CopyReview:
+    owner: str
+    ppa: str
+    source: object
+    choices: object
+
+
+def copy_summary(result):
+    return (result.request.name + " " + result.request.version + " · " + result.state
+            + " · " + result.request.target + "/" + result.request.to_series
+            + " · expected / erwartet: " + str(len(result.expected_binaries))
+            + " · missing / fehlend: " + str(len(result.missing_binaries))
+            + (" · " + result.checked_at if result.checked_at else ""))
+
+
 def page(title, rows, summary=""):
     return DetailPage(title, ("Field", "Value"), tuple(rows), 0, False, summary)
 
@@ -34,8 +52,29 @@ def row(name, value, reviewed=None, commands=(), target="", dependency=None):
     return AdminRow((name, str(value)), reviewed=reviewed, commands=commands, target=target, dependency=dependency)
 
 
-def admin_page(request, cancelled):
+def admin_page(request, cancelled, cache=None):
     kind, view, value = request.kind, request.view, request.value
+    if kind == "account" and view == "copy_history":
+        if cache is None:
+            return page("Copy history", [], "Local history unavailable")
+        results = sorted(cache.load_copies(value), key=lambda r: r.checked_at, reverse=True)
+        from launchpad_desktop.launchpad import PAGE_SIZE
+        start = request.offset
+        rows = [row(r.request.name, copy_summary(r), r, ("check_copy",), copy_summary(r)) for r in results[start:start+PAGE_SIZE]]
+        return DetailPage(value + " · Copy history", ("Package", "State"), tuple(rows), start, len(results)>start+PAGE_SIZE)
+    if kind == "ppa" and view in ("copy_review", "remove_source") and request.source:
+        owner, name = value.split("/", 1)
+        source = request.source
+        if not source.link or source.status != "Published":
+            raise ValueError("A published source reference is required")
+        target = value + "\n" + source.name + " " + source.version + " · " + source.series + " / " + source.pocket
+        if view == "remove_source":
+            return page(value, [row(source.name, target, CopyReview(owner, name, source, None), ("remove_source",), target)],
+                        "Removal affects the selected source and its binaries.")
+        choices = read_choices(owner, cancelled)
+        return page(value, [row(source.name, target, CopyReview(owner, name, source, choices),
+                                ("compare_copy", "copy_package"), target)],
+                    "Copy leaves the source unchanged. Binaries from another Ubuntu series may be incompatible.")
     if kind == "account" and view == "ppa_create":
         return page(value + " · Ubuntu PPA", [row("Public PPA", value, commands=("create_ppa",), target=value)])
     if kind == "account" and view == "recipe_create":
@@ -59,7 +98,7 @@ def admin_page(request, cancelled):
         if info.dependencies is not None:
             rows.append(row("Dependencies", len(info.dependencies), info, ("add_dependency",), value))
             rows.extend(row(dep[0], " | ".join(dep[1:]), info,
-                            ("priority_dependency", "remove_dependency"), value, dep) for dep in info.dependencies)
+                            ("priority_dependency", "remove_dependency"), value + "\n" + " | ".join(dep), dep) for dep in info.dependencies)
         else:
             rows.append(row("Dependencies", "Unavailable"))
         return page(value, rows, "More dependencies available" if info.dependencies_more else "")
@@ -86,12 +125,15 @@ def admin_page(request, cancelled):
 
 
 def admin_options(request, row, actor):
-    if not isinstance(row, AdminRow) or not actor or actor != request.lp_account:
+    if not isinstance(row, AdminRow):
         return []
+    public = ["compare_copy"] if "compare_copy" in row.commands else []
+    if not actor or actor != request.lp_account:
+        return public
     if request.kind == "ppa" and request.value.split("/", 1)[0] != actor:
-        return []
+        return public
     if request.kind == "account" and request.value != actor:
-        return []
+        return public
     return list(row.commands)
 
 
@@ -108,6 +150,15 @@ def form_fields(row, command):
     if not isinstance(row, AdminRow):
         return []
     b = row.reviewed
+    if command in ("copy_package", "compare_copy"):
+        archives = [(v, v) for v in b.choices.archives if v != b.ppa]
+        series = [(v, v) for v in dict.fromkeys((b.source.series, *b.choices.series))]
+        return [field("archive", "Target PPA", "Ziel-PPA", "select", "", archives),
+                field("series", "Target series (Release)", "Zielserie (Release)", "select", b.source.series, series),
+                field("binaries", "Include existing binaries (only if compatible)", "Vorhandene Binärpakete mitkopieren (nur wenn kompatibel)", "bool", False)]
+    if command == "remove_source":
+        return [field("comment", "Removal reason", "Entfernungsgrund"),
+                field("confirm", "Remove this exact source and its binaries", "Diese exakte Quelle und ihre Binärpakete entfernen", "bool", False)]
     if command == "create_ppa":
         return [field("name", "PPA name", "PPA-Name"),
                 field("title", "Display name", "Anzeigename"),
@@ -179,11 +230,33 @@ def validated_fields(row, command, inputs):
     return values
 
 
-def execute_admin(request, row, command, actor, inputs, cancelled):
+def execute_admin(request, row, command, actor, inputs, cancelled, cache=None):
     if command not in admin_options(request, row, actor):
         raise ValueError("Invalid reviewed administration command")
     v = validated_fields(row, command, inputs)
     b = row.reviewed
+    if command in ("copy_package", "compare_copy"):
+        source = b.source
+        copy = CopyRequest(b.ppa, v["archive"], source.name, source.version, source.series,
+                           v["series"], source.pocket, v["binaries"])
+        if command == "compare_copy":
+            return copy_summary(compare_publications(b.owner, copy, cancelled))
+        if cache is None:
+            raise RuntimeError("Copy history unavailable")
+        previous = next((r for r in cache.load_copies(actor) if r.request == copy), None)
+        result = submit_copy(actor, copy, cancelled, cache, previous)
+        cache.save_copy(actor, result)
+        return copy_summary(result)
+    if command == "check_copy":
+        if cache is None:
+            raise RuntimeError("Copy history unavailable")
+        result = check_copy(actor, b, cancelled)
+        cache.save_copy(actor, result)
+        return copy_summary(result)
+    if command == "remove_source":
+        if not v["confirm"] or not v["comment"].strip():
+            raise ValueError("Removal confirmation and reason required")
+        return "Publication removal: " + remove_publication(actor, (b.ppa, b.source, v["comment"].strip()), cancelled)
     if command == "create_ppa":
         result = create_ppa(actor, (v["name"].strip(), v["title"].strip(), v["description"]), cancelled)
     elif command == "save_ppa":

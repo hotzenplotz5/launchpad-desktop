@@ -22,6 +22,8 @@ on:
       - 'src/launchpad_desktop/build_management.py'
       - 'src/launchpad_desktop/actions_commands.py'
       - 'src/launchpad_desktop/repository_delete.py'
+      - 'src/launchpad_desktop/cache.py'
+      - 'src/launchpad_desktop/copy_workflow.py'
       - 'src/launchpad_desktop/publication_chain.py'
       - 'src/launchpad_desktop/repository_links.py'
       - 'src/launchpad_desktop/project_overview.py'

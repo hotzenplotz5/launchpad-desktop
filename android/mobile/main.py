@@ -12,6 +12,7 @@ from remote_views import RemoteViews
 from mobile_auth import MobileAuth, SessionStore
 from android_credentials import AndroidCredentialStore
 from launchpad_desktop.auth import configure_credential_store
+from launchpad_desktop.cache import Cache
 
 
 def configure_android():
@@ -54,7 +55,9 @@ def main():
         store = SessionStore()
     configure_credential_store(lambda: store)
     auth = MobileAuth(workspace, store)
-    remote = RemoteViews(workspace, auth=auth)
+    data_location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+    cache = Cache(Path(data_location) / "mobile.sqlite") if data_location else None
+    remote = RemoteViews(workspace, auth=auth, cache=cache)
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("workspace", workspace)
     engine.rootContext().setContextProperty("remote", remote)

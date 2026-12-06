@@ -18,7 +18,7 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Git import details / associated recipes / create/request | Implemented | Device verification pending |
 | Build details/logs; retry/cancel | Implemented | Device tests pending |
 | PPA create/edit/architecture/dependency changes | Implemented | Native typed forms; device verification pending |
-| Package copy/compare/remove | Missing | Reuse shared mutation adapters |
+| Package copy/compare/remove, persistent copy status | Implemented | Batch selection, complete comparison details and device verification pending |
 | Workflow dispatch/cancel/rerun failed jobs | Implemented | Device verification; mocked command routing only |
 | GitHub repository create/description/archive/restore; GitHub and Launchpad delete | Implemented | Shared permission/identity checks and multi-step deletion confirmation; device verification pending |
 | Project assistant | Missing | Port existing shared workflows |

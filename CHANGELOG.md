@@ -1,5 +1,11 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.37
+
+- Fensterposition und Größe beim Start und Wiederherstellen an Bildschirm anpassen.
+- Breite Inhaltsleisten können das Hauptfenster nicht mehr unbegrenzt vergrößern.
+- Gezielter Fenster-Reset im Desktop-Menü und per --reset-window.
+
 ## 0.1.36
 
 - Zugangsprüfung nach Ansichtswechsel fortsetzen und vorgemerkte Update-Suche danach ausführen.

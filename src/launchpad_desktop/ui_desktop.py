@@ -34,6 +34,7 @@ class DesktopIntegration:
         self.notices.setCheckable(True)
         self.notices.setChecked(settings.value("desktop/build_notices", False, type=bool))
         self.menu.addSeparator()
+        self.menu.addAction("Fensterposition zurücksetzen", self.reset_window)
         self.menu.addAction("Beenden", self.request_exit)
         self.menu.aboutToShow.connect(self.configure)
         self.keep_open.toggled.connect(self.configure)
@@ -63,8 +64,16 @@ class DesktopIntegration:
     def restore(self):
         self.window.setWindowState(self.window.windowState() & ~Qt.WindowState.WindowMinimized)
         self.window.show()
+        layout = getattr(self.window, "window_layout", None)
+        if layout is not None:
+            layout.ensure_visible()
         self.window.raise_()
         self.window.activateWindow()
+
+    def reset_window(self):
+        self.keep_open.setChecked(False)
+        self.window.window_layout.reset()
+        self.restore()
 
     def activated(self, reason):
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):

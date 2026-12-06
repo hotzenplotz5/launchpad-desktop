@@ -1,7 +1,7 @@
 """Qt-only helpers for status items and persistent split layouts."""
-from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtCore import QByteArray, QRect, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QTableWidgetItem
+from PySide6.QtWidgets import QApplication, QTableWidgetItem
 
 from .ui_state import splitter_sizes, status_category
 
@@ -47,6 +47,23 @@ def status_item(mode, header, text, raw=None):
     return item
 
 
+def reset_window_settings(settings):
+    """Recovery only: retain accounts, tokens, cache and other preferences."""
+    for key in ("layout/geometry", "layout/navigation_sizes", "layout/ppa_sizes"):
+        settings.remove(key)
+    settings.setValue("desktop/keep_open", False)
+    settings.sync()
+
+
+def bounded_frame(frame, available):
+    """Fit a normal window frame to a single screen's usable rectangle."""
+    width = min(max(1, frame.width()), available.width())
+    height = min(max(1, frame.height()), available.height())
+    left = min(max(frame.left(), available.left()), available.right() - width + 1)
+    top = min(max(frame.top(), available.top()), available.bottom() - height + 1)
+    return QRect(left, top, width, height)
+
+
 class WindowLayout:
     """Store geometry and two-pane sizes, keeping hidden-pane sizes intact."""
     def __init__(self, window, settings, navigation, ppa, ppa_pane):
@@ -57,13 +74,57 @@ class WindowLayout:
         self.ppa_pane = ppa_pane
         self.ppa_sizes = splitter_sizes(settings.value("layout/ppa_sizes"), PPA_DEFAULT)
         self.navigation_sizes = splitter_sizes(settings.value("layout/navigation_sizes"), NAV_DEFAULT)
-        geometry = settings.value("layout/geometry")
-        if isinstance(geometry, QByteArray) and not geometry.isEmpty():
-            window.restoreGeometry(geometry)
         navigation.setSizes(self.navigation_sizes)
         ppa.setSizes(self.ppa_sizes)
         navigation.splitterMoved.connect(self.remember_navigation)
         ppa.splitterMoved.connect(self.remember_ppa)
+
+    def restore(self):
+        # Apply saved geometry only after the initial view has hidden unrelated controls.
+        geometry = self.settings.value("layout/geometry")
+        if isinstance(geometry, QByteArray) and not geometry.isEmpty():
+            self.window.restoreGeometry(geometry)
+        self.window.setWindowState(self.window.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.ensure_visible()
+
+    def ensure_visible(self):
+        w = self.window
+        if w.isMaximized() or w.isFullScreen() or w.isMinimized():
+            return
+        frame = w.frameGeometry()
+        screens = QApplication.screens()
+        if not screens:
+            return
+        # Prefer the screen containing the window center; otherwise largest intersection.
+        screen = QApplication.screenAt(frame.center())
+        if screen is None:
+            def intersection_area(candidate):
+                overlap = candidate.availableGeometry().intersected(frame)
+                return max(0, overlap.width()) * max(0, overlap.height())
+            screen = max(screens, key=intersection_area)
+            if not intersection_area(screen):
+                screen = QApplication.primaryScreen() or screens[0]
+        fitted = bounded_frame(frame, screen.availableGeometry())
+        if fitted == frame:
+            return
+        border_width = max(0, frame.width() - w.width())
+        border_height = max(0, frame.height() - w.height())
+        w.resize(max(1, fitted.width() - border_width), max(1, fitted.height() - border_height))
+        w.move(fitted.topLeft())
+
+    def reset(self):
+        reset_window_settings(self.settings)
+        self.ppa_sizes = PPA_DEFAULT
+        self.navigation_sizes = NAV_DEFAULT
+        self.window.showNormal()
+        self.window.resize(1160, 800)
+        screen = QApplication.primaryScreen()
+        if screen is not None:
+            self.window.move(screen.availableGeometry().topLeft())
+        self.navigation.setSizes(self.navigation_sizes)
+        self.ppa.setSizes(self.ppa_sizes)
+        self.ensure_visible()
+        self.save()
 
     def remember_navigation(self, *_):
         self.navigation_sizes = splitter_sizes(self.navigation.sizes(), self.navigation_sizes)

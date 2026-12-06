@@ -977,6 +977,13 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
   wartet bei noch laufender Probe; erneuter initialer Check nach
   Zugangsprüfung, danach tägliches Intervall in laufender Sitzung.
   Ein weiterer Qt-Test ergänzt, CI/Live offen.
+- 0.1.37: Maintainer meldet Fenster verschwindet nach rechts und blinkt
+  beim Anklicken. Gespeicherte Geometrie erst nach Initialansicht
+  wiederherstellen, sichtbaren Bildschirm berücksichtigen, breite
+  Toolbar-Inhalte intern scrollen statt native Fensterbreite erzwingen.
+  Gezielte Fenster-Wiederherstellung ohne Löschen von Konten/Tokens/Cache,
+  drei Qt-Regressionen für Geometrie, Reset und Navigationsklicks.
+  CI und exakter Live-Auslöser noch offen; keine behauptete Reproduktion.
 - [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
   Einstellungen und Updates als klare zentrale Bereiche; GitHub
   und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen

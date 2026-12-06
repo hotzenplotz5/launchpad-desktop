@@ -11,7 +11,7 @@ from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCurs
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea,
 )
 
 from . import __version__
@@ -151,7 +151,12 @@ class MainWindow(QMainWindow):
         self.navigation.setCurrentRow(1)
         self.navigation_splitter.addWidget(self.navigation)
         content = QWidget()
-        self.navigation_splitter.addWidget(content)
+        # A wide contextual toolbar must not resize the native window off-screen.
+        self.content_scroll = QScrollArea()
+        self.content_scroll.setWidgetResizable(True)
+        self.content_scroll.setMinimumWidth(0)
+        self.content_scroll.setWidget(content)
+        self.navigation_splitter.addWidget(self.content_scroll)
         self.navigation_splitter.setStretchFactor(1, 1)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(16, 16, 16, 16)
@@ -519,6 +524,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
         self.window_layout = WindowLayout(self, settings, self.navigation_splitter, self.ppa_splitter, self.ppa_pane)
         self.set_view("sources")
+        self.window_layout.restore()
         self.copy_timer = QTimer(self)
         self.copy_timer.timeout.connect(self.monitor_copies)
         self.monitor_interval.currentIndexChanged.connect(self.configure_monitor)
@@ -2591,15 +2597,20 @@ class MainWindow(QMainWindow):
 
 
 def main():
-    app = QApplication(sys.argv)
+    reset_window = "--reset-window" in sys.argv[1:]
+    app = QApplication([arg for arg in sys.argv if arg != "--reset-window"])
     app.setOrganizationName("LaunchpadDesktop")
     app.setApplicationName("Launchpad Desktop")
     app.setApplicationVersion(__version__)
     app.setWindowIcon(app_icon())
     settings = QSettings()
+    if reset_window:
+        from .ui_layout import reset_window_settings
+        reset_window_settings(settings)
     directory = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
     window = MainWindow(Cache(directory / "cache.sqlite3"), settings)
     window.show()
+    QTimer.singleShot(0, window.window_layout.ensure_visible)
     window.github_connection.request()
     return app.exec()
 

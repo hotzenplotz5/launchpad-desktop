@@ -590,6 +590,16 @@ Repository-Liste verwenden zentralen Zugang. Zugang vorhanden ist
 nicht gleich Zugriff auf das Produktrepository oder Actions: Read.
 Kein automatischer Tokenwechsel. CI und Live offen.
 
+### Fenstergeometrie und Wiederherstellung (0.1.37)
+
+Der rechte Inhaltsbereich liegt in einer QScrollArea; kontextabhängige
+Mindestbreiten können die native Hauptfensterbreite nicht erzwingen.
+Geometrie erst nach Initialansicht wiederherstellen, normales Fenster
+auf einen sichtbaren Bildschirm begrenzen. Maximierte Fenster bleiben
+maximiert. Expliziter Reset von layout/* und desktop/keep_open,
+keine Änderung von Credentials oder Cache. Windows-Fokusproblem
+gemeldet, nicht reproduziert; offscreen Klick-/Geometrie-Regressionen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

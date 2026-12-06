@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.36 – Robuste zentrale Zugangsprüfung.
+Aktueller Entwicklungsstand: 0.1.37 – Fenstergeometrie und sichere Wiederherstellung.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -527,6 +527,18 @@ Freiwerden des Workers erneut vorgemerkt. Manuelle Update-Suche
 wartet auf laufende Zugangsprüfung. Nach zentraler Zugangsprüfung
 oder Kontowechsel einmal neu suchen, anschließend höchstens täglich
 in der laufenden Sitzung; manueller Check bleibt möglich.
+
+## Fenster-Wiederherstellung (0.1.37)
+
+Bei Problemen mit Fensterposition oder Tray: Menü Desktop →
+Fensterposition zurücksetzen. Alternativ die installierte EXE mit
+--reset-window starten, wenn keine Instanz mehr läuft. Nur Geometrie,
+Splitter und Schließen-in-Tray werden zurückgesetzt; Konten, Tokens,
+Cache und sonstige Einstellungen bleiben erhalten. Initiale Geometrie
+erst nach Auswahl der Ansicht wiederherstellen, außerhalb des Bildschirms
+liegende Fenster einpassen. Breite Aktionsleisten scrollen innerhalb
+des Inhalts, statt das native Fenster zu vergrößern. Drei neue Qt-Tests;
+CI und realer Windows-Fokuswechsel noch offen.
 
 [Änderungen](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

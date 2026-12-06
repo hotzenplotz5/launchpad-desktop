@@ -1,4 +1,5 @@
-"""Verify Windows Credential Locker using a disposable non-secret entry."""
+"""Verify the native credential store using a disposable non-secret entry."""
+from pathlib import Path
 import platform
 import subprocess
 import sys
@@ -10,11 +11,17 @@ MARKER = "launchpad-desktop-disposable-test-value"
 
 
 def main():
-    if platform.system() != "Windows":
-        print("CREDENTIAL_STORE=NOT_VERIFIED (Windows required)")
+    if platform.system() not in ("Windows", "Linux"):
+        print("CREDENTIAL_STORE=NOT_VERIFIED (Windows or Linux required)")
         return 1
-    from keyring.backends.Windows import WinVaultKeyring
-    store = WinVaultKeyring()
+    source = str(Path(__file__).resolve().parent / "src")
+    sys.path.insert(0, source)
+    from launchpad_desktop.auth import credential_store
+    try:
+        store = credential_store()
+    except Exception as exc:
+        print(f"CREDENTIAL_STORE=FAIL TYPE={type(exc).__name__}")
+        return 1
     username = "smoke-" + uuid.uuid4().hex
     created = False
     result = 1
@@ -23,10 +30,11 @@ def main():
         created = True
         child = subprocess.run(
             [sys.executable, "-c",
-             "import sys; from keyring.backends.Windows import WinVaultKeyring; "
-             "sys.exit(0 if WinVaultKeyring().get_password(sys.argv[1], sys.argv[2]) "
+             "import sys; sys.path.insert(0, sys.argv[1]); "
+             "from launchpad_desktop.auth import credential_store; "
+             "sys.exit(0 if credential_store().get_password(sys.argv[2], sys.argv[3]) "
              "== 'launchpad-desktop-disposable-test-value' else 1)",
-             SERVICE, username],
+             source, SERVICE, username],
             check=False, capture_output=True, timeout=30,
         )
         if child.returncode != 0:

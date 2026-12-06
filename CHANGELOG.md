@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.47
+
+- Gemeinsamer sicherer Credential-Store für Windows und Linux (Credential Locker bzw. Secret Service).
+- Linux-Quellstart und plattformübergreifender Credential-Store-Smoke-Test dokumentiert; keine Klartextablage.
+
 ## 0.1.46
 
 - Gespeicherte Spracheinstellung System/Deutsch/Englisch (Vorschau), wirksam nach Neustart.

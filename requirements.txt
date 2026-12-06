@@ -1,2 +1,3 @@
 launchpadlib[keyring]==2.3.0
 PySide6==6.11.3
+SecretStorage>=3.2,<4; sys_platform == "linux"

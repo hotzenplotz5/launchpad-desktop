@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.46 – Englische UI-Vorschau und gespeicherte Sprachwahl.
+Aktueller Entwicklungsstand: 0.1.47 – Gemeinsamer Windows-/Linux-Credential-Store.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -614,3 +614,24 @@ Der Windows-Installer enthält den kompilierten Qt-Katalog. Im Quellcheckout
 `python scripts/compile_translations.py` ausführen. Die englische Vorschau
 übersetzt die Hauptoberfläche; Detaildialoge und Fehler bleiben teilweise
 Deutsch. Ohne kompilierten Katalog bleibt der deutsche Quelltext sichtbar.
+
+## Linux-Entwicklungsversion (Ubuntu Desktop, noch nicht live abgenommen)
+
+In einem bestehenden Checkout auf main und einer grafischen Ubuntu-Sitzung:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python scripts/compile_translations.py
+PYTHONPATH=src python -m launchpad_desktop
+```
+
+Python mit venv-Unterstützung, Qt-Systembibliotheken und für OAuth/GitHub
+Secret Service über die Desktop-D-Bus-Sitzung (z.B. GNOME Keyring) müssen
+vorhanden sein. Qt-Systembibliotheken siehe Qt Linux Requirements:
+https://doc.qt.io/qtforpython-6/overviews/qtdoc-linux-requirements.html.
+Mit `python credential_store_smoke.py` kann der native Store mit einem
+bedeutungslosen Testwert geprüft werden. Keine Klartextalternative.
+Windows-Updates werden auf Linux nicht angeboten; Linux-Paketierung und
+reale Abnahme folgen. Keine Änderung der Windows-Installationsprofile.

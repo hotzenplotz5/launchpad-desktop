@@ -1068,6 +1068,15 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 
 ### LPD.8b – Native Linux-Version
 
+- 0.1.47: Plattformwahl für denselben Launchpad-/GitHub-Credential-Store;
+  Windows unverändert WinVault, Linux explizit keyring.backends.SecretService
+  mit Verfügbarkeitsprüfung. Kein generischer oder Klartext-Fallback.
+  Öffentliche Reads bleiben unabhängig; fehlender Store wird konkret
+  diagnostiziert. Bestehender Smoke-Test nutzt beide Plattformen und einen
+  Wegwerfeintrag. Quellen: https://keyring.readthedocs.io/en/stable/ und
+  https://doc.qt.io/qtforpython-6/overviews/qtdoc-linux-requirements.html.
+  Auswahl-/Fehlertests ergänzt; Linux-Laufzeit, OAuth und Paketierung offen.
+
 - [ ] Bestehende Python/PySide6-Anwendung plattformübergreifend
   betreiben, ohne zweite Produktimplementierung. Ubuntu LTS zuerst,
   Linux Credential Store (z.B. Secret Service) und OAuth separat

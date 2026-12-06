@@ -75,8 +75,8 @@ def _github_get(path, cancelled, params=None, token=None, *, method="GET", body=
 def _github_store(store):
     if store is not None:
         return store
-    from .auth import windows_store
-    return windows_store()
+    from .auth import credential_store
+    return credential_store()
 
 
 def connect_github(owner, token, cancelled, store=None):

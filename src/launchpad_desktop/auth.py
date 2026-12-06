@@ -1,5 +1,6 @@
-"""Launchpad OAuth, with Windows Credential Locker as the only token store."""
+"""Launchpad OAuth using the native credential store on each supported OS."""
 import io
+import sys
 import time
 import webbrowser
 from contextlib import contextmanager
@@ -24,9 +25,35 @@ class AuthorizationTimeout(Exception):
     pass
 
 
+class CredentialStoreUnavailable(Exception):
+    pass
+
+
 def windows_store():
     from keyring.backends.Windows import WinVaultKeyring
     return WinVaultKeyring()
+
+
+def secret_service_store():
+    # Select only the OS secret service; never delegate to a generic keyring
+    # resolver that could choose a plaintext, third-party or null backend.
+    from keyring.backends.SecretService import Keyring
+    store = Keyring()
+    if store.priority <= 0:
+        raise CredentialStoreUnavailable()
+    return store
+
+
+def credential_store():
+    try:
+        if sys.platform == "win32":
+            return windows_store()
+        if sys.platform.startswith("linux"):
+            return secret_service_store()
+    except Exception as exc:
+        # Preserve the safe error type, not a local D-Bus path or credential.
+        raise CredentialStoreUnavailable() from exc
+    raise CredentialStoreUnavailable()
 
 
 def load_credentials(account, store):
@@ -88,7 +115,7 @@ def connect_account(account, interactive, cancelled, store=None):
     if cancelled.is_set():
         raise Cancelled()
     if store is None:
-        store = windows_store()
+        store = credential_store()
     credentials = load_credentials(account, store)
     if credentials is None:
         if not interactive:
@@ -107,7 +134,7 @@ def connect_account(account, interactive, cancelled, store=None):
 
 @contextmanager
 def authenticated_session(account):
-    credentials = load_credentials(account, windows_store())
+    credentials = load_credentials(account, credential_store())
     if credentials is None:
         raise LoginRequired("Sign in first")
     with session(credentials) as lp:
@@ -117,6 +144,6 @@ def authenticated_session(account):
 
 def forget_account(account, store=None):
     if store is None:
-        store = windows_store()
+        store = credential_store()
     if store.get_password(SERVICE, account) is not None:
         store.delete_password(SERVICE, account)

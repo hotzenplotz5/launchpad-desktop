@@ -687,6 +687,16 @@ Fallback; Englisch ist als Vorschau gekennzeichnet. Tabellenschema,
 Auswahl, Statusklassifikation und API-Werte verwenden weiter Originale.
 Kein zweiter UI-Pfad; dynamische Fehler und Dialoge bleiben offen.
 
+### Plattform-Credential-Store (0.1.47)
+
+credential_store() in auth.py wählt explizit WinVaultKeyring oder den
+SecretService-Keyring. Vorhandene Service-/Kontoschlüssel, OAuth-Ablauf,
+GitHub-Identitätsprüfung und Tokenformate bleiben gleich. Linux verwendet
+SecretStorage über die vorhandene keyring-Abhängigkeit, keinen generischen
+Backend-Resolver. CredentialStoreUnavailable wird ohne sensible Details
+angezeigt; öffentliche Daten bleiben unabhängig lesbar. Kein zusätzlicher
+Speicher, keine Plattformkopie der Anwendung. Linux-Live-Test offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

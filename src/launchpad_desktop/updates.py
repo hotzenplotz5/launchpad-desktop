@@ -124,9 +124,14 @@ def check_update_action(owner, installed, cancelled, publish):
     except Cancelled:
         return
     except GitHubLoginRequired:
-        result = (None, "GitHub verbinden, um private Updates zu finden.")
+        result = (None, f"Kein gespeicherter Token für GitHub-Konto {owner}. Zugang oben prüfen.")
     except HTTPError as exc:
-        result = (None, f"Updateprüfung: HTTP {exc.code}. Repository-Freigabe und Actions: Read prüfen.")
+        if exc.code == 401:
+            result = (None, f"Update-Zugang {owner}: Token ungültig/abgelaufen (HTTP 401).")
+        elif exc.code in (403, 404):
+            result = (None, f"Update-Zugang {owner}: HTTP {exc.code}. Zugriff auf {REPOSITORY} und Actions: Read prüfen.")
+        else:
+            result = (None, f"Updateprüfung fehlgeschlagen: HTTP {exc.code}.")
     except Exception as exc:
         result = (None, "Updateprüfung nicht möglich: " + type(exc).__name__)
     if not cancelled.is_set():

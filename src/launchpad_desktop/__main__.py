@@ -30,6 +30,7 @@ from .table_state import detail_identity, unique_index
 from .ui_desktop import DesktopIntegration
 from .app_brand import app_icon
 from .ui_updates import UpdateIntegration
+from .ui_github_connection import GitHubConnectionControls
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -76,6 +77,9 @@ class RefreshJob(QRunnable):
                     account_action("resume", self.account, self.cancelled, publish)
             elif self.mode in ("login", "logout"):
                 account_action(self.mode, self.account, self.cancelled, publish)
+            elif self.mode == "github_connection_status":
+                from .github_connection import connection_action
+                connection_action(self.ppa, self.cancelled, publish)
             elif self.mode == "updates_check":
                 from .updates import check_update_action
                 check_update_action(self.ppa, __version__, self.cancelled, publish)
@@ -194,13 +198,13 @@ class MainWindow(QMainWindow):
         controls.addWidget(button)
         layout.addLayout(controls)
         auth_controls = QHBoxLayout()
-        self.auth_label = QLabel("Nicht angemeldet")
+        self.auth_label = QLabel("Launchpad: nicht angemeldet")
         self.auth_label.setTextFormat(Qt.TextFormat.PlainText)
         auth_controls.addWidget(self.auth_label, 1)
-        login_button = QPushButton("Anmelden")
+        login_button = QPushButton("Launchpad anmelden")
         login_button.clicked.connect(self.sign_in)
         auth_controls.addWidget(login_button)
-        logout_button = QPushButton("Lokal abmelden")
+        logout_button = QPushButton("Launchpad abmelden")
         logout_button.clicked.connect(lambda: self.account_command("logout"))
         auth_controls.addWidget(logout_button)
         cancel_button = QPushButton("Anmeldung abbrechen")
@@ -210,6 +214,10 @@ class MainWindow(QMainWindow):
         project_assistant_button.clicked.connect(self.open_project_assistant)
         auth_controls.addWidget(project_assistant_button)
         layout.addLayout(auth_controls)
+        self.github_connection = GitHubConnectionControls(self, settings)
+        layout.addLayout(self.github_connection.layout)
+        self.github_connect = self.github_connection.connect
+        self.github_disconnect = self.github_connection.disconnect
 
         self.ppa_splitter = QSplitter(Qt.Orientation.Vertical)
         self.ppa_splitter.setChildrenCollapsible(False)
@@ -304,7 +312,7 @@ class MainWindow(QMainWindow):
             self.git_scope.addItem(label, mode)
         build_controls.addWidget(self.git_scope)
         self.github_owner = QLineEdit(str(settings.value("github_owner", "")))
-        self.github_owner.setPlaceholderText("GitHub-Konto (Standard: Launchpad-Konto)")
+        self.github_owner.setPlaceholderText("Öffentliche Repositories: Eigentümer")
         self.github_owner.returnPressed.connect(self.open_git_scope)
         build_controls.addWidget(self.github_owner, 1)
         self.git_search = QLineEdit()
@@ -448,12 +456,6 @@ class MainWindow(QMainWindow):
         self.github_create = QPushButton("Repository erstellen")
         self.github_create.clicked.connect(self.new_github_repository)
         secondary_actions.addWidget(self.github_create)
-        self.github_connect = QPushButton("GitHub verbinden")
-        self.github_connect.clicked.connect(self.open_github_connection)
-        secondary_actions.addWidget(self.github_connect)
-        self.github_disconnect = QPushButton("GitHub lokal abmelden")
-        self.github_disconnect.clicked.connect(self.disconnect_github)
-        secondary_actions.addWidget(self.github_disconnect)
         self.git_details = QPushButton("Importdetails")
         self.git_details.clicked.connect(self.open_import_details)
         row_actions.addWidget(self.git_details)
@@ -703,9 +705,7 @@ class MainWindow(QMainWindow):
         self.repo_recipe_refresh.setVisible(linked)
         self.git_project.setVisible(mode == "git_repositories")
         github = mode.startswith("github_")
-        self.github_owner.setVisible(github)
-        self.github_connect.setVisible(github)
-        self.github_disconnect.setVisible(github)
+        self.github_owner.setVisible(github and not mode.startswith("github_private_"))
         self.git_load.setText("Zurück zu Repositories" if mode in ("github_branches", "github_private_branches") else "Aktualisieren")
         self.git_details.setVisible(mode in ("git_repositories", "personal_repositories"))
         self.git_open_project.setVisible(mode == "owned_projects")
@@ -806,7 +806,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -1326,14 +1326,21 @@ class MainWindow(QMainWindow):
         self.set_view(mode)
         if mode == "git_repositories":
             self.open_git_project()
-        elif mode in ("github_repositories", "github_private_repositories"):
-            owner = self.github_owner.text().strip() or self.active_account
+        elif mode == "github_private_repositories":
+            owner = self.github_connection.owner()
+            if owner:
+                self.request_detail(mode, owner, 0)
+            else:
+                self.clear_details()
+                self.status.setText("Privater Zugriff: GitHub-Zugang oben prüfen oder verbinden.")
+        elif mode == "github_repositories":
+            owner = self.github_owner.text().strip() or self.github_connection.owner() or self.active_account
             if owner:
                 self.github_owner.setText(owner)
                 self.settings.setValue("github_owner", owner)
                 self.request_detail(mode, owner, 0)
             else:
-                self.status.setText("Bitte zuerst ein Konto laden.")
+                self.status.setText("Bitte Eigentümer der öffentlichen Repositories angeben.")
         else:
             self.request_detail(mode, None, 0)
 
@@ -1572,7 +1579,7 @@ class MainWindow(QMainWindow):
             return
         from .project_assistant_dialog import ProjectAssistantDialog
         row = self.selected_detail()
-        owner = self.github_owner.text().strip() or self.active_account
+        owner = self.github_connection.owner() or self.github_owner.text().strip() or self.active_account
         repository = ""
         if row and row.github_name:
             owner, repository = row.github_name.split("/", 1)
@@ -1593,9 +1600,9 @@ class MainWindow(QMainWindow):
     def new_github_repository(self):
         if self.write_in_progress():
             return
-        owner = self.github_owner.text().strip() or self.active_account
+        owner = self.github_connection.owner()
         if not owner:
-            self.status.setText("Bitte GitHub-Konto angeben.")
+            self.status.setText("Zum Erstellen zuerst GitHub-Zugang oben prüfen oder verbinden.")
             return
         dialog = QDialog(self)
         dialog.setWindowTitle("GitHub-Repository erstellen")
@@ -1631,35 +1638,37 @@ class MainWindow(QMainWindow):
     def open_github_connection(self):
         if self.write_in_progress():
             return
-        owner = self.github_owner.text().strip() or self.active_account
-        if not owner:
-            self.status.setText("Bitte GitHub-Kontonamen eingeben.")
+        default = self.github_connection.state.owner or self.github_owner.text().strip() or self.active_account or ""
+        owner, ok = QInputDialog.getText(self, "GitHub-Konto", "GitHub-Benutzername:",
+                                         QLineEdit.EchoMode.Normal, default)
+        owner = owner.strip().casefold()
+        if not ok or not owner:
             return
-        token, ok = QInputDialog.getText(self, "GitHub verbinden",
-            "Fine-grained Personal Access Token (Metadata: Read; Contents: Read für Branches; Actions: Read für Workflows/Logs; Administration: Write für Repository-Verwaltung). "
-            "Nur lokal eingeben, nicht in Chat oder Git. Zugriff auf gewünschte Repositories wählen.",
-            QLineEdit.EchoMode.Password)
-        if ok and token.strip():
-            if self.github_log_dialog is not None:
-                self.github_log_dialog.close()
-            self.github_owner.setText(owner)
-            self.settings.setValue("github_owner", owner)
-            self.enqueue_detail("github_connect", (owner, token.strip()))
+        token, ok = QInputDialog.getText(self, "GitHub-Zugang",
+            "Vorhandenen Zugang verwenden: Feld leer lassen und OK wählen.\n"
+            "Neuer Token: Fine-grained Personal Access Token mit Zugriff auf gewünschte Repositories. "
+            "Für Updates zusätzlich hotzenplotz5/launchpad-desktop und Actions: Read. "
+            "Token nur lokal eingeben.", QLineEdit.EchoMode.Password)
+        if not ok:
+            return
+        if not token.strip():
+            self.github_connection.request(owner)
+            return
+        if self.github_log_dialog is not None:
+            self.github_log_dialog.close()
+        self.enqueue_detail("github_connect", (owner, token.strip()))
 
     @Slot()
     def disconnect_github(self):
         if self.write_in_progress():
             return
-        owner = self.github_owner.text().strip() or self.active_account
-        if self.detail_query and self.detail_query[0].startswith("github_private_"):
-            target = self.detail_query[1]
-            owner = target[0] if isinstance(target, tuple) else target
+        owner = self.github_connection.state.owner
         if owner:
             if self.github_log_dialog is not None:
                 self.github_log_dialog.close()
-            self.clear_details()
-            self.github_owner.setText(owner)
-            self.set_view("github_repositories")
+            if self.detail_query and self.detail_query[0].startswith("github_private_"):
+                self.clear_details()
+                self.set_view("github_repositories")
             self.enqueue_detail("github_disconnect", owner)
 
     def filter_git_page(self):
@@ -2151,6 +2160,12 @@ class MainWindow(QMainWindow):
     def on_result(self, generation, kind, data):
         if self.closing:
             return
+        if kind == "github_connection_status":
+            if (self.job is not None and self.job.mode == "github_connection_status"
+                    and self.job.generation == generation and not self.job.cancelled.is_set()):
+                self.github_connection.receive(data)
+                self.updates.connection_changed()
+            return
         if kind == "update_notes":
             if (self.job is not None and self.job.mode == "updates_notes"
                     and self.job.generation == generation and not self.job.cancelled.is_set()):
@@ -2322,9 +2337,13 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Repository erstellt", self.status.text())
             return
         if kind in ("github_connected", "github_disconnected"):
-            self.github_owner.setText(data)
-            self.settings.setValue("github_owner", data)
-            self.request_detail("github_private_repositories" if kind == "github_connected" else "github_repositories", data, 0)
+            if kind == "github_connected":
+                self.github_connection.connected(data)
+                self.status.setText("GitHub verbunden: " + data)
+            else:
+                self.github_connection.disconnected()
+                self.status.setText("GitHub lokal abgemeldet.")
+            self.updates.connection_changed()
             return
         if kind == "recipe_options":
             self.status.setText("Rezeptoptionen geladen.")
@@ -2563,6 +2582,7 @@ class MainWindow(QMainWindow):
         else:
             self.desktop.close()
             self.updates.close()
+            self.github_connection.close()
             event.accept()
             if self.desktop.exit_requested:
                 QTimer.singleShot(0, QApplication.instance().quit)
@@ -2578,6 +2598,7 @@ def main():
     directory = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
     window = MainWindow(Cache(directory / "cache.sqlite3"), settings)
     window.show()
+    window.github_connection.request()
     return app.exec()
 
 

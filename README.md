@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.34 – Sichtbare Version, Release Notes und Setup-Startoption.
+Aktueller Entwicklungsstand: 0.1.35 – Zentraler GitHub-Zugang und eindeutige Update-Diagnose.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -507,6 +507,20 @@ gekennzeichnet. Nach erfolgreicher interaktiver Installation bietet
 Setup die vorausgewählte Startoption an; kein Autostart und kein Start
 bei stiller Installation. CI und tatsächlicher Upgrade-/Neustartpfad
 auf dem Laptop noch offen.
+
+## Zentraler GitHub-Zugang (0.1.35)
+
+Launchpad- und GitHub-Anmeldung werden unabhängig und dauerhaft oben
+angezeigt. GitHub-Zugang prüfen/ändern/abmelden ohne Wechsel in die
+Repository-Ansicht. Bestehende gespeicherte Tokens bleiben erhalten;
+bei eindeutiger Altzuordnung wird der Zugang erneut über /user
+verifiziert. Bei mehreren gespeicherten Konten das gewünschte Konto
+auswählen, Token-Feld leer lassen, um vorhandenen Zugang zu prüfen.
+Der Eigentümerfilter öffentlicher Repositories beeinflusst weder
+private Repository-Liste noch Updateprüfung. Updates benötigen
+zusätzlich Repository-Zugriff auf hotzenplotz5/launchpad-desktop
+und Actions: Read; 401, 403/404 und fehlender lokaler Token sind
+unterschiedliche Befunde. CI und Live-Abnahme offen.
 
 [Änderungen](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Architektur](ARCHITECTURE.md) ·
 [API-Evaluation](API_EVALUATION.md) · [Entwicklungsregeln](AGENTS.md)

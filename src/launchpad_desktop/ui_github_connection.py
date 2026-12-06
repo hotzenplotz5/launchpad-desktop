@@ -1,0 +1,88 @@
+"""Global GitHub connection controls; the browsing filter is not authentication."""
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtWidgets import QLabel, QHBoxLayout, QPushButton
+
+from .github_connection import ACCOUNT_KEY, GitHubConnection, account_candidates
+from .ui_help import set_help
+
+
+class GitHubConnectionControls:
+    def __init__(self, window, settings):
+        self.window, self.settings = window, settings
+        self.state = GitHubConnection()
+        self.label = QLabel("GitHub: Zugang noch nicht geprüft")
+        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.label.setWordWrap(True)
+        self.connect = QPushButton("GitHub verbinden …")
+        self.connect.clicked.connect(window.open_github_connection)
+        self.disconnect = QPushButton("GitHub abmelden")
+        self.disconnect.clicked.connect(window.disconnect_github)
+        self.disconnect.setEnabled(False)
+        self.check = QPushButton("Zugang prüfen")
+        self.check.clicked.connect(lambda: self.request())
+        self.layout = QHBoxLayout()
+        self.layout.addWidget(self.label, 1)
+        self.layout.addWidget(self.connect)
+        self.layout.addWidget(self.check)
+        self.layout.addWidget(self.disconnect)
+        set_help(self.label, "Separater GitHub-Zugang für private Repositories, Actions und Updates. Nicht die Launchpad-Anmeldung.")
+        self.timer = QTimer(window)
+        self.timer.setInterval(1000)
+        self.timer.timeout.connect(self.tick)
+        self.requested = None
+
+    def candidates(self):
+        configured = self.settings.value(ACCOUNT_KEY, "", type=str) if self.settings.contains(ACCOUNT_KEY) else None
+        return account_candidates(configured, self.settings.value("github_owner", "", type=str),
+                                  self.settings.value("account", "", type=str))
+
+    def owner(self):
+        return self.state.owner if self.state.state in ("connected", "unverified") else ""
+
+    def request(self, explicit=None):
+        self.requested = (explicit.strip().casefold(),) if explicit else self.candidates()
+        self.timer.start()
+        self.tick()
+
+    def tick(self):
+        w = self.window
+        if w.closing:
+            self.timer.stop()
+            return
+        if self.requested is None or w.job is not None or w.pending is not None or w.pending_account is not None:
+            return
+        candidates, self.requested = self.requested, None
+        self.timer.stop()
+        self.label.setText("GitHub: Zugang wird geprüft …")
+        w.pending = (w.generation, w.active_account, candidates, 0, "github_connection_status", "", "")
+        w.start_pending()
+
+    def receive(self, state):
+        self.state = state
+        owner = state.owner
+        if state.state == "connected":
+            self.settings.setValue(ACCOUNT_KEY, owner)
+            self.label.setText("GitHub: " + owner + " · verbunden")
+        elif state.state == "unverified":
+            self.settings.setValue(ACCOUNT_KEY, owner)
+            self.label.setText("GitHub: " + owner + " · gespeichert, nicht bestätigt")
+        elif state.state == "invalid":
+            self.label.setText("GitHub: " + owner + " · Token prüfen")
+        elif state.state == "missing":
+            self.label.setText("GitHub: kein gespeicherter Zugang" + (" für " + owner if owner else ""))
+        else:
+            self.label.setText("GitHub: " + (state.detail or "Zugang nicht bestätigt"))
+        self.label.setToolTip(state.detail or self.label.text())
+        self.connect.setText("GitHub-Zugang ändern …" if self.owner() else "GitHub verbinden …")
+        self.disconnect.setEnabled(bool(owner) and state.state in ("connected", "unverified", "invalid"))
+
+    def connected(self, owner):
+        self.receive(GitHubConnection(owner, "connected"))
+
+    def disconnected(self):
+        self.settings.setValue(ACCOUNT_KEY, "")
+        self.receive(GitHubConnection("", "missing"))
+
+    def close(self):
+        self.timer.stop()
+        self.requested = None

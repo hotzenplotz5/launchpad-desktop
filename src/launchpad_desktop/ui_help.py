@@ -28,7 +28,7 @@ MAIN_HELP = {
     "state_filter": "Build-Zustand filtern, z. B. Failed to build oder Dependency wait.",
     "binary_status": "Publikationsstatus filtern; ein erfolgreicher Build ist noch keine Veröffentlichung.",
     "git_scope": "Zwischen Launchpad-Projekten, Git-Repository-Listen und GitHub-Zugängen wechseln.",
-    "github_owner": "Separater GitHub-Kontoname; Enter lädt die gewählte Repository-Liste.",
+    "github_owner": "Eigentümer öffentlicher Repositories; unabhängig vom verbundenen GitHub-Konto.",
     "git_search": "Nur die aktuell geladene Seite durchsuchen, keine globale Serversuche.",
     "git_project": "Exakten Launchpad-Projektnamen eingeben, nicht den GitHub-Repository-Namen.",
     "history_button": "Bisherige Recipe-Builds des gewählten Rezepts anzeigen.",

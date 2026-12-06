@@ -1,5 +1,11 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.35
+
+- Zentraler GitHub-Verbindungsstatus unabhängig vom Launchpad-Konto und öffentlichen Repository-Filtern.
+- Vorhandene gespeicherte Zugänge wiederverwenden; Update-Berechtigungen genauer diagnostizieren.
+- Konten global verbinden, prüfen und abmelden.
+
 ## 0.1.34
 
 - Installierte Versionsnummer dauerhaft im Hauptfenster und im Updates-Menü sichtbar.

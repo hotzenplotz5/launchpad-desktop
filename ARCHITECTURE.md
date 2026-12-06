@@ -579,6 +579,17 @@ Inno Setup bietet den Start nach erfolgreicher interaktiver
 Installation an; keine separate Update-EXE, kein Autostart, kein
 Start bei silent Setup. Upgrade und Startoption auf Windows offen.
 
+### Zentraler GitHub-Zugang (0.1.35)
+
+github_connection.py trennt Kontoidentität von Repository-Eigentümer-
+Filter. Expliziter Account in QSettings, Token unverändert im Windows
+Credential Store. Legacy-Migration nur bei eindeutiger gespeicherter
+Zuordnung, /user-Identität prüfen; keine Token-Ausgabe. Globale Qt-
+Steuerung, Probe im vorhandenen Einzelworker, Update- und private
+Repository-Liste verwenden zentralen Zugang. Zugang vorhanden ist
+nicht gleich Zugriff auf das Produktrepository oder Actions: Read.
+Kein automatischer Tokenwechsel. CI und Live offen.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

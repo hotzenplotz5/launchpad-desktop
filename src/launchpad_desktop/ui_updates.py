@@ -30,6 +30,8 @@ class UpdateIntegration:
         self.menu = QMenu(self.button)
         self.installed_version = self.menu.addAction("Installierte Version: " + __version__)
         self.installed_version.setEnabled(False)
+        self.access = self.menu.addAction("Update-Zugang: noch nicht geprüft")
+        self.access.setEnabled(False)
         self.menu.addSeparator()
         self.check = self.menu.addAction("Nach Updates suchen", self.manual_check)
         self.auto = self.menu.addAction("Automatisch nach Updates suchen")
@@ -59,7 +61,18 @@ class UpdateIntegration:
             self.button.setEnabled(False)
 
     def owner(self):
-        return (self.window.github_owner.text().strip() or self.window.active_account or "").casefold()
+        return self.window.github_connection.owner()
+
+    def connection_changed(self):
+        self.settings.remove("updates/last_check")
+        self.settings.remove("updates/last_owner")
+        self.available = None
+        self.download.setEnabled(False)
+        self.integrated.setEnabled(False)
+        self.details.setEnabled(False)
+        self.notes.setEnabled(False)
+        self.button.setText("Updates")
+        self.access.setText("Update-Zugang: " + (self.owner() or "kein bestätigter GitHub-Zugang"))
 
     def manual_check(self):
         self.manual_pending = True
@@ -74,7 +87,7 @@ class UpdateIntegration:
         if not owner:
             if manual:
                 self.manual_pending = False
-                w.status.setText("Für private Updates zuerst GitHub verbinden.")
+                w.status.setText("Updates: GitHub-Zugang oben prüfen. Browser-Anmeldung allein reicht nicht.")
             return
         if not manual and not self.auto.isChecked():
             return
@@ -98,10 +111,12 @@ class UpdateIntegration:
         update, error = result
         manual, self.manual_running = self.manual_running, False
         if error:
+            self.access.setText(error)
             if manual:
                 self.window.status.setText(error)
             self.button.setToolTip(error)
             return
+        self.access.setText("Update-Zugang: " + owner + " · bestätigt")
         self.available = update
         self.download.setEnabled(update is not None)
         self.integrated.setEnabled(update is not None)
@@ -154,7 +169,7 @@ class UpdateIntegration:
             return
         owner = self.owner()
         if not owner:
-            w.status.setText("Für private Updates zuerst GitHub verbinden.")
+            w.status.setText("Updates: GitHub-Zugang oben prüfen. Browser-Anmeldung allein reicht nicht.")
             return
         w.pending = (w.generation, w.active_account, (owner, update), 0,
                      "updates_notes", "", "")
@@ -185,7 +200,7 @@ class UpdateIntegration:
             return
         owner = self.owner()
         if not owner:
-            w.status.setText("Für private Updates zuerst GitHub verbinden.")
+            w.status.setText("Updates: GitHub-Zugang oben prüfen. Browser-Anmeldung allein reicht nicht.")
             return
         if QMessageBox.question(w, "Update herunterladen",
                                 f"Version {update.version} aus dem privaten GitHub-Build herunterladen und prüfen? "

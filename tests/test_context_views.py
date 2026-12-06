@@ -52,3 +52,15 @@ class ContextViewTests(TestCase):
         window.set_view("github_private_runs")
         self.assertIn("abbrechen", window.actions_command.toolTip())
         self.assertEqual(window.actions_command.toolTip(), window.actions_command.accessibleDescription())
+
+    def test_connection_controls_remain_visible_in_all_views(self):
+        from launchpad_desktop.github_connection import GitHubConnection
+        window = self.window
+        window.github_connection.receive(GitHubConnection("connected-user", "connected"))
+        window.github_owner.setText("public-other")
+        for mode in ("sources", "recipes", "github_repositories", "github_private_repositories"):
+            window.set_view(mode)
+            self.assertFalse(window.github_connect.isHidden())
+            self.assertFalse(window.github_connection.label.isHidden())
+            self.assertEqual(window.updates.owner(), "connected-user")
+        self.assertTrue(window.github_owner.isHidden())

@@ -959,6 +959,26 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 - [ ] Erneuten realen Browser-OAuth auf dem Laptop abnehmen. Kein neuer
   API-Aufruf oder Token-Speicher; öffentliche Ansichten bleiben erhalten.
 
+
+### LPD.8.0a – Verständliche Konten und Bedienoberfläche
+
+- 0.1.35: Maintainer meldet „GitHub verbinden“ trotz Verbindung bei
+  Updateprüfung und unübersichtliche Oberfläche. Codebefund:
+  Update-Suche nutzte den veränderlichen Repository-Eigentümerfilter.
+  Separater gespeicherter bestätigter GitHub-Kontoname, eindeutige
+  Migration bekannter Altzuordnungen, globaler Zugangsstatus und
+  Statusprüfung im vorhandenen Worker; keine Tokens in QSettings.
+  Öffentlicher Eigentümerfilter getrennt; zentrale Verbindung,
+  Abmeldung und erneute Prüfung, konkretere Update-Fehler.
+  Fünf neue Vertragstests und ein Qt-Test; CI/Live noch offen.
+  Exakte Ursache des gemeldeten Live-Falls bleibt zu bestätigen.
+- [ ] Weitere UI-Konsolidierung vor Internationalisierung: Konten,
+  Einstellungen und Updates als klare zentrale Bereiche; GitHub
+  und Launchpad-Projekte fachlich klar trennen; Haupt-/Nebenaktionen
+  kontextbezogen gruppieren, kürzere Texte, weniger Toolbars,
+  verständliche Status-/Fehlermeldungen, Auswahl und DPI prüfen.
+  Keine Entfernung von Funktionen; auf bestehenden Modulen aufbauen.
+
 ### LPD.8a – Deutsch und Englisch
 
 - [ ] UI-Texte, Dialoge, Menüs, Tooltips, Benachrichtigungen und

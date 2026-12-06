@@ -224,3 +224,12 @@ class ContextViewTests(TestCase):
             w.set_view(mode)
             self.assertTrue(w.resource_new.isHidden())
             self.assertTrue(w.project_assistant_button.isHidden())
+
+    def test_project_management_is_primary_and_manual_mapping_remains_available(self):
+        w = self.window
+        for mode in ("github_repositories", "github_private_repositories"):
+            w.set_view(mode)
+            self.assertIn(w.repo_recipes, w.context_actions.primary)
+        w.set_view("repository_recipes")
+        w.context_actions.populate()
+        self.assertIn(w.repo_mapping_edit.text(), [action.text() for action in w.context_actions.menu.actions()])

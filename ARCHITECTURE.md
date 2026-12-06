@@ -796,3 +796,5 @@ keine Veröffentlichung oder Installation auf Produktiv-PC durch Agent.
 
 
 Der Windows-Upgrade-Smoke-Test lädt ein vorhandenes älteres freigegebenes Artefakt über die produktive Download- und Manifestprüfung mit einem auf Actions-Lesen beschränkten CI-Token. Auf dem isolierten Runner wird der ältere Installer installiert und gestartet, danach der aktuelle Installer mit dem Update-Schalter ausgeführt und der automatisch gestartete Fenstertitel geprüft. Das Ergebnis wird getrennt berichtet und ist keine zusätzliche Freigabebedingung. Persönliche Anmeldedaten werden nicht verwendet.
+
+Automatische Repository-Zuordnung (0.1.56): vorhandener repository_recipes-Adapter prüft bei fehlender lokaler Zuordnung maximal zwei accountbezogene getByPath-Kandidaten. Nur eindeutiger Import mit bestätigter Rückreferenz und exakter GitHub-URL wird genutzt. Gefundener Import wird für die erste Rezeptseite wiederverwendet; weitere Seiten verwenden den kanonischen Pfad. Keine globale Suche, keine automatische Speicherung, manuelle Auswahl bleibt möglich.

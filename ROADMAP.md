@@ -1305,3 +1305,5 @@ Keine künstlichen Folgecommits zum Erzeugen eines grünen CI-Status.
 
 
 0.1.54 (LPD.8.0b): Bestätigte Rezeptkonfiguration in der Zusammenfassung und Erhalt expliziter Zielauswahl. Separater, nicht blockierender Windows-Upgrade-Smoke-Test mit bereits vorhandenem älterem Artefakt; Anwenderabnahme des Ein-Klick-Pfads weiterhin separat.
+
+0.1.56 (LPD.8.0b): GitHub → Projektverwaltung löst zwei Standardpfade im aktiven Launchpad-Konto auf und übernimmt nur einen eindeutig durch Import-URL und Rückreferenz bestätigten Treffer. Kein Vollscan; manuelle Zuordnung bei abweichenden Namen, Mehrdeutigkeit oder Fehlern. Adapter-Regressionen ergänzt; Live-Abnahme offen.

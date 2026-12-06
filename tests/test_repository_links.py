@@ -73,3 +73,33 @@ class RepositoryLinksTests(TestCase):
         with self.assertRaises(Cancelled):
             repository_recipes((self.repo.self_link, ""), 0, self.cancel)
         self.session.assert_not_called()
+
+    def test_auto_resolves_exact_import_and_reuses_read(self):
+        self.lp.git_repositories.getByPath.side_effect = [self.repo, None]
+        page = repository_recipes(("", "owner/source"), 0, self.cancel, "owner")
+        self.assertIn("Automatische Zuordnung", page.summary)
+        self.assertEqual(page.repository_link, self.repo.self_link)
+        self.assertEqual(self.lp.load.call_count, 1)
+        self.assertEqual(self.lp.git_repositories.getByPath.call_count, 2)
+
+    def test_auto_rejects_name_match_without_url_match(self):
+        self.entry.url = "https://github.com/other/source"
+        self.lp.git_repositories.getByPath.side_effect = [self.repo, None]
+        page = repository_recipes(("", "owner/source"), 0, self.cancel, "owner")
+        self.assertEqual(page.rows, ())
+        self.assertFalse(page.repository_link)
+        self.assertIn("manuell", page.summary)
+
+    def test_auto_ambiguous_and_network_error_require_manual_selection(self):
+        other = NS(self_link=BASE+"other", code_import_link=BASE+"other-import")
+        second = NS(git_repository_link=other.self_link, url=self.entry.url)
+        self.lp.git_repositories.getByPath.side_effect = [self.repo, other]
+        self.lp.load.side_effect = [self.entry, second]
+        page = repository_recipes(("", "owner/source"), 0, self.cancel, "owner")
+        self.assertIn("Mehrere", page.summary)
+        self.assertFalse(page.repository_link)
+        self.lp.git_repositories.getByPath.side_effect = [self.repo, HTTPError("https://example.test", 503, "Unavailable", {}, None)]
+        self.lp.load.side_effect = [self.entry]
+        page = repository_recipes(("", "owner/source"), 0, self.cancel, "owner")
+        self.assertIn("HTTP 503", page.summary)
+        self.assertFalse(page.repository_link)

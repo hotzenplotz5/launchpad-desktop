@@ -386,5 +386,6 @@
 <message><source>Ein vorhandenes Projekt kann unverändert übernommen werden.</source><translation>An existing project can be reused unchanged.</translation></message>
 <message><source>Ein Import kann zunächst auf Review oder den ersten erfolgreichen Lauf warten. Private GitHub-Quellen werden vom anonymen Import nicht unterstützt.</source><translation>An import may await review or its first successful run. Anonymous import does not support private GitHub sources.</translation></message>
 <message><source>Der erste Build ist optional. Ein angeforderter Build ist noch kein erfolgreicher Build.</source><translation>The first build is optional. A requested build is not yet a successful build.</translation></message>
+<message><source>Projektverwaltung</source><translation>Project management</translation></message>
 </context>
 </TS>

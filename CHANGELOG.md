@@ -1,5 +1,9 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.56
+
+- GitHub-Projektverwaltung prüft automatisch zwei typische Launchpad-Importpfade im aktiven Konto; nur eindeutige, durch Import-URL und Rückreferenz bestätigte Zuordnungen werden übernommen. Manuelle Zuordnung bleibt im selben Kontext möglich.
+
 ## 0.1.55
 
 - Ubuntu-Serien in der Projektzusammenfassung über die bereits verwendete Launchpad-Rezeptoperation auslesen.

@@ -697,6 +697,19 @@ Backend-Resolver. CredentialStoreUnavailable wird ohne sensible Details
 angezeigt; öffentliche Daten bleiben unabhängig lesbar. Kein zusätzlicher
 Speicher, keine Plattformkopie der Anwendung. Linux-Live-Test offen.
 
+### Ubuntu-Testpaket (0.1.48)
+
+scripts/build_linux.py verwendet den gemeinsamen Composition-Root und
+bestehende PyInstaller-/Qt-Katalog-Technik; Ubuntu 24.04 amd64 als erste
+Build-Baseline (PyInstaller bindet glibc nicht ein). Staging in eigenem
+.build/linux-Verzeichnis, .deb unter /opt/launchpad-desktop, Launcher in
+/usr/bin, Desktop-Datei und SVG in /usr/share. Keine Maintainer-Scripts
+oder Root-Ausführung der App. Paketversion und Hash mit Git-Head und
+Dependency-Versionen im Manifest. Separater Linux-CI-Workflow nur mit
+Leserechten, keine Pflicht-Gates; reale GNOME-/Wayland- und OAuth-Abnahme
+bleibt separat. Windows-Packaging unverändert. Quellen: Qt Linux
+Requirements und https://pyinstaller.org/en/stable/usage.html.
+
 ## Tests und Distribution
 
 Unit: DTO/Status, Cache, Pagination, Fehler, Versionsvergleich.

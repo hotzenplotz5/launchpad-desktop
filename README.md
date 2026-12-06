@@ -1,7 +1,7 @@
 # Launchpad Desktop
 
 Native Windows-Anwendung für die Verwaltung von Launchpad-PPAs und Paketbuilds.
-Aktueller Entwicklungsstand: 0.1.47 – Gemeinsamer Windows-/Linux-Credential-Store.
+Aktueller Entwicklungsstand: 0.1.48 – Ubuntu-Testpaket und plattformübergreifender Credential-Store.
 Keine Browserhülle, keine VDR-Suite-Abhängigkeit.
 
 ## Entwicklungsversion starten (Windows PowerShell)
@@ -635,3 +635,22 @@ Mit `python credential_store_smoke.py` kann der native Store mit einem
 bedeutungslosen Testwert geprüft werden. Keine Klartextalternative.
 Windows-Updates werden auf Linux nicht angeboten; Linux-Paketierung und
 reale Abnahme folgen. Keine Änderung der Windows-Installationsprofile.
+
+## Ubuntu-Testpaket (24.04 LTS, amd64)
+
+Der separate GitHub-Actions-Workflow `Linux test package` baut die private
+`.deb` und ein Build-Manifest aus main. Keine öffentliche APT-Quelle.
+Zum lokalen Build im bestehenden Checkout auf Ubuntu 24.04 amd64:
+
+```bash
+python -m pip install -r requirements-build.txt
+python scripts/build_linux.py
+```
+
+Das Paket und Manifest liegen im ausgegebenen eigenen `.build/linux/`-
+Verzeichnis. Das Paket enthält die native App, den Qt-Katalog und einen
+Anwendungsmenü-Starter. Es installiert keine Dienste und startet die App
+nicht als root. Die Paketinstallation benötigt reguläre Paketmanagerrechte;
+Updates erfolgen auf Linux über neue Pakete, nicht den Windows-Updater.
+Ubuntu 24.04 ist die erste Testplattform; andere Releases, Desktop-Sitzungen,
+Live-OAuth und öffentliche Distribution sind noch nicht abgenommen.

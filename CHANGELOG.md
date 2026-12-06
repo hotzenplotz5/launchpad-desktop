@@ -1,5 +1,10 @@
 # Launchpad Desktop – Änderungen
 
+## 0.1.48
+
+- Reproduzierbarer privater Ubuntu-24.04-amd64-Testbuild als .deb mit Desktop-Starter und App-Icon.
+- Separater Linux-CI-Build mit Regression, installiertem Fensterstart und isoliertem Secret-Service-Test; keine Veröffentlichung oder neuen Pflicht-Gates.
+
 ## 0.1.47
 
 - Gemeinsamer sicherer Credential-Store für Windows und Linux (Credential Locker bzw. Secret Service).

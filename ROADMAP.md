@@ -1068,6 +1068,14 @@ Vom Maintainer ausdrücklich beauftragte Erweiterung der Roadmap
 
 ### LPD.8b – Native Linux-Version
 
+- 0.1.48: Ubuntu-24.04-amd64-Testpaket als .deb über den vorhandenen
+  PyInstaller-Einstieg, Qt-Katalog, App-Icon, Desktop-Datei und eigenen
+  Paketbuild. Linux-CI erstellt isolierten Build, prüft Manifest,
+  installiert nur im Runner, prüft sichtbares X11-Fenster unter Xvfb und
+  optionalen Wegwerf-Credential-Store in eigener D-Bus-Sitzung. Keine
+  Maintainer-PC-Installation, keine neue Branch-Protection, keine
+  Veröffentlichung. Tests/CI ergänzt; Ergebnisse und Live-OAuth offen.
+
 - 0.1.47: Plattformwahl für denselben Launchpad-/GitHub-Credential-Store;
   Windows unverändert WinVault, Linux explizit keyring.backends.SecretService
   mit Verfügbarkeitsprüfung. Kein generischer oder Klartext-Fallback.

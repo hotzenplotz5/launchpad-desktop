@@ -79,7 +79,10 @@ class ProjectProfilesPanel(QWidget):
         self.resources.clear()
         if self.selected:
             for repo in self.selected.repositories:
-                self.resources.addItem("GitHub · " + repo, ("github", repo))
+                if repo.endswith("/*"):
+                    self.resources.addItem("GitHub · " + repo, ("github_owner", repo[:-2]))
+                else:
+                    self.resources.addItem("GitHub · " + repo, ("github", repo))
             for project in self.selected.projects:
                 self.resources.addItem("Launchpad · " + project, ("project", project))
             for ppa in self.selected.ppas:
@@ -115,7 +118,7 @@ class ProjectProfilesPanel(QWidget):
         projects = QPlainTextEdit("\n".join(existing.projects) if existing else "")
         ppas = QPlainTextEdit("\n".join(existing.ppas) if existing else "")
         icon = QLineEdit(existing.icon if existing else "")
-        repositories.setPlaceholderText("owner/repository")
+        repositories.setPlaceholderText("owner/repository\nowner/*")
         projects.setPlaceholderText("launchpad-project")
         ppas.setPlaceholderText("owner/ppa")
         for label, field in (("Projektname", name), ("GitHub-Repositories (eine Zeile je Ressource)", repositories),

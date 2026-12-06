@@ -146,7 +146,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "github_branches":
             data = github_branches(target, offset, cancelled)
         elif mode == "github_private_repositories":
-            data = github_repositories(target, offset, cancelled, authenticated=True)
+            data = github_repositories(target, offset, cancelled, authenticated=True, include_shared=True)
         elif mode == "github_private_branches":
             owner, repository = target
             data = github_branches(repository, offset, cancelled, account=owner)

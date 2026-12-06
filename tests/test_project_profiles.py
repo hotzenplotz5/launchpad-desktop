@@ -28,3 +28,7 @@ class ProjectProfilesTests(TestCase):
         save_profiles(settings, "me", [profile("project")])
         save_profiles(settings, "me", [])
         self.assertEqual(load_profiles(settings, "me"), ())
+
+    def test_owner_group(self):
+        p = profile("yaVDR", ["seahawk1986/*", "seahawk1986/vdr"])
+        self.assertEqual(p.repositories, ("seahawk1986/*", "seahawk1986/vdr"))

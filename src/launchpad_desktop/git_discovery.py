@@ -120,11 +120,11 @@ def _github_page(path, offset, cancelled, extra=None, token=None):
     return values, next_page
 
 
-def github_repositories(owner, offset, cancelled, authenticated=False):
+def github_repositories(owner, offset, cancelled, authenticated=False, include_shared=False):
     if authenticated:
         token = _github_token(owner)
         values, has_next = _github_page("/user/repos", offset, cancelled,
-                                       {"affiliation": "owner", "visibility": "all",
+                                       {"affiliation": "owner,collaborator,organization_member" if include_shared else "owner", "visibility": "all",
                                         "sort": "full_name", "direction": "asc"}, token)
     else:
         values, has_next = _github_page("/users/" + quote(owner, safe="") + "/repos",
@@ -135,7 +135,7 @@ def github_repositories(owner, offset, cancelled, authenticated=False):
         _check(cancelled)
         if value["private"] and not authenticated:
             continue
-        if value["full_name"].split("/", 1)[0].casefold() != owner.casefold():
+        if not (authenticated and include_shared) and value["full_name"].split("/", 1)[0].casefold() != owner.casefold():
             continue
         rows.append(DetailRow((
             value["full_name"], _text(value.get("description")),
@@ -143,7 +143,7 @@ def github_repositories(owner, offset, cancelled, authenticated=False):
             "Privat" if value["private"] else "Öffentlich",
             "Archiviert" if value["archived"] else "Aktiv", _text(value.get("pushed_at")),
         ), github_name=value["full_name"], github_clone_url="" if value["private"] else value["clone_url"]))
-    scope = "Freigegebene eigene" if authenticated else "Öffentliche"
+    scope = ("Freigegebene eigene und gemeinsame" if include_shared else "Freigegebene eigene") if authenticated else "Öffentliche"
     note = ("Nur für den gespeicherten Token freigegebene Repositories; keine privaten Daten im Cache."
             if authenticated else "Nur öffentliche Repositories dieses Eigentümers.")
     return DetailPage(f"{owner} · {scope} GitHub-Repositories",
@@ -196,8 +196,7 @@ def _write(path, cancelled, token, method, body):
 
 
 def update_github_description(owner, full_name, previous, description, cancelled):
-    if full_name.split("/")[0].casefold() != owner.casefold():
-        raise GitHubAccountMismatch()
+    # owner denotes the authenticated actor, not necessarily the repository owner.
     token = _verified_token(owner, cancelled)
     path = _repo_path(full_name)
     current, _ = _github_get(path, cancelled, token=token)

@@ -79,6 +79,16 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(result.rows[0].cells[4], "Privat")
         self.assertEqual(result.rows[0].github_clone_url, "")
 
+    def test_authenticated_scope_includes_collaborators_and_organizations(self):
+        with patch("launchpad_desktop.git_discovery._github_token", return_value="dummy") as token, patch(
+                "launchpad_desktop.git_discovery.urlopen", return_value=Response(
+                    [repository("test/private", True), repository("other/shared", True)])) as network:
+            result = github_repositories("test", 0, Event(), authenticated=True, include_shared=True)
+        token.assert_called_once_with("test")
+        params = parse_qs(urlsplit(network.call_args.args[0].full_url).query)
+        self.assertEqual(params["affiliation"], ["owner,collaborator,organization_member"])
+        self.assertEqual([row.github_name for row in result.rows], ["test/private", "other/shared"])
+
     def test_branch_head_is_mapped_and_no_repository_fanout(self):
         with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response(
                 [dict(name="main", commit={"sha": "abc"}, protected=True)])) as network:

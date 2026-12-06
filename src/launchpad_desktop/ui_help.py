@@ -17,7 +17,7 @@ GIT_SCOPES = {
         ("Persönliche Repositories", "personal_repositories"),
         ("Repositories eines Projekts", "git_repositories")),
     7: (("Öffentliche Repositories", "github_repositories"),
-        ("Repositories meines Kontos", "github_private_repositories")),
+        ("Repositories mit Zugriff", "github_private_repositories")),
 }
 
 PPA_MODES = frozenset(("dashboard", "dashboard_multi", "sources", "builds", "binaries"))

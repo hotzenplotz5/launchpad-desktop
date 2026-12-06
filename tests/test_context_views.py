@@ -252,3 +252,17 @@ class ContextViewTests(TestCase):
         self.assertEqual(w.active_account, "me")
         w.set_view("sources")
         self.assertTrue(w.project_profiles.isHidden())
+
+    def test_profile_owner_group_keeps_connected_identity(self):
+        from unittest.mock import patch
+        from launchpad_desktop.project_profiles import profile
+        w = self.window
+        w.active_account = "me"
+        w.project_profiles.set_account("me")
+        p = profile("yaVDR", ["seahawk1986/*"])
+        w.project_profiles.store([p], p)
+        with patch.object(w, "request_detail") as request:
+            w.project_profiles.activate(False)
+            request.assert_called_once_with("github_repositories", "seahawk1986", 0)
+        self.assertEqual(w.active_account, "me")
+        self.assertFalse(w.project_profiles.actions.isEnabled())

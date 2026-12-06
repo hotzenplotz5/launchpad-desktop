@@ -34,6 +34,16 @@ class GitHubAdminTests(unittest.TestCase):
         api.assert_called_with("/repos/test/example", self.cancelled, token="dummy",
                                method="PATCH", body={"description": "new"})
 
+    def test_shared_repository_uses_authenticated_actor_not_resource_owner(self):
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+            ({"login": "test"}, False), (repo(name="team/example"), False),
+            (repo("new", name="team/example"), False)
+        ]) as api:
+            result = update_github_description("test", "team/example", "old", "new", self.cancelled)
+        self.assertEqual(result, ("team/example", "new"))
+        api.assert_called_with("/repos/team/example", self.cancelled, token="dummy",
+                               method="PATCH", body={"description": "new"})
+
     def test_stale_description_never_written(self):
         with patch("launchpad_desktop.git_discovery._github_get", side_effect=[
             ({"login": "test"}, False), (repo("changed"), False)

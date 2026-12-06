@@ -6,7 +6,7 @@ from uuid import uuid4
 
 KEY = "project_profiles/v1/"
 LP = r"[a-z0-9][a-z0-9.+-]*"
-GH = r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+"
+GH = r"[A-Za-z0-9][A-Za-z0-9-]*/(?:[A-Za-z0-9_.-]+|\*)"
 
 @dataclass(frozen=True)
 class ProjectProfile:

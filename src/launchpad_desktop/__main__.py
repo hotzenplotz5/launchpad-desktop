@@ -1579,10 +1579,9 @@ class MainWindow(QMainWindow):
         if row is None or not row.github_name or not self.detail_query:
             self.status.setText("Bitte ein GitHub-Repository auswählen.")
             return
-        private = self.detail_query[0] == "github_private_repositories"
-        account = self.detail_query[1] if private else None
-        self.request_detail("github_private_workflows" if private else "github_workflows",
-                            (account, row.github_name), 0)
+        account = self.detail_query[1] if self.detail_query[0] == "github_private_repositories" else self.github_connection.owner()
+        self.request_detail("github_private_workflows" if account else "github_workflows",
+                            (account or None, row.github_name), 0)
 
     @Slot()
     def open_actions_selection(self):
@@ -1608,7 +1607,10 @@ class MainWindow(QMainWindow):
         if not mode.startswith("github_"):
             return
         repository = target[1]
-        owner = target[0] or repository.split("/", 1)[0]
+        owner = target[0] or self.github_connection.owner()
+        if not owner:
+            self.status.setText("Bitte zuerst GitHub verbinden.")
+            return
         if mode.endswith("_workflows"):
             dialog = QDialog(self)
             dialog.setWindowTitle("GitHub-Workflow starten")
@@ -1745,7 +1747,10 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Beschreibung bearbeiten", "Bitte zuerst ein GitHub-Repository auswählen.")
             return
         previous = row.cells[1]
-        owner = row.github_name.split("/", 1)[0]
+        owner = self.github_connection.owner()
+        if not owner:
+            self.status.setText("Bitte zuerst GitHub verbinden.")
+            return
         dialog = QDialog(self)
         dialog.setWindowTitle("GitHub-Beschreibung bearbeiten")
         dialog.resize(640, 250)
@@ -2234,7 +2239,10 @@ class MainWindow(QMainWindow):
     def open_profile_resource(self, kind, value, actions=False):
         if self.write_in_progress() or not self.active_account:
             return
-        if kind == "github":
+        if kind == "github_owner":
+            self.github_owner.setText(value)
+            self.request_detail("github_repositories", value, 0)
+        elif kind == "github":
             account = self.github_connection.owner()
             if actions:
                 self.request_detail("github_private_workflows" if account else "github_workflows", (account or None, value), 0)

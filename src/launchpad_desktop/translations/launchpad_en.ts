@@ -390,5 +390,19 @@
 <message><source>Status prüfen und weiter</source><translation>Check status and continue</translation></message>
 <message><source>Nur GitHub abschließen</source><translation>Finish GitHub only</translation></message>
 <message><source>Privates Repository: GitHub-Teil abgeschlossen; kein öffentlicher Import angelegt.</source><translation>Private repository: GitHub setup complete; no public import created.</translation></message>
+<message><source>Repositories mit Zugriff</source><translation>Accessible repositories</translation></message>
+<message><source>+ Projekt hinzufügen</source><translation>+ Add project</translation></message>
+<message><source>Projekt bearbeiten</source><translation>Edit project</translation></message>
+<message><source>Projektkachel entfernen</source><translation>Remove project tile</translation></message>
+<message><source>Ressource öffnen</source><translation>Open resource</translation></message>
+<message><source>Projekt hinzufügen</source><translation>Add project</translation></message>
+<message><source>Logo auswählen</source><translation>Choose logo</translation></message>
+<message><source>Projektname</source><translation>Project name</translation></message>
+<message><source>Logo-Datei</source><translation>Logo file</translation></message>
+<message><source>GitHub-Repositories (eine Zeile je Ressource)</source><translation>GitHub repositories (one per line)</translation></message>
+<message><source>Launchpad-Projekte (eine Zeile je Ressource)</source><translation>Launchpad projects (one per line)</translation></message>
+<message><source>PPAs (Eigentümer/Name)</source><translation>PPAs (owner/name)</translation></message>
+<message><source>Nur die lokale Projektkachel entfernen? Remote-Ressourcen bleiben unverändert.</source><translation>Remove only the local project tile? Remote resources remain unchanged.</translation></message>
+<message><source>Repository löschen …</source><translation>Delete repository …</translation></message>
 </context>
 </TS>

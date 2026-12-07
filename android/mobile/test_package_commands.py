@@ -4,8 +4,8 @@ from threading import Event
 from unittest.mock import Mock, patch
 from launchpad_desktop.launchpad import SourcePublication
 from launchpad_desktop.operations import Choices, CopyRequest, CopyResult
-from admin_forms import AdminRow, CopyReview, execute_admin
-from remote_views import Request, command_options
+from admin_forms import AdminRow, BatchReview, CopyReview, execute_admin, form_fields, copy_report
+from remote_views import Request, SourceRow, batch_sources, command_options, child_requests, read_page
 
 
 class PackageCommands(unittest.TestCase):
@@ -43,3 +43,45 @@ class PackageCommands(unittest.TestCase):
             with self.assertRaises(ValueError):
                 execute_admin(self.request, row, "remove_source", "alice", '{"comment":"reason","confirm":false}', Event())
             adapter.assert_not_called()
+
+    def test_batch_selects_exact_reviewed_rows_and_uses_shared_worker(self):
+        from launchpad_desktop.copy_workflow import BatchOutcome
+        from launchpad_desktop.launchpad import DetailPage
+        first = self.request.source
+        second = SourcePublication("q", "2", "resolute", "Release", "Published", "link2")
+        stale = SourcePublication("old", "1", "noble", "Release", "Superseded", "old")
+        page = DetailPage("Test", ("Package",),
+                          tuple(SourceRow((p.name,), source=p) for p in (first, second, stale)), 0, False)
+        self.assertEqual(batch_sources(page), (first, second))
+        request = Request("ppa", "alice/source", "copy_batch_review", lp_account="alice",
+                          sources=batch_sources(page))
+        review = BatchReview("alice", "source", request.sources, self.row.reviewed.choices)
+        row = AdminRow(("Batch",), reviewed=review, commands=("copy_batch",))
+        self.assertEqual(command_options(request, row), [])
+        self.assertEqual(command_options(request, row, "alice"), ["copy_batch"])
+        self.assertEqual(form_fields(row, "copy_batch")[0]["value"], [])
+        values = json.dumps(dict(packages=["1"], archive="target", series="noble", binaries=False))
+        expected = CopyRequest("source", "target", "q", "2", "resolute", "noble", "Release", False)
+        cache = Mock()
+        with patch("admin_forms.copy_batch", return_value=(BatchOutcome(expected, "unconfirmed"),)) as adapter:
+            message = execute_admin(request, row, "copy_batch", "alice", values, Event(), cache)
+            self.assertIn("unconfirmed", message)
+            self.assertEqual(adapter.call_args.args[:2], ("alice", (expected,)))
+            self.assertIs(adapter.call_args.args[3], cache)
+        with patch("admin_forms.copy_batch") as adapter:
+            for selection in ([], ["99"]):
+                with self.assertRaises(ValueError):
+                    execute_admin(request, row, "copy_batch", "alice",
+                                  json.dumps(dict(packages=selection, archive="target", series="noble", binaries=False)),
+                                  Event(), cache)
+            adapter.assert_not_called()
+
+    def test_copy_detail_report_keeps_binary_identity_and_status(self):
+        result = CopyResult(self.copy, "source_published", (("p", "1", "amd64"),),
+                            (("p", "1", "amd64"),), (("p", "1", "amd64", "Pending"),))
+        self.assertIn("p · 1 · amd64 · Pending", copy_report(result))
+        row = AdminRow(("p",), reviewed=result, commands=("check_copy",))
+        request = child_requests(Request("account", "alice", "copy_history"), row)["copy_details"]
+        detail = read_page(request, Event())
+        self.assertEqual(len(detail.rows), 3)
+        self.assertEqual(detail.rows[-1].cells[1], "p · 1 · amd64 · Pending")

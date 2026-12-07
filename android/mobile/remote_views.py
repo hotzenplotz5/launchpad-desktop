@@ -20,7 +20,7 @@ from launchpad_desktop.ui_state import BUILD_STATES, PUBLICATION_STATES
 from launchpad_desktop.build_management import BuildDetails, dashboard, read_build, change_build
 from launchpad_desktop.actions_commands import dispatch_workflow, change_run
 from launchpad_desktop.launchpad import WriteUnconfirmed
-from launchpad_desktop.operations import list_binary_publications
+from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
@@ -43,6 +43,8 @@ class Request:
     plan: ProjectPlan | None = None
     package_name: str = ""
     filter_state: str | None = None
+    sources: tuple[SourcePublication, ...] = ()
+    copy_result: CopyResult | None = None
 
 
 def filter_states(view):
@@ -233,9 +235,20 @@ def read_page(request, cancelled, cache=None):
                                     for r in page.rows), offset, page.has_next, page.description)
     raise ValueError("Unsupported public resource view")
 
+def batch_sources(page):
+    """Offer only reviewed published source identities on the loaded page."""
+    if not isinstance(page, DetailPage):
+        return ()
+    return tuple(dict.fromkeys(row.source for row in page.rows
+                               if isinstance(row, SourceRow) and row.source
+                               and row.source.link and row.source.status == "Published"))[:PAGE_SIZE]
+
+
 def child_requests(request, row):
     """Only drill down using the current adapter DTO, never arbitrary UI IDs."""
     kind, view, value = request.kind, request.view, request.value
+    if kind == "account" and view == "copy_history" and isinstance(row, AdminRow) and isinstance(row.reviewed, CopyResult):
+        return {"copy_details": Request("account", value, "copy_details", copy_result=row.reviewed)}
     if kind == "github_owner" and view == "repositories" and row.github_name:
         return {"branches": Request("github", row.github_name, "branches"),
                 "workflows": Request("github", row.github_name, "workflows"),
@@ -385,6 +398,25 @@ class RemoteViews(QObject):
     @Property(bool, notify=changed)
     def loaded(self):
         return self._page is not None
+
+    @Property(bool, notify=changed)
+    def canCopyBatch(self):
+        r = self._request
+        lp_actor, _ = self._actors()
+        return bool(r and r.kind == "ppa" and r.view == "packages"
+                    and lp_actor and lp_actor == r.lp_account == r.value.split("/", 1)[0]
+                    and self.cache is not None and batch_sources(self._page))
+
+    @Slot(result=bool)
+    def openBatch(self):
+        if self.busy or self.commandBusy or not self.canCopyBatch:
+            return False
+        r = self._request
+        self._history.append(r)
+        self._submit(Request("ppa", r.value, "copy_batch_review",
+                             lp_account=r.lp_account, github_account=r.github_account,
+                             sources=batch_sources(self._page)))
+        return True
 
     @Property(bool, notify=changed)
     def canCreateRepository(self):

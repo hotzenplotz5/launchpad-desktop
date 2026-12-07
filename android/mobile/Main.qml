@@ -211,7 +211,9 @@ ApplicationWindow {
             assistant_recipe: tr("Create recipe", "Rezept erstellen"),
             assistant_build: tr("Request build", "Build anfordern"),
             copy_review: tr("Copy or compare source", "Quelle kopieren oder vergleichen"),
-            copy_package: tr("Submit package copy", "Kopierauftrag senden"), compare_copy: tr("Compare publications", "Publikationen vergleichen"),
+            copy_package: tr("Submit package copy", "Kopierauftrag senden"),
+            copy_batch: tr("Copy multiple packages", "Mehrere Pakete kopieren"),
+            copy_details: tr("Copy details", "Kopierdetails"), compare_copy: tr("Compare publications", "Publikationen vergleichen"),
             remove_source: tr("Remove source publication", "Quellpublikation entfernen"), check_copy: tr("Check copy status", "Kopierstatus prüfen"),
             create_ppa: tr("Create public PPA", "Öffentliche PPA erstellen"), save_ppa: tr("Edit PPA", "PPA bearbeiten"),
             save_architectures: tr("Edit architectures", "Architekturen bearbeiten"), add_dependency: tr("Add dependency", "Abhängigkeit hinzufügen"),
@@ -920,6 +922,17 @@ ApplicationWindow {
                             commandDialog.open()
                         }
                     }
+                    ActionButton {
+                        visible: remote.canCopyBatch
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.actionTitle("copy_batch")
+                        onClicked: {
+                            if (remote.openBatch()) {
+                                search.clear()
+                                Qt.callLater(root.resetScroll)
+                            }
+                        }
+                    }
                     Panel {
                         visible: remote.filterStates.length > 0
                         contentItem: ColumnLayout {
@@ -1333,8 +1346,13 @@ ApplicationWindow {
             }
             ActionButton {
                 Layout.fillWidth: true
-                text: root.tr("Confirm command", "Auftrag bestätigen")
+                text: commandDialog.action === "copy_batch"
+                    ? (commandDialog.formValues.packages || []).length + " · " + root.tr("Submit copy orders", "Kopieraufträge senden")
+                    : root.tr("Confirm command", "Auftrag bestätigen")
                 enabled: !remote.commandBusy
+                         && (commandDialog.action !== "copy_batch" ||
+                             ((commandDialog.formValues.packages || []).length > 0 &&
+                              !!commandDialog.formValues.archive && !!commandDialog.formValues.series))
                          && (commandDialog.action !== "dispatch" || workflowRef.text.trim() !== "")
                          && (commandDialog.action !== "create_repo" || repositoryName.text.trim() !== "")
                          && (commandDialog.action !== "delete_repo" || (consequences.checked && typedName.text === commandDialog.targetText))

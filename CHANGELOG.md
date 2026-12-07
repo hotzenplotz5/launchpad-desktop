@@ -2,6 +2,8 @@
 
 ## Launchpad Mobile (Entwicklung)
 
+- Mehrfachauswahl veröffentlichter Quellpakete und gemeinsamer Kopierauftrag-Worker mit Einzelresultaten; vollständige Binärdetails im Vergleich und in der Kopierhistorie.
+
 - Serverseitige Paket- und Statusfilter für Binär-Builds/Binärpublikationen wie am Desktop, direkte Buildliste pro PPA; Filter bleiben beim Blättern erhalten.
 
 - Android-Kopf- und Fußnavigation in den automatisch sicheren Inhaltsbereich verschoben; kompakte Navigationsbeschriftungen. Hardwareprüfung nach Build-Freigabe offen.

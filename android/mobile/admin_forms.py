@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import json
 
-from launchpad_desktop.launchpad import DetailPage, DetailRow, read_recipe_details, set_recipe_target
+from launchpad_desktop.launchpad import DetailPage, DetailRow, PAGE_SIZE, read_recipe_details, set_recipe_target
 from launchpad_desktop.ppa_admin import PPAInfo, PPASettings, read_ppa, create_ppa, save_ppa
 from launchpad_desktop.ppa_build_config import ArchitectureInfo, DependencyChange, read_architectures, save_architectures, change_dependency
 from launchpad_desktop.recipe_admin import (
@@ -11,7 +11,7 @@ from launchpad_desktop.recipe_admin import (
 )
 from launchpad_desktop.operations import (save_recipe_text, request_recipe_build, read_choices, CopyRequest,
                                           compare_publications, check_copy, remove_publication)
-from launchpad_desktop.copy_workflow import submit_copy
+from launchpad_desktop.copy_workflow import batch_requests, copy_batch, submit_copy
 from launchpad_desktop.project_assistant import ProjectPlan, inspect_project, recipe_template, execute_project_step
 
 
@@ -38,6 +38,14 @@ class CopyReview:
 
 
 @dataclass(frozen=True)
+class BatchReview:
+    owner: str
+    ppa: str
+    sources: tuple
+    choices: object
+
+
+@dataclass(frozen=True)
 class ProjectReview:
     plan: ProjectPlan
     status: object
@@ -50,6 +58,25 @@ def copy_summary(result):
             + " · expected / erwartet: " + str(len(result.expected_binaries))
             + " · missing / fehlend: " + str(len(result.missing_binaries))
             + (" · " + result.checked_at if result.checked_at else ""))
+
+
+def copy_binary_rows(result):
+    rows = []
+    for group, records in (("Expected / Erwartet", result.expected_binaries),
+                           ("Missing / Fehlend", result.missing_binaries),
+                           ("Observed / Beobachtet", result.observed_binaries)):
+        rows.extend(DetailRow((group, " · ".join(str(v) for v in record))) for record in records)
+    return rows
+
+
+def copy_report(result):
+    return "\n".join([copy_summary(result),
+                      *(r.cells[0] + ": " + r.cells[1] for r in copy_binary_rows(result))])
+
+
+def summarize_failure(exc):
+    status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+    return "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
 
 
 def page(title, rows, summary=""):
@@ -84,14 +111,28 @@ def admin_page(request, cancelled, cache=None):
             rows.append(row("Options", status.options_error))
         return page(plan.full_name + " · Project assistant", rows,
                     "No automatic chain execution. Refresh rechecks observed identities.")
+    if kind == "account" and view == "copy_details" and request.copy_result is not None:
+        result = request.copy_result
+        rows = copy_binary_rows(result)
+        start = request.offset
+        return DetailPage(result.request.name + " · Copy details", ("Group", "Package / version / architecture / status"),
+                          tuple(rows[start:start+PAGE_SIZE]), start, len(rows) > start+PAGE_SIZE,
+                          copy_summary(result))
     if kind == "account" and view == "copy_history":
         if cache is None:
             return page("Copy history", [], "Local history unavailable")
         results = sorted(cache.load_copies(value), key=lambda r: r.checked_at, reverse=True)
-        from launchpad_desktop.launchpad import PAGE_SIZE
         start = request.offset
         rows = [row(r.request.name, copy_summary(r), r, ("check_copy",), copy_summary(r)) for r in results[start:start+PAGE_SIZE]]
         return DetailPage(value + " · Copy history", ("Package", "State"), tuple(rows), start, len(results)>start+PAGE_SIZE)
+    if kind == "ppa" and view == "copy_batch_review":
+        owner, name = value.split("/", 1)
+        sources = request.sources
+        if not sources or len(sources) > PAGE_SIZE or any(not p.link or p.status != "Published" for p in sources):
+            raise ValueError("Invalid reviewed source selection")
+        review = BatchReview(owner, name, sources, read_choices(owner, cancelled))
+        return page(value + " · Batch copy", [row("Published sources", len(sources), review, ("copy_batch",), value)],
+                    "Select exact packages on the loaded page. Orders are separate, not atomic. The source remains unchanged.")
     if kind == "ppa" and view in ("copy_review", "remove_source") and request.source:
         owner, name = value.split("/", 1)
         source = request.source
@@ -207,6 +248,15 @@ def form_fields(row, command):
     if command == "assistant_build":
         return [field("archive", "Build target", "Build-Ziel", "select", "", options(b.status.options.archives, True)),
                 field("series", "Ubuntu series", "Ubuntu-Serie", "select", "", options(b.status.options.series, True))]
+    if command == "copy_batch":
+        archives = [(v, v) for v in b.choices.archives if v != b.ppa]
+        series = [(v, v) for v in dict.fromkeys((*[p.series for p in b.sources], *b.choices.series))]
+        packages = [(str(i), f"{p.name} · {p.version} · {p.series}/{p.pocket}")
+                    for i, p in enumerate(b.sources)]
+        return [field("packages", "Select exact source publications", "Exakte Quellpublikationen auswählen", "multi", [], packages),
+                field("archive", "Target PPA", "Ziel-PPA", "select", "", archives),
+                field("series", "Target series (Release)", "Zielserie (Release)", "select", b.sources[0].series, series),
+                field("binaries", "Include existing binaries (only if compatible)", "Vorhandene Binärpakete mitkopieren (nur wenn kompatibel)", "bool", False)]
     if command in ("copy_package", "compare_copy"):
         archives = [(v, v) for v in b.choices.archives if v != b.ppa]
         series = [(v, v) for v in dict.fromkeys((b.source.series, *b.choices.series))]
@@ -316,12 +366,27 @@ def execute_admin(request, row, command, actor, inputs, cancelled, cache=None):
         else:
             raise ValueError("Unknown assistant step")
         return execute_project_step(b.account, (b.plan, step, payload), cancelled)
+    if command == "copy_batch":
+        if cache is None:
+            raise RuntimeError("Copy history unavailable")
+        if actor != b.owner:
+            raise ValueError("Copy owner mismatch")
+        selected = tuple(b.sources[int(i)] for i in dict.fromkeys(v["packages"]))
+        requests = batch_requests(b.ppa, selected, v["archive"], v["series"], v["binaries"])
+        outcomes = copy_batch(actor, requests, cancelled, cache,
+                              lambda *_: None, summarize_failure)
+        lines = ["Processed / Ausgewertet: " + str(len(outcomes)) + " (not atomic / nicht atomar)"]
+        for item in outcomes:
+            r = item.request
+            lines.append(f"{r.name} · {r.version} · {r.from_series}/{r.from_pocket} → {r.target}/{r.to_series}/Release\n"
+                         + item.state + (" · " + item.note if item.note else ""))
+        return "\n\n".join(lines)
     if command in ("copy_package", "compare_copy"):
         source = b.source
         copy = CopyRequest(b.ppa, v["archive"], source.name, source.version, source.series,
                            v["series"], source.pocket, v["binaries"])
         if command == "compare_copy":
-            return copy_summary(compare_publications(b.owner, copy, cancelled))
+            return copy_report(compare_publications(b.owner, copy, cancelled))
         if cache is None:
             raise RuntimeError("Copy history unavailable")
         previous = next((r for r in cache.load_copies(actor) if r.request == copy), None)
@@ -333,7 +398,7 @@ def execute_admin(request, row, command, actor, inputs, cancelled, cache=None):
             raise RuntimeError("Copy history unavailable")
         result = check_copy(actor, b, cancelled)
         cache.save_copy(actor, result)
-        return copy_summary(result)
+        return copy_report(result)
     if command == "remove_source":
         if not v["confirm"] or not v["comment"].strip():
             raise ValueError("Removal confirmation and reason required")

@@ -11,7 +11,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from workspace import Workspace
-from build_monitor import BuildMonitor
+from build_monitor import BuildMonitor, AndroidBuildNotifications
 from remote_views import RemoteViews
 from mobile_auth import MobileAuth, SessionStore
 from android_credentials import AndroidCredentialStore
@@ -88,7 +88,8 @@ def main():
     data_location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
     cache = Cache(Path(data_location) / "mobile.sqlite") if data_location else None
     remote = RemoteViews(workspace, auth=auth, cache=cache)
-    monitor = BuildMonitor(workspace, settings)
+    notifier = AndroidBuildNotifications() if QSysInfo.productType() == "android" else None
+    monitor = BuildMonitor(workspace, settings, notifier=notifier)
     app.applicationStateChanged.connect(monitor.applicationStateChanged)
     monitor.applicationStateChanged(app.applicationState())
     engine = QQmlApplicationEngine()

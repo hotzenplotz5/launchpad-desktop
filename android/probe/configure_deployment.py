@@ -29,6 +29,9 @@ def prepare_mobile_p4a(directory):
         raise RuntimeError("Unexpected p4a commit")
     root = directory / "pythonforandroid"
     bootstraps = root / "bootstraps"
+    java = bootstraps / "qt/build/src/main/java/org/kivy/android"
+    shutil.copyfile(Path(__file__).resolve().parents[1] / "mobile/LpdBuildNotifications.java",
+                    java / "LpdBuildNotifications.java")
     relative = Path("build/jni/application/src")
     qt = bootstraps / "qt" / relative
     shutil.copyfile(bootstraps / "webview" / relative / "pyjniusjni.c", qt / "pyjniusjni.c")
@@ -83,9 +86,11 @@ def configure():
     permission_anchor = '        permissions = ", ".join(permissions)'
     if source.count(permission_anchor) != 1:
         raise RuntimeError("Unexpected upstream permission configuration")
+    permission_lines = '        permissions.add("android.permission.INTERNET")\n'
+    if mobile_p4a:
+        permission_lines += '        permissions.add("android.permission.POST_NOTIFICATIONS")\n'
     updated = source.replace(anchor, replacement).replace(
-        permission_anchor,
-        '        permissions.add("android.permission.INTERNET")\n' + permission_anchor,
+        permission_anchor, permission_lines + permission_anchor,
     )
     # Keep one dependency inventory for host and Android. No keyring extra.
     requirements = [

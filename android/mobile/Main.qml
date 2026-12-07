@@ -752,6 +752,26 @@ ApplicationWindow {
                         visible: workspace.selectedName !== ""
                         text: root.tr("Selected PPAs only, while the app is active.", "Nur gewählte PPAs bei aktiver App.")
                     }
+                    CheckBox {
+                        visible: buildMonitor.notificationsSupported && buildMonitor.enabled && workspace.selectedName !== ""
+                        text: root.tr("Android build notifications", "Android-Buildbenachrichtigungen")
+                        checked: buildMonitor.notificationsEnabled
+                        onToggled: buildMonitor.setNotificationsEnabled(checked)
+                    }
+                    Secondary {
+                        visible: buildMonitor.notificationsSupported && buildMonitor.enabled && buildMonitor.notificationsEnabled
+                        text: buildMonitor.notificationState === "allowed"
+                              ? root.tr("System notifications allowed.", "Systembenachrichtigungen erlaubt.")
+                              : buildMonitor.notificationState === "error"
+                                ? root.tr("Notification bridge unavailable; in-app monitoring continues.", "Benachrichtigungen nicht verfügbar; Überwachung in der App läuft weiter.")
+                                : root.tr("Allow notifications in Android; in-app monitoring continues.", "Benachrichtigungen in Android erlauben; Überwachung in der App läuft weiter.")
+                    }
+                    ActionButton {
+                        visible: buildMonitor.notificationsSupported && buildMonitor.enabled &&
+                                 buildMonitor.notificationsEnabled && buildMonitor.notificationState !== "allowed"
+                        text: root.tr("Android notification settings", "Android-Benachrichtigungseinstellungen")
+                        onClicked: buildMonitor.openNotificationSettings()
+                    }
                     Label {
                         visible: buildMonitor.enabled && buildMonitor.unavailable > 0
                         Layout.fillWidth: true

@@ -121,6 +121,7 @@ def scenario():
             engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))
             assert engine.rootObjects(), "Main.qml failed to load"
             root = engine.rootObjects()[0]
+            assert root.property("title") == "Launchpad App"
             root.setWidth(360)
             root.setHeight(780)
             content = root.property("contentItem")

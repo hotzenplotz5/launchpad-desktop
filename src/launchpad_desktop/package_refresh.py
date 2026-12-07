@@ -107,32 +107,50 @@ def _repo_aliases(repo):
 
 
 def _checkout_prefix(log, aliases, branch):
-    """git-build-recipe logs its base retrieval and detached checkout.
+    """Recognize the git-build-recipe base checkout, not packaging checkouts.
 
-    Require the first retrieval (the recipe root) to identify this exact
-    repository and branch. Never read a subsequent packaging checkout.
-    A log with no unambiguous checkout is not proof of a current package.
+    The first retrieval or the root fetch into source/* identifies the
+    repository. Some versions do not emit INFO messages.
     """
     retrieval = re.compile(r"(?:^|:\s*)Retrieving (?:revision '([^']+)' of )?'([^']+)' to put at '[^']+'\.\s*$")
     checkout = re.compile(r"^HEAD is now at ([0-9a-fA-F]{7,40})(?:\s|$)")
+    fetch = re.compile(r"^From (\S+)\s*$")
+    root_ref = re.compile(r"->\s+source/\S+\s*$")
+    child_ref = re.compile(r"->\s+source-[^/]+/")
     selected = False
-    for line in log.splitlines():
-        match = retrieval.search(line.strip())
+    remote = ""
+    root_fetched = False
+    for raw in log.splitlines():
+        line = raw.strip()
+        match = retrieval.search(line)
         if match:
-            if selected:
+            if selected or root_fetched:
                 return ""
             revision, url = match.groups()
             if url not in aliases or (revision and revision.removeprefix("refs/heads/") != branch):
                 return ""
             selected = True
-        elif selected:
-            match = checkout.match(line.strip())
-            if match:
-                return match.group(1).lower()
-            if re.search(r"->\s+source-[^/]+/", line):
+            continue
+        match = fetch.match(line)
+        if match:
+            if root_fetched:
                 return ""
+            remote = match.group(1).rstrip("/")
+            if selected and remote not in aliases:
+                return ""
+            continue
+        if child_ref.search(line):
+            return ""
+        if root_ref.search(line):
+            if remote not in aliases:
+                return ""
+            root_fetched = True
+            continue
+        match = checkout.match(line)
+        if match:
+            # Never skip an unrelated checkout to use a later one.
+            return match.group(1).lower() if selected or root_fetched else ""
     return ""
-
 
 # Completed build logs are immutable evidence. Keep only confirmed identities,
 # not whole logs, and reuse them when the same build is compared again.

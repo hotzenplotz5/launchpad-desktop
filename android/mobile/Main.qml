@@ -1378,7 +1378,7 @@ ApplicationWindow {
                     Secondary {
                         visible: resultCard.modelData.packageState === "package_current" || resultCard.modelData.packageState === "import_current"
                         text: resultCard.modelData.packageState === "package_current"
-                              ? root.tr("Source checkout confirmed; publication separate", "Gebauter Quellcommit bestätigt; Veröffentlichung separat")
+                              ? root.tr("Source commit and binary builds confirmed", "Quellcommit und Binär-Builds im PPA bestätigt")
                               : root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")
                     }
                     Repeater {

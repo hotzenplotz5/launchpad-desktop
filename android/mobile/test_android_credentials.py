@@ -1,7 +1,9 @@
 """Host file-contract tests only; actual AES/GCM and JNI require Android."""
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from types import SimpleNamespace
+import sys
 
 from android_credentials import AndroidCredentialStore
 from launchpad_desktop.auth import CredentialStoreUnavailable
@@ -50,3 +52,24 @@ class AndroidCredentialContract(unittest.TestCase):
         with patch.object(self.store, "_trace") as trace, patch.object(self.store, "_keystore"):
             self.assertEqual(self.store.probe(), "")
             self.assertEqual([c.args for c in trace.call_args_list], [("open",), ("opened",)])
+
+
+    def test_java_varargs_receive_scalar_strings_not_nested_arrays(self):
+        keys = Mock()
+        keys.containsAlias.return_value = False
+        props = SimpleNamespace(PURPOSE_ENCRYPT=1, PURPOSE_DECRYPT=2,
+                                BLOCK_MODE_GCM="GCM", ENCRYPTION_PADDING_NONE="NoPadding")
+        builder_type, generator_type = Mock(), Mock()
+        builder, generator = builder_type.return_value, generator_type.getInstance.return_value
+        classes = {"android.security.keystore.KeyProperties": props,
+                   "android.security.keystore.KeyGenParameterSpec$Builder": builder_type,
+                   "javax.crypto.KeyGenerator": generator_type}
+        with patch.dict(sys.modules, {"jnius": SimpleNamespace(autoclass=classes.__getitem__)}), \
+             patch.object(self.store, "_keystore", return_value=keys):
+            self.assertIs(self.store._key("fixture", True), generator.generateKey.return_value)
+        builder_type.assert_called_once_with("fixture", 3)
+        builder.setBlockModes.assert_called_once_with("GCM")
+        builder.setEncryptionPaddings.assert_called_once_with("NoPadding")
+        builder.setKeySize.assert_called_once_with(256)
+        builder.setRandomizedEncryptionRequired.assert_called_once_with(True)
+        generator.init.assert_called_once_with(builder.build.return_value)

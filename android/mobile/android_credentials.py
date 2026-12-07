@@ -99,8 +99,10 @@ class AndroidCredentialStore:
         builder = autoclass("android.security.keystore.KeyGenParameterSpec$Builder")(
             alias, props.PURPOSE_ENCRYPT | props.PURPOSE_DECRYPT)
         builder.setKeySize(256)
-        builder.setBlockModes([props.BLOCK_MODE_GCM])
-        builder.setEncryptionPaddings([props.ENCRYPTION_PADDING_NONE])
+        # PyJNIus 1.7.0 packs Java varargs itself. Passing a list nests a
+        # String[] inside String[] and aborts ART with ArrayStoreException.
+        builder.setBlockModes(props.BLOCK_MODE_GCM)
+        builder.setEncryptionPaddings(props.ENCRYPTION_PADDING_NONE)
         builder.setRandomizedEncryptionRequired(True)
         generator = autoclass("javax.crypto.KeyGenerator").getInstance("AES", "AndroidKeyStore")
         generator.init(builder.build())

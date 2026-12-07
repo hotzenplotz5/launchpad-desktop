@@ -1822,7 +1822,7 @@ class MainWindow(QMainWindow):
             self.new_github_repository()
 
     @Slot()
-    def open_project_assistant(self):
+    def open_project_assistant(self, *, github="", package_setup=False, repository_link=""):
         if self.write_in_progress():
             return
         if not self.active_account:
@@ -1836,7 +1836,9 @@ class MainWindow(QMainWindow):
             self.status.setText("Projektassistent: vorherige Abfrage läuft noch.")
             return
         from .project_assistant_dialog import ProjectAssistantDialog
-        row = self.selected_detail()
+        row = next((r for r in self.detail_rows if r.github_name == github), None) if github else self.selected_detail()
+        if github and row is None:
+            return
         owner = self.github_connection.owner() or self.github_owner.text().strip() or self.active_account
         repository = ""
         if row and row.github_name:
@@ -1844,7 +1846,7 @@ class MainWindow(QMainWindow):
         project = row.project_name if row and row.project_name else (self.git_project.text().strip() if self.navigation.currentRow() == 6 else "")
         import_name = recipe_name = ""
         prefix = f"https://api.launchpad.net/devel/~{self.active_account}/"
-        repository_link = row.repository_link if row else ""
+        repository_link = repository_link or (row.repository_link if row else "")
         if self.detail_query and self.detail_query[0] == "repository_recipes":
             selection, parent = self.detail_query[1]
             if selection[1]:
@@ -1864,13 +1866,15 @@ class MainWindow(QMainWindow):
                 self.enqueue_detail("project_assistant_write", (plan, step, payload))
         dialog = ProjectAssistantDialog(self.active_account, owner, repository, project, submit, self,
                                         import_name=import_name, recipe_name=recipe_name,
-                                        preferred_target=preferred.text() if preferred else "", settings=self.settings)
+                                        preferred_target=preferred.text() if preferred else "", settings=self.settings,
+                                        package_setup=package_setup,
+                                        description=row.cells[1] if package_setup and row and len(row.cells) > 1 else "")
         self.project_assistant_dialog = dialog
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.finished.connect(lambda: setattr(self, "project_assistant_dialog", None)
                                 if self.project_assistant_dialog is dialog else None)
         dialog.open()
-        if repository and project and import_name and recipe_name:
+        if package_setup or (repository and project and import_name and recipe_name):
             dialog.send("inspect", advance=True)
 
     @Slot()
@@ -2056,6 +2060,10 @@ class MainWindow(QMainWindow):
                                      "QPushButton:disabled { background-color: #777; }")
             elif review.state in ("package_current", "import_current"):
                 button.setStyleSheet("QPushButton { background-color: #666; color: white; }")
+            elif review.state == "unmapped" or (review.state == "unknown" and not review.page.rows and review.page.repository_link):
+                button.setText(tr("Paket einrichten"))
+                button.setStyleSheet("QPushButton { background-color: #2163b5; color: white; }")
+                button.setToolTip(tr("Vorhandene Ressourcen prüfen und fehlende Launchpad-Schritte einzeln einrichten.") + "\n" + review.page.summary)
         button.clicked.connect(lambda checked=False, name=row.github_name: self.inline_package_action(name))
         self.sources.setCellWidget(index, 1, button)
 
@@ -2083,11 +2091,9 @@ class MainWindow(QMainWindow):
         if review and review.state == "available" and not self.authenticated:
             self.status.setText("Bitte zuerst bei Launchpad anmelden.")
             return
-        if review and review.state == "unmapped":
-            path, ok = QInputDialog.getText(self, "Launchpad-Zuordnung", "Launchpad-Git-Repository-Pfad", QLineEdit.EchoMode.Normal, source)
-            if not ok:
-                return
-            source = path.strip()
+        if review and (review.state == "unmapped" or (review.state == "unknown" and not review.page.rows and review.page.repository_link)):
+            self.open_project_assistant(github=github, package_setup=True, repository_link=review.page.repository_link)
+            return
         self.repo_inline_reviews.pop(github, None)
         self.enqueue_detail("repository_compare_inline", (source, github))
 

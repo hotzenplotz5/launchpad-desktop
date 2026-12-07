@@ -53,6 +53,140 @@ class Request:
     archives: tuple[str, ...] = ()
 
 
+# Presentation-only: canonical provider values remain untouched in requests and DTOs.
+_LABEL_PAIRS = (
+    ("Package", "Paket"),
+    ("Package / Build", "Paket / Build"),
+    ("Binary package", "Binärpaket"),
+    ("Version", "Version"),
+    ("Series", "Serie"),
+    ("Ubuntu series", "Ubuntu-Serie"),
+    ("Architecture", "Architektur"),
+    ("Build status", "Build-Status"),
+    ("Created", "Erstellt"),
+    ("Started", "Gestartet"),
+    ("Finished", "Beendet"),
+    ("Duration", "Dauer"),
+    ("Target PPA", "Ziel-PPA"),
+    ("Build archive", "Build-Archiv"),
+    ("Publication status", "Publikationsstatus"),
+    ("Source package", "Quellpaket"),
+    ("Source version", "Quellversion"),
+    ("Producing build (API)", "Erzeugender Build (API)"),
+    ("Publication (API)", "Publikation (API)"),
+    ("Project", "Projekt"),
+    ("Title", "Titel"),
+    ("Description", "Beschreibung"),
+    ("Type", "Typ"),
+    ("Default branch", "Standardbranch"),
+    ("Changed", "Geändert"),
+    ("Visibility", "Sichtbarkeit"),
+    ("Last push", "Letzter Push"),
+    ("Protected", "Geschützt"),
+    ("Recipe", "Rezept"),
+    ("Daily target PPA", "Daily-Ziel-PPA"),
+    ("Daily target PPA (API)", "Daily-Ziel-PPA (API)"),
+    ("Version pattern", "Versionsmuster"),
+    ("Owner (API)", "Eigentümer (API)"),
+    ("Relationship", "Beziehung"),
+    ("Stage", "Stufe"),
+    ("Value / status", "Wert / Status"),
+    ("Evidence / note", "Nachweis / Hinweis"),
+    ("File", "Datei"),
+    ("Event", "Ereignis"),
+    ("Conclusion", "Ergebnis"),
+    ("Attempt", "Versuch"),
+    ("Field", "Feld"),
+    ("Value", "Wert"),
+    ("Warning", "Warnung"),
+    ("Archive", "Archiv"),
+    ("State", "Zustand"),
+    ("Group", "Gruppe"),
+    ("Package / version / architecture / status", "Paket / Version / Architektur / Status"),
+    ("Project chain", "Projektkette"),
+    ("Launchpad project", "Launchpad-Projekt"),
+    ("Git import", "Git-Import"),
+    ("Options", "Optionen"),
+    ("Published sources", "Veröffentlichte Quellen"),
+    ("Public PPA", "Öffentliches PPA"),
+    ("New recipe", "Neues Rezept"),
+    ("Public Git import", "Öffentlicher Git-Import"),
+    ("Enabled architectures", "Aktive Architekturen"),
+    ("Settings", "Einstellungen"),
+    ("Publish", "Veröffentlichen"),
+    ("Build debug symbols", "Debug-Symbole bauen"),
+    ("Publish debug symbols", "Debug-Symbole veröffentlichen"),
+    ("Processors", "Prozessoren"),
+    ("Dependencies", "Abhängigkeiten"),
+    ("Daily target", "Daily-Ziel"),
+    ("Daily / series", "Daily / Serien"),
+    ("Manual build", "Manueller Build"),
+    ("Source", "Quelle"),
+    ("Review", "Prüfung"),
+    ("Last success", "Letzter Erfolg"),
+)
+_STATE_PAIRS = (
+    ("Successfully built", "Erfolgreich gebaut"),
+    ("Failed to build", "Build fehlgeschlagen"),
+    ("Failed to upload", "Upload fehlgeschlagen"),
+    ("Chroot problem", "Chroot-Problem"),
+    ("Dependency wait", "Wartet auf Abhängigkeiten"),
+    ("Needs building", "Wartet auf Build"),
+    ("Currently building", "Wird gebaut"),
+    ("Gathering build output", "Build-Ausgabe wird gesammelt"),
+    ("Uploading build", "Build wird hochgeladen"),
+    ("Cancelling build", "Build wird abgebrochen"),
+    ("Cancelled build", "Build abgebrochen"),
+    ("Build for superseded Source", "Build einer überholten Quelle"),
+    ("Published", "Veröffentlicht"),
+    ("Pending", "Ausstehend"),
+    ("Superseded", "Überholt"),
+    ("Deleted", "Gelöscht"),
+    ("Obsolete", "Veraltet"),
+    ("Removal pending", "Entfernung vorgemerkt"),
+    ("queued", "Warteschlange"),
+    ("requested", "Angefordert"),
+    ("waiting", "Wartend"),
+    ("pending", "Ausstehend"),
+    ("in_progress", "Läuft"),
+    ("completed", "Abgeschlossen"),
+    ("success", "Erfolgreich"),
+    ("failure", "Fehlgeschlagen"),
+    ("timed_out", "Zeitüberschreitung"),
+    ("startup_failure", "Start fehlgeschlagen"),
+    ("action_required", "Aktion erforderlich"),
+    ("stale", "Veraltet"),
+    ("cancelled", "Abgebrochen"),
+    ("skipped", "Übersprungen"),
+    ("neutral", "Neutral"),
+    ("Private", "Privat"),
+    ("Public", "Öffentlich"),
+    ("Archived", "Archiviert"),
+    ("Active", "Aktiv"),
+    ("Standalone", "Eigenständig"),
+    ("Yes", "Ja"),
+    ("No", "Nein"),
+)
+_STATUS_HEADERS = frozenset(("Status", "Build-Status", "Build status", "State", "Zustand",
+                             "Ergebnis", "Conclusion", "Publikationsstatus", "Publication status",
+                             "Sichtbarkeit", "Visibility", "Geschützt", "Protected", "Daily", "Typ", "Type"))
+
+
+def localized(value, german, pairs):
+    for en, de in pairs:
+        if value == en or value == de:
+            return de if german else en
+    return value
+
+
+def display_label(value, german):
+    return localized(value, german, _LABEL_PAIRS)
+
+
+def display_state(header, value, german):
+    return localized(value, german, _STATE_PAIRS) if header in _STATUS_HEADERS else value
+
+
 def filter_states(view):
     if view in ("builds", "multi_dashboard"):
         return ["", *BUILD_STATES]
@@ -532,11 +666,20 @@ class RemoteViews(QObject):
     def revision(self):
         return self._revision
 
+    @Slot(str, bool, result=str)
+    def displayLabel(self, value, german):
+        return display_label(value, german)
+
+    @Slot(str, str, bool, result=str)
+    def displayState(self, header, value, german):
+        return display_state(header, value, german)
+
     @Property("QVariantList", notify=changed)
     def rows(self):
         if not isinstance(self._page, DetailPage) or self._request is None:
             return []
         return [{"heading": row.cells[0] if row.cells else "",
+                 "headingIsLabel": bool(self._page.headers and self._page.headers[0] == "Field"),
                  "fields": [{"label": label, "value": cell}
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),

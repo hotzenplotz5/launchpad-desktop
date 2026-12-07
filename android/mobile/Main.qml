@@ -979,7 +979,7 @@ ApplicationWindow {
                             Secondary {
                                 text: root.tr("Server filter", "Serverfilter") + ": " +
                                       (remote.multiDashboard ? "" : (remote.filterName || root.tr("All packages", "Alle Pakete")) + " · ") +
-                                      (remote.filterState || root.tr("All states", "Alle Zustände"))
+                                      (remote.filterState ? remote.displayState("Status", remote.filterState, root.german) : root.tr("All states", "Alle Zustände"))
                                 textFormat: Text.PlainText
                             }
                             ActionButton {
@@ -1014,7 +1014,7 @@ ApplicationWindow {
                                 spacing: 5
                                 Label {
                                     Layout.fillWidth: true
-                                    text: modelData.heading
+                                    text: modelData.headingIsLabel ? remote.displayLabel(modelData.heading, root.german) : modelData.heading
                                     color: root.ink
                                     font.pixelSize: 16
                                     textFormat: Text.PlainText
@@ -1026,7 +1026,9 @@ ApplicationWindow {
                                     delegate: Label {
                                         required property var modelData
                                         Layout.fillWidth: true
-                                        text: modelData.label + ": " + modelData.value
+                                        text: remote.displayLabel(modelData.label, root.german) + ": " +
+                                              remote.displayState(resultCard.modelData.headingIsLabel && modelData.label === "Value"
+                                                  ? resultCard.modelData.heading : modelData.label, modelData.value, root.german)
                                         color: root.fieldColor(modelData.label, modelData.value)
                                         font.pixelSize: 13
                                         font.weight: color === root.muted ? Font.Normal : Font.DemiBold
@@ -1349,7 +1351,7 @@ ApplicationWindow {
                 id: filterStateBox
                 objectName: "serverState"
                 Layout.fillWidth: true
-                model: remote.filterStates.map(s => s || root.tr("All states", "Alle Zustände"))
+                model: remote.filterStates.map(s => s ? remote.displayState("Status", s, root.german) : root.tr("All states", "Alle Zustände"))
             }
             RowLayout {
                 Layout.fillWidth: true

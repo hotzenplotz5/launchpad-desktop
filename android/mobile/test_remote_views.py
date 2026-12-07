@@ -7,7 +7,7 @@ from PySide6.QtCore import QUrl
 from unittest.mock import patch
 
 from launchpad_desktop.launchpad import Cancelled, DetailPage, DetailRow, LogPreview, SourcePage, SourcePublication
-from remote_views import Request, read_page, child_requests, filtered_request, export_log, _copy_document
+from remote_views import Request, read_page, child_requests, filtered_request, export_log, _copy_document, display_label, display_state
 
 
 class PublicReadTests(unittest.TestCase):
@@ -198,3 +198,16 @@ class LogExportTests(unittest.TestCase):
             with self.assertRaises(Cancelled):
                 export_log(request, QUrl.fromLocalFile("/tmp/lpd-test-log"), event)
             adapter.assert_not_called()
+
+
+class MobileLocalizationTests(unittest.TestCase):
+    def test_bilingual_labels_and_status_are_presentation_only(self):
+        self.assertEqual(display_label("Architektur", False), "Architecture")
+        self.assertEqual(display_label("Description", True), "Beschreibung")
+        self.assertEqual(display_state("Build-Status", "Failed to build", True), "Build fehlgeschlagen")
+        self.assertEqual(display_state("Ergebnis", "success", True), "Erfolgreich")
+        self.assertEqual(display_state("Status", "Entfernung vorgemerkt", False), "Removal pending")
+        self.assertEqual(display_state("Description", "Published", True), "Published")
+        self.assertEqual(display_state("Status", "Unknown provider state", True), "Unknown provider state")
+        self.assertEqual(filtered_request(Request("ppa", "owner/ppa", "builds"), "", "Failed to build").filter_state,
+                         "Failed to build")

@@ -1,5 +1,6 @@
 """Complete, account-scoped snapshots of public PPA lists."""
 import json
+from hashlib import sha256
 import sqlite3
 from contextlib import closing
 from dataclasses import asdict, dataclass
@@ -34,6 +35,12 @@ class Cache:
                 "account TEXT NOT NULL, api_version TEXT NOT NULL, "
                 "request_key TEXT NOT NULL, payload TEXT NOT NULL, "
                 "PRIMARY KEY(account, api_version, request_key))"
+            )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS refresh_import_v1 ("
+                "account TEXT NOT NULL, api_version TEXT NOT NULL, "
+                "import_key TEXT NOT NULL, payload TEXT NOT NULL, "
+                "PRIMARY KEY(account, api_version, import_key))"
             )
         except Exception:
             conn.close()
@@ -90,3 +97,37 @@ class Cache:
                 value[name] = tuple(tuple(row) for row in value.get(name, ()))
             results.append(CopyResult(**value))
         return tuple(results)
+
+
+    @staticmethod
+    def _refresh_import_key(target):
+        # One import can feed several recipes/series; never store recipe text
+        # or credentials. A different source revision is a different receipt.
+        values = (target.github.casefold(), target.repository, target.import_link, target.branch)
+        return sha256(json.dumps(values).encode("utf-8")).hexdigest()
+
+    def save_refresh_import(self, account, target, outcome):
+        if outcome not in ("unconfirmed", "accepted", "running", "rejected"):
+            raise ValueError("Invalid import receipt outcome")
+        payload = json.dumps({"head": target.github_sha, "outcome": outcome,
+                              "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO refresh_import_v1 VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(account, api_version, import_key) DO UPDATE SET payload=excluded.payload",
+                (account.casefold(), API_VERSION, self._refresh_import_key(target), payload),
+            )
+
+    def load_refresh_import(self, account, target):
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT payload FROM refresh_import_v1 WHERE account = ? AND api_version = ? AND import_key = ?",
+                (account.casefold(), API_VERSION, self._refresh_import_key(target)),
+            ).fetchone()
+        if row is None:
+            return None
+        value = json.loads(row[0])
+        if (value.get("head") != target.github_sha or
+                value.get("outcome") not in ("unconfirmed", "accepted", "running")):
+            return None
+        return value

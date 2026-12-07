@@ -406,42 +406,87 @@ ApplicationWindow {
                     Layout.margins: 16
                     SectionTitle { text: root.tr("Accounts", "Konten") }
                     Secondary { text: "Build " + mobileBuildLabel }
-                    Label {
-                        text: root.tr("Workspace settings", "Arbeitsbereich")
-                        font.pixelSize: 17
-                        font.bold: true
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: root.tr("Choose a Launchpad account name for local project profiles. This is not a sign-in.",
-                                      "Launchpad-Kontoname für lokale Projektprofile. Dies ist keine Anmeldung.")
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        TextField {
-                            id: accountField
-                            Layout.fillWidth: true
-                            text: workspace.account
-                            placeholderText: root.tr("Account name", "Kontoname")
-                            onAccepted: workspace.openWorkspace(text)
+                    Panel {
+                        contentItem: ColumnLayout {
+                            spacing: 8
+                            SectionTitle { text: "Launchpad" }
+                            Secondary {
+                                objectName: "launchpadIdentity"
+                                text: mobileAuth.launchpadAccount
+                                      ? root.tr("Signed in as ", "Angemeldet als ") + mobileAuth.launchpadAccount
+                                      : root.tr("Not signed in", "Nicht angemeldet")
+                                color: mobileAuth.launchpadAccount ? root.successColor : root.muted
+                            }
+                            Secondary {
+                                text: root.tr("Enter your Launchpad account. Sign in directly or open your local projects without signing in.",
+                                              "Launchpad-Kontonamen eingeben und direkt anmelden oder lokale Projekte ohne Anmeldung öffnen.")
+                            }
+                            TextField {
+                                id: accountField
+                                objectName: "launchpadAccountField"
+                                Layout.fillWidth: true
+                                text: workspace.account
+                                enabled: !mobileAuth.busy
+                                placeholderText: root.tr("Launchpad account name", "Launchpad-Kontoname")
+                                onAccepted: {
+                                    if (launchpadLogin.enabled)
+                                        mobileAuth.loginLaunchpadAccount(text)
+                                }
+                            }
+                            Secondary {
+                                visible: workspace.account !== "" && accountField.text.trim().toLowerCase() !== workspace.account
+                                text: root.tr("Current workspace: ", "Aktueller Arbeitsbereich: ") + workspace.account
+                            }
+                            ActionButton {
+                                id: launchpadLogin
+                                objectName: "launchpadLogin"
+                                primaryAction: true
+                                text: mobileAuth.busy ? root.tr("Account operation in progress…", "Kontovorgang läuft…")
+                                      : root.tr("Sign in to Launchpad", "Bei Launchpad anmelden")
+                                enabled: !mobileAuth.busy && accountField.text.trim() !== "" &&
+                                         mobileAuth.launchpadAccount !== accountField.text.trim().toLowerCase()
+                                onClicked: mobileAuth.loginLaunchpadAccount(accountField.text)
+                            }
+                            Secondary {
+                                visible: mobileAuth.launchpadAccount === ""
+                                text: root.tr("If authorization is required, the system browser opens. Return here afterwards.",
+                                              "Falls eine Autorisierung nötig ist, öffnet sich der Systembrowser. Danach hierher zurückkehren.")
+                            }
+                            ActionButton {
+                                objectName: "launchpadLocalOnly"
+                                text: root.tr("Open workspace without signing in", "Arbeitsbereich ohne Anmeldung öffnen")
+                                enabled: !mobileAuth.busy && accountField.text.trim() !== ""
+                                onClicked: workspace.openWorkspace(accountField.text)
+                            }
+                            Secondary {
+                                visible: workspace.error !== ""
+                                color: root.dangerColor
+                                text: workspace.error === "invalid_account"
+                                      ? root.tr("Invalid account name", "Ungültiger Kontoname")
+                                      : root.tr("Check the project name and resource formats.", "Projektnamen und Ressourcenformate prüfen.")
+                            }
+                            Secondary {
+                                objectName: "launchpadLoginError"
+                                visible: mobileAuth.launchpadError !== ""
+                                color: root.dangerColor
+                                text: remote.displayError(mobileAuth.launchpadError, root.german)
+                                textFormat: Text.PlainText
+                            }
+                            ActionButton {
+                                visible: workspace.account !== "" && accountField.text.trim().toLowerCase() === workspace.account
+                                enabled: !mobileAuth.busy
+                                text: mobileAuth.launchpadAccount
+                                      ? root.tr("Sign out of Launchpad", "Launchpad abmelden")
+                                      : root.tr("Forget saved Launchpad login", "Gespeicherte Launchpad-Anmeldung entfernen")
+                                onClicked: mobileAuth.logoutLaunchpad()
+                            }
+                            BusyIndicator { running: mobileAuth.busy; visible: running }
+                            ActionButton {
+                                visible: mobileAuth.busy
+                                text: root.tr("Cancel", "Abbrechen")
+                                onClicked: mobileAuth.cancel()
+                            }
                         }
-                        ActionButton {
-                            Layout.fillWidth: false
-                            Layout.preferredWidth: 92
-                            primaryAction: true
-                            text: root.tr("Open", "Öffnen")
-                            onClicked: workspace.openWorkspace(accountField.text)
-                        }
-                    }
-                    Label {
-                        visible: workspace.error !== ""
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        color: root.dangerColor
-                        text: workspace.error === "invalid_account"
-                              ? root.tr("Invalid account name", "Ungültiger Kontoname")
-                              : root.tr("Check the project name and resource formats.", "Projektnamen und Ressourcenformate prüfen.")
                     }
                 }
 
@@ -596,43 +641,12 @@ ApplicationWindow {
                                 text: root.tr("Sign out of GitHub", "GitHub abmelden")
                                 onClicked: mobileAuth.logoutGithub()
                             }
-                        }
-                    }
-                    Panel {
-                        contentItem: ColumnLayout {
-                            spacing: 8
-                            SectionTitle { text: "Launchpad" }
-                            Secondary {
-                                visible: mobileAuth.launchpadError !== ""
-                                color: root.dangerColor
-                                text: remote.displayError(mobileAuth.launchpadError, root.german)
-                            }
-                            Secondary {
-                                text: mobileAuth.launchpadAccount ? "✓  @" + mobileAuth.launchpadAccount : root.tr("Not signed in", "Nicht angemeldet")
-                                color: mobileAuth.launchpadAccount ? root.successColor : root.muted
-                            }
                             ActionButton {
-                                primaryAction: true
-                                text: root.tr("Authorize in system browser", "Im Systembrowser autorisieren")
-                                visible: mobileAuth.launchpadAccount === ""
-                                enabled: !mobileAuth.busy && workspace.account !== ""
-                                onClicked: mobileAuth.loginLaunchpad()
-                            }
-                            ActionButton {
-                                visible: workspace.account !== ""
-                                enabled: !mobileAuth.busy
-                                text: mobileAuth.launchpadAccount
-                                      ? root.tr("Sign out of Launchpad", "Launchpad abmelden")
-                                      : root.tr("Forget saved Launchpad login", "Gespeicherte Launchpad-Anmeldung entfernen")
-                                onClicked: mobileAuth.logoutLaunchpad()
+                                visible: mobileAuth.busy
+                                text: root.tr("Cancel", "Abbrechen")
+                                onClicked: mobileAuth.cancel()
                             }
                         }
-                    }
-                    BusyIndicator { running: mobileAuth.busy; visible: running }
-                    ActionButton {
-                        visible: mobileAuth.busy
-                        text: root.tr("Cancel", "Abbrechen")
-                        onClicked: mobileAuth.cancel()
                     }
                     Label {
                         visible: mobileAuth.error !== ""

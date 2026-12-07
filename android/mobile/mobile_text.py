@@ -208,6 +208,8 @@ _ERRORS = {
     "ValueError": ("Invalid input or response", "Ungültige Eingabe oder Antwort"),
     "ConnectionError": ("Connection failed", "Verbindung fehlgeschlagen"),
     "URLError": ("Network request failed", "Netzwerkanfrage fehlgeschlagen"),
+    "gaierror": ("DNS name resolution failed. Check your connection and retry.", "DNS-Namensauflösung fehlgeschlagen. Verbindung prüfen und erneut anmelden."),
+    "ServerNotFoundError": ("Server name could not be resolved. Check your connection and retry.", "Servername konnte nicht aufgelöst werden. Verbindung prüfen und erneut anmelden."),
     "HTTPError": ("HTTP request failed", "HTTP-Anfrage fehlgeschlagen"),
     "OSError": ("System operation failed", "Systemvorgang fehlgeschlagen"),
     "DocumentWriteError": ("Document could not be saved", "Dokument konnte nicht gespeichert werden"),

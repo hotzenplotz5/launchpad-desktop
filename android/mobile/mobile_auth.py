@@ -1,4 +1,5 @@
 """Mobile sign-in controller; shared core owns both provider protocols."""
+from socket import gaierror
 from threading import Event, RLock
 
 from PySide6.QtCore import QObject, Property, QThread, QUrl, Signal, Slot, qInfo
@@ -35,6 +36,22 @@ class SessionStore:
     close = clear
 
 
+def auth_error(exc):
+    """Fixed diagnostic categories only; never expose URLs, tokens or exception text."""
+    seen = set()
+    pending = [exc]
+    while pending and len(seen) < 8:
+        cause = pending.pop(0)
+        if not isinstance(cause, BaseException) or id(cause) in seen:
+            continue
+        seen.add(id(cause))
+        if isinstance(cause, gaierror) or type(cause).__name__ == "ServerNotFoundError":
+            return "gaierror"
+        pending.extend((cause.__cause__, cause.__context__, getattr(cause, "reason", None)))
+    status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+    return "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
+
+
 class AuthJob(QThread):
     completed = Signal(object, bool, str)
     browserRequested = Signal(object, str, object, object)
@@ -44,6 +61,10 @@ class AuthJob(QThread):
         self.provider, self.action, self.account = provider, action, account
         self._token, self.store = token, store
         self.cancelled = Event()
+        self._stage = "start"
+
+    def _record_stage(self, stage):
+        self._stage = stage
 
     def open_browser(self, url):
         ready, result = Event(), []
@@ -75,7 +96,7 @@ class AuthJob(QThread):
                         forget_github(self.account, self.cancelled, self.store)
             elif self.action in ("login", "restore"):
                 success = connect_account(self.account, self.action == "login", self.cancelled,
-                                          self.store, self.open_browser)
+                                          self.store, self.open_browser, progress=self._record_stage)
             else:
                 if self.store.persistent:
                     self.store.delete_password(SERVICE, self.account)
@@ -92,9 +113,11 @@ class AuthJob(QThread):
                     classes.append(type(cause).__name__)
                     cause = cause.__cause__
                 qInfo("LPD_AND_MOBILE_KEYSTORE_FAILED " + "/".join(classes))
-            status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
-            self.completed.emit(self, False, "HTTP " + str(status)
-                                if str(status).isdigit() else type(exc).__name__)
+            category = auth_error(exc)
+            # Fixed provider/action/stage/category only; no account or URL.
+            qInfo("LPD_AND_MOBILE_AUTH_FAILED " + self.provider + " " + self.action
+                  + " " + self._stage + " " + category)
+            self.completed.emit(self, False, category)
         finally:
             self._token = ""
 
@@ -114,6 +137,7 @@ class MobileAuth(QObject):
         self._pending = []
         self._job = None
         self._workspace_account = workspace.account
+        self._opening_for_login = False
         workspace.changed.connect(self._workspace_changed)
 
     @Property(bool, notify=changed)
@@ -175,7 +199,7 @@ class MobileAuth(QObject):
             self._launchpad = ""
             self.identityChanged.emit()
         self._pending = [item for item in self._pending if item[0] != "launchpad"]
-        if account:
+        if account and not self._opening_for_login:
             self._pending.append(("launchpad", "restore", account))
         self._errors.pop("launchpad", None)
         self._next()
@@ -216,9 +240,25 @@ class MobileAuth(QObject):
             return False
         return self._start("store", "probe", "local")
 
+    @Slot(str, result=bool)
+    def loginLaunchpadAccount(self, account):
+        if self.busy:
+            return False
+        # Workspace.changed is synchronous; suppress its automatic restore
+        # for this explicit login so a second job cannot consume the click.
+        self._opening_for_login = True
+        try:
+            if not self.workspace.openWorkspace(account):
+                return False
+        finally:
+            self._opening_for_login = False
+        if self._launchpad == self.workspace.account:
+            return True
+        return self._start("launchpad", "login", self.workspace.account)
+
     @Slot(result=bool)
     def loginLaunchpad(self):
-        return self._start("launchpad", "login", self.workspace.account)
+        return self.loginLaunchpadAccount(self.workspace.account)
 
     @Slot(result=bool)
     def logoutGithub(self):

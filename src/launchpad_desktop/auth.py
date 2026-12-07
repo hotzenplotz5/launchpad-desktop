@@ -97,16 +97,22 @@ def check_identity(lp, account):
         raise AccountMismatch("Authorized Launchpad account differs")
 
 
-def authorize(cancelled, browser_open=None):
+def authorize(cancelled, browser_open=None, progress=None):
     from launchpadlib.credentials import Credentials
     from lazr.restfulclient.errors import HTTPError
 
     if cancelled.is_set():
         raise Cancelled()
     credentials = Credentials(CONSUMER)
+    if progress is not None:
+        progress("request-token")
     url = credentials.get_request_token(web_root="production")
+    if progress is not None:
+        progress("open-browser")
     if not (browser_open or webbrowser.open)(url + "&allow_permission=" + SCOPE):
         raise RuntimeError("Browser could not be opened")
+    if progress is not None:
+        progress("exchange-token")
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline:
         if cancelled.wait(5):
@@ -120,24 +126,33 @@ def authorize(cancelled, browser_open=None):
     raise AuthorizationTimeout()
 
 
-def connect_account(account, interactive, cancelled, store=None, browser_open=None):
+def connect_account(account, interactive, cancelled, store=None, browser_open=None, progress=None):
     if cancelled.is_set():
         raise Cancelled()
     if store is None:
         store = credential_store()
+    if progress is not None:
+        progress("load-credential")
     credentials = load_credentials(account, store)
     if credentials is None:
         if not interactive:
             return False
-        credentials = (authorize(cancelled) if browser_open is None
-                       else authorize(cancelled, browser_open))
+        if progress is not None:
+            credentials = authorize(cancelled, browser_open, progress)
+        else:
+            credentials = (authorize(cancelled) if browser_open is None
+                           else authorize(cancelled, browser_open))
     if cancelled.is_set():
         raise Cancelled()
+    if progress is not None:
+        progress("verify-identity")
     with session(credentials) as lp:
         check_identity(lp, account)
     if cancelled.is_set():
         raise Cancelled()
     if interactive:
+        if progress is not None:
+            progress("save-credential")
         save_credentials(account, credentials, store)
     return True
 

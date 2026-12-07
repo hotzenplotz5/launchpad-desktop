@@ -66,3 +66,56 @@ class MobileAuthTests(unittest.TestCase):
             start.assert_not_called()
             self.assertTrue(auth.retryStore())
             start.assert_called_once_with("store", "probe", "local")
+
+    def test_explicit_launchpad_login_opens_workspace_and_skips_restore(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from PySide6.QtCore import QSettings
+        from workspace import Workspace
+        with TemporaryDirectory() as directory:
+            workspace = Workspace(QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat))
+            self.assertTrue(workspace.openWorkspace("alice"))
+            auth = MobileAuth(workspace, SessionStore())
+            auth._launchpad = "alice"
+            with patch.object(auth, "_start", return_value=True) as start:
+                self.assertTrue(auth.loginLaunchpadAccount(" Bob "))
+                self.assertEqual(workspace.account, "bob")
+                self.assertEqual(auth.launchpadAccount, "")
+                self.assertEqual(auth._pending, [])
+                start.assert_called_once_with("launchpad", "login", "bob")
+                start.reset_mock()
+                self.assertFalse(auth.loginLaunchpadAccount("invalid account!"))
+                self.assertEqual(workspace.account, "bob")
+                self.assertFalse(auth._opening_for_login)
+                start.assert_not_called()
+                self.assertTrue(workspace.openWorkspace("alice"))
+                start.assert_called_once_with("launchpad", "restore", "alice")
+
+    def test_dns_diagnostics_are_safe_and_follow_wrapped_errors(self):
+        from socket import gaierror
+        from urllib.error import URLError
+        from mobile_auth import auth_error
+        failure = gaierror(-2, "private-host")
+        self.assertEqual(auth_error(failure), "gaierror")
+        self.assertEqual(auth_error(URLError(failure)), "gaierror")
+        self.assertEqual(auth_error(RuntimeError("private-token")), "RuntimeError")
+
+    def test_launchpad_reports_identity_stage_without_exposing_credentials(self):
+        from contextlib import contextmanager
+        from socket import gaierror
+        from launchpad_desktop.auth import connect_account
+        from unittest.mock import Mock
+        stages = []
+        @contextmanager
+        def failing_session(credential):
+            raise gaierror(-2, "private-host")
+            yield
+        with patch("launchpad_desktop.auth.load_credentials", return_value=sentinel.credential), \
+             patch("launchpad_desktop.auth.session", failing_session), \
+             patch("launchpad_desktop.auth.authorize") as authorize, \
+             patch("launchpad_desktop.auth.save_credentials") as save:
+            with self.assertRaises(gaierror):
+                connect_account("alice", True, Event(), Mock(), progress=stages.append)
+            self.assertEqual(stages, ["load-credential", "verify-identity"])
+            authorize.assert_not_called()
+            save.assert_not_called()

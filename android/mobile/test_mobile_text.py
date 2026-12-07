@@ -34,6 +34,8 @@ class MobileTextTests(TestCase):
         self.assertIn("Zugriff verweigert", error_text("HTTP 403", True))
         self.assertIn("GitHub: Anmeldung ungültig", account_error_text("github: HTTP 401", True).replace("HTTP 401 — ", ""))
         self.assertEqual(error_text("UnknownProviderError", True), "UnknownProviderError")
+        self.assertIn("DNS-Namensauflösung", error_text("gaierror", True))
+        self.assertIn("DNS name resolution", error_text("gaierror", False))
 
     def test_copy_state_translates_without_changing_package_identity(self):
         value = "test 1.0 · source_published · target/noble · expected / erwartet: 2 · missing / fehlend: 1"

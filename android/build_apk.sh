@@ -99,8 +99,14 @@ except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile) as 
     print("::warning::Mobile APK payload identity NOT_VERIFIED:", type(exc).__name__)
 PY
   "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
-  badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n '1p')"
+  badging_all="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk")"
+  badging="$(printf '%s\n' "$badging_all" | sed -n '1p')"
   printf '%s\n' "$badging"
+  if [[ "$badging_all" == *"application-label:'Launchpad App'"* ]]; then
+    echo "Mobile APK display name MATCH: Launchpad App"
+  else
+    echo "::warning::Mobile APK display name NOT_VERIFIED"
+  fi
   if [[ "${GITHUB_RUN_NUMBER:-0}" =~ ^[1-9][0-9]*$ ]]; then
     expected_code=$((100000 + GITHUB_RUN_NUMBER))
     if [[ "$badging" == *"versionCode='$expected_code'"* ]]; then

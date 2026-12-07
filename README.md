@@ -425,8 +425,9 @@ Kein Release-Artefakt veröffentlicht.
 
 Der Workflow [Windows test installer](https://github.com/hotzenplotz5/launchpad-desktop/actions/workflows/windows-installer.yml)
 baut auf Windows Server 2025 mit x64-Python 3.14.5 und dem vorhandenen
-Buildskript die Setup-EXE. Automatisch bei Änderungen an Build-Eingaben
-auf main oder manuell über Run workflow. Der Installer wird als einzelnes
+Buildskript die Setup-EXE. Die vier Build-Workflows werden ausschließlich
+manuell über Run workflow gestartet; Commits und Pull Requests lösen
+keinen Build aus. Der Installer wird als einzelnes
 privates Artefakt ohne ZIP hochgeladen, das Manifest separat (14 Tage).
 Kein öffentlicher Release und kein eingebetteter GitHub-Token.
 
@@ -663,3 +664,14 @@ folgen ohne weitere App-Bestätigungen. Laufende Aufträge werden abgewartet.
 Windows kann bei unsignierten Testinstallern weiterhin Sicherheitsmeldungen
 zeigen; diese werden nicht umgangen. Der erste Umstieg aus einer älteren
 Version nutzt noch deren bisherigen Installationsablauf.
+
+## Datenschutz und Veröffentlichungsstatus
+
+Launchpad- und GitHub-Anmeldedaten gehören ausschließlich in den lokalen
+Credential Store bzw. den vorgesehenen GitHub-Actions-Secretspeicher.
+Keystore-Dateien, private Konfigurationen, Datenbanken und Logs gehören
+nicht in Git. Die Android-Testsignierung verwendet einen außerhalb des
+Checkouts erzeugten Schlüssel. Testinstaller sind keine stabilen Releases.
+Der bestehende Windows-Updatepfad nutzt weiterhin den bestätigten lokalen
+GitHub-Zugang und prüft Run, Artefaktidentität und SHA-256-Prüfsummen.
+Ein öffentlicher Update-Kanal ohne PAT ist noch nicht implementiert.

@@ -1871,8 +1871,17 @@ class MainWindow(QMainWindow):
                                         description=row.cells[1] if package_setup and row and len(row.cells) > 1 else "")
         self.project_assistant_dialog = dialog
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.finished.connect(lambda: setattr(self, "project_assistant_dialog", None)
-                                if self.project_assistant_dialog is dialog else None)
+        def assistant_closed():
+            if self.project_assistant_dialog is dialog:
+                self.project_assistant_dialog = None
+            if package_setup:
+                self.repo_inline_reviews.pop(github, None)
+                if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+                    for index, item in enumerate(self.detail_rows):
+                        if item.github_name == github:
+                            self.render_inline_package_button(index, item)
+                            break
+        dialog.finished.connect(assistant_closed)
         dialog.open()
         if package_setup or (repository and project and import_name and recipe_name):
             dialog.send("inspect", advance=True)

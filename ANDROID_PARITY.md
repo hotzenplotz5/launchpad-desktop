@@ -30,4 +30,6 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Release/signing/documentation | Partial | Maintainer-signed ARM64 build 47691831107 installed after clean install; in-place update verification pending; no publication authorized |
 | Mobile UI/UX redesign | Implemented | Signed build a5d1171 starts redesigned overview on device; safe-area overlap observed, candidate correction implemented, retest deferred |
 
+Device report on b480453: main tabs and German UI visible, no safe-area overlap observed in screenshots. AndroidKeyStore unavailable on real ARM64 and emulator; native classloader correction candidate and font-independent theme icon added, retest pending. Run 47793374402: host and both APKs PASS; emulator FAIL at Keystore open.
+
 Update with each implementation slice; acceptance remains separate from implementation.

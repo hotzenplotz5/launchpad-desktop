@@ -905,3 +905,5 @@ Mobile list presentation: one ListView viewport, inline header for existing page
 Mobile generated text localization stays at the presentation boundary. mobile_text handles known app-generated titles, summaries, project evidence and command messages in view-specific contexts. Provider descriptions, identifiers, logs and recipe text are not translated; command and request identity remains raw. Unknown text is retained instead of inventing a translation.
 
 Mobile form choice and diagnostic localization remains presentation-only: choice labels may change while their submitted values stay canonical, and HTTP codes/exception identifiers remain visible. Explicit dialog labels follow the selected app language; Android-native file and installation dialogs follow OS language.
+
+The mobile JNI lookup uses the application classloader captured at JNI_OnLoad for org.kivy.android and org.jnius classes; framework class resolution retains the standard JNI path. No activity is retained for class lookup. Keystore probe separates bridge resolution and store opening without logging credential values.

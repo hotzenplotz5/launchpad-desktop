@@ -37,12 +37,24 @@ class AndroidCredentialStore:
 
     def probe(self):
         try:
+            self._trace("bridge")
+            bridge = self._bridge()
+            self._trace("bridge-ready")
             self._trace("open")
-            self._bridge().probe()
+            bridge.probe()
             self._trace("opened")
             if self.selftest in ("write", "restore"):
                 return self._probe_persistence(self.selftest)
         except Exception as exc:
+            # Never log Java exception messages, which may contain secrets.
+            name = getattr(exc, "classname", "")
+            if isinstance(name, str):
+                name = name.replace("/", ".")
+                if name in ("java.lang.ClassNotFoundException", "java.lang.NoClassDefFoundError",
+                            "java.lang.NoSuchMethodError", "java.lang.SecurityException",
+                            "java.security.KeyStoreException", "java.security.ProviderException",
+                            "java.io.IOException"):
+                    self._trace(name)
             raise CredentialStoreUnavailable() from exc
         return ""
 

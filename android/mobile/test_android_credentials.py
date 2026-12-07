@@ -50,7 +50,7 @@ class AndroidCredentialContract(unittest.TestCase):
     def test_probe_reports_fixed_stage_labels_not_credentials(self):
         with patch.object(self.store, "_trace") as trace, patch.object(self.store, "_bridge"):
             self.assertEqual(self.store.probe(), "")
-            self.assertEqual([c.args for c in trace.call_args_list], [("open",), ("opened",)])
+            self.assertEqual([c.args for c in trace.call_args_list], [("bridge",), ("bridge-ready",), ("open",), ("opened",)])
 
 
     def test_crypto_bridge_uses_only_scalar_strings_and_unchanged_payload(self):
@@ -68,3 +68,14 @@ class AndroidCredentialContract(unittest.TestCase):
             with self.assertRaises(CredentialStoreUnavailable):
                 self.store._decrypt("fixture", b"invalid")
             bridge.decrypt.assert_called_once()
+
+
+    def test_bridge_lookup_failure_reports_only_fixed_category(self):
+        class JavaFailure(Exception):
+            classname = "java.lang.ClassNotFoundException"
+        with patch.object(self.store, "_trace") as trace, patch.object(
+                self.store, "_bridge", side_effect=JavaFailure("private message")):
+            with self.assertRaises(CredentialStoreUnavailable):
+                self.store.probe()
+            self.assertEqual([c.args for c in trace.call_args_list],
+                             [("bridge",), ("java.lang.ClassNotFoundException",)])

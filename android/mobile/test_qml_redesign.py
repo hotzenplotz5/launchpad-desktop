@@ -128,8 +128,11 @@ def scenario():
             root.setProperty("page", 3)
             wait(lambda: item("workspaceSettings").isVisible())
             assert not item("overviewPage").isVisible()
+            assert item("appearanceButton") is not None
+            assert item("appearanceGlyph").isVisible()
             workspace.setTheme("dark")
             wait(lambda: root.property("darkMode"))
+            assert item("appearanceGlyph").property("themeMode") == "dark"
             workspace.setTheme("light")
             wait(lambda: not root.property("darkMode"))
             root.setProperty("page", 4)

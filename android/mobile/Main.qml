@@ -310,7 +310,50 @@ ApplicationWindow {
                     }
                 }
                 ToolButton {
-                    text: workspace.theme === "dark" ? "☾" : workspace.theme === "light" ? "☀" : "◐"
+                    objectName: "appearanceButton"
+                    contentItem: Item {
+                        implicitWidth: 24
+                        implicitHeight: 24
+                        Canvas {
+                            objectName: "appearanceGlyph"
+                            anchors.centerIn: parent
+                            width: 24; height: 24
+                            property string themeMode: workspace.theme
+                            property color strokeColor: root.ink
+                            onThemeModeChanged: requestPaint()
+                            onStrokeColorChanged: requestPaint()
+                            onPaint: {
+                                const c = getContext("2d")
+                                c.clearRect(0, 0, width, height)
+                                c.strokeStyle = strokeColor
+                                c.fillStyle = strokeColor
+                                c.lineWidth = 1.8
+                                c.lineCap = "round"
+                                c.beginPath()
+                                if (themeMode === "dark") {
+                                    c.arc(12, 12, 8, 0.8, 4.7)
+                                    c.quadraticCurveTo(8, 13, 17.6, 17.7)
+                                    c.closePath()
+                                } else if (themeMode === "light") {
+                                    c.arc(12, 12, 4.5, 0, 2 * Math.PI)
+                                    for (let i = 0; i < 8; ++i) {
+                                        const a = i * Math.PI / 4
+                                        c.moveTo(12 + 7*Math.cos(a), 12 + 7*Math.sin(a))
+                                        c.lineTo(12 + 10*Math.cos(a), 12 + 10*Math.sin(a))
+                                    }
+                                } else {
+                                    c.arc(12, 12, 8, 0, 2 * Math.PI)
+                                }
+                                c.stroke()
+                                if (themeMode === "system") {
+                                    c.beginPath()
+                                    c.arc(12, 12, 8, -Math.PI/2, Math.PI/2)
+                                    c.closePath()
+                                    c.fill()
+                                }
+                            }
+                        }
+                    }
                     Accessible.name: root.tr("Change appearance", "Darstellung wechseln")
                     onClicked: workspace.setTheme(workspace.theme === "system" ? "light" : workspace.theme === "light" ? "dark" : "system")
                 }

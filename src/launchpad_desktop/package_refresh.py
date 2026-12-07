@@ -1,6 +1,7 @@
 """Shared, explicit GitHub-to-Launchpad package refresh."""
 from dataclasses import dataclass, replace
 import re
+import sqlite3
 from urllib.parse import quote
 
 from .git_discovery import _github_get, _repo_path
@@ -209,6 +210,25 @@ COMPARISON_LABELS = {
 }
 
 
+def _read_receipt(cache, account, target):
+    if cache is None or not target.github_sha:
+        return None, ""
+    try:
+        return cache.load_refresh_import(account, target), ""
+    except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+        return None, "Lokaler Importbeleg nicht lesbar: " + type(exc).__name__
+
+
+def _save_receipt(cache, account, target, outcome):
+    if cache is None:
+        return ""
+    try:
+        cache.save_refresh_import(account, target, outcome)
+        return ""
+    except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+        return "Lokaler Importbeleg nicht gespeichert: " + type(exc).__name__
+
+
 def compare_repository(account, selection, cancelled, cache=None):
     page = refresh_page(account, selection, cancelled, cache=cache)
     return comparison_from_page(selection[1], page)
@@ -244,7 +264,9 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
     observed = []
     for t in targets:
         _check(cancelled)
-        receipt = cache.load_refresh_import(account, t) if cache is not None and t.github_sha else None
+        receipt, warning = _read_receipt(cache, account, t)
+        if warning and warning not in notes:
+            notes.append(warning)
         if receipt and t.state == "import_available":
             t = replace(t, state="import_waiting")
             notes.append(t.target + ": lokaler Importbeleg " + receipt["outcome"] + " · " + receipt["checked_at"] +
@@ -274,33 +296,42 @@ def advance_refresh(account, before, cancelled, cache=None):
         return target
 
     fresh = current()
+    warnings = []
+
+    def message(text):
+        return text + ("\n" + "\n".join(dict.fromkeys(warnings)) if warnings else "")
+
+    def remember(outcome):
+        warning = _save_receipt(cache, account, fresh, outcome)
+        if warning:
+            warnings.append(warning)
+
     if fresh.state == "building":
-        return "Build läuft bereits; kein weiterer Auftrag."
+        return message("Build läuft bereits; kein weiterer Auftrag.")
     if fresh.state == "import_available":
-        if cache is not None and cache.load_refresh_import(account, fresh):
-            return "Import bereits angefordert oder unbestätigt. Erneut vergleichen; bei Bedarf separat in der Importverwaltung anfordern."
+        receipt, warning = _read_receipt(cache, account, fresh)
+        if warning:
+            warnings.append(warning)
+        if receipt:
+            return message("Import bereits angefordert oder unbestätigt. Erneut vergleichen; bei Bedarf separat in der Importverwaltung anfordern.")
         details = read_import(fresh.repository, cancelled)
         if details.link != fresh.import_link or github_source_name(details.source_url).casefold() != fresh.github.casefold():
             raise RecipeChanged("Import source changed")
         # Persist an unconfirmed intent before the POST; a process exit or
         # uncertain transport result must not silently resend the same import.
         _check(cancelled)
-        if cache is not None:
-            cache.save_refresh_import(account, fresh, "unconfirmed")
+        remember("unconfirmed")
         try:
             result = request_import(account, details, cancelled)
         except WriteUnconfirmed:
             raise
         except (Cancelled, RecipeChanged):
-            if cache is not None:
-                cache.save_refresh_import(account, fresh, "rejected")
+            remember("rejected")
             raise
         if result.outcome not in ("accepted", "running"):
-            if cache is not None:
-                cache.save_refresh_import(account, fresh, "rejected")
-            return "Import nicht bestätigt: " + result.outcome
-        if cache is not None:
-            cache.save_refresh_import(account, fresh, result.outcome)
+            remember("rejected")
+            return message("Import nicht bestätigt: " + result.outcome)
+        remember(result.outcome)
         for _ in range(3):
             if cancelled.wait(10):
                 raise Cancelled()
@@ -308,13 +339,13 @@ def advance_refresh(account, before, cancelled, cache=None):
             if fresh.imported_sha == fresh.github_sha:
                 break
         else:
-            return "Import angefordert; noch nicht abgeschlossen. Paketstatus erneut prüfen."
+            return message("Import angefordert; noch nicht abgeschlossen. Paketstatus erneut prüfen.")
     if fresh.state == "building":
-        return "Build läuft bereits; kein weiterer Auftrag."
+        return message("Build läuft bereits; kein weiterer Auftrag.")
     if fresh.state != "build_available" or fresh.github_sha != fresh.imported_sha:
-        return "Kein veralteter Recipe-Build eindeutig bestätigt. Paketstatus erneut prüfen."
+        return message("Kein veralteter Recipe-Build eindeutig bestätigt. Paketstatus erneut prüfen.")
     _check(cancelled)
     link, state = request_recipe_build(account, (fresh.recipe,
         fresh.archive.rstrip("/").rsplit("/", 1)[-1],
         fresh.series.rstrip("/").rsplit("/", 1)[-1]), cancelled)
-    return "Build angefordert: " + link + " · " + state + " · Veröffentlichung noch nicht bestätigt."
+    return message("Build angefordert: " + link + " · " + state + " · Veröffentlichung noch nicht bestätigt.")

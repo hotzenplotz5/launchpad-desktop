@@ -1318,6 +1318,7 @@ ApplicationWindow {
                                 switch (resultCard.modelData.packageState) {
                                 case "available": return root.tr("Update", "Aktualisieren")
                                 case "building": return root.tr("Build running / queued", "Build läuft / wartet")
+                                case "package_current": return root.tr("Current", "Aktuell")
                                 case "import_current": return root.tr("Import current", "Import aktuell")
                                 case "import_waiting": return root.tr("Check requested import", "Import erneut prüfen")
                                 case "failed": return root.tr("Build failed", "Build fehlgeschlagen")
@@ -1361,8 +1362,10 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        visible: resultCard.modelData.packageState === "import_current"
-                        text: root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")
+                        visible: resultCard.modelData.packageState === "package_current" || resultCard.modelData.packageState === "import_current"
+                        text: resultCard.modelData.packageState === "package_current"
+                              ? root.tr("Compared with last successful recipe build (dates / recipe status)", "Vergleich mit letztem erfolgreichen Recipe-Build (Datum / Rezeptstatus)")
+                              : root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")
                     }
                     Repeater {
                         model: resultCard.modelData.fields

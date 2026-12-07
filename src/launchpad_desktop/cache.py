@@ -107,7 +107,7 @@ class Cache:
         return sha256(json.dumps(values).encode("utf-8")).hexdigest()
 
     def save_refresh_import(self, account, target, outcome):
-        if outcome not in ("unconfirmed", "accepted", "running", "rejected"):
+        if outcome not in ("unconfirmed", "accepted", "running", "rejected", "observed"):
             raise ValueError("Invalid import receipt outcome")
         payload = json.dumps({"head": target.github_sha, "outcome": outcome,
                               "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
@@ -127,7 +127,11 @@ class Cache:
         if row is None:
             return None
         value = json.loads(row[0])
+        if not isinstance(value, dict):
+            raise ValueError("Invalid cached import receipt")
         if (value.get("head") != target.github_sha or
                 value.get("outcome") not in ("unconfirmed", "accepted", "running")):
             return None
+        if not isinstance(value.get("checked_at"), str):
+            raise ValueError("Invalid cached import receipt timestamp")
         return value

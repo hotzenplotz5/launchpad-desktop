@@ -5,10 +5,8 @@ from threading import Lock
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 from time import monotonic
-import bz2
 import gzip
 import io
-import lzma
 import re
 import tarfile
 
@@ -103,8 +101,10 @@ def _archive_manifest(data, aliases, cancelled):
     if data.startswith(b"\x1f\x8b"):
         decoder = gzip.GzipFile(fileobj=io.BytesIO(data))
     elif data.startswith(b"\xfd7zXZ\x00"):
+        import lzma
         decoder = lzma.LZMAFile(io.BytesIO(data))
     elif data.startswith(b"BZh"):
+        import bz2
         decoder = bz2.BZ2File(io.BytesIO(data))
     else:
         return ""

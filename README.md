@@ -4,7 +4,7 @@ Native Anwendung zur Verwaltung von GitHub-Repositories und Launchpad-Paketproje
 
 Git-Quellen, Launchpad-Importe, Source-Package-Rezepte, PPAs, Builds und veröffentlichte Pakete in einem Arbeitsbereich verbinden. Keine Browserhülle, kein eigener Server, keine Abhängigkeit von VDR-Suite.
 
-**Entwicklungsstand: 0.1.69 (7. Dezember 2026).** Die Anwendung befindet sich in der Testphase; es gibt noch keinen freigegebenen öffentlichen 1.0-Release. Der neue Produktname ersetzt die bisherigen sichtbaren Bezeichnungen Launchpad Desktop und Launchpad Mobile ab 0.1.69. Bestehende Installationen zeigen bis zum entsprechenden Update noch den bisherigen Namen; technische Installationsidentitäten bleiben unverändert. Unabhängiges Projekt, keine offizielle Anwendung von Canonical oder GitHub.
+**Entwicklungsstand: 0.1.70 (7. Dezember 2026).** Die Anwendung befindet sich in der Testphase; es gibt noch keinen freigegebenen öffentlichen 1.0-Release. Der neue Produktname ersetzt die bisherigen sichtbaren Bezeichnungen Launchpad Desktop und Launchpad Mobile ab 0.1.69. Bestehende Installationen zeigen bis zum entsprechenden Update noch den bisherigen Namen; technische Installationsidentitäten bleiben unverändert. Unabhängiges Projekt, keine offizielle Anwendung von Canonical oder GitHub.
 
 ## Funktionen
 
@@ -37,7 +37,7 @@ Die Testartefakte stammen aus [GitHub Actions](https://github.com/hotzenplotz5/l
 
 ### Letzter dokumentierter Buildstatus (0.1.68)
 
-0.1.69 enthält die Umbenennung; die koordinierte CI und praktische Upgrade-Abnahme dieser Version sind noch nicht verifiziert.
+0.1.70 umfasst die Umbenennung und die daran angepassten Windows-/Linux-Installationsprüfungen; die koordinierte CI und praktische Upgrade-Abnahme dieser Version sind noch nicht verifiziert.
 
 Quellstand [d0f89bd](https://github.com/hotzenplotz5/launchpad-desktop/commit/d0f89bd12e0953a30dbceb9b77dcfc3fe825faa6).
 

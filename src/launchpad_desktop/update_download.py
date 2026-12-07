@@ -8,9 +8,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import ssl
 import tempfile
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPSHandler, HTTPRedirectHandler, Request, build_opener
 from zipfile import ZipFile, is_zipfile
 
 from .git_discovery import _github_get, _github_token
@@ -47,7 +48,7 @@ class HTTPSRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch_artifact(artifact_id, token, destination, limit, cancelled):
+def fetch_artifact(artifact_id, token, destination, limit, cancelled, *, https_context=None):
     check(cancelled)
     request = Request("https://api.github.com" + ROOT + f"/actions/artifacts/{artifact_id}/zip",
                       headers={"Accept": "application/vnd.github+json",
@@ -56,7 +57,12 @@ def fetch_artifact(artifact_id, token, destination, limit, cancelled):
     request.add_unredirected_header("Authorization", "Bearer " + token)
     total = 0
     digest = hashlib.sha256()
-    with build_opener(HTTPSRedirect()).open(request, timeout=30) as response:
+    handlers = [HTTPSRedirect()]
+    if https_context is not None:
+        if https_context.verify_mode != ssl.CERT_REQUIRED or not https_context.check_hostname:
+            raise ValueError("Verified HTTPS context required")
+        handlers.append(HTTPSHandler(context=https_context))
+    with build_opener(*handlers).open(request, timeout=30) as response:
         if urlsplit(response.geturl()).scheme != "https":
             raise ValueError("Insecure download")
         with destination.open("xb") as stream:

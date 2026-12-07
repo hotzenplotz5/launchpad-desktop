@@ -61,6 +61,41 @@ class MobileUpdateTests(TestCase):
             bridge.validate.assert_not_called()
             self.assertEqual((Path(directory) / "ready.apk").read_bytes(), b"synthetic-apk")
 
+    def test_artifact_download_reuses_verified_android_context(self):
+        import ssl
+        from launchpad_desktop.update_download import fetch_artifact
+        context = ssl.create_default_context()
+        with TemporaryDirectory() as directory:
+            dest = Path(directory) / "artifact.zip"
+            with patch("launchpad_desktop.update_download.build_opener") as build:
+                response = build.return_value.open.return_value.__enter__.return_value
+                response.geturl.return_value = "https://example.invalid/artifact"
+                response.read.side_effect = [b"fixture", b""]
+                fetch_artifact(13, "fixture", dest, 1024, Event(), https_context=context)
+                from urllib.request import HTTPSHandler
+                self.assertIsInstance(build.call_args.args[1], HTTPSHandler)
+                self.assertIs(build.call_args.args[1]._context, context)
+                self.assertEqual(dest.read_bytes(), b"fixture")
+                context.check_hostname = False
+                context.verify_mode = ssl.CERT_NONE
+                with self.assertRaises(ValueError):
+                    fetch_artifact(13, "fixture", dest, 1024, Event(), https_context=context)
+                self.assertEqual(build.call_count, 1)
+
+    def test_mobile_download_passes_android_context_to_shared_transport(self):
+        context = object()
+        with TemporaryDirectory() as directory:
+            bridge = Mock()
+            bridge.directory.return_value = directory
+            with patch("mobile_updates._github_token", return_value="fixture"), \
+                 patch("mobile_updates._github_get", side_effect=[(self.run, False), ({"artifacts": [self.row]}, False)]), \
+                 patch("mobile_updates.fetch_artifact", return_value="wrong") as fetch:
+                with self.assertRaises(ValueError):
+                    download_update("actor", self.installed, self.selected, bridge, Event(), self.now,
+                                    https_context=context)
+                self.assertIs(fetch.call_args.kwargs["https_context"], context)
+                bridge.validate.assert_not_called()
+
     def test_archive_rejects_debug_and_extra_members(self):
         with TemporaryDirectory() as directory:
             archive, dest = Path(directory) / "archive.zip", Path(directory) / "apk"

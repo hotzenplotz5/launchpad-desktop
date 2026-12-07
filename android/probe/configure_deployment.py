@@ -5,7 +5,6 @@ import os
 import shutil
 import subprocess
 
-import PySide6
 
 P4A_COMMIT = "3762c88c56e3443efb8eba2a02a2604b680240fd"
 
@@ -107,7 +106,24 @@ def prepare_mobile_p4a(directory):
     print("Mobile-only p4a Qt JNI compatibility patch applied")
 
 
+def patch_qt_load_order(source):
+    """Make QtCore's JNI initialization precede all other Qt modules."""
+    anchor = '        modules = ",".join(pysidedeploy_config.modules)'
+    if source.count(anchor) != 1:
+        raise RuntimeError("Unexpected upstream Qt module configuration")
+    # PySide 6.11.3 AndroidConfig uses list(set(modls)). Merely resolving
+    # ELF dependencies does not run JNI_OnLoad for those dependencies.
+    # Core first, then stable alphabetical order (also dependency order
+    # for the current app's Gui/Network/OpenGL/Qml/Quick/QuickControls2).
+    replacement = ('        modules = ",".join(sorted(pysidedeploy_config.modules,\n'
+                   '                                  key=lambda module: (module != "Core", module)))\n'
+                   '        logging.info("Qt native load order: %s", modules)')
+    return source.replace(anchor, replacement)
+
+
 def configure():
+    import PySide6
+
     if version("PySide6") != "6.11.3":
         raise RuntimeError("Review deployment compatibility for the new Qt version")
     path = Path(PySide6.__file__).parent / "scripts/deploy_lib/android/buildozer.py"
@@ -162,6 +178,7 @@ def configure():
         raise RuntimeError("Unexpected upstream asset configuration")
     asset_extensions = "qml,js,pem,json" if mobile_p4a else "qml,js,pem"
     updated = updated.replace(ext_anchor, '        include_exts = f"{include_exts},' + asset_extensions + '"')
+    updated = patch_qt_load_order(updated)
     compile(updated, str(path), "exec")
     temporary = path.with_suffix(".tmp")
     temporary.write_text(updated, encoding="utf-8")

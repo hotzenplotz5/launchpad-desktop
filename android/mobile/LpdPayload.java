@@ -7,6 +7,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import org.json.JSONObject;
 
 /** Reconcile p4a's extracted program assets with the installed package. */
@@ -22,6 +23,7 @@ public final class LpdPayload {
     }
 
     private static boolean matches(File root, long version) {
+        if (version < 0) return false;
         if (version <= 100000) return true;
         try (FileInputStream in = new FileInputStream(new File(root, "build-info.json"));
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -34,19 +36,44 @@ public final class LpdPayload {
             JSONObject info = new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
             return info.getLong("run_number") + 100000 == version
                     && info.getString("commit").matches("[a-f0-9]{40}")
-                    && new File(root, "Main.qml").isFile();
+                    && qmlDigest(new File(root, "Main.qml")).equals(info.getString("qml_sha256"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static String qmlDigest(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] buf = new byte[8192];
+            int count;
+            while ((count = in.read(buf)) != -1) digest.update(buf, 0, count);
+        }
+        StringBuilder hex = new StringBuilder(64);
+        for (byte value : digest.digest()) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+        return hex.toString();
+    }
+
+    private static boolean markerMatches(Context context, File root, String marker) {
+        try (FileInputStream in = new FileInputStream(new File(root, marker))) {
+            byte[] buf = new byte[65];
+            int count = 0, n;
+            while (count < buf.length && (n = in.read(buf, count, buf.length - count)) != -1) count += n;
+            return count < buf.length && PythonUtil.getResourceString(context, "private_version")
+                    .equals(new String(buf, 0, count, StandardCharsets.UTF_8));
         } catch (Exception e) {
             return false;
         }
     }
 
     public static boolean isCurrent(Context context, File root) {
-        return matches(root, version(context));
+        return matches(root, version(context)) && markerMatches(context, root, "private.version")
+                && markerMatches(context, root, "libpybundle.version");
     }
 
     public static void unpack(Context context, File root) {
         long version = version(context);
-        if (!matches(root, version)) {
+        if (!isCurrent(context, root)) {
             // Invalidate only p4a's existing program extraction marker.
             // unpackAsset already replaces the program directory on version change.
             File marker = new File(root, "private.version");
@@ -56,7 +83,11 @@ public final class LpdPayload {
         PythonUtil.unpackAsset(context, "private", root, true);
         PythonUtil.unpackPyBundle(context, context.getApplicationInfo().nativeLibraryDir
                 + "/libpybundle", root, false);
+        boolean current = isCurrent(context, root);
         Log.i("LPDPayload", "LPD_ANDROID_PACKAGE " + version + " PAYLOAD "
-                + (matches(root, version) ? "MATCH" : "MISMATCH"));
+                + (current ? "MATCH" : "MISMATCH"));
+        // Do not execute a partly replaced program. A later launch retries
+        // extraction; app-private user data is outside this program directory.
+        if (!current) throw new IllegalStateException("Application program extraction incomplete");
     }
 }

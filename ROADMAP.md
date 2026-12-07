@@ -1479,3 +1479,18 @@ LPD.AND.7: private test signing path added after device installation rejection. 
 2026-12-07: device screenshot shows b480453 build label after reported update, with failed sign-in. Exact installed package version and current Java error not yet confirmed. Run 47804002374 host/both APKs PASS; x86 emulator SIGSEGV in Qt main loop before Python readiness, unlike prior green run. Add native installed version vs extracted payload identity check, invalidate only existing p4a extraction marker on mismatch, do not mark failed extraction current, show actual build label and native package version, surface provider-specific errors in their own panels. Retain Keystore format and existing data directories. Native retest and actual update/login evidence pending.
 
 2026-12-07: extend the existing Android emulator smoke with an in-place installation using a prior successful signed x86_64 artifact if available. Synthetic Keystore write before update, actual target package and extracted build identity after update, restoration/deletion, and repeat target-only write/restore remain required for this scenario. Missing baseline explicitly NOT_VERIFIED, normal native smoke retained. Diagnostic capture now includes actual native backtrace frames; old payload is not started by a scheduled background job. One grouped CI build for these corrections.
+
+
+2026-12-07: Android stabilization (LPD.AND.6): actual build logs show
+different Qt native load orders, including Core last on the failing x86_64
+run 47804002374 and ARM64 run 47810456694. PySide6 6.11.3 unordered
+module set and QtCore JavaVM initialization verified in upstream source.
+Deterministic Core-first deployment patch and exhaustive current-module
+permutation regression; no Qt binary or signing changes. Run 47810456694
+emulator logs confirm two installs/four credential phases, so the existing
+in-place upgrade scenario was not skipped. Add extracted QML digest and
+both p4a marker checks, emulator payload-repair regression, and reuse
+the verified Android TLS context for the separate artifact downloader.
+Existing data and credential format retained. Host, new APK/runtime,
+Android 17 real device, actual provider logins and in-app installation
+acceptance remain NOT_VERIFIED. No new feature or separate CI gate.

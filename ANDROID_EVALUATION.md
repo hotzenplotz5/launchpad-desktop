@@ -311,3 +311,57 @@ Candidate correction: place top bar, ScrollView and bottom bar in a single Colum
 Run [47760751674](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47760751674), head a50a004a7f75b3e368cc0e612e3a1f915b4ea5dd: host and both APKs PASS after the failed ARM64 download was retried. Emulator job 146505647660: build identity MATCH, transport and workspace start PASS, AndroidKeyStore open PASS, persistence FAIL at fixture-encrypt. ART logged JNI pending java.lang.ArrayStoreException (String[] nested in String[]) and SIGABRT. PyJNIus 1.7.0 jnius_export_class.pxi explicitly packages Java varargs into arrays; the calls setBlockModes([GCM]) and setEncryptionPaddings([NoPadding]) incorrectly pass nested lists. Correct both to scalar varargs and add host call-contract regression. Existing AES/GCM format, key identity and emulator assertions unchanged. Native persistence after the fix NOT_VERIFIED. Source: https://github.com/kivy/pyjnius/blob/1.7.0/jnius/jnius_export_class.pxi .
 
 Run 47784426662 (6bc9a5d): host and both APKs PASS; native workspace/transport/Keystore open PASS. Fixture encrypt FAIL with CredentialStoreUnavailable/CredentialStoreUnavailable/TypeError; no prior ART ArrayStoreException/SIGABRT observed in diagnostic output. Exact overload/byte-array failure not proven. Replace the fragile JNI crypto object calls with a typed Java AndroidKeyStore bridge, scalar Base64 strings in memory only. Existing LPD1 + 12-byte IV + GCM ciphertext/tag, aliases and atomic ciphertext persistence unchanged. Host bridge contract test added; native persistence NOT_VERIFIED.
+
+
+## Native Qt library order defect (2026-12-07)
+
+Actual CI packaging logs for run 47800841154 (x86_64) pass
+`--qt-libs=Core,OpenGL,Qml,Gui,QuickControls2,Quick,Network`;
+run 47804002374 (x86_64, native SIGSEGV) passes
+`QuickControls2,OpenGL,Network,Qml,Quick,Gui,Core`.
+Run 47810456694 x86_64 uses
+`Gui,Quick,OpenGL,QuickControls2,Qml,Core,Network`, while its ARM64
+artifact uses `Qml,Quick,Gui,OpenGL,Network,QuickControls2,Core`.
+The actual device backtrace is QtQuick JNI_OnLoad -> QJniEnvironment ->
+getJniEnv, before Python, on Android 17 ARM64. Qt 6.11.3
+qjnihelpers.cpp initializes g_javaVM to nullptr and sets it in initJNI
+from QtCore JNI_OnLoad; qjnienvironment.cpp dereferences that pointer.
+QtLoader.java loads the qt_libs resource sequentially. PySide 6.11.3
+android_config.py uses list(set(modls)); buildozer.py joins it unchanged,
+and the pinned p4a build.py and libs.tmpl.xml preserve that order.
+ELF dependency loading is not Java JNI_OnLoad initialization.
+
+The isolated deployment configuration now puts Core first and orders the
+remaining discovered modules deterministically (the current seven-module
+inventory is dependency-ordered). No Qt binary modification or new
+credential provider; existing native bridge and signature unchanged.
+Permutation regression covers all 5040 orderings of the actual inventory.
+New native acceptance pending; this defect is established, exclusive
+causation of every crash and Android 17 hardware stability NOT_VERIFIED.
+
+Sources:
+- https://github.com/pyside/pyside-setup/blob/v6.11.3/sources/pyside-tools/deploy_lib/android/android_config.py
+- https://github.com/pyside/pyside-setup/blob/v6.11.3/sources/pyside-tools/deploy_lib/android/buildozer.py
+- https://github.com/qt/qtbase/blob/v6.11.3/src/corelib/kernel/qjnihelpers.cpp
+- https://github.com/qt/qtbase/blob/v6.11.3/src/corelib/kernel/qjnienvironment.cpp
+- https://github.com/qt/qtbase/blob/v6.11.3/src/android/jar/src/org/qtproject/qt/android/QtLoader.java
+
+Run 47810456694 emulator job 146604082313 contains two successful
+streamed APK installations and four fixture phases: write before update,
+restore/remove after update, then target write and restore/remove. Thus
+the baseline scenario was executed, not skipped. The script required target
+SHA/QML and native versionCode markers. This verifies x86_64 API 35
+in-place installation and synthetic credential preservation, not the
+real Android installer UI or actual provider credentials.
+
+The payload reconciliation now also checks the actual extracted QML hash
+and both p4a extraction markers, and refuses to execute an incomplete
+program extraction. Only the existing program marker is invalidated;
+settings, profiles and encrypted credentials are outside files/app.
+Existing emulator smoke deliberately damages only extracted QML after
+a target fixture write, then verifies repair and fixture restoration.
+The verified Android HTTPS context (bundled plus system roots) is passed
+to the existing artifact download helper; previously its separate opener
+ignored the configured global context. Redirect and authorization rules,
+digest, package and signer validation unchanged. Host transport regression
+added; authenticated live download and install remain NOT_VERIFIED.

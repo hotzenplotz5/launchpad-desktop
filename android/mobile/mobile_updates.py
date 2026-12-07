@@ -117,7 +117,7 @@ def extract_apk(archive, filename, destination, cancelled):
     check(cancelled)
 
 
-def download_update(owner, installed, selected, bridge, cancelled, now=None):
+def download_update(owner, installed, selected, bridge, cancelled, now=None, *, https_context=None):
     now = now or datetime.now(timezone.utc)
     if selected.expires_at <= now or selected.build.abi != installed.abi:
         raise ValueError("Update expired or wrong ABI")
@@ -134,7 +134,8 @@ def download_update(owner, installed, selected, bridge, cancelled, now=None):
     directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="download-", dir=directory) as work:
         archive, apk = Path(work) / "artifact.zip", Path(work) / "candidate.apk"
-        actual = fetch_artifact(selected.artifact_id, token, archive, MAX_SETUP, cancelled)
+        options = {"https_context": https_context} if https_context is not None else {}
+        actual = fetch_artifact(selected.artifact_id, token, archive, MAX_SETUP, cancelled, **options)
         if "sha256:" + actual != selected.digest:
             raise ValueError("Artifact SHA-256 mismatch")
         extract_apk(archive, selected.filename, apk, cancelled)
@@ -174,17 +175,19 @@ class AndroidInstaller:
 class UpdateJob(QThread):
     completed = Signal(object, object, str)
 
-    def __init__(self, owner, installed, selected, operation, bridge, parent):
+    def __init__(self, owner, installed, selected, operation, bridge, parent, *, https_context=None):
         super().__init__(parent)
         self.owner, self.installed, self.selected = owner, installed, selected
         self.operation, self.bridge, self.cancelled = operation, bridge, Event()
+        self.https_context = https_context
 
     def run(self):
         try:
             if self.operation == "check":
                 result = discover_update(self.owner, self.installed, self.cancelled)
             elif self.operation == "download":
-                result = download_update(self.owner, self.installed, self.selected, self.bridge, self.cancelled)
+                result = download_update(self.owner, self.installed, self.selected, self.bridge,
+                                         self.cancelled, https_context=self.https_context)
             else:
                 check(self.cancelled)
                 result = self.bridge.install(self.selected.build.version_code)
@@ -200,9 +203,10 @@ class UpdateJob(QThread):
 class MobileUpdates(QObject):
     changed = Signal()
 
-    def __init__(self, auth, settings, installed=None, bridge=None):
+    def __init__(self, auth, settings, installed=None, bridge=None, *, https_context=None):
         super().__init__()
         self.auth, self.settings, self.installed, self.bridge = auth, settings, installed, bridge
+        self.https_context = https_context
         self._job = self._selected = None
         self._ready = False
         self._owner = auth.githubAccount
@@ -288,7 +292,8 @@ class MobileUpdates(QObject):
         if not self.supported or self.busy or not self._owner:
             return
         self._status, self._error = operation, ""
-        self._job = UpdateJob(self._owner, self.installed, self._selected, operation, self.bridge, self)
+        self._job = UpdateJob(self._owner, self.installed, self._selected, operation, self.bridge, self,
+                              https_context=self.https_context)
         self._job.completed.connect(self._receive)
         self._job.finished.connect(self._finished)
         self._job.start()

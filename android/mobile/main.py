@@ -39,6 +39,7 @@ def configure_android():
     cache.mkdir(parents=True, exist_ok=True)
     configure_public_cache(cache)
     qInfo("LPD_AND_MOBILE_TRANSPORT_READY")
+    return context
 
 
 def build_identity(directory):
@@ -70,9 +71,10 @@ def main():
     app.setApplicationVersion(build_label)
     qInfo("LPD_AND_MOBILE_BUILD " + commit + " QML " + payload)
     qInfo("LPD_AND_MOBILE_PACKAGE " + (native_version or "host") + " " + ("match" if package_match else "mismatch"))
+    https_context = None
     if QSysInfo.productType() == "android":
         try:
-            configure_android()
+            https_context = configure_android()
         except Exception as exc:
             qInfo("LPD_AND_MOBILE_INIT_FAILED " + type(exc).__name__)
             return 1
@@ -105,7 +107,7 @@ def main():
     app.applicationStateChanged.connect(monitor.applicationStateChanged)
     monitor.applicationStateChanged(app.applicationState())
     installer = AndroidInstaller() if QSysInfo.productType() == "android" else None
-    updates = MobileUpdates(auth, settings, installed, installer)
+    updates = MobileUpdates(auth, settings, installed, installer, https_context=https_context)
     app.applicationStateChanged.connect(updates.applicationStateChanged)
     updates.applicationStateChanged(app.applicationState())
     engine = QQmlApplicationEngine()

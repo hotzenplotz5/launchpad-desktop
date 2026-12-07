@@ -43,7 +43,7 @@ run_phase() {
            grep -Fq "LPD_AND_MOBILE_BUILD $head QML match" "$logs" &&
            { [[ -z "$version" ]] || grep -Fq "LPD_AND_MOBILE_PACKAGE $version match" "$logs"; }; then
             adb shell pidof "$package"
-            grep -E 'LPD_AND_MOBILE_(TRANSPORT_READY|WORKSPACE_START_OK|KEYSTORE_READY|KEYSTORE_WRITTEN|KEYSTORE_RESTORED_AND_REMOVED)' "$logs" | tail -n 10
+            grep -E 'LPD_ANDROID_(PACKAGE|CLASSLOADER_)|LPD_AND_MOBILE_(BUILD |PACKAGE |TRANSPORT_READY|WORKSPACE_START_OK|KEYSTORE_READY|KEYSTORE_WRITTEN|KEYSTORE_RESTORED_AND_REMOVED)' "$logs" | tail -n 20
             kill "$log_pid" 2>/dev/null || true
             wait "$log_pid" 2>/dev/null || true
             log_pid=""
@@ -62,14 +62,19 @@ run_phase() {
 
 if [[ -n "$baseline" ]]; then
     old_head="$(basename "$baseline" | grep -oE '[a-f0-9]{40}')"
+    echo "In-place APK upgrade baseline: $old_head ($old_version); target: $expected_head ($expected_version)"
     run_phase write LPD_AND_MOBILE_KEYSTORE_WRITTEN "$old_head"
     adb shell am force-stop "$package"
     adb install -r "$apk"
     run_phase restore LPD_AND_MOBILE_KEYSTORE_RESTORED_AND_REMOVED "$expected_head" "$expected_version"
-    echo "In-place APK upgrade from $old_version to $expected_version; extracted build identity and Keystore restoration: PASS" >> "$GITHUB_STEP_SUMMARY"
+    echo "In-place APK upgrade from $old_version to $expected_version; extracted build identity and Keystore restoration: PASS" | tee -a "$GITHUB_STEP_SUMMARY"
 else
-    echo "In-place APK upgrade: NOT_VERIFIED (no eligible baseline artifact)" >> "$GITHUB_STEP_SUMMARY"
+    echo "In-place APK upgrade: NOT_VERIFIED (no eligible baseline artifact)" | tee -a "$GITHUB_STEP_SUMMARY"
 fi
 run_phase write LPD_AND_MOBILE_KEYSTORE_WRITTEN "$expected_head" "$expected_version"
+# Corrupt only the emulator's extracted QML, not the APK, settings or
+# encrypted fixture. Startup must repair it even with matching versionCode.
+adb shell am force-stop "$package"
+adb shell "run-as $package sh -c 'printf broken > files/app/Main.qml'"
 run_phase restore LPD_AND_MOBILE_KEYSTORE_RESTORED_AND_REMOVED "$expected_head" "$expected_version"
-echo "Native product startup, verified TLS setup, AndroidKeyStore AES/GCM encryption, process restart, restore and local fixture deletion: PASS" >> "$GITHUB_STEP_SUMMARY"
+echo "Native product startup, verified TLS setup, extracted QML repair, AndroidKeyStore AES/GCM encryption, process restart, restore and local fixture deletion: PASS" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -911,3 +911,15 @@ The mobile JNI lookup uses the application classloader captured at JNI_OnLoad fo
 Manual mobile update checks now report missing verified GitHub identity or unavailable Keystore instead of a silent disabled action. No change to private repository authentication, artifact provenance, package identity or signer checks.
 
 Mobile bootstrap compares installed versionCode to extracted build-info before Python starts. A mismatch invalidates the existing p4a extraction marker, reusing normal program replacement; no whole-app data reset. Build label comes from explicit verified payload metadata plus native versionCode. Extraction failures are not stamped as successful. Account feedback is visible next to the affected provider.
+
+
+Android native deployment must preserve a deterministic QtCore-first
+Java library load order; ELF dependency resolution alone does not
+initialize QtCore's JNI JavaVM pointer. The isolated pinned PySide
+deployment config normalizes the current detected module inventory
+before p4a receives it. Application Qt libraries, JNI credential bridge,
+package name and signing key remain unchanged. Native payload recovery
+also checks the QML digest and both p4a extraction markers; only the
+replaceable program directory is re-extracted. Artifact downloads reuse
+the existing verified Android SSLContext without weakening TLS or
+forwarding GitHub credentials to redirected storage.

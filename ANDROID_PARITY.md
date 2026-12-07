@@ -39,3 +39,13 @@ Run 47800841154: host and both APKs PASS; native Android emulator synthetic AES/
 Device report after update: old b480453 build label and sign-in failure; installed package revision not verified. Native package/extracted identity diagnostics and extraction recovery candidate added. Run 47804002374 native startup FAIL (SIGSEGV before Python marker), not accepted as a release.
 
 In-place upgrade test extended within the existing emulator job: prior successful signed APK when available, preserve synthetic encrypted fixture across adb install -r, check target runtime identity, restore/delete then repeat local roundtrip. Result pending.
+
+
+Run 47810456694 actual x86_64 API-35 emulator logs confirm two successful
+APK installations and four fixture phases, i.e. the in-place baseline
+upgrade scenario executed. Synthetic AndroidKeyStore restoration and
+target payload identity passed. Actual ARM64/Android-17 stability, real
+provider login/restore and in-app installer flow remain NOT_VERIFIED.
+Deterministic QtCore-first JNI startup, QML hash/extraction marker
+reconciliation and reuse of the verified TLS context in the download
+opener are the next stabilization corrections; native retest pending.

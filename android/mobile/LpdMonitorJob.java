@@ -39,6 +39,8 @@ public final class LpdMonitorJob extends JobService {
     @Override public boolean onStartJob(JobParameters params) {
         if (current != null) return false;
         File root = new File(getFilesDir(), "app");
+        // A scheduled job must not boot stale Python code immediately after an APK update.
+        if (!LpdPayload.isCurrent(this, root)) return false;
         if (!new File(root, "background_monitor.py").isFile() &&
                 !new File(root, "background_monitor.pyc").isFile()) return false;
         current = this;

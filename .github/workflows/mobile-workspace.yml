@@ -100,6 +100,9 @@ jobs:
   emulator:
     if: github.event_name == 'push' || inputs.scope == 'full'
     needs: android-mobile
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -117,6 +120,18 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools build-tools;36.0.0'
+      - name: Retrieve previous successful mobile APK for in-place upgrade test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mobile-baseline"
+          previous="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mobile-workspace.yml/runs?branch=main&status=success&per_page=10" --jq '.workflow_runs[] | [.id, .head_sha] | @tsv' | awk -v sha="$GITHUB_SHA" '$2 != sha {print; exit}')" || previous=""
+          if [[ -n "$previous" ]]; then
+            read -r previous_id previous_sha <<< "$previous"
+            gh run download "$previous_id" -R "$GITHUB_REPOSITORY" -n "launchpad-mobile-x86_64-$previous_sha" -D "$RUNNER_TEMP/mobile-baseline" || echo "::warning::Previous APK unavailable; in-place upgrade not verified"
+          else
+            echo "::warning::No previous successful APK; in-place upgrade not verified"
+          fi
       - name: Enable KVM on hosted runner
         run: bash android/enable_kvm.sh
       - name: Start actual mobile workspace on Android
@@ -130,4 +145,4 @@ jobs:
           emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: bash android/mobile/emulator_smoke.sh "$RUNNER_TEMP"/mobile-apk/LaunchpadMobile-0.1-x86_64-${{ github.sha }}-*.apk
+          script: bash android/mobile/emulator_smoke.sh "$RUNNER_TEMP"/mobile-apk/LaunchpadMobile-0.1-x86_64-${{ github.sha }}-*.apk "$RUNNER_TEMP/mobile-baseline"

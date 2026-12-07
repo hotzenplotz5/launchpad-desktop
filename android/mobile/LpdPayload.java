@@ -40,6 +40,10 @@ public final class LpdPayload {
         }
     }
 
+    public static boolean isCurrent(Context context, File root) {
+        return matches(root, version(context));
+    }
+
     public static void unpack(Context context, File root) {
         long version = version(context);
         if (!matches(root, version)) {

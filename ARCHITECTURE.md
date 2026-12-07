@@ -893,3 +893,5 @@ Mobile native notifications: AndroidBuildNotifications is an optional presentati
 Mobile assistant recipe templates reuse project_assistant.recipe_template with the reviewed ProjectReview and current row/revision. Branch/version/packaging inputs are presentation-only; explicit template replacement updates the existing editable recipe text, without a second write path or automatic mutation.
 
 Mobile localization maps exact presentation field/status labels only at the UI boundary. Raw DTO values and request filters stay canonical; arbitrary repository names, descriptions, recipe bodies and logs are not translated. Unknown provider values pass through unchanged.
+
+Android credential JNI boundary: LpdCredentialCrypto owns the typed AndroidKeyStore AES/GCM operations; Python owns identity hashing, encrypted file format/persistence and account separation. Base64 encodes scalar strings across JNI only, never persisted as plaintext. LPD1 format, alias names, randomized 12-byte IV and 128-bit GCM tag unchanged; no exportable key or insecure fallback.

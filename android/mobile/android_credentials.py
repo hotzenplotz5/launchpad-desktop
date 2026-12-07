@@ -1,5 +1,6 @@
 """AndroidKeyStore-backed encrypted credentials. No desktop keyring dependency."""
 from hashlib import sha256
+from base64 import b64encode, b64decode
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import RLock
@@ -25,11 +26,9 @@ class AndroidCredentialStore:
         return alias, self.directory / (alias + ".enc")
 
     @staticmethod
-    def _keystore():
+    def _bridge():
         from jnius import autoclass
-        keys = autoclass("java.security.KeyStore").getInstance("AndroidKeyStore")
-        keys.load(None, None)
-        return keys
+        return autoclass("org.kivy.android.LpdCredentialCrypto")
 
     def _trace(self, stage):
         # Fixed stage labels only, no Java messages, aliases or credentials.
@@ -39,7 +38,7 @@ class AndroidCredentialStore:
     def probe(self):
         try:
             self._trace("open")
-            self._keystore()
+            self._bridge().probe()
             self._trace("opened")
             if self.selftest in ("write", "restore"):
                 return self._probe_persistence(self.selftest)
@@ -65,7 +64,7 @@ class AndroidCredentialStore:
                 second = path.read_bytes()
                 self._trace("fixture-verify")
                 if (first == second or value.encode("utf-8") in second
-                        or self._key(alias, False).getEncoded() is not None
+                        or not self._bridge().nonExportable(alias)
                         or self.get_password(service, account) != value
                         or self.get_password(service, "different") is not None):
                     raise CredentialStoreUnavailable()
@@ -80,61 +79,23 @@ class AndroidCredentialStore:
         finally:
             self._trace("fixture-remove")
             self.delete_password(service, account)
-        if self.get_password(service, account) is not None or self._keystore().containsAlias(alias):
+        if self.get_password(service, account) is not None or self._bridge().contains(alias):
             raise CredentialStoreUnavailable()
         return "RESTORED_AND_REMOVED"
 
-    @staticmethod
-    def _bytes(value):
-        return bytes(item & 255 for item in value)
-
-    def _key(self, alias, create):
-        from jnius import autoclass
-        keys = self._keystore()
-        if keys.containsAlias(alias):
-            return keys.getKey(alias, None)
-        if not create:
-            raise CredentialStoreUnavailable()
-        props = autoclass("android.security.keystore.KeyProperties")
-        builder = autoclass("android.security.keystore.KeyGenParameterSpec$Builder")(
-            alias, props.PURPOSE_ENCRYPT | props.PURPOSE_DECRYPT)
-        builder.setKeySize(256)
-        # PyJNIus 1.7.0 packs Java varargs itself. Passing a list nests a
-        # String[] inside String[] and aborts ART with ArrayStoreException.
-        builder.setBlockModes(props.BLOCK_MODE_GCM)
-        builder.setEncryptionPaddings(props.ENCRYPTION_PADDING_NONE)
-        builder.setRandomizedEncryptionRequired(True)
-        generator = autoclass("javax.crypto.KeyGenerator").getInstance("AES", "AndroidKeyStore")
-        generator.init(builder.build())
-        return generator.generateKey()
-
     def _encrypt(self, alias, plaintext):
-        from jnius import autoclass
-        cipher = autoclass("javax.crypto.Cipher")
-        operation = cipher.getInstance("AES/GCM/NoPadding")
-        operation.init(cipher.ENCRYPT_MODE, self._key(alias, True))
-        iv = self._bytes(operation.getIV())
-        if len(iv) != self._IV_SIZE:
-            raise CredentialStoreUnavailable()
-        encrypted = self._bytes(operation.doFinal(bytearray(plaintext)))
-        return self._MAGIC + iv + encrypted
+        # Only scalar Strings cross JNI; Java handles varargs, keys and byte[].
+        encoded = self._bridge().encrypt(alias, b64encode(plaintext).decode("ascii"))
+        return b64decode(encoded, validate=True)
 
     def _decrypt(self, alias, payload):
-        from jnius import autoclass
         if not payload.startswith(self._MAGIC) or len(payload) < len(self._MAGIC) + self._IV_SIZE + 16:
             raise CredentialStoreUnavailable()
-        start = len(self._MAGIC)
-        iv, encrypted = payload[start:start + self._IV_SIZE], payload[start + self._IV_SIZE:]
-        cipher = autoclass("javax.crypto.Cipher")
-        operation = cipher.getInstance("AES/GCM/NoPadding")
-        params = autoclass("javax.crypto.spec.GCMParameterSpec")(128, bytearray(iv))
-        operation.init(cipher.DECRYPT_MODE, self._key(alias, False), params)
-        return self._bytes(operation.doFinal(bytearray(encrypted)))
+        encoded = self._bridge().decrypt(alias, b64encode(payload).decode("ascii"))
+        return b64decode(encoded, validate=True)
 
     def _delete_key(self, alias):
-        keys = self._keystore()
-        if keys.containsAlias(alias):
-            keys.deleteEntry(alias)
+        self._bridge().delete(alias)
 
     def get_password(self, service, account):
         alias, path = self._identity(service, account)

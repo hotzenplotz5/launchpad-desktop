@@ -30,8 +30,8 @@ def prepare_mobile_p4a(directory):
     root = directory / "pythonforandroid"
     bootstraps = root / "bootstraps"
     java = bootstraps / "qt/build/src/main/java/org/kivy/android"
-    shutil.copyfile(Path(__file__).resolve().parents[1] / "mobile/LpdBuildNotifications.java",
-                    java / "LpdBuildNotifications.java")
+    for name in ("LpdBuildNotifications.java", "LpdCredentialCrypto.java"):
+        shutil.copyfile(Path(__file__).resolve().parents[1] / "mobile" / name, java / name)
     relative = Path("build/jni/application/src")
     qt = bootstraps / "qt" / relative
     shutil.copyfile(bootstraps / "webview" / relative / "pyjniusjni.c", qt / "pyjniusjni.c")

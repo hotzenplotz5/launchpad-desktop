@@ -2,8 +2,7 @@
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
-from types import SimpleNamespace
-import sys
+from base64 import b64encode
 
 from android_credentials import AndroidCredentialStore
 from launchpad_desktop.auth import CredentialStoreUnavailable
@@ -49,27 +48,23 @@ class AndroidCredentialContract(unittest.TestCase):
                 self.store.get_password("GitHub", "alice")
 
     def test_probe_reports_fixed_stage_labels_not_credentials(self):
-        with patch.object(self.store, "_trace") as trace, patch.object(self.store, "_keystore"):
+        with patch.object(self.store, "_trace") as trace, patch.object(self.store, "_bridge"):
             self.assertEqual(self.store.probe(), "")
             self.assertEqual([c.args for c in trace.call_args_list], [("open",), ("opened",)])
 
 
-    def test_java_varargs_receive_scalar_strings_not_nested_arrays(self):
-        keys = Mock()
-        keys.containsAlias.return_value = False
-        props = SimpleNamespace(PURPOSE_ENCRYPT=1, PURPOSE_DECRYPT=2,
-                                BLOCK_MODE_GCM="GCM", ENCRYPTION_PADDING_NONE="NoPadding")
-        builder_type, generator_type = Mock(), Mock()
-        builder, generator = builder_type.return_value, generator_type.getInstance.return_value
-        classes = {"android.security.keystore.KeyProperties": props,
-                   "android.security.keystore.KeyGenParameterSpec$Builder": builder_type,
-                   "javax.crypto.KeyGenerator": generator_type}
-        with patch.dict(sys.modules, {"jnius": SimpleNamespace(autoclass=classes.__getitem__)}), \
-             patch.object(self.store, "_keystore", return_value=keys):
-            self.assertIs(self.store._key("fixture", True), generator.generateKey.return_value)
-        builder_type.assert_called_once_with("fixture", 3)
-        builder.setBlockModes.assert_called_once_with("GCM")
-        builder.setEncryptionPaddings.assert_called_once_with("NoPadding")
-        builder.setKeySize.assert_called_once_with(256)
-        builder.setRandomizedEncryptionRequired.assert_called_once_with(True)
-        generator.init.assert_called_once_with(builder.build.return_value)
+    def test_crypto_bridge_uses_only_scalar_strings_and_unchanged_payload(self):
+        bridge = Mock()
+        payload = b"LPD1" + b"i" * 12 + b"c" * 20
+        bridge.encrypt.return_value = b64encode(payload).decode("ascii")
+        bridge.decrypt.return_value = b64encode("synthetic-ä".encode()).decode("ascii")
+        with patch.object(self.store, "_bridge", return_value=bridge):
+            self.assertEqual(self.store._encrypt("fixture", b"synthetic"), payload)
+            bridge.encrypt.assert_called_once_with("fixture", b64encode(b"synthetic").decode("ascii"))
+            self.assertEqual(self.store._decrypt("fixture", payload), "synthetic-ä".encode())
+            bridge.decrypt.assert_called_once_with("fixture", b64encode(payload).decode("ascii"))
+            self.store._delete_key("fixture")
+            bridge.delete.assert_called_once_with("fixture")
+            with self.assertRaises(CredentialStoreUnavailable):
+                self.store._decrypt("fixture", b"invalid")
+            bridge.decrypt.assert_called_once()

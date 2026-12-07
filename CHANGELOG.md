@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.70
+
+- Windows- und Linux-Installations-Smokeprüfungen an den neuen sichtbaren Fenstertitel angepasst. Windows-Upgradeprüfung erkennt den historischen Titel alter Baseline-Installer versionsabhängig und prüft unverändert die bestehende QSettings-Identität.
+- Koordinierter Buildstand für die Umbenennung; ersetzt den 0.1.69-Zwischenstand.
+
 ## 0.1.69
 
 - Einheitlicher sichtbarer Produktname **Launchpad App** unter Windows, Linux und Android: Oberfläche, Einstellungen, Tray, Installer und Launcher. Technische Installationsidentitäten, Paketnamen, bestehende Datenpfade, Signierung und Update-Artefaktverträge bleiben unverändert.

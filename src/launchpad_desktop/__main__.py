@@ -136,7 +136,7 @@ class MainWindow(QMainWindow):
         self.repo_inline_reviews = {}
         self.repo_mapping_candidate = None
         self.project_assistant_dialog = None
-        self.setWindowTitle(f"Launchpad Desktop {__version__}")
+        self.setWindowTitle(f"Launchpad App {__version__}")
         self.resize(1160, 800)
 
         central = QWidget()
@@ -168,7 +168,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(12, 8, 12, 8)
         layout.setSpacing(8)
-        title = QLabel("Launchpad Desktop")
+        title = QLabel("Launchpad App")
         font = title.font()
         font.setPointSize(18)
         font.setBold(True)
@@ -199,7 +199,7 @@ class MainWindow(QMainWindow):
         self.change_theme()
 
         self.settings_dialog = QDialog(self)
-        self.settings_dialog.setWindowTitle(tr("Launchpad Desktop · Einstellungen"))
+        self.settings_dialog.setWindowTitle(tr("Launchpad App · Einstellungen"))
         self.settings_dialog.resize(640, 380)
         settings_layout = QVBoxLayout(self.settings_dialog)
         self.settings_tabs = QTabWidget()
@@ -3200,7 +3200,9 @@ def main():
     reset_window = "--reset-window" in sys.argv[1:]
     app = QApplication([arg for arg in sys.argv if arg != "--reset-window"])
     app.setOrganizationName("LaunchpadDesktop")
+    # Preserve QSettings and QStandardPaths identity across upgrades.
     app.setApplicationName("Launchpad Desktop")
+    app.setApplicationDisplayName("Launchpad App")
     app.setApplicationVersion(__version__)
     app.setWindowIcon(app_icon())
     settings = QSettings()

@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.71
+
+- Automatische GitHub/Launchpad-Zuordnung berücksichtigt tatsächliche Basis-Repositories und Import-URLs eigener Launchpad-Rezepte, unabhängig vom Rezeptnamen. Mehrere Treffer auswählbar, Teilprüfungen und fehlende Build-Ziele separat dargestellt.
+- Kurzzeitiger kontobezogener Rezeptindex; keine automatische Hintergrundsuche. Bestehende geprüfte Aktualisierungsaktionen und manuelle Zuordnungen bleiben erhalten.
+
 ## 0.1.70
 
 - Windows- und Linux-Installations-Smokeprüfungen an den neuen sichtbaren Fenstertitel angepasst. Windows-Upgradeprüfung erkennt den historischen Titel alter Baseline-Installer versionsabhängig und prüft unverändert die bestehende QSettings-Identität.

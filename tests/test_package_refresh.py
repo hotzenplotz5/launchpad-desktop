@@ -4,8 +4,8 @@ from threading import Event
 import unittest
 from unittest.mock import patch
 
-from launchpad_desktop.package_refresh import (RefreshTarget, RefreshRow, advance_refresh, recipe_branch, _state, comparison_from_page)
-from launchpad_desktop.launchpad import DetailPage
+from launchpad_desktop.package_refresh import (RefreshTarget, RefreshRow, advance_refresh, recipe_branch, _state, comparison_from_page, refresh_page)
+from launchpad_desktop.launchpad import DetailPage, DetailRow
 from launchpad_desktop.launchpad import RecipeChanged
 
 
@@ -64,3 +64,41 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual(comparison_from_page(t.github, replace(page, rows=(current,))).state, "import_current")
         self.assertIsNone(comparison_from_page(t.github, replace(page, rows=(a, a))).single)
         self.assertEqual(comparison_from_page(t.github, replace(page, rows=())).state, "unmapped")
+
+    def test_missing_standard_path_resolves_different_recipe_name(self):
+        t = self.target("build_available")
+        hint = DetailRow(("different-name",), recipe_link=t.recipe, repository_link=t.repository)
+        missing = DetailPage("repo", (), (), 0, False)
+        with patch("launchpad_desktop.package_refresh.repository_recipes", return_value=missing), patch("launchpad_desktop.package_refresh.account_recipe_matches", return_value=((hint,), True, "inventory")), patch("launchpad_desktop.package_refresh.review_recipe", return_value=(t,)) as review:
+            cancel = Event()
+            page = refresh_page("owner", ("", t.github), cancel)
+            review.assert_called_once_with("owner", t.github, t.repository, t.recipe, cancel)
+            self.assertEqual(comparison_from_page(t.github, page).state, "available")
+
+    def test_multiple_candidates_are_explicit_and_partial_is_not_unmapped(self):
+        t = self.target("build_available")
+        hints = (DetailRow(("first",), recipe_link="r1", repository_link="base1"),
+                 DetailRow(("second",), recipe_link="r2", repository_link="base2"))
+        missing = DetailPage("repo", (), (), 0, False)
+        with patch("launchpad_desktop.package_refresh.repository_recipes", return_value=missing), patch("launchpad_desktop.package_refresh.account_recipe_matches", return_value=(hints, True, "inventory")) as scan, patch("launchpad_desktop.package_refresh.review_recipe") as review:
+            page = refresh_page("owner", ("", t.github), Event())
+            self.assertEqual(page.rows, hints)
+            self.assertEqual(page.repository_link, "")
+            self.assertEqual(comparison_from_page(t.github, page).state, "choose")
+            review.assert_not_called()
+            scan.return_value = ((), False, "Kontorezepte geprüft. Teilprüfung: HTTP 503.")
+            page = refresh_page("owner", ("", t.github), Event())
+            self.assertEqual(comparison_from_page(t.github, page).state, "unknown")
+
+    def test_confirmed_mapping_without_configured_target_is_not_unmapped(self):
+        page = DetailPage("repo", (), (), 0, False, repository_link="base")
+        self.assertEqual(comparison_from_page("owner/source", page).state, "unknown")
+
+    def test_recipe_accepts_verified_launchpad_shortcut(self):
+        repo = SimpleNamespace(unique_name="~owner/project/+git/source",
+                               git_identity="lp:project",
+                               git_https_url="https://git.launchpad.net/project",
+                               default_branch="refs/heads/main")
+        self.assertEqual(recipe_branch("lp:project stable", repo), "stable")
+        self.assertEqual(recipe_branch("https://git.launchpad.net/project", repo), "main")
+        self.assertEqual(recipe_branch("lp:unrelated stable", repo), "")

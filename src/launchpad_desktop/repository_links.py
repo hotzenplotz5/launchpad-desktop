@@ -65,24 +65,33 @@ _recipe_index = {}
 
 
 def account_recipe_matches(account, github, cancelled):
-    """Discover actual recipe bases independently of recipe/repository names.
+    """Read recipe metadata once, then verify matching base references first.
 
-    Return candidate rows plus completeness and a diagnostic. A candidate is
-    an import-URL/back-reference match, not permission to build.
+    Names are hints only. Resolve the real import URL and back-reference
+    before accepting any candidate. Only fall back to unrelated bases if
+    the inexpensive candidates do not identify a recipe.
     """
     _check(cancelled)
     key = account.casefold()
+    source_key = github.casefold()
+    target_key = (key, source_key)
     with _recipe_index_lock:
-        cached = _recipe_index.get(key)
+        cached = _recipe_index.get(target_key) or _recipe_index.get(key)
     if cached and monotonic() - cached[0] < _RECIPE_INDEX_TTL:
-        return cached[1].get(github.casefold(), ()), True, "Rezeptindex (lokal zwischengespeichert)."
+        return cached[1].get(source_key, ()), True, "Rezeptindex (lokal zwischengespeichert)."
 
     lp = public_session()
     person = lp.people[account]
     recipes = person.recipes
-    matches, bases, seen = {}, {}, set()
+    candidates, seen = [], set()
     errors = []
     complete = True
+
+    def error(exc):
+        _check(cancelled)
+        status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+        errors.append("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__)
+
     for offset in range(0, _RECIPE_INDEX_LIMIT, PAGE_SIZE):
         _check(cancelled)
         batch = recipes[offset:offset + PAGE_SIZE + 1]
@@ -96,49 +105,74 @@ def account_recipe_matches(account, github, cancelled):
                 if not base or link in seen:
                     continue
                 seen.add(link)
-                if base not in bases:
-                    repo = lp.load(_api_link(base))
-                    source = ""
-                    if repo.self_link == base and repo.code_import_link:
-                        entry = lp.load(_api_link(repo.code_import_link))
-                        if entry.git_repository_link == base:
-                            source = github_source_name(entry.url)
-                        else:
-                            raise ValueError("Import back-reference mismatch")
-                    elif repo.self_link != base:
-                        raise ValueError("Repository identity mismatch")
-                    bases[base] = source
-                source = bases[base]
-                if not source:
-                    continue
                 row = DetailRow((_text(recipe.name), _text(recipe.owner_link), "Basisrepository",
                                  _text(recipe.daily_build_archive_link), "Ja" if recipe.build_daily else "Nein",
                                  _text(recipe.deb_version_template)), recipe_link=link,
-                                repository_link=base, github_name=source)
-                matches.setdefault(source.casefold(), []).append(row)
+                                repository_link=base)
+                candidates.append(row)
             except Cancelled:
                 raise
             except Exception as exc:
-                _check(cancelled)
-                status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
-                errors.append("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__)
+                error(exc)
         if len(batch) <= PAGE_SIZE:
             break
     else:
         complete = False
+
+    matches, bases = {}, {}
+
+    def inspect(rows):
+        for row in rows:
+            _check(cancelled)
+            base = row.repository_link
+            try:
+                if base not in bases:
+                    # One load per unique candidate. Record failure too so
+                    # that duplicate recipes don't repeat a failed request.
+                    bases[base] = ""
+                    repo = lp.load(_api_link(base))
+                    if repo.self_link != base:
+                        raise ValueError("Repository identity mismatch")
+                    if repo.code_import_link:
+                        entry = lp.load(_api_link(repo.code_import_link))
+                        if entry.git_repository_link != base:
+                            raise ValueError("Import back-reference mismatch")
+                        bases[base] = github_source_name(entry.url)
+                source = bases[base]
+                if source:
+                    matches.setdefault(source.casefold(), []).append(replace(row, github_name=source))
+            except Cancelled:
+                raise
+            except Exception as exc:
+                error(exc)
+
+    name = source_key.rsplit("/", 1)[-1]
+    hinted = {row.repository_link for row in candidates
+              if row.repository_link.rstrip("/").rsplit("/", 1)[-1].casefold() == name
+              or row.cells[0].casefold() == name
+              or row.cells[0].casefold().startswith(name + "-")}
+    inspect(row for row in candidates if row.repository_link in hinted)
+    targeted = bool(matches.get(source_key))
+    if not targeted:
+        inspect(row for row in candidates if row.repository_link not in hinted)
     _check(cancelled)
-    frozen = {name: tuple(rows) for name, rows in matches.items()}
+    frozen = {source: tuple(rows) for source, rows in matches.items()}
     complete = complete and not errors
     if complete:
         with _recipe_index_lock:
-            _recipe_index.clear()
-            _recipe_index[key] = (monotonic(), frozen)
-    note = "Kontorezepte über tatsächliche Git-Import-URLs geprüft."
+            if targeted:
+                _recipe_index[target_key] = (monotonic(), {source_key: frozen[source_key]})
+            else:
+                _recipe_index[key] = (monotonic(), frozen)
+            while len(_recipe_index) > 128:
+                _recipe_index.pop(next(iter(_recipe_index)))
+    note = ("Passende Rezeptreferenzen über tatsächliche Git-Import-URLs geprüft." if targeted
+            else "Kontorezepte über tatsächliche Git-Import-URLs geprüft.")
     if errors:
         note += " Teilprüfung: " + ", ".join(dict.fromkeys(errors)) + "."
     elif not complete:
         note += " Teilprüfung: weitere Rezepte vorhanden."
-    return frozen.get(github.casefold(), ()), complete, note
+    return frozen.get(source_key, ()), complete, note
 
 
 def repository_recipes(selection, offset, cancelled, account=""):

@@ -64,6 +64,15 @@ _recipe_index_lock = Lock()
 _recipe_index = {}
 
 
+def invalidate_recipe_matches(account):
+    """Discard account-scoped cached discoveries after confirmed setup writes."""
+    key = account.casefold()
+    with _recipe_index_lock:
+        for entry in tuple(_recipe_index):
+            if entry == key or (isinstance(entry, tuple) and entry[0] == key):
+                del _recipe_index[entry]
+
+
 def account_recipe_matches(account, github, cancelled):
     """Read recipe metadata once, then verify matching base references first.
 

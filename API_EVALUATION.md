@@ -1,6 +1,6 @@
-# LPD.0 – Launchpad API-Evaluation
+# Launchpad App – API-Evaluation (LPD.0)
 
-Stand 2026-12-05. Dokumentationsnachweis und begrenzte Windows-Live-Evidenz (siehe unten).
+Historischer API-Vertrag ab 2026-12-05. Dokumentierte Anbieteroperationen und damalige begrenzte Laufzeitevidenz bleiben getrennt. Für aktuelle Plattformabnahme siehe Roadmap und Android-Parität; diese Evaluation ersetzt keinen neuen Live-Test.
 [Architektur](ARCHITECTURE.md) | [Roadmap](ROADMAP.md).
 
 ## Quellen und Versionsentscheidung

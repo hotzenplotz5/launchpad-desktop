@@ -46,7 +46,8 @@ def scenario():
     from launchpad_desktop.launchpad import DetailPage, DetailRow
     from build_monitor import BuildMonitor
     from mobile_auth import MobileAuth, SessionStore
-    from mobile_updates import MobileUpdates
+    from mobile_updates import MobileBuild, MobileUpdates
+    from unittest.mock import Mock, patch
     from remote_views import RemoteViews
     from workspace import Workspace
 
@@ -93,7 +94,8 @@ def scenario():
         auth = MobileAuth(workspace, SessionStore())
         remote = RemoteViews(workspace, reader=read, auth=auth)
         monitor = BuildMonitor(workspace, settings)
-        updates = MobileUpdates(auth, settings)
+        settings.setValue("mobile/updates_automatic", False)
+        updates = MobileUpdates(auth, settings, MobileBuild("a" * 40, "arm64-v8a", 34), Mock())
         engine = QQmlApplicationEngine()
         for name, obj in (("workspace", workspace), ("remote", remote),
                           ("mobileAuth", auth), ("buildMonitor", monitor), ("mobileUpdates", updates)):
@@ -128,6 +130,23 @@ def scenario():
             root.setProperty("page", 3)
             wait(lambda: item("workspaceSettings").isVisible())
             assert not item("overviewPage").isVisible()
+            update_button = item("checkMobileUpdate")
+            assert update_button is not None and update_button.isEnabled()
+            assert QMetaObject.invokeMethod(update_button, "clicked", Qt.ConnectionType.DirectConnection)
+            assert updates.status == "login-required"
+            assert item("mobileUpdateFeedback").property("text")
+            # Simulated verified identity, no live token or request.
+            auth._github = "example"
+            auth.identityChanged.emit()
+            auth.changed.emit()
+            with patch("mobile_updates.discover_update", return_value=None) as discover:
+                assert QMetaObject.invokeMethod(update_button, "clicked", Qt.ConnectionType.DirectConnection)
+                wait(lambda: updates.status == "current" and not updates.busy)
+                discover.assert_called_once()
+                assert "#34" in item("mobileUpdateFeedback").property("text")
+            auth._github = ""
+            auth.identityChanged.emit()
+            auth.changed.emit()
             assert item("appearanceButton") is not None
             assert item("appearanceGlyph").isVisible()
             workspace.setTheme("dark")

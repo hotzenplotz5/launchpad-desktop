@@ -7,7 +7,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
-from mobile_updates import MobileBuild, MobileUpdate, discover_update, download_update, extract_apk, reviewed_artifact
+from mobile_updates import MobileBuild, MobileUpdate, MobileUpdates, discover_update, download_update, extract_apk, reviewed_artifact
 from launchpad_desktop.launchpad import Cancelled
 
 
@@ -75,3 +75,23 @@ class MobileUpdateTests(TestCase):
             with self.assertRaises(ValueError):
                 extract_apk(archive, self.selected.filename, dest, Event())
             self.assertFalse(dest.exists())
+
+
+    def test_explicit_check_without_verified_identity_reports_reason(self):
+        from PySide6.QtCore import QObject, Signal
+        class Auth(QObject):
+            identityChanged = Signal()
+            githubAccount = ""
+            storeState = "ready"
+        auth = Auth()
+        settings = Mock()
+        settings.value.return_value = False
+        updates = MobileUpdates(auth, settings, self.installed, Mock())
+        with patch("mobile_updates.UpdateJob") as job:
+            updates.checkNow()
+            self.assertEqual(updates.status, "login-required")
+            auth.storeState = "unavailable"
+            updates.checkNow()
+            self.assertEqual(updates.status, "store-unavailable")
+            job.assert_not_called()
+        updates.shutdown()

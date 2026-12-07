@@ -907,3 +907,5 @@ Mobile generated text localization stays at the presentation boundary. mobile_te
 Mobile form choice and diagnostic localization remains presentation-only: choice labels may change while their submitted values stay canonical, and HTTP codes/exception identifiers remain visible. Explicit dialog labels follow the selected app language; Android-native file and installation dialogs follow OS language.
 
 The mobile JNI lookup uses the application classloader captured at JNI_OnLoad for org.kivy.android and org.jnius classes; framework class resolution retains the standard JNI path. No activity is retained for class lookup. Keystore probe separates bridge resolution and store opening without logging credential values.
+
+Manual mobile update checks now report missing verified GitHub identity or unavailable Keystore instead of a silent disabled action. No change to private repository authentication, artifact provenance, package identity or signer checks.

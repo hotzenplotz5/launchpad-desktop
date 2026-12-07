@@ -296,7 +296,17 @@ class MobileUpdates(QObject):
 
     @Slot()
     def checkNow(self):
-        if self.busy or not self.supported or not self._owner:
+        if self.busy:
+            return
+        if not self.supported:
+            self._status, self._error = "unsupported", ""
+            self.changed.emit()
+            return
+        if not self._owner:
+            self._status = ("store-unavailable" if self.auth.storeState == "unavailable"
+                            else "login-required")
+            self._error = ""
+            self.changed.emit()
             return
         self._selected, self._ready = None, False
         self.settings.setValue("mobile/updates_last/" + self._owner, int(time.time()))

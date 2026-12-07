@@ -652,8 +652,10 @@ ApplicationWindow {
                             onToggled: mobileUpdates.setAutomatic(checked)
                         }
                         ActionButton {
-                            text: root.tr("Check for updates", "Nach Updates suchen")
-                            enabled: !mobileUpdates.busy && mobileAuth.githubAccount !== ""
+                            objectName: "checkMobileUpdate"
+                            text: mobileUpdates.status === "check" ? root.tr("Checking…", "Prüfe…")
+                                  : root.tr("Check for updates", "Nach Updates suchen")
+                            enabled: !mobileUpdates.busy
                             onClicked: mobileUpdates.checkNow()
                         }
                         Secondary {
@@ -661,6 +663,7 @@ ApplicationWindow {
                             text: root.tr("Available build: ", "Verfügbarer Build: ") + mobileUpdates.candidate
                         }
                         Secondary {
+                            objectName: "mobileUpdateFeedback"
                             visible: mobileUpdates.status !== ""
                             text: {
                                 switch (mobileUpdates.status) {
@@ -668,12 +671,18 @@ ApplicationWindow {
                                 case "download": return root.tr("Downloading and verifying…", "Lade herunter und prüfe…")
                                 case "install": return root.tr("Checking APK…", "Prüfe APK…")
                                 case "available": return root.tr("A newer tested build is available.", "Ein neuerer geprüfter Build ist verfügbar.")
-                                case "current": return root.tr("No newer eligible build found.", "Kein neuerer passender Build gefunden.")
+                                case "current": return root.tr("No newer tested build found. Installed: ", "Kein neuerer geprüfter Build gefunden. Installiert: ") + mobileUpdates.installedVersion
+                                case "login-required": return root.tr("Sign in to GitHub above. Test updates are in a private repository.", "Oben bei GitHub anmelden. Testupdates liegen in einem privaten Repository.")
+                                case "store-unavailable": return root.tr("Android Keystore unavailable. Retry credential storage above; a manual APK update is also possible.", "Android Keystore nicht verfügbar. Oben Zugangsspeicher erneut prüfen; ein manuelles APK-Update ist ebenfalls möglich.")
+                                case "unsupported": return root.tr("This build has no supported update identity.", "Dieser Build hat keine unterstützte Update-Identität.")
                                 case "ready": return root.tr("APK verified; install when ready.", "APK geprüft; Installation kann gestartet werden.")
                                 case "permission": return root.tr("Android requires permission to install apps from this source.", "Android verlangt die Erlaubnis zur Installation aus dieser Quelle.")
                                 case "installer-requested": return root.tr("Installer requested. Confirm in Android.", "Installer angefordert. In Android bestätigen.")
                                 case "cancelled": return root.tr("Cancelled", "Abgebrochen")
-                                case "error": return root.tr("Update operation failed: ", "Updatevorgang fehlgeschlagen: ") + remote.displayError(mobileUpdates.error, root.german)
+                                case "error":
+                                    if (mobileUpdates.error === "HTTP 403" || mobileUpdates.error === "HTTP 404")
+                                        return root.tr("Update access denied. Check repository access and Actions: Read. ", "Updatezugriff nicht möglich. Repository-Zugriff und Actions: Read prüfen. ") + mobileUpdates.error
+                                    return root.tr("Update operation failed: ", "Updatevorgang fehlgeschlagen: ") + remote.displayError(mobileUpdates.error, root.german)
                                 default: return ""
                                 }
                             }

@@ -33,3 +33,5 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 Device report on b480453: main tabs and German UI visible, no safe-area overlap observed in screenshots. AndroidKeyStore unavailable on real ARM64 and emulator; native classloader correction candidate and font-independent theme icon added, retest pending. Run 47793374402: host and both APKs PASS; emulator FAIL at Keystore open.
 
 Update with each implementation slice; acceptance remains separate from implementation.
+
+Run 47800841154: host and both APKs PASS; native Android emulator synthetic AES/GCM write, process restart, restore and delete PASS. Maintainer reports update check ineffective in previously installed APK (exact installed revision not confirmed). Explicit manual-check feedback for missing verified GitHub identity/Keystore and permission errors added; actual private download and installation remain NOT_VERIFIED.

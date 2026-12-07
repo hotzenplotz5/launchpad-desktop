@@ -1306,6 +1306,63 @@ ApplicationWindow {
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
                     }
+                    RowLayout {
+                        visible: resultCard.modelData.packageState !== ""
+                        Layout.fillWidth: true
+                        ActionButton {
+                            objectName: "inlinePackage_" + resultCard.modelData.index
+                            Layout.fillWidth: true
+                            primaryAction: resultCard.modelData.packageState === "unchecked"
+                            updateAvailable: resultCard.modelData.packageState === "available"
+                            text: {
+                                switch (resultCard.modelData.packageState) {
+                                case "available": return root.tr("Update", "Aktualisieren")
+                                case "building": return root.tr("Build running / queued", "Build läuft / wartet")
+                                case "import_current": return root.tr("Import current", "Import aktuell")
+                                case "failed": return root.tr("Build failed", "Build fehlgeschlagen")
+                                case "choose": return root.tr("Select target", "Ziel auswählen")
+                                case "unmapped": return root.tr("Assign Launchpad", "Launchpad zuordnen")
+                                case "unknown": return root.tr("Status unknown", "Status unbekannt")
+                                default: return root.tr("Compare", "Vergleichen")
+                                }
+                            }
+                            enabled: !remote.busy && !remote.commandBusy && resultCard.modelData.packageCanCompare
+                            onClicked: {
+                                const row = resultCard.modelData
+                                if (row.packageState === "available" && row.packageCanUpdate) {
+                                    const target = remote.commandTarget(row.index, "package_refresh", row.revision)
+                                    if (target !== "") {
+                                        commandDialog.rowIndex = row.index
+                                        commandDialog.revision = row.revision
+                                        commandDialog.action = "package_refresh"
+                                        commandDialog.targetText = target
+                                        commandDialog.initialDescription = ""
+                                        commandDialog.open()
+                                    }
+                                } else if (row.packageState === "choose" || (row.packageState === "available" && row.packageHasTargets)) {
+                                    if (remote.openPackageTargets(row.index, row.revision)) { root.remoteSearch = ""; root.resetScroll() }
+                                } else if (row.packageState === "unmapped") {
+                                    packageMapping.rowIndex = row.index
+                                    packageMapping.revision = row.revision
+                                    packagePath.text = ""
+                                    packageMapping.open()
+                                } else {
+                                    remote.comparePackage(row.index, row.revision, "")
+                                }
+                            }
+                        }
+                        ActionButton {
+                            visible: resultCard.modelData.packageState !== "" && resultCard.modelData.packageState !== "unchecked"
+                            Layout.preferredWidth: 100
+                            text: root.tr("Compare", "Vergleichen")
+                            enabled: !remote.busy && !remote.commandBusy && resultCard.modelData.packageCanCompare
+                            onClicked: remote.comparePackage(resultCard.modelData.index, resultCard.modelData.revision, "")
+                        }
+                    }
+                    Secondary {
+                        visible: resultCard.modelData.packageState === "import_current"
+                        text: root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")
+                    }
                     Repeater {
                         model: resultCard.modelData.fields
                         delegate: Label {
@@ -1568,6 +1625,22 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    Dialog {
+        id: packageMapping
+        property int rowIndex: -1
+        property int revision: -1
+        title: root.tr("Launchpad mapping", "Launchpad-Zuordnung")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 32, 500)
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentItem: TextField {
+            id: packagePath
+            placeholderText: "~owner/project/+git/name"
+        }
+        onAccepted: remote.comparePackage(rowIndex, revision, packagePath.text)
     }
 
     Dialog {

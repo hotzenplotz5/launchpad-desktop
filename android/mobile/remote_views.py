@@ -29,7 +29,8 @@ from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
-from launchpad_desktop.package_refresh import RefreshRow, ACTIONABLE, refresh_page, advance_refresh
+from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
+                                               compare_repository)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -330,6 +331,8 @@ def read_page(request, cancelled, cache=None):
         if request.github_account and value.casefold() == request.github_account.casefold():
             return github_repositories(value, offset, cancelled, authenticated=True, include_shared=True)
         return github_repositories(value, offset, cancelled)
+    if kind == "github" and view == "package_compare_inline":
+        return compare_repository(request.lp_account, (request.refresh_repository, value), cancelled)
     if kind == "github" and view == "package_refresh":
         return refresh_page(request.lp_account, (request.refresh_repository, value), cancelled, request.refresh_recipe)
     if kind == "github" and view == "branches":
@@ -592,6 +595,7 @@ class RemoteViews(QObject):
         self._revision = 0
         self._command = None
         self._command_message = ""
+        self._package_reviews = {}
         self._export = None
         self._export_status = self._export_detail = ""
         workspace.changed.connect(self.clear)
@@ -685,11 +689,15 @@ class RemoteViews(QObject):
             actions.pop("delete_preview")
         return actions
 
-    def _command_row(self, index):
+    def _command_row(self, index, action=""):
         if index == -1 and self.canCreateRepository:
             return CreateRow(("New repository",))
         if isinstance(self._page, DetailPage) and 0 <= index < len(self._page.rows):
-            return self._page.rows[index]
+            row = self._page.rows[index]
+            if action == "package_refresh" and self._is_repository_list():
+                review = self._package_reviews.get(row.github_name)
+                return review.single if review else None
+            return row
         return None
 
     @Property(int, notify=changed)
@@ -733,6 +741,68 @@ class RemoteViews(QObject):
         view = self._request.view if self._request else ""
         return row_text(view, heading, label, value, german)
 
+    def _is_repository_list(self):
+        return bool(self._request and self._request.kind == "github_owner" and
+                    self._request.view == "repositories")
+
+    def _package_state(self, row):
+        if not self._is_repository_list() or not row.github_name:
+            return ""
+        review = self._package_reviews.get(row.github_name)
+        return review.state if review else "unchecked"
+
+    def _package_can_update(self, row):
+        review = self._package_reviews.get(row.github_name)
+        return bool(self._is_repository_list() and self._request.lp_account
+                    and self._actors()[0] == self._request.lp_account and review and review.single)
+
+    def _package_has_targets(self, row):
+        review = self._package_reviews.get(row.github_name)
+        return bool(self._is_repository_list() and review and review.page.rows)
+
+    @Slot(int, int, str, result=bool)
+    def comparePackage(self, index, revision, source=""):
+        if (self.busy or self.commandBusy or revision != self._revision
+                or not self._is_repository_list() or not self._request.lp_account):
+            return False
+        row = self._command_row(index)
+        if row is None or not row.github_name:
+            return False
+        previous = self._package_reviews.get(row.github_name)
+        self._package_reviews.pop(row.github_name, None)
+        target = Request("github", row.github_name, "package_compare_inline",
+                         lp_account=self._request.lp_account, github_account=self._request.github_account,
+                         refresh_repository=source.strip() or (previous.page.repository_link if previous else ""))
+        self._command_message = ""
+        self._error = ""
+        self._job = ReadJob(target, self.reader, self)
+        self._job.inline_context = (self._request, self._revision)
+        self._job.completed.connect(self._receive)
+        self._job.finished.connect(self._finished)
+        self._job.start()
+        self.changed.emit()
+        return True
+
+    @Slot(int, int, result=bool)
+    def openPackageTargets(self, index, revision):
+        if (self.busy or self.commandBusy or revision != self._revision
+                or not self._is_repository_list()):
+            return False
+        row = self._command_row(index)
+        review = self._package_reviews.get(row.github_name) if row else None
+        if not review or not review.page.rows:
+            return False
+        self._history.append(self._request)
+        target = Request("github", row.github_name, "package_refresh",
+                         lp_account=self._request.lp_account, github_account=self._request.github_account,
+                         refresh_repository=review.page.repository_link)
+        self._revision += 1
+        self._request = target
+        self._page = review.page
+        self._error = ""
+        self.changed.emit()
+        return True
+
     @Property("QVariantList", notify=changed)
     def rows(self):
         if not isinstance(self._page, DetailPage) or self._request is None:
@@ -745,7 +815,11 @@ class RemoteViews(QObject):
                  "fields": [{"label": label, "value": cell}
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),
-                 "actions": list(self._row_actions(row)),
+                 "packageState": self._package_state(row),
+                 "packageCanUpdate": self._package_can_update(row),
+                 "packageHasTargets": self._package_has_targets(row),
+                 "packageCanCompare": bool(self._is_repository_list() and self._request.lp_account),
+                 "actions": [a for a in self._row_actions(row) if not (a == "package_refresh" and self._is_repository_list())],
                  "writeActions": command_options(self._request, row, *self._actors()),
                  "index": index, "revision": self._revision}
                 for index, row in enumerate(self._page.rows)]
@@ -890,7 +964,7 @@ class RemoteViews(QObject):
         if (self.busy or self.commandBusy or revision != self._revision or
                 not isinstance(self._page, DetailPage) or not self._request):
             return ""
-        row = self._command_row(index)
+        row = self._command_row(index, action)
         if row is None or action not in command_options(self._request, row, *self._actors()):
             return ""
         if isinstance(row, RefreshRow):
@@ -912,7 +986,7 @@ class RemoteViews(QObject):
     def commandFields(self, index, action, revision):
         if not self.commandTarget(index, action, revision):
             return []
-        return form_fields(self._command_row(index), action)
+        return form_fields(self._command_row(index, action), action)
 
     @Slot(int, int, str, str, str, str, result=str)
     def recipeTemplate(self, index, revision, branch, version, packaging_source, packaging_ref):
@@ -937,7 +1011,7 @@ class RemoteViews(QObject):
                 self._command_message = "Invalid ref or JSON inputs / Ungültiger Ref oder JSON-Eingaben"
                 self.changed.emit()
                 return False
-        row = self._command_row(index)
+        row = self._command_row(index, action)
         if action == "inspect_project":
             try:
                 plan = assistant_plan(row, inputs)
@@ -972,6 +1046,8 @@ class RemoteViews(QObject):
         if self._request == job.request and not self.busy and actor == job.actor:
             if success and job.command == "delete_repo" and self._history:
                 self._submit(self._history.pop())
+            elif job.command == "package_refresh" and self._is_repository_list():
+                self._package_reviews.pop(job.row.github_name, None)
             else:
                 self._submit(self._request, preserve=True)
         self.changed.emit()
@@ -1008,6 +1084,7 @@ class RemoteViews(QObject):
         self._reset_export()
         self._command_message = ""
         self._request = self._pending = self._page = None
+        self._package_reviews.clear()
         self._history.clear()
         self._revision += 1
         self._error = ""
@@ -1048,6 +1125,7 @@ class RemoteViews(QObject):
         self._reset_export()
         self._revision += 1
         self._request = self._pending = request
+        self._package_reviews.clear()
         if not preserve:
             self._page = None
         self._error = ""
@@ -1068,6 +1146,14 @@ class RemoteViews(QObject):
 
     @Slot(object, object, str)
     def _receive(self, job, page, error):
+        if getattr(job, "inline_context", None) is not None:
+            if (job is self._job and not job.cancelled.is_set() and
+                    job.inline_context == (self._request, self._revision)):
+                if page is not None:
+                    self._package_reviews[page.github] = page
+                self._error = error
+                self.changed.emit()
+            return
         if job is self._job and not job.cancelled.is_set() and job.request == self._request:
             if page is not None:
                 self._page = page

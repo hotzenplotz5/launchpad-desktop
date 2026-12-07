@@ -155,3 +155,40 @@ class ProjectAssistantDialogTests(TestCase):
         self.assertEqual(len(self.commands), 1)
         d.back_button.click()
         self.assertEqual(d.pages.currentIndex(), 0)
+
+
+    def test_existing_repository_package_setup_skips_creation_and_keeps_identity(self):
+        from launchpad_desktop.project_assistant_dialog import ProjectAssistantDialog
+        d = ProjectAssistantDialog("lp", "owner", "suiteosd", "", lambda *args: self.commands.append(args),
+                                   settings=self.settings, package_setup=True, description="OSD plugin")
+        self.addCleanup(d.close)
+        self.assertTrue(d.owner.isReadOnly())
+        self.assertTrue(d.repository.isReadOnly())
+        self.assertEqual(d.project_summary.text(), "OSD plugin")
+        self.assertNotEqual(d.draft_key(), self.dialog.draft_key())
+        d.send("inspect", advance=True)
+        d.show_status(self.state(project=False, imported=False, recipe=False))
+        d.busy(False)
+        self.assertEqual(d.pages.currentIndex(), 1)
+        self.assertEqual([command[0] for command in self.commands], ["inspect"])
+        d.project.setText("existing-project")
+        d.next_button.click()
+        self.assertEqual(self.commands[-1][0], "inspect")
+        self.assertEqual(self.commands[-1][1].project, "existing-project")
+        d.show_status(self.state(project=True, imported=False, recipe=False))
+        d.busy(False)
+        self.assertEqual(d.pages.currentIndex(), 2)
+        d.next_button.click()
+        self.assertEqual(self.commands[-1][0], "import")
+        self.assertFalse(any(command[0] in ("repository", "project", "recipe", "build") for command in self.commands))
+
+    def test_package_setup_retries_unconfirmed_github_without_creation(self):
+        from launchpad_desktop.project_assistant_dialog import ProjectAssistantDialog
+        d = ProjectAssistantDialog("lp", "owner", "suiteosd", "", lambda *args: self.commands.append(args),
+                                   settings=self.settings, package_setup=True)
+        self.addCleanup(d.close)
+        d.send("inspect", advance=True)
+        d.show_status(self.state(github=False, project=False, imported=False, recipe=False))
+        d.busy(False)
+        d.next_button.click()
+        self.assertEqual([command[0] for command in self.commands], ["inspect", "inspect"])

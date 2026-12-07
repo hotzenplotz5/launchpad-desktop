@@ -187,7 +187,7 @@ def comparison_from_page(github, page):
         state = "unknown"
     elif page.rows:
         state = "choose"
-    elif page.summary.startswith("Kontorezepte") and "Teilprüfung:" in page.summary:
+    elif page.repository_link or (page.summary.startswith("Kontorezepte") and "Teilprüfung:" in page.summary):
         state = "unknown"
     else:
         state = "unmapped"
@@ -219,7 +219,7 @@ def refresh_page(account, selection, cancelled, recipe_link=""):
         owned = [r for r in page.rows if r.recipe_link and len(r.cells) >= 3
                  and r.cells[1].rstrip("/").rsplit("/", 1)[-1] == "~" + account
                  and r.cells[2] == "Basisrepository"]
-        if not page.repository_link and not repository:
+        if not repository and (not page.repository_link or not owned):
             # Search the actual owned recipe base references on explicit
             # comparison, not another guessed recipe name.
             owned, complete, note = account_recipe_matches(account, github, cancelled)
@@ -244,7 +244,8 @@ def refresh_page(account, selection, cancelled, recipe_link=""):
                       ("Rezept", "Ziel-PPA", "Ubuntu-Serie", "Branch", "GitHub-HEAD", "Launchpad-Ref", "Status"),
                       rows, 0, False,
                       "Git-Import und Rezeptstatus sind keine Publikationsnachweise. "
-                      "Nur bestätigte Aktualisierungsschritte sind ausführbar.",
+                      "Nur bestätigte Aktualisierungsschritte sind ausführbar." +
+                      ("" if targets else " Kein konfiguriertes Daily-Ziel-PPA oder keine Ubuntu-Serie."),
                       repository_link=repository)
 
 

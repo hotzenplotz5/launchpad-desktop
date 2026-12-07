@@ -764,7 +764,7 @@ class RemoteViews(QObject):
         if len(targets) != 1:
             return ""
         t = targets[0]
-        return "GitHub: " + (t.github_sha[:12] or "—") + " · Launchpad: " + (t.imported_sha[:12] or "—") + " · Build: " + (t.built_sha[:12] or "—")
+        return "GitHub: " + (t.github_sha[:12] or "—") + " · Launchpad: " + (t.imported_sha[:12] or "—") + " · Build: " + (t.built_sha[:12] or "—") + (" · PPA: " + t.published_version if t.published_version else "")
 
     def _package_has_targets(self, row):
         review = self._package_reviews.get(row.github_name)

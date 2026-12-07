@@ -97,6 +97,7 @@ def scenario():
         settings.setValue("mobile/updates_automatic", False)
         updates = MobileUpdates(auth, settings, MobileBuild("a" * 40, "arm64-v8a", 34), Mock())
         engine = QQmlApplicationEngine()
+        engine.rootContext().setContextProperty("mobileBuildLabel", "fixture-build · 100034")
         for name, obj in (("workspace", workspace), ("remote", remote),
                           ("mobileAuth", auth), ("buildMonitor", monitor), ("mobileUpdates", updates)):
             engine.rootContext().setContextProperty(name, obj)

@@ -31,14 +31,14 @@ run_phase() {
             log_pid=""
             return 0
         fi
-        if grep -Eq 'LPD_AND_MOBILE_(INIT_FAILED|KEYSTORE_FAILED)' "$logs"; then break; fi
+        if grep -Eq 'LPD_AND_MOBILE_(INIT_FAILED|KEYSTORE_FAILED)|Fatal signal (6|11).*qtMainLoopThrea' "$logs"; then break; fi
         sleep 2
     done
     echo "Android startup/Keystore phase $phase failed; collect bounded emulator-only diagnostics"
     adb shell pidof "$package" || true
     adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity|$package" | tail -n 12 || true
     adb logcat -d -b main -b system -b crash -v brief >> "$logs" || true
-    grep -Ei 'LPD_AND_MOBILE_|QQmlApplicationEngine|module .* is not installed|FATAL EXCEPTION|Fatal signal|SIGSEGV|SIGABRT|backtrace:|tombstoned|crash_dump|JNI DETECTED ERROR|Abort message|ModuleNotFoundError|ImportError|UnsatisfiedLinkError|Traceback|PythonActivity|python-for-android|qt\.core|QtActivity|linker.*(error|cannot)|ANR in org\.launchpadmobile' "$logs" | tail -n 100 || true
+    grep -Ei 'LPD_AND_MOBILE_|QQmlApplicationEngine|module .* is not installed|FATAL EXCEPTION|Fatal signal|SIGSEGV|SIGABRT|backtrace:|#[0-9]{2} pc|LPD_ANDROID_|tombstoned|crash_dump|JNI DETECTED ERROR|Abort message|ModuleNotFoundError|ImportError|UnsatisfiedLinkError|Traceback|PythonActivity|python-for-android|qt\.core|QtActivity|linker.*(error|cannot)|ANR in org\.launchpadmobile' "$logs" | tail -n 100 || true
     return 1
 }
 

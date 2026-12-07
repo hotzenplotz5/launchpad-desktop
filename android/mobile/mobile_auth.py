@@ -137,6 +137,14 @@ class MobileAuth(QObject):
         return self._store_state
 
     @Property(str, notify=changed)
+    def githubError(self):
+        return self._errors.get("github", "")
+
+    @Property(str, notify=changed)
+    def launchpadError(self):
+        return self._errors.get("launchpad", "")
+
+    @Property(str, notify=changed)
     def error(self):
         return " · ".join(provider + ": " + error for provider, error in self._errors.items() if error)
 

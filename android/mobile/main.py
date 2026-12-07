@@ -60,8 +60,16 @@ def main():
     app.setOrganizationName("Launchpad Mobile")
     app.setApplicationName("Launchpad Mobile")
     commit, payload = build_identity(Path(__file__).resolve().parent)
-    app.setApplicationVersion(commit[:12] + (" !" if payload == "mismatch" else ""))
+    installed = read_build(Path(__file__).resolve().parent)
+    native_version = os.environ.get("LPD_ANDROID_VERSION_CODE", "")
+    package_match = not native_version or (installed is not None and
+                                            native_version == str(installed.version_code))
+    build_label = commit[:12] + (" !" if payload == "mismatch" or not package_match else "")
+    if native_version:
+        build_label += " · " + native_version
+    app.setApplicationVersion(build_label)
     qInfo("LPD_AND_MOBILE_BUILD " + commit + " QML " + payload)
+    qInfo("LPD_AND_MOBILE_PACKAGE " + (native_version or "host") + " " + ("match" if package_match else "mismatch"))
     if QSysInfo.productType() == "android":
         try:
             configure_android()
@@ -97,10 +105,11 @@ def main():
     app.applicationStateChanged.connect(monitor.applicationStateChanged)
     monitor.applicationStateChanged(app.applicationState())
     installer = AndroidInstaller() if QSysInfo.productType() == "android" else None
-    updates = MobileUpdates(auth, settings, read_build(Path(__file__).resolve().parent), installer)
+    updates = MobileUpdates(auth, settings, installed, installer)
     app.applicationStateChanged.connect(updates.applicationStateChanged)
     updates.applicationStateChanged(app.applicationState())
     engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("mobileBuildLabel", build_label)
     engine.rootContext().setContextProperty("workspace", workspace)
     engine.rootContext().setContextProperty("remote", remote)
     engine.rootContext().setContextProperty("buildMonitor", monitor)

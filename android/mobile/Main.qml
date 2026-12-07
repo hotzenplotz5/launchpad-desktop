@@ -304,7 +304,7 @@ ApplicationWindow {
                         elide: Text.ElideRight
                     }
                     Secondary {
-                        text: "Build " + (Qt.application.version || "dev")
+                        text: "Build " + mobileBuildLabel
                         wrapMode: Text.NoWrap
                         elide: Text.ElideRight
                     }
@@ -405,7 +405,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 16
                     SectionTitle { text: root.tr("Accounts", "Konten") }
-                    Secondary { text: "Build " + (Qt.application.version || "dev") }
+                    Secondary { text: "Build " + mobileBuildLabel }
                     Label {
                         text: root.tr("Workspace settings", "Arbeitsbereich")
                         font.pixelSize: 17
@@ -548,6 +548,11 @@ ApplicationWindow {
                                 visible: mobileAuth.githubAccount === ""
                                 text: root.tr("Use a personal access token to connect your account.", "Mit einem persönlichen Zugriffstoken verbinden.")
                             }
+                            Secondary {
+                                visible: mobileAuth.githubError !== ""
+                                color: root.dangerColor
+                                text: remote.displayError(mobileAuth.githubError, root.german)
+                            }
                             TextField {
                                 id: githubAccount
                                 visible: mobileAuth.githubAccount === ""
@@ -597,6 +602,11 @@ ApplicationWindow {
                         contentItem: ColumnLayout {
                             spacing: 8
                             SectionTitle { text: "Launchpad" }
+                            Secondary {
+                                visible: mobileAuth.launchpadError !== ""
+                                color: root.dangerColor
+                                text: remote.displayError(mobileAuth.launchpadError, root.german)
+                            }
                             Secondary {
                                 text: mobileAuth.launchpadAccount ? "✓  @" + mobileAuth.launchpadAccount : root.tr("Not signed in", "Nicht angemeldet")
                                 color: mobileAuth.launchpadAccount ? root.successColor : root.muted

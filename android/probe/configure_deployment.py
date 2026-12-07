@@ -31,8 +31,14 @@ def prepare_mobile_p4a(directory):
     bootstraps = root / "bootstraps"
     java = bootstraps / "qt/build/src/main/java/org/kivy/android"
     for name in ("LpdBuildNotifications.java", "LpdCredentialCrypto.java",
-                 "LpdUpdateInstaller.java", "LpdUpdateProvider.java", "LpdMonitorJob.java"):
+                 "LpdUpdateInstaller.java", "LpdUpdateProvider.java", "LpdMonitorJob.java", "LpdPayload.java"):
         shutil.copyfile(Path(__file__).resolve().parents[1] / "mobile" / name, java / name)
+    activity = java / "PythonActivity.java"
+    replace_once(activity,
+                 '        PythonUtil.unpackAsset(mActivity, "private", app_root_file, true);\n'
+                 '        PythonUtil.unpackPyBundle(mActivity, getApplicationInfo().nativeLibraryDir + "/" + "libpybundle", app_root_file, false);',
+                 '        LpdPayload.unpack(mActivity, app_root_file);\n'
+                 '        setEnvironmentVariable("LPD_ANDROID_VERSION_CODE", Long.toString(LpdPayload.version(mActivity)));')
     manifest = bootstraps / "qt/build/templates/AndroidManifest.tmpl.xml"
     number = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
     if 0 < number < 2000000000 - 100000:
@@ -56,6 +62,12 @@ def prepare_mobile_p4a(directory):
     utility = bootstraps / "common/build/src/main/java/org/kivy/android/PythonUtil.java"
     replace_once(utility, '        libsList.add("main");',
                  '        addLibraryIfExists(libsList, "main_.*", libsDir);')
+    # Do not stamp a failed extraction as current; p4a would skip the retry.
+    source = utility.read_text(encoding="utf-8")
+    failure = '                    Log.v(TAG, msg);\n                }\n            }\n\n            try {'
+    if source.count(failure) != 2:
+        raise RuntimeError("Unexpected extraction failure branches")
+    utility.write_text(source.replace(failure, failure.replace('                }\n            }', '                }\n                return;\n            }')), encoding="utf-8")
     relative = Path("build/jni/application/src")
     qt = bootstraps / "qt" / relative
     shutil.copyfile(bootstraps / "webview" / relative / "pyjniusjni.c", qt / "pyjniusjni.c")

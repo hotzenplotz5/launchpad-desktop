@@ -909,3 +909,5 @@ Mobile form choice and diagnostic localization remains presentation-only: choice
 The mobile JNI lookup uses the application classloader captured at JNI_OnLoad for org.kivy.android and org.jnius classes; framework class resolution retains the standard JNI path. No activity is retained for class lookup. Keystore probe separates bridge resolution and store opening without logging credential values.
 
 Manual mobile update checks now report missing verified GitHub identity or unavailable Keystore instead of a silent disabled action. No change to private repository authentication, artifact provenance, package identity or signer checks.
+
+Mobile bootstrap compares installed versionCode to extracted build-info before Python starts. A mismatch invalidates the existing p4a extraction marker, reusing normal program replacement; no whole-app data reset. Build label comes from explicit verified payload metadata plus native versionCode. Extraction failures are not stamped as successful. Account feedback is visible next to the affected provider.

@@ -1,12 +1,15 @@
 from dataclasses import replace
 from types import SimpleNamespace
 from threading import Event
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from launchpad_desktop.package_refresh import (RefreshTarget, RefreshRow, advance_refresh, recipe_branch, _state, comparison_from_page, refresh_page)
 from launchpad_desktop.launchpad import DetailPage, DetailRow
-from launchpad_desktop.launchpad import RecipeChanged
+from launchpad_desktop.launchpad import RecipeChanged, WriteUnconfirmed
+from launchpad_desktop.cache import Cache
 
 
 class PackageRefreshTests(unittest.TestCase):
@@ -102,3 +105,70 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual(recipe_branch("lp:project stable", repo), "stable")
         self.assertEqual(recipe_branch("https://git.launchpad.net/project", repo), "main")
         self.assertEqual(recipe_branch("lp:unrelated stable", repo), "")
+
+    def test_import_receipt_survives_restart_and_is_scoped(self):
+        t = replace(self.target("import_available"), imported_sha="b")
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cache.sqlite3"
+            Cache(path).save_refresh_import("owner", t, "accepted")
+            reopened = Cache(path)
+            self.assertEqual(reopened.load_refresh_import("owner", t)["outcome"], "accepted")
+            self.assertIsNone(reopened.load_refresh_import("other", t))
+            self.assertIsNone(reopened.load_refresh_import("owner", replace(t, github_sha="new")))
+            self.assertIsNone(reopened.load_refresh_import("owner", replace(t, branch="other")))
+            self.assertEqual(reopened.load_refresh_import("owner", replace(t, series="other"))["outcome"], "accepted")
+            reopened.save_refresh_import("owner", t, "rejected")
+            self.assertIsNone(reopened.load_refresh_import("owner", t))
+
+    def test_reopen_pending_import_observes_without_resending_then_builds(self):
+        t = replace(self.target("import_available"), imported_sha="b")
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cache.sqlite3"
+            Cache(path).save_refresh_import("owner", t, "accepted")
+            cache = Cache(path)
+            with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(t,)) as review, patch("launchpad_desktop.package_refresh.request_import") as request, patch("launchpad_desktop.package_refresh.request_recipe_build", return_value=("build", "Needs building")) as build:
+                page = refresh_page("owner", (t.repository, t.github), Event(), t.recipe, cache=cache)
+                compared = comparison_from_page(t.github, page)
+                self.assertEqual(compared.state, "import_waiting")
+                self.assertIsNone(compared.single)
+                self.assertIn("accepted", page.summary)
+                self.assertIn("bereits angefordert", advance_refresh("owner", t, Event(), cache=cache))
+                request.assert_not_called()
+                build.assert_not_called()
+                imported = replace(t, imported_sha=t.github_sha, state="build_available")
+                review.return_value = (imported,)
+                page = refresh_page("owner", (t.repository, t.github), Event(), t.recipe, cache=cache)
+                self.assertEqual(comparison_from_page(t.github, page).state, "available")
+                self.assertIn("Build angefordert", advance_refresh("owner", page.rows[0].reviewed, Event(), cache=cache))
+                request.assert_not_called()
+                build.assert_called_once()
+
+    def test_uncertain_import_post_is_not_resent_after_restart(self):
+        t = replace(self.target("import_available"), imported_sha="b")
+        details = SimpleNamespace(link=t.import_link, source_url="https://github.com/" + t.github)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cache.sqlite3"
+            with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(t,)), patch("launchpad_desktop.package_refresh.read_import", return_value=details), patch("launchpad_desktop.package_refresh.request_import", side_effect=WriteUnconfirmed()) as request, patch("launchpad_desktop.package_refresh.request_recipe_build") as build:
+                with self.assertRaises(WriteUnconfirmed):
+                    advance_refresh("owner", t, Event(), cache=Cache(path))
+                self.assertEqual(Cache(path).load_refresh_import("owner", t)["outcome"], "unconfirmed")
+                self.assertIn("unbestätigt", advance_refresh("owner", t, Event(), cache=Cache(path)))
+                request.assert_called_once()
+                build.assert_not_called()
+
+    def test_known_rejection_does_not_leave_waiting_receipt(self):
+        t = replace(self.target("import_available"), imported_sha="b")
+        details = SimpleNamespace(link=t.import_link, source_url="https://github.com/" + t.github)
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory) / "cache.sqlite3")
+            with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(t,)), patch("launchpad_desktop.package_refresh.read_import", return_value=details), patch("launchpad_desktop.package_refresh.request_import", return_value=SimpleNamespace(outcome="forbidden")):
+                self.assertIn("forbidden", advance_refresh("owner", t, Event(), cache=cache))
+                self.assertIsNone(cache.load_refresh_import("owner", t))
+
+    def test_optional_cache_failure_does_not_hide_remote_status(self):
+        t = self.target("build_available")
+        cache = SimpleNamespace(load_refresh_import=lambda *_: (_ for _ in ()).throw(OSError("disk")))
+        with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(t,)):
+            page = refresh_page("owner", (t.repository, t.github), Event(), t.recipe, cache=cache)
+        self.assertEqual(comparison_from_page(t.github, page).state, "available")
+        self.assertIn("Lokaler Importbeleg nicht lesbar", page.summary)

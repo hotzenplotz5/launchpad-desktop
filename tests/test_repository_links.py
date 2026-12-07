@@ -148,3 +148,22 @@ class RepositoryLinksTests(TestCase):
         self.assertTrue(complete)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].recipe_link, self.recipe.self_link)
+
+    def test_named_base_avoids_fetching_unrelated_imports(self):
+        _recipe_index.clear()
+        self.addCleanup(_recipe_index.clear)
+        self.repo.self_link = BASE + "~owner/project/+git/source"
+        self.entry.git_repository_link = self.repo.self_link
+        self.recipe.owner_link = BASE + "~owner"
+        self.recipe.base_git_repository_link = self.repo.self_link
+        other = NS(**vars(self.recipe))
+        other.name, other.self_link, other.base_git_repository_link = "other", BASE+"recipe-other", BASE+"unrelated"
+        self.lp.people = {"owner": NS(self_link=self.recipe.owner_link, recipes=[other, self.recipe])}
+        self.lp.load.side_effect = {self.repo.self_link:self.repo, self.repo.code_import_link:self.entry}.__getitem__
+        rows, complete, _ = account_recipe_matches("owner", "owner/source", self.cancel)
+        self.assertTrue(complete)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].repository_link, self.repo.self_link)
+        self.assertEqual(self.lp.load.call_count, 2)
+        self.assertEqual(account_recipe_matches("owner", "owner/source", self.cancel)[0], rows)
+        self.assertEqual(self.lp.load.call_count, 2)

@@ -953,3 +953,7 @@ Maintainer explicitly requests that all platform versions be updated together. A
 ### Verifizierter Buildstand 0.1.68 (2026-12-07)
 
 Quellstand `d0f89bd12e0953a30dbceb9b77dcfc3fe825faa6`. Windows [#54](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317924) und Linux [#35](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317947) PASS. Android [#41](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897318096) FAIL: Host und x86_64 PASS, ARM64 Gradle-Abhängigkeitsauflösung von Maven Central mit HTTP 429; Emulator übersprungen. Kein Nachweis einer Code-Regression aus diesem Fehler. Live-Abnahme der neuen Repository-Aktion weiterhin NOT_VERIFIED.
+
+### Repository mapping fallback (0.1.71)
+
+Shared repository_links.account_recipe_matches indexes the selected public account's own recipe base references on demand, resolves distinct bases and confirms import URL plus back-reference. A bounded paginated inventory and short-lived process-local cache of immutable result rows avoids repeated resolution across repository comparisons. Partial results are not cached as complete; multiple candidates require explicit recipe selection. Existing refresh review still re-reads the selected recipe, import, ref and target, and the write path revalidates the reviewed identity. No permanent automatically pinned mapping, no background account scan and no provider API changes. Existing manual associations remain unchanged.

@@ -7,8 +7,8 @@ from .git_discovery import _github_get, _repo_path
 from .launchpad import Cancelled, DetailPage, DetailRow, RecipeChanged, _api_link, public_session
 from .operations import request_recipe_build
 from .project_overview import github_source_name, _sha
-from .recipe_admin import read_import, request_import, _get_recipe
-from .repository_links import repository_recipes
+from .recipe_admin import read_import, request_import
+from .repository_links import repository_recipes, account_recipe_matches, HEADERS
 
 ACTIONABLE = ("import_available", "build_available")
 LABELS = {
@@ -67,8 +67,12 @@ def recipe_branch(text, repo):
     if len(fields) not in (1, 2):
         return ""
     name = str(repo.unique_name).removeprefix("lp:")
-    if fields[0] not in ("lp:" + name, "https://git.launchpad.net/" + name,
-                         "git://git.launchpad.net/" + name):
+    aliases = {"lp:" + name, "https://git.launchpad.net/" + name,
+               "git://git.launchpad.net/" + name}
+    # Launchpad exposes its canonical default-repository shortcut and HTTPS URL.
+    aliases.update(value for value in (getattr(repo, "git_identity", ""),
+                                        getattr(repo, "git_https_url", "")) if value)
+    if fields[0] not in aliases:
         return ""
     path = fields[1] if len(fields) == 2 else str(repo.default_branch or "")
     if len(fields) == 1 and not path.startswith("refs/heads/"):
@@ -183,6 +187,8 @@ def comparison_from_page(github, page):
         state = "unknown"
     elif page.rows:
         state = "choose"
+    elif page.summary.startswith("Kontorezepte") and "Teilprüfung:" in page.summary:
+        state = "unknown"
     else:
         state = "unmapped"
     return RepositoryComparison(github, page, state)
@@ -214,21 +220,20 @@ def refresh_page(account, selection, cancelled, recipe_link=""):
                  and r.cells[1].rstrip("/").rsplit("/", 1)[-1] == "~" + account
                  and r.cells[2] == "Basisrepository"]
         if not page.repository_link and not repository:
-            # One exact recipe-name lookup is a hint, never a proven mapping.
-            lp = public_session()
-            hint = _get_recipe(lp.people[account], github.rsplit("/", 1)[-1])
-            if hint is not None and hint.base_git_repository_link:
-                candidate = lp.load(_api_link(hint.base_git_repository_link))
-                if candidate.code_import_link:
-                    entry = lp.load(_api_link(candidate.code_import_link))
-                    if (entry.git_repository_link == candidate.self_link
-                            and github_source_name(entry.url).casefold() == github.casefold()):
-                        repository = candidate.self_link
-                        recipe_link = hint.self_link
-        if not recipe_link:
-            if not page.repository_link or len(owned) != 1 or page.has_next:
-                return replace(page, rows=tuple(replace(r, repository_link=page.repository_link) for r in owned),
-                               has_next=False, summary=page.summary + "\nBitte ein eigenes Basisrezept auswählen.")
+            # Search the actual owned recipe base references on explicit
+            # comparison, not another guessed recipe name.
+            owned, complete, note = account_recipe_matches(account, github, cancelled)
+            links = {r.repository_link for r in owned}
+            mapped = next(iter(links)) if len(links) == 1 else ""
+            page = DetailPage(github + " · Paketstatus", HEADERS, tuple(owned), 0, False,
+                              note, repository_link=mapped)
+            if not complete or len(owned) != 1:
+                return page
+            repository, recipe_link = owned[0].repository_link, owned[0].recipe_link
+        elif not page.repository_link or len(owned) != 1 or page.has_next:
+            return replace(page, rows=tuple(replace(r, repository_link=page.repository_link) for r in owned),
+                           has_next=False, summary=page.summary + "\nBitte ein eigenes Basisrezept auswählen.")
+        else:
             repository, recipe_link = page.repository_link, owned[0].recipe_link
     targets = review_recipe(account, github, repository, recipe_link, cancelled)
     rows = tuple(RefreshRow((t.name, t.archive, t.series, t.branch,

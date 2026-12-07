@@ -2,6 +2,7 @@
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from collections import OrderedDict
+from base64 import b64decode
 from threading import Lock
 import re
 import sqlite3
@@ -13,13 +14,14 @@ from .operations import request_recipe_build
 from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
 from .repository_links import repository_recipes, account_recipe_matches, HEADERS
+from .publication_chain import PublishedSourceEvidence, published_source_evidence
 
 ACTIONABLE = ("import_available", "build_available")
 LABELS = {
     "import_available": "Aktualisierbar: Git-Import fehlt",
     "import_waiting": "Import angefordert / unbestätigt · erneut prüfen",
     "build_available": "Aktualisierbar: neuer Paketbau erforderlich",
-    "package_current": "Quellstand des Recipe-Builds aktuell",
+    "package_current": "Paket aktuell: Quellcommit und Binär-Build bestätigt",
     "building": "Build läuft / wartet",
     "import_current": "Import aktuell; Paketstand nicht nachgewiesen",
     "unknown": "Paketstand unbekannt",
@@ -52,6 +54,7 @@ class RefreshTarget:
     last_build_link: str = ""
     evidence: str = ""
     built_sha: str = ""
+    published_version: str = ""
 
     @property
     def target(self):
@@ -211,12 +214,6 @@ def _build_state(head, imported, comparison, stale, pending, last_failed,
     if head != imported:
         return ("import_available", "GitHub liegt vor dem importierten Ref.") if comparison == "ahead" else (
             "diverged", "GitHub und Launchpad sind nicht eindeutig vorwärts vergleichbar.")
-    if success is None:
-        if history_complete:
-            return "build_available", "Noch kein erfolgreicher Recipe-Build für dieses Ziel."
-        if stale is True:
-            return "build_available", "Launchpad meldet das Rezept als veraltet."
-        return "unknown", "Letzter erfolgreicher Build außerhalb der gelesenen Historie."
     if built_sha:
         if built_sha == head:
             if last_failed:
@@ -227,6 +224,10 @@ def _build_state(head, imported, comparison, stale, pending, last_failed,
         if built_comparison == "ahead":
             return "build_available", "GitHub enthält neuere Commits als der letzte erfolgreiche Recipe-Build."
         return "diverged", "Gebauter Commit und GitHub-HEAD sind nicht eindeutig vorwärts vergleichbar."
+    if success is None:
+        if history_complete:
+            return "build_available", "Noch kein erfolgreicher Recipe-Build für dieses Ziel."
+        return "unknown", "Letzter erfolgreicher Build außerhalb der gelesenen Historie."
     # Use dispatch/start, not finish: a commit made during a build need not
     # have been included. Date comparison is heuristic (e.g. delayed imports).
     start = _utc(getattr(success, "date_started", None) or getattr(success, "date_first_dispatched", None))
@@ -238,6 +239,23 @@ def _build_state(head, imported, comparison, stale, pending, last_failed,
     if last_failed:
         return "failed", "Letzter Recipe-Build fehlgeschlagen."
     return "unknown", "Gebauter Commit nicht nachgewiesen; ein passendes Datum oder ein aktueller Import beweist keinen aktuellen Paketstand."
+
+
+def _source_name_from_control(github, head, cancelled):
+    """Fallback for source packages named differently from their repository."""
+    try:
+        response, _ = _github_get(_repo_path(github) + "/contents/debian/control",
+                                  cancelled, {"ref": head})
+        if response.get("encoding") != "base64" or not 0 < response.get("size", 0) <= 65536:
+            return ""
+        data = b64decode(response.get("content", "")).decode("utf-8")
+        match = re.search(r"^Source:\s*([a-z0-9][a-z0-9+.-]+)\s*$", data, re.MULTILINE)
+        return match.group(1) if match else ""
+    except Cancelled:
+        raise
+    except Exception:
+        _check(cancelled)
+        return ""
 
 
 def review_recipe(account, github, repository, recipe_link, cancelled):
@@ -274,7 +292,8 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     if not archive or not series:
         return ()
     archive_name = archive.rstrip("/").rsplit("/", 1)[-1]
-    if person.getPPAByName(name=archive_name).self_link != archive:
+    archive_object = person.getPPAByName(name=archive_name)
+    if archive_object.self_link != archive:
         raise RecipeChanged("Configured PPA is not owned by selected account")
     pending = tuple(recipe.pending_builds[:51])
     if len(pending) > 50:
@@ -283,10 +302,13 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     history_complete = len(latest) <= 50
     latest = latest[:50]
     result = []
+    source_name = github.rsplit("/", 1)[-1].lower()
+    control_checked = False
     for series_link in series:
         _check(cancelled)
         series_name = series_link.rstrip("/").rsplit("/", 1)[-1]
-        if lp.distributions["ubuntu"].getSeries(name_or_version=series_name).self_link != series_link:
+        series_object = lp.distributions["ubuntu"].getSeries(name_or_version=series_name)
+        if series_object.self_link != series_link:
             raise RecipeChanged("Configured Ubuntu series does not match")
         active = any(b.archive_link == archive and b.distro_series_link == series_link
                      and b.pocket == "Release" for b in pending)
@@ -297,21 +319,44 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                         and b.distro_series_link == series_link and b.pocket == "Release"
                         and b.buildstate == "Successfully built"), None)
         built_sha = built_comparison = log_note = ""
-        if not active and head and head == imported and success is not None:
-            built_sha, log_note = _last_built_sha(github, repo, branch, success, cancelled)
+        published = PublishedSourceEvidence()
+        if not active and head and head == imported:
+            published = published_source_evidence(archive_object, series_object, source_name,
+                                                   _repo_aliases(repo), head, cancelled)
+            if not published.sha and not control_checked:
+                control_checked = True
+                alternate = _source_name_from_control(github, head, cancelled)
+                if alternate and alternate != source_name:
+                    source_name = alternate
+                    published = published_source_evidence(archive_object, series_object, source_name,
+                                                           _repo_aliases(repo), head, cancelled)
+            if published.sha:
+                built_sha = published.sha
+            elif success is not None:
+                built_sha, log_note = _last_built_sha(github, repo, branch, success, cancelled)
             if built_sha and built_sha != head:
                 response, _ = _github_get(_repo_path(github) + "/compare/" + built_sha + "..." + head,
                                           cancelled, {"per_page": 1})
                 built_comparison = response.get("status", "")
         state, evidence = _build_state(head, imported, comparison, recipe.is_stale, active,
                                       failed, head_date, success, history_complete, built_sha, built_comparison)
+        if published.sha == head and head and head == imported and not active:
+            state = {"built": "package_current", "building": "building", "failed": "failed"}.get(published.state, "unknown")
+            evidence = published.note
+        elif state == "package_current":
+            state = "unknown"
+            evidence = "Recipe-Build-Commit aktuell, aber Paketbau im Ziel-PPA nicht bestätigt."
+        elif published.sha:
+            evidence = "Vergleich mit veröffentlichtem Quellpaket: " + evidence
+        if published.note and published.note not in evidence:
+            evidence += " " + published.note
         if log_note:
             evidence += " " + log_note
         result.append(RefreshTarget(github, repository, recipe_link, recipe.name,
                                     recipe.recipe_text, entry.self_link, branch, head, imported,
                                     archive, series_link, state, head_date,
                                     str(getattr(success, "date_started", None) or getattr(success, "date_first_dispatched", None) or ""),
-                                    str(getattr(success, "self_link", "") or ""), evidence, built_sha))
+                                    str(getattr(success, "self_link", "") or ""), evidence, built_sha, published.version))
     _check(cancelled)
     return tuple(result)
 
@@ -440,14 +485,14 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
             notes.append(t.target + ": " + t.evidence + "\nGitHub: " + (t.github_sha[:12] or "—") + " · Launchpad: " + (t.imported_sha[:12] or "—") + " · Build: " + (t.built_sha[:12] or "—") + (" · " + t.last_build_link if t.last_build_link else ""))
         observed.append(t)
     rows = tuple(RefreshRow((t.name, t.archive, t.series, t.branch,
-                             t.github_sha, t.imported_sha, t.built_sha or "Nicht nachgewiesen", t.head_date, t.last_build_date, LABELS[t.state]),
+                             t.github_sha, t.imported_sha, t.built_sha or "Nicht nachgewiesen", t.published_version, t.head_date, t.last_build_date, LABELS[t.state]),
                             recipe_link=t.recipe, repository_link=t.repository,
                             github_name=t.github, reviewed=t) for t in observed)
     return DetailPage(github + " · Paketstatus",
-                      ("Rezept", "Ziel-PPA", "Ubuntu-Serie", "Branch", "GitHub-HEAD", "Launchpad-Ref", "Gebauter Commit", "GitHub-Commitdatum", "Letzter erfolgreicher Build (Start)", "Status"),
+                      ("Rezept", "Ziel-PPA", "Ubuntu-Serie", "Branch", "GitHub-HEAD", "Launchpad-Ref", "Gebauter Commit", "PPA-Quellversion", "GitHub-Commitdatum", "Letzter erfolgreicher Build (Start)", "Status"),
                       rows, 0, False,
                       "Vergleich des GitHub-Quellstands mit dem letzten erfolgreichen Recipe-Build je Ziel. "
-                      "Aktuell nur mit bestätigtem Checkout-Commit; Zeitvergleich allein beweist keinen aktuellen Stand. Binärpublikation separat." +
+                      "Aktuell nur mit übereinstimmendem Commit im PPA-Quellpaket und bestätigten Binär-Builds. Datum allein beweist keinen aktuellen Stand." +
                       ("" if targets else " Kein konfiguriertes Daily-Ziel-PPA oder keine Ubuntu-Serie.") +
                       ("\n" + "\n".join(notes) if notes else ""),
                       repository_link=repository)

@@ -43,7 +43,7 @@ Quellstand [d0f89bd](https://github.com/hotzenplotz5/launchpad-desktop/commit/d0
 | --- | --- | --- |
 | Windows | [#54](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317924) | PASS |
 | Linux | [#35](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317947) | PASS |
-| Android | [#41](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897318096) | FAIL: ARM64-APK-Build; Host und x86_64 PASS, Emulator übersprungen |
+| Android | [#41](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897318096) | FAIL: Maven Central HTTP 429 bei ARM64-Gradle-Abhängigkeiten; Host und x86_64 PASS, Emulator übersprungen |
 
 Ein erfolgreicher CI-Lauf ersetzt keine Live-Abnahme. Auf dem realen Android-Gerät wurde mit Build #38 die Anmeldung bei Launchpad und GitHub sowie deren Erhalt nach Schließen und Wiederöffnen bestätigt; das anschließende In-App-Update auf #39 und der Erhalt der GitHub-Identität wurden ebenfalls bestätigt. Die vollständige Profil-/Einstellungsübernahme und die Live-Abnahme von 0.1.68 stehen noch aus.
 

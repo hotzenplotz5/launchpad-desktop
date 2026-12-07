@@ -1,10 +1,12 @@
 from threading import Event
+from io import BytesIO
+import tarfile
 from types import SimpleNamespace as NS
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from launchpad_desktop.launchpad import Cancelled, RecipeChanged
-from launchpad_desktop.publication_chain import publication_chain
+from launchpad_desktop.publication_chain import publication_chain, _archive_manifest, published_source_evidence
 
 BASE = "https://api.launchpad.net/devel/"
 
@@ -74,3 +76,32 @@ class PublicationChainTests(TestCase):
         with self.assertRaises(Cancelled):
             publication_chain("owner", self.target, "Binär-Builds", 0, self.cancel)
         self.session.assert_not_called()
+
+    def test_native_source_manifest_exact_root_commit(self):
+        url = "https://git.launchpad.net/~owner/project/+git/source"
+        sha = "a" * 40
+        payload = ("# git-build-recipe format 0.4 deb-version 1.2\n" + url + " git-commit:" + sha + "\n  nest packaging lp:other debian git-commit:" + "b"*40 + "\n").encode()
+        buf = BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as archive:
+            info = tarfile.TarInfo("source-1.2/debian/git-build-recipe.manifest")
+            info.size = len(payload)
+            archive.addfile(info, BytesIO(payload))
+        self.assertEqual(_archive_manifest(buf.getvalue(), {url}, self.cancel), sha)
+        self.assertEqual(_archive_manifest(buf.getvalue(), {"lp:wrong"}, self.cancel), "")
+
+    def test_exact_published_source_precedes_recipe_dates(self):
+        archive = NS(self_link=self.record.archive_link, getPublishedSources=Mock(return_value=[self.record]))
+        series = NS(self_link=self.record.distro_series_link)
+        head, old = "a"*40, "b"*40
+        with patch("launchpad_desktop.publication_chain._read_manifest", return_value=old):
+            evidence = published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel)
+        self.assertEqual((evidence.sha, evidence.version), (old, "1.2"))
+        self.record.getBuilds.assert_not_called()
+        with patch("launchpad_desktop.publication_chain._read_manifest", return_value=head):
+            self.assertEqual(published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel).state, "built")
+            self.record.getBuilds.return_value = [self.build, NS(buildstate="Failed to build")]
+            self.assertEqual(published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel).state, "failed")
+            self.record.getBuilds.return_value = []
+            self.assertEqual(published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel).state, "unknown")
+        with patch("launchpad_desktop.publication_chain._read_manifest", return_value=""):
+            self.assertEqual(published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel).sha, "")

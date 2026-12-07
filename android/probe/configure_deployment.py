@@ -38,6 +38,11 @@ def prepare_mobile_p4a(directory):
                  '        PythonUtil.unpackPyBundle(mActivity, getApplicationInfo().nativeLibraryDir + "/" + "libpybundle", app_root_file, false);',
                  '        LpdPayload.unpack(mActivity, app_root_file);\n'
                  '        setEnvironmentVariable("LPD_ANDROID_VERSION_CODE", Long.toString(LpdPayload.version(mActivity)));')
+    # Only the display resource changes: keep p4a name, distribution,
+    # application ID, APK filename and signer unchanged for existing updates.
+    strings = bootstraps / "qt/build/templates/strings.tmpl.xml"
+    replace_once(strings, '<string name="app_name">{{ args.name }}</string>',
+                 '<string name="app_name">Launchpad App</string>')
     manifest = bootstraps / "qt/build/templates/AndroidManifest.tmpl.xml"
     number = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
     if 0 < number < 2000000000 - 100000:

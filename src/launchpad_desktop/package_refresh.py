@@ -1,12 +1,14 @@
 """Shared, explicit GitHub-to-Launchpad package refresh."""
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+from collections import OrderedDict
+from threading import Lock
 import re
 import sqlite3
 from urllib.parse import quote
 
 from .git_discovery import _github_get, _repo_path
-from .launchpad import Cancelled, DetailPage, DetailRow, RecipeChanged, WriteUnconfirmed, _api_link, public_session
+from .launchpad import Cancelled, DetailPage, DetailRow, RecipeChanged, WriteUnconfirmed, _api_link, public_session, read_public_log
 from .operations import request_recipe_build
 from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
@@ -17,7 +19,7 @@ LABELS = {
     "import_available": "Aktualisierbar: Git-Import fehlt",
     "import_waiting": "Import angefordert / unbestätigt · erneut prüfen",
     "build_available": "Aktualisierbar: neuer Paketbau erforderlich",
-    "package_current": "Aktuell (Zeit-/Rezeptvergleich)",
+    "package_current": "Quellstand des Recipe-Builds aktuell",
     "building": "Build läuft / wartet",
     "import_current": "Import aktuell; Paketstand nicht nachgewiesen",
     "unknown": "Paketstand unbekannt",
@@ -49,6 +51,7 @@ class RefreshTarget:
     last_build_date: str = ""
     last_build_link: str = ""
     evidence: str = ""
+    built_sha: str = ""
 
     @property
     def target(self):
@@ -81,13 +84,7 @@ def recipe_branch(text, repo):
         return ""
     if any(line.split()[0] not in ("merge", "nest", "nest-part", "run") for line in lines[1:]):
         return ""
-    name = str(repo.unique_name).removeprefix("lp:")
-    aliases = {"lp:" + name, "https://git.launchpad.net/" + name,
-               "git://git.launchpad.net/" + name}
-    # Launchpad exposes its canonical default-repository shortcut and HTTPS URL.
-    aliases.update(value for value in (getattr(repo, "git_identity", ""),
-                                        getattr(repo, "git_https_url", "")) if value)
-    if fields[0] not in aliases:
+    if fields[0] not in _repo_aliases(repo):
         return ""
     path = fields[1] if len(fields) == 2 else str(repo.default_branch or "")
     if len(fields) == 1 and not path.startswith("refs/heads/"):
@@ -98,6 +95,82 @@ def recipe_branch(text, repo):
             or re.fullmatch(r"[0-9a-fA-F]{7,40}", branch)):
         return ""
     return branch
+
+
+def _repo_aliases(repo):
+    name = str(repo.unique_name).removeprefix("lp:")
+    aliases = {"lp:" + name, "https://git.launchpad.net/" + name,
+               "git://git.launchpad.net/" + name}
+    aliases.update(value for value in (getattr(repo, "git_identity", ""),
+                                        getattr(repo, "git_https_url", "")) if value)
+    return aliases
+
+
+def _checkout_prefix(log, aliases, branch):
+    """git-build-recipe logs its base retrieval and detached checkout.
+
+    Require the first retrieval (the recipe root) to identify this exact
+    repository and branch. Never read a subsequent packaging checkout.
+    A log with no unambiguous checkout is not proof of a current package.
+    """
+    retrieval = re.compile(r"(?:^|:\s*)Retrieving (?:revision '([^']+)' of )?'([^']+)' to put at '[^']+'\.\s*$")
+    checkout = re.compile(r"^HEAD is now at ([0-9a-fA-F]{7,40})(?:\s|$)")
+    selected = False
+    for line in log.splitlines():
+        match = retrieval.search(line.strip())
+        if match:
+            if selected:
+                return ""
+            revision, url = match.groups()
+            if url not in aliases or (revision and revision.removeprefix("refs/heads/") != branch):
+                return ""
+            selected = True
+        elif selected:
+            match = checkout.match(line.strip())
+            if match:
+                return match.group(1).lower()
+            if re.search(r"->\s+source-[^/]+/", line):
+                return ""
+    return ""
+
+
+# Completed build logs are immutable evidence. Keep only confirmed identities,
+# not whole logs, and reuse them when the same build is compared again.
+_built_cache = OrderedDict()
+_built_lock = Lock()
+
+
+def _last_built_sha(github, repo, branch, success, cancelled):
+    if success is None or not getattr(success, "build_log_url", None):
+        return "", "Kein Recipe-Build-Log verfügbar."
+    aliases = _repo_aliases(repo)
+    key = (github.casefold(), tuple(sorted(aliases)), branch, success.self_link, success.build_log_url)
+    with _built_lock:
+        cached = _built_cache.get(key)
+        if cached:
+            _built_cache.move_to_end(key)
+            return cached, ""
+    try:
+        log = read_public_log(success.build_log_url, cancelled)
+        prefix = _checkout_prefix(log.text, aliases, branch)
+        if not prefix:
+            return "", "Basis-Checkout im Recipe-Build-Log nicht eindeutig."
+        response, _ = _github_get(_repo_path(github) + "/commits/" + prefix, cancelled)
+        sha = _sha(response.get("sha"))
+        if not sha.startswith(prefix):
+            return "", "Checkout-Commit nicht eindeutig auf GitHub auflösbar."
+    except Cancelled:
+        raise
+    except Exception as exc:
+        _check(cancelled)
+        status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+        return "", "Build-Commit nicht lesbar: " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__)
+    with _built_lock:
+        _built_cache[key] = sha
+        _built_cache.move_to_end(key)
+        while len(_built_cache) > 128:
+            _built_cache.popitem(last=False)
+    return sha, ""
 
 
 def _utc(value):
@@ -111,8 +184,8 @@ def _utc(value):
 
 
 def _build_state(head, imported, comparison, stale, pending, last_failed,
-                 head_date, success, history_complete):
-    """Practical per-target freshness; timestamps are evidence, not built SHA."""
+                 head_date, success, history_complete, built_sha="", built_comparison=""):
+    """Exact checkout evidence takes priority; dates cannot prove equality."""
     if pending:
         return "building", "Launchpad meldet einen laufenden Auftrag."
     if not head or not imported:
@@ -126,6 +199,16 @@ def _build_state(head, imported, comparison, stale, pending, last_failed,
         if stale is True:
             return "build_available", "Launchpad meldet das Rezept als veraltet."
         return "unknown", "Letzter erfolgreicher Build außerhalb der gelesenen Historie."
+    if built_sha:
+        if built_sha == head:
+            if last_failed:
+                return "failed", "Letzter Recipe-Build fehlgeschlagen."
+            if stale is True:
+                return "build_available", "Launchpad meldet weitere Rezeptänderungen."
+            return "package_current", "GitHub-HEAD entspricht dem Basis-Checkout des letzten erfolgreichen Recipe-Builds."
+        if built_comparison == "ahead":
+            return "build_available", "GitHub enthält neuere Commits als der letzte erfolgreiche Recipe-Build."
+        return "diverged", "Gebauter Commit und GitHub-HEAD sind nicht eindeutig vorwärts vergleichbar."
     # Use dispatch/start, not finish: a commit made during a build need not
     # have been included. Date comparison is heuristic (e.g. delayed imports).
     start = _utc(getattr(success, "date_started", None) or getattr(success, "date_first_dispatched", None))
@@ -136,9 +219,7 @@ def _build_state(head, imported, comparison, stale, pending, last_failed,
         return "build_available", "Launchpad meldet das Rezept als veraltet."
     if last_failed:
         return "failed", "Letzter Recipe-Build fehlgeschlagen."
-    if commit and start and stale is False:
-        return "package_current", "Kein neuerer GitHub-Commit im Zeitvergleich; Import identisch, Rezept nicht veraltet. Kein exakter Build-SHA-Nachweis."
-    return "unknown", "Zeitvergleich oder Recipe-Status nicht verfügbar."
+    return "unknown", "Gebauter Commit nicht nachgewiesen; ein passendes Datum oder ein aktueller Import beweist keinen aktuellen Paketstand."
 
 
 def review_recipe(account, github, repository, recipe_link, cancelled):
@@ -197,13 +278,22 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
         success = next((b for b in latest if b.archive_link == archive
                         and b.distro_series_link == series_link and b.pocket == "Release"
                         and b.buildstate == "Successfully built"), None)
+        built_sha = built_comparison = log_note = ""
+        if not active and head and head == imported and success is not None:
+            built_sha, log_note = _last_built_sha(github, repo, branch, success, cancelled)
+            if built_sha and built_sha != head:
+                response, _ = _github_get(_repo_path(github) + "/compare/" + built_sha + "..." + head,
+                                          cancelled, {"per_page": 1})
+                built_comparison = response.get("status", "")
         state, evidence = _build_state(head, imported, comparison, recipe.is_stale, active,
-                                      failed, head_date, success, history_complete)
+                                      failed, head_date, success, history_complete, built_sha, built_comparison)
+        if log_note:
+            evidence += " " + log_note
         result.append(RefreshTarget(github, repository, recipe_link, recipe.name,
                                     recipe.recipe_text, entry.self_link, branch, head, imported,
                                     archive, series_link, state, head_date,
                                     str(getattr(success, "date_started", None) or getattr(success, "date_first_dispatched", None) or ""),
-                                    str(getattr(success, "self_link", "") or ""), evidence))
+                                    str(getattr(success, "self_link", "") or ""), evidence, built_sha))
     _check(cancelled)
     return tuple(result)
 
@@ -255,7 +345,7 @@ COMPARISON_LABELS = {
     "import_waiting": ("Check requested import", "Import erneut prüfen"),
     "building": ("Build running / queued", "Build läuft / wartet"),
     "failed": ("Build failed", "Build fehlgeschlagen"),
-    "package_current": ("Current (date comparison)", "Aktuell"),
+    "package_current": ("Source build current", "Aktuell"),
     "import_current": ("Import current; package unverified", "Import aktuell · Paket nicht bestätigt"),
     "unknown": ("Package status unknown", "Paketstand unbekannt"),
     "choose": ("Select recipe / target", "Rezept / Ziel auswählen"),
@@ -332,14 +422,14 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
             notes.append(t.target + ": " + t.evidence + (" · " + t.last_build_link if t.last_build_link else ""))
         observed.append(t)
     rows = tuple(RefreshRow((t.name, t.archive, t.series, t.branch,
-                             t.github_sha, t.imported_sha, t.head_date, t.last_build_date, LABELS[t.state]),
+                             t.github_sha, t.imported_sha, t.built_sha or "Nicht nachgewiesen", t.head_date, t.last_build_date, LABELS[t.state]),
                             recipe_link=t.recipe, repository_link=t.repository,
                             github_name=t.github, reviewed=t) for t in observed)
     return DetailPage(github + " · Paketstatus",
-                      ("Rezept", "Ziel-PPA", "Ubuntu-Serie", "Branch", "GitHub-HEAD", "Launchpad-Ref", "GitHub-Commitdatum", "Letzter erfolgreicher Build (Start)", "Status"),
+                      ("Rezept", "Ziel-PPA", "Ubuntu-Serie", "Branch", "GitHub-HEAD", "Launchpad-Ref", "Gebauter Commit", "GitHub-Commitdatum", "Letzter erfolgreicher Build (Start)", "Status"),
                       rows, 0, False,
                       "Vergleich des GitHub-Quellstands mit dem letzten erfolgreichen Recipe-Build je Ziel. "
-                      "Zeit-/Rezeptvergleich ist kein exakter Nachweis des gebauten Commits." +
+                      "Aktuell nur mit bestätigtem Checkout-Commit; Zeitvergleich allein beweist keinen aktuellen Stand. Binärpublikation separat." +
                       ("" if targets else " Kein konfiguriertes Daily-Ziel-PPA oder keine Ubuntu-Serie.") +
                       ("\n" + "\n".join(notes) if notes else ""),
                       repository_link=repository)

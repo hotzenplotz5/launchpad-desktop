@@ -203,6 +203,15 @@ ApplicationWindow {
     property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
     function backRemote() { root.remoteSearch = ""; if (!remote.back()) page = remoteReturnPage; else resetScroll() }
+    function followResult(index, action, revision) {
+        // follow() clears the current page synchronously. A virtualized
+        // delegate may be destroyed before it returns; keep navigation and
+        // subsequent search/scroll updates in this persistent window scope.
+        if (remote.follow(index, action, revision)) {
+            remoteSearch = ""
+            Qt.callLater(resetScroll)
+        }
+    }
     function actionTitle(action) {
         const labels = {
             inspect_project: tr("Inspect project chain", "Projektkette prüfen"),
@@ -1260,12 +1269,8 @@ ApplicationWindow {
                             text: root.actionTitle(modelData)
                             primaryAction: modelData === "dashboard" || modelData === "log"
                             enabled: !remote.busy
-                            onClicked: {
-                                if (remote.follow(resultCard.modelData.index, modelData,
-                                                  resultCard.modelData.revision)) {
-                                    root.remoteSearch = ""; Qt.callLater(root.resetScroll)
-                                }
-                            }
+                            onClicked: root.followResult(resultCard.modelData.index, modelData,
+                                                         resultCard.modelData.revision)
                         }
                     }
                     Repeater {

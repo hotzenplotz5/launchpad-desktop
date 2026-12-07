@@ -31,6 +31,7 @@ class MobileQmlRedesignTests(unittest.TestCase):
         result = subprocess.run([sys.executable, __file__, "--scenario"],
                                 env=env, capture_output=True, text=True, timeout=40)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("ReferenceError: root is not defined", result.stderr)
 
 
 def scenario():
@@ -144,6 +145,9 @@ def scenario():
             assert action.isVisible() and action.isEnabled()
             wait(lambda: action.width() > 0)
             assert QMetaObject.invokeMethod(action, "clicked", Qt.ConnectionType.DirectConnection)
+            # Navigation synchronously invalidates the filtered row delegate.
+            # Its post-navigation state must be owned by the persistent window.
+            assert root.property("remoteSearch") == ""
             wait(lambda: remote.loaded and not remote.busy and bool(remote.dashboardMetrics))
             assert [v["value"] for v in remote.dashboardMetrics] == ["12", "3", "2", "7", "—"]
             assert remote.dashboardObservedAt == metrics.observed_at

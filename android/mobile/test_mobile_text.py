@@ -1,5 +1,5 @@
 from unittest import TestCase
-from mobile_text import title_text, summary_text, row_text, command_text
+from mobile_text import title_text, summary_text, row_text, command_text, choice_text, account_error_text, error_text, copy_text
 
 
 class MobileTextTests(TestCase):
@@ -25,3 +25,18 @@ class MobileTextTests(TestCase):
         self.assertIn("RecipeChanged", command_text("RecipeChanged", True))
         self.assertIn("not yet confirmed", command_text(
             "Workflow-Start angenommen (HTTP 204). Run-Liste aktualisieren; Ausführung noch nicht bestätigt.", False))
+
+
+    def test_choice_values_and_diagnostics(self):
+        self.assertEqual(choice_text("No target / Kein Ziel", True), "Kein Ziel")
+        self.assertEqual(choice_text("arm64 (restricted / eingeschränkt)", False), "arm64 (restricted)")
+        self.assertEqual(choice_text("noble", True), "noble")
+        self.assertIn("Zugriff verweigert", error_text("HTTP 403", True))
+        self.assertIn("GitHub: Anmeldung ungültig", account_error_text("github: HTTP 401", True).replace("HTTP 401 — ", ""))
+        self.assertEqual(error_text("UnknownProviderError", True), "UnknownProviderError")
+
+    def test_copy_state_translates_without_changing_package_identity(self):
+        value = "test 1.0 · source_published · target/noble · expected / erwartet: 2 · missing / fehlend: 1"
+        self.assertEqual(copy_text(value, True), "test 1.0 · Quelle veröffentlicht · target/noble · erwartet: 2 · fehlend: 1")
+        self.assertEqual(copy_text(value, False), "test 1.0 · Source published · target/noble · expected: 2 · missing: 1")
+        self.assertEqual(row_text("recipe_details", "Recipe", "Value", "True", True), "True")

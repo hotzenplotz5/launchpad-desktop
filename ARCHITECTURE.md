@@ -903,3 +903,5 @@ Android background monitoring: explicit opt-in schedules one periodic network-co
 Mobile list presentation: one ListView viewport, inline header for existing page forms/log viewer and footer for server paging. Only filtered remote result rows are virtualized/reused; original DTO row index/revision remains the action identity. No nested result scroll, new remote requests or change to server pagination.
 
 Mobile generated text localization stays at the presentation boundary. mobile_text handles known app-generated titles, summaries, project evidence and command messages in view-specific contexts. Provider descriptions, identifiers, logs and recipe text are not translated; command and request identity remains raw. Unknown text is retained instead of inventing a translation.
+
+Mobile form choice and diagnostic localization remains presentation-only: choice labels may change while their submitted values stay canonical, and HTTP codes/exception identifiers remain visible. Explicit dialog labels follow the selected app language; Android-native file and installation dialogs follow OS language.

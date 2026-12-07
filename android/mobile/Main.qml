@@ -574,7 +574,7 @@ ApplicationWindow {
                     }
                     Label {
                         visible: mobileAuth.error !== ""
-                        text: root.tr("Account operation: ", "Kontovorgang: ") + mobileAuth.error
+                        text: root.tr("Account operation: ", "Kontovorgang: ") + remote.displayAccountError(mobileAuth.error, root.german)
                         color: root.dangerColor
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
@@ -621,7 +621,7 @@ ApplicationWindow {
                                 case "permission": return root.tr("Android requires permission to install apps from this source.", "Android verlangt die Erlaubnis zur Installation aus dieser Quelle.")
                                 case "installer-requested": return root.tr("Installer requested. Confirm in Android.", "Installer angefordert. In Android bestätigen.")
                                 case "cancelled": return root.tr("Cancelled", "Abgebrochen")
-                                case "error": return root.tr("Update operation failed: ", "Updatevorgang fehlgeschlagen: ") + mobileUpdates.error
+                                case "error": return root.tr("Update operation failed: ", "Updatevorgang fehlgeschlagen: ") + remote.displayError(mobileUpdates.error, root.german)
                                 default: return ""
                                 }
                             }
@@ -1015,7 +1015,7 @@ ApplicationWindow {
                     }
                     Label {
                         visible: remote.error !== ""
-                        text: root.tr("Read failed: ", "Abruf fehlgeschlagen: ") + remote.error
+                        text: root.tr("Read failed: ", "Abruf fehlgeschlagen: ") + remote.displayError(remote.error, root.german)
                         color: root.dangerColor
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
@@ -1180,7 +1180,7 @@ ApplicationWindow {
                                 case "cancelled": return root.tr("Export cancelled", "Export abgebrochen")
                                 case "document-error": return root.tr("Could not save complete document. Check the selected file.",
                                     "Dokument konnte nicht vollständig gespeichert werden. Zieldatei prüfen.")
-                                case "failed": return root.tr("Export failed", "Export fehlgeschlagen") + ": " + remote.exportDetail
+                                case "failed": return root.tr("Export failed", "Export fehlgeschlagen") + ": " + remote.displayError(remote.exportDetail, root.german)
                                 default: return ""
                                 }
                             }
@@ -1365,6 +1365,8 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(root.width - 32, 500)
         standardButtons: Dialog.Cancel
+        Component.onCompleted: standardButton(Dialog.Cancel).text = root.tr("Cancel", "Abbrechen")
+        onAboutToShow: standardButton(Dialog.Cancel).text = root.tr("Cancel", "Abbrechen")
         property int openedRevision: -1
         property var choices: []
         property var selected: []
@@ -1433,6 +1435,8 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(root.width - 32, 500)
         standardButtons: Dialog.Cancel
+        Component.onCompleted: standardButton(Dialog.Cancel).text = root.tr("Cancel", "Abbrechen")
+        onAboutToShow: standardButton(Dialog.Cancel).text = root.tr("Cancel", "Abbrechen")
         property int openedRevision: -1
         onOpened: {
             openedRevision = remote.revision
@@ -1500,6 +1504,8 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(root.width - 32, 500)
         standardButtons: Dialog.Cancel
+        Component.onCompleted: standardButton(Dialog.Cancel).text = root.tr("Cancel", "Abbrechen")
+        onAboutToShow: standardButton(Dialog.Cancel).text = root.tr("Cancel", "Abbrechen")
         onOpened: {
             workflowRef.text = ""
             workflowInputs.text = ""
@@ -1667,7 +1673,7 @@ ApplicationWindow {
                             ComboBox {
                                 visible: formItem.spec.kind === "select"
                                 Layout.fillWidth: true
-                                model: formItem.spec.choices
+                                model: formItem.spec.choices.map(c => ({value: c.value, label: remote.displayChoice(c.label, root.german)}))
                                 textRole: "label"
                                 valueRole: "value"
                                 currentIndex: formItem.spec.choices.findIndex(x => x.value === formItem.spec.value)
@@ -1678,7 +1684,7 @@ ApplicationWindow {
                                 delegate: CheckBox {
                                     required property var modelData
                                     Layout.fillWidth: true
-                                    text: modelData.label
+                                    text: remote.displayChoice(modelData.label, root.german)
                                     checked: (formItem.spec.value || []).includes(modelData.value)
                                     onToggled: {
                                         let selected = (commandDialog.formValues[formItem.spec.key] || []).slice()
@@ -1736,6 +1742,10 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(root.width - 32, 500)
         standardButtons: Dialog.Yes | Dialog.No
+        onAboutToShow: {
+            standardButton(Dialog.Yes).text = root.tr("Yes", "Ja")
+            standardButton(Dialog.No).text = root.tr("No", "Nein")
+        }
         contentItem: Label {
             text: finalDelete.fullName + "\n" + root.tr("Actually delete this repository now?", "Dieses Repository jetzt tatsächlich löschen?")
             textFormat: Text.PlainText
@@ -1756,6 +1766,8 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(root.width - 32, 500)
         standardButtons: Dialog.Cancel
+        Component.onCompleted: standardButton(Dialog.Cancel).text = root.tr("Cancel", "Abbrechen")
+        onAboutToShow: standardButton(Dialog.Cancel).text = root.tr("Cancel", "Abbrechen")
         onOpened: {
             targetAccount = workspace.account
             const p = editingId ? workspace.selectedProject : {}
@@ -1798,19 +1810,19 @@ ApplicationWindow {
                 id: repos
                 Layout.fillWidth: true
                 Layout.preferredHeight: 64
-                placeholderText: "GitHub: owner/repo"
+                placeholderText: root.tr("GitHub: owner/repo", "GitHub: eigentümer/repo")
             }
             TextArea {
                 id: lpProjects
                 Layout.fillWidth: true
                 Layout.preferredHeight: 64
-                placeholderText: "Launchpad: project-name"
+                placeholderText: root.tr("Launchpad: project-name", "Launchpad: projektname")
             }
             TextArea {
                 id: ppas
                 Layout.fillWidth: true
                 Layout.preferredHeight: 64
-                placeholderText: "PPA: owner/ppa"
+                placeholderText: root.tr("PPA: owner/ppa", "PPA: eigentümer/ppa")
             }
             Label {
                 visible: workspace.error !== ""
@@ -1858,6 +1870,10 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(root.width - 32, 500)
         standardButtons: Dialog.Yes | Dialog.No
+        onAboutToShow: {
+            standardButton(Dialog.Yes).text = root.tr("Yes", "Ja")
+            standardButton(Dialog.No).text = root.tr("No", "Nein")
+        }
         contentItem: Label {
             text: removeDialog.targetName + "\n" +
                   root.tr("Only the local bookmark is removed. No remote resource is deleted.",

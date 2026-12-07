@@ -31,7 +31,7 @@ from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
-from mobile_text import exact_text, title_text, summary_text, row_text, command_text
+from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
 
 
 @dataclass(frozen=True)
@@ -125,6 +125,8 @@ _LABEL_PAIRS = (
     ("Source", "Quelle"),
     ("Review", "Prüfung"),
     ("Last success", "Letzter Erfolg"),
+    ("Build", "Build"), ("Log", "Log"), ("Web", "Web"),
+    ("Branch", "Branch"), ("Daily", "Daily"), ("Runner", "Runner"),
     ("Build recipe", "Build-Rezept"), ("Daily builds", "Daily-Builds"),
     ("Ubuntu series", "Ubuntu-Serien"), ("Launchpad base repository", "Launchpad-Basisrepository"),
     ("Launchpad target (project / package / person)", "Launchpad-Ziel (Projekt / Paket / Person)"),
@@ -695,6 +697,18 @@ class RemoteViews(QObject):
     @Slot(str, bool, result=str)
     def displayMessage(self, value, german):
         return command_text(value, german)
+
+    @Slot(str, bool, result=str)
+    def displayChoice(self, value, german):
+        return choice_text(value, german)
+
+    @Slot(str, bool, result=str)
+    def displayError(self, value, german):
+        return error_text(value, german)
+
+    @Slot(str, bool, result=str)
+    def displayAccountError(self, value, german):
+        return account_error_text(value, german)
 
     @Slot(str, str, str, bool, result=str)
     def displayRowValue(self, heading, label, value, german):

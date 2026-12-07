@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
 from launchpad_desktop.launchpad import Cancelled
-from launchpad_desktop.repository_links import repository_recipes
+from launchpad_desktop.repository_links import repository_recipes, account_recipe_matches, _recipe_index
 
 BASE = "https://api.launchpad.net/devel/"
 
@@ -103,3 +103,48 @@ class RepositoryLinksTests(TestCase):
         page = repository_recipes(("", "owner/source"), 0, self.cancel, "owner")
         self.assertIn("HTTP 503", page.summary)
         self.assertFalse(page.repository_link)
+
+    def test_account_inventory_resolves_different_recipe_and_repo_names(self):
+        _recipe_index.clear()
+        self.addCleanup(_recipe_index.clear)
+        self.recipe.owner_link = BASE + "~owner"
+        duplicate = NS(**vars(self.recipe))
+        duplicate.self_link = BASE + "recipe2"
+        duplicate.name = "source-noble-packaging"
+        self.lp.people = {"owner": NS(self_link=self.recipe.owner_link, recipes=[self.recipe, duplicate])}
+        rows, complete, note = account_recipe_matches("owner", "owner/source", self.cancel)
+        self.assertTrue(complete)
+        self.assertEqual([r.cells[0] for r in rows], ["different-name", "source-noble-packaging"])
+        self.assertEqual({r.repository_link for r in rows}, {self.repo.self_link})
+        self.assertEqual(self.lp.load.call_count, 2)
+        self.assertEqual(account_recipe_matches("owner", "owner/source", self.cancel)[0], rows)
+        self.assertEqual(self.lp.load.call_count, 2)
+
+    def test_account_inventory_does_not_confirm_wrong_import_or_owner(self):
+        _recipe_index.clear()
+        self.addCleanup(_recipe_index.clear)
+        self.recipe.owner_link = BASE + "~owner"
+        self.lp.people = {"owner": NS(self_link=self.recipe.owner_link, recipes=[self.recipe])}
+        self.entry.url = "https://github.com/elsewhere/source"
+        rows, complete, _ = account_recipe_matches("owner", "owner/source", self.cancel)
+        self.assertTrue(complete)
+        self.assertEqual(rows, ())
+        _recipe_index.clear()
+        self.entry.url = "https://github.com/owner/source"
+        self.entry.git_repository_link = BASE + "other"
+        rows, complete, note = account_recipe_matches("owner", "owner/source", self.cancel)
+        self.assertFalse(complete)
+        self.assertEqual(rows, ())
+        self.assertIn("Teilprüfung", note)
+
+    def test_account_inventory_continues_across_recipe_pages(self):
+        _recipe_index.clear()
+        self.addCleanup(_recipe_index.clear)
+        self.recipe.owner_link = BASE + "~owner"
+        fillers = [NS(owner_link=self.recipe.owner_link, self_link=BASE+str(i),
+                      base_git_repository_link=None) for i in range(50)]
+        self.lp.people = {"owner": NS(self_link=self.recipe.owner_link, recipes=fillers+[self.recipe])}
+        rows, complete, _ = account_recipe_matches("owner", "owner/source", self.cancel)
+        self.assertTrue(complete)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].recipe_link, self.recipe.self_link)

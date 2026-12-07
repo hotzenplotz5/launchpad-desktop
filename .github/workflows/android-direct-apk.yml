@@ -1,0 +1,104 @@
+name: Android direct APK download
+
+# Separate distribution convenience workflow: no rebuild, no release, no
+# additional dependency or gate for the existing mobile workflow/updater.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-direct-apk.yml']
+  workflow_run:
+    workflows: ['Mobile workspace and Android APK']
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Successful mobile workflow run ID'
+        required: true
+        default: '47876002888'
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  direct-apk:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Select existing successful mobile ARM64 artifact
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run || '47876002888' }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN")"
+          jq -e --arg id "$SOURCE_RUN" '
+            (.id|tostring) == $id and .workflow_id == 443058416 and
+            .head_branch == "main" and .status == "completed" and .conclusion == "success"
+          ' <<< "$run" >/dev/null
+          head="$(jq -er '.head_sha | select(test("^[a-f0-9]{40}$"))' <<< "$run")"
+          number="$(jq -er '.run_number | select(type == "number" and . > 0 and . < 1999900000)' <<< "$run")"
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100")"
+          name="launchpad-mobile-arm64-v8a-$head"
+          matches="$(jq -c --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)]' <<< "$artifacts")"
+          if [[ "$(jq length <<< "$matches")" == 0 ]]; then
+            echo "No live ARM64 artifact in this run (for example host-only); nothing to publish."
+            exit 0
+          fi
+          aid="$(jq -er 'select(length == 1) | .[0] | select(.digest | test("^sha256:[a-f0-9]{64}$")) | .id' <<< "$matches")"
+          printf 'artifact=%s\nrun=%s\nhead=%s\nnumber=%s\n' "$aid" "$SOURCE_RUN" "$head" "$number" >> "$GITHUB_OUTPUT"
+      - name: Download original APK artifact with digest verification
+        if: steps.source.outputs.artifact != ''
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.source.outputs.artifact }}
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: ${{ runner.temp }}/direct-apk
+          digest-mismatch: error
+      - uses: android-actions/setup-android@v4
+        if: steps.source.outputs.artifact != ''
+        with:
+          packages: 'build-tools;36.0.0'
+      - name: Verify unchanged signed test APK
+        id: verify
+        if: steps.source.outputs.artifact != ''
+        env:
+          SOURCE_HEAD: ${{ steps.source.outputs.head }}
+          SOURCE_NUMBER: ${{ steps.source.outputs.number }}
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/direct-apk/LaunchpadMobile-0.1-arm64-v8a-$SOURCE_HEAD-signed-test.apk"
+          test -f "$apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          signer="$("$tools/apksigner" verify --print-certs "$apk")"
+          echo "$signer"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: ead5f45d362dce9c8cce78f1ab617aa0930b076b73b7eac78a4ebadd291ac767' <<< "$signer"
+          expected="$((100000 + SOURCE_NUMBER))"
+          badging="$("$tools/aapt" dump badging "$apk")"
+          grep -F "package: name='org.launchpadmobile.launchpadmobile' versionCode='$expected'" <<< "$badging"
+          grep -F "native-code: 'arm64-v8a'" <<< "$badging"
+          sha256sum "$apk"
+          printf 'apk=%s\n' "$apk" >> "$GITHUB_OUTPUT"
+      - name: Upload single APK without ZIP
+        id: direct
+        if: steps.verify.outputs.apk != ''
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.verify.outputs.apk }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Write direct download link
+        if: steps.direct.outputs.artifact-url != ''
+        env:
+          APK_URL: ${{ steps.direct.outputs.artifact-url }}
+          SOURCE_NUMBER: ${{ steps.source.outputs.number }}
+        run: |
+          printf 'Android ARM64 build #%s: [Download signed APK directly (no ZIP)](%s)\n' "$SOURCE_NUMBER" "$APK_URL" >> "$GITHUB_STEP_SUMMARY"

@@ -100,20 +100,6 @@ def recipe_branch(text, repo):
     return branch
 
 
-def _state(head, imported, comparison, stale, pending, last_failed):
-    if pending:
-        return "building"
-    if not head or not imported:
-        return "unknown"
-    if head != imported:
-        return "import_available" if comparison == "ahead" else "diverged"
-    if stale is True:
-        return "build_available"
-    if last_failed:
-        return "failed"
-    return "import_current" if stale is False else "unknown"
-
-
 def _utc(value):
     if not value:
         return None
@@ -343,12 +329,12 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
             notes.append(t.target + ": lokaler Importbeleg " + receipt["outcome"] + " · " + receipt["checked_at"] +
                          ". Erneut vergleichen; bei Bedarf Import separat in der Importverwaltung anfordern.")
         if t.evidence:
-            notes.append(t.target + ": " + t.evidence)
+            notes.append(t.target + ": " + t.evidence + (" · " + t.last_build_link if t.last_build_link else ""))
         observed.append(t)
     rows = tuple(RefreshRow((t.name, t.archive, t.series, t.branch,
                              t.github_sha, t.imported_sha, t.head_date, t.last_build_date, LABELS[t.state]),
                             recipe_link=t.recipe, repository_link=t.repository,
-                            github_name=t.github, build_link=t.last_build_link, reviewed=t) for t in observed)
+                            github_name=t.github, reviewed=t) for t in observed)
     return DetailPage(github + " · Paketstatus",
                       ("Rezept", "Ziel-PPA", "Ubuntu-Serie", "Branch", "GitHub-HEAD", "Launchpad-Ref", "GitHub-Commitdatum", "Letzter erfolgreicher Build (Start)", "Status"),
                       rows, 0, False,

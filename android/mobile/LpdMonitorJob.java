@@ -55,6 +55,9 @@ public final class LpdMonitorJob extends JobService {
             } catch (Throwable problem) {
                 Log.w("LPDMonitor", "LPD_AND_MONITOR_BOOT_FAILED " + problem.getClass().getSimpleName());
                 finish();
+                // This is the dedicated job process only. Do not retain a
+                // dead interpreter/JobService after bootstrap failure.
+                android.os.Process.killProcess(android.os.Process.myPid());
             }
         }, "lpd-monitor").start();
         return true;

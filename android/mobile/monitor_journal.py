@@ -117,7 +117,7 @@ class MonitorJournal:
                 failure += notice.failed
             doc["succeeded"] += success
             doc["failed"] += failure
-            return *self._totals(doc), success, failure
+            return (*self._totals(doc), success, failure)
 
     def acknowledge(self, generation):
         with self._transaction(write=True) as doc:

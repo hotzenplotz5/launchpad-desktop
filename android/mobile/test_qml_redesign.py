@@ -59,7 +59,8 @@ def scenario():
         requests.append(request)
         if request.view == "archives":
             return DetailPage("Test archives", ("PPA", "Name"),
-                              (DetailRow(("test-ppa", "Test archive")),), 0, False)
+                              (DetailRow(("test-ppa", "Test archive")),) + tuple(
+                                  DetailRow((f"archive-{i}", "Other archive")) for i in range(49)), 0, False)
         if request.view == "dashboard":
             assert request.value == "example/test-ppa"
             return DetailPage("Test builds", ("Package", "Build-Status"),
@@ -135,6 +136,9 @@ def scenario():
             root.setProperty("remoteReturnPage", 4)
             root.setProperty("page", 2)
             wait(lambda: remote.loaded and not remote.busy)
+            wait(lambda: item("mobileScroll").property("count") == 50)
+            root.setProperty("remoteSearch", "test-ppa")
+            wait(lambda: item("mobileScroll").property("count") == 1)
             wait(lambda: item("readAction_dashboard_0") is not None)
             action = item("readAction_dashboard_0")
             assert action.isVisible() and action.isEnabled()
@@ -153,6 +157,7 @@ def scenario():
             assert remote.back()
             wait(lambda: remote.loaded and not remote.busy)
             assert remote.dashboardMetrics == []
+            wait(lambda: item("mobileScroll").property("count") == 50)
             assert [r.view for r in requests] == ["archives", "dashboard", "archives"]
             root.close()
         finally:

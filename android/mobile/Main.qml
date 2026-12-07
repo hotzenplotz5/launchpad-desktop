@@ -192,16 +192,17 @@ ApplicationWindow {
         }
         return labels[key] || key
     }
+    property string remoteSearch: ""
+    property string logFeedbackText: ""
     function resetScroll() {
-        if (mainScroll.contentItem)
-            mainScroll.contentItem.contentY = mainScroll.contentItem.originY
+        mainScroll.positionViewAtBeginning()
     }
     onPageChanged: Qt.callLater(root.resetScroll)
     property bool pullArmed: false
     property int page: 0
     property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
-    function backRemote() { search.text = ""; if (!remote.back()) page = remoteReturnPage; else resetScroll() }
+    function backRemote() { root.remoteSearch = ""; if (!remote.back()) page = remoteReturnPage; else resetScroll() }
     function actionTitle(action) {
         const labels = {
             inspect_project: tr("Inspect project chain", "Projektkette prüfen"),
@@ -241,7 +242,7 @@ ApplicationWindow {
         return labels[action] || action
     }
     function openResource(kind, value, view) {
-        if (remote.open(kind, value, view)) { search.text = ""; remoteReturnPage = 1; page = 2 }
+        if (remote.open(kind, value, view)) { root.remoteSearch = ""; remoteReturnPage = 1; page = 2 }
     }
     Connections {
         target: workspace
@@ -312,31 +313,38 @@ ApplicationWindow {
             }
         }
 
-        ScrollView {
+        // A single scrolling viewport for every page. Only the result cards
+        // are list delegates; the form/header and log viewer remain ordinary items.
+        ListView {
             id: mainScroll
             objectName: "mobileScroll"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
-            contentWidth: availableWidth
             clip: true
-            Component.onCompleted: contentItem.boundsBehavior = Flickable.DragOverBounds
-            Connections {
-                target: mainScroll.contentItem
-                function onVerticalOvershootChanged() {
-                    if (target.dragging && root.page === 2)
-                        root.pullArmed = target.verticalOvershoot < -72
-                }
-                function onDraggingChanged() {
-                    if (!target.dragging) {
-                        if (root.pullArmed && root.page === 2 && !remote.busy && !remote.commandBusy)
-                            remote.refresh()
-                        root.pullArmed = false
-                    }
+            spacing: 6
+            reuseItems: true
+            cacheBuffer: 400
+            boundsBehavior: Flickable.DragOverBounds
+            flickableDirection: Flickable.VerticalFlick
+            ScrollBar.vertical: ScrollBar {}
+            model: root.page === 2 && !remote.isLog
+                ? remote.rows.filter(r => JSON.stringify(r).toLowerCase().includes(root.remoteSearch.toLowerCase()))
+                : []
+            onVerticalOvershootChanged: {
+                if (dragging && root.page === 2)
+                    root.pullArmed = verticalOvershoot < -72
+            }
+            onDraggingChanged: {
+                if (!dragging) {
+                    if (root.pullArmed && root.page === 2 && !remote.busy && !remote.commandBusy)
+                        remote.refresh()
+                    root.pullArmed = false
                 }
             }
-            ColumnLayout {
-                width: parent.width
+            header: ColumnLayout {
+                width: mainScroll.width
+                height: implicitHeight
                 spacing: 4
 
                 ColumnLayout {
@@ -447,7 +455,7 @@ ApplicationWindow {
                             enabled: workspace.account !== ""
                             onClicked: {
                                 if (remote.openAccount(modelData.view)) {
-                                    search.text = ""; root.remoteReturnPage = 4; root.page = 2
+                                    root.remoteSearch = ""; root.remoteReturnPage = 4; root.page = 2
                                 }
                             }
                         }
@@ -523,7 +531,7 @@ ApplicationWindow {
                             ActionButton {
                                 visible: mobileAuth.githubAccount !== ""
                                 text: root.tr("My accessible repositories", "Meine freigegebenen Repositories")
-                                onClicked: { if (remote.openMyRepositories()) { search.text = ""; root.remoteReturnPage = 3; root.page = 2 } }
+                                onClicked: { if (remote.openMyRepositories()) { root.remoteSearch = ""; root.remoteReturnPage = 3; root.page = 2 } }
                             }
                             ActionButton {
                                 visible: mobileAuth.githubStoredAccount !== ""
@@ -710,7 +718,7 @@ ApplicationWindow {
                                     enabled: workspace.account !== ""
                                     onClicked: {
                                         if (remote.openAccount("archives")) {
-                                            search.text = ""; root.remoteReturnPage = 0; root.page = 2
+                                            root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
                                         }
                                     }
                                 }
@@ -1050,7 +1058,7 @@ ApplicationWindow {
                         text: root.actionTitle("copy_batch")
                         onClicked: {
                             if (remote.openBatch()) {
-                                search.clear()
+                                root.remoteSearch = ""
                                 Qt.callLater(root.resetScroll)
                             }
                         }
@@ -1075,110 +1083,20 @@ ApplicationWindow {
                     }
                     TextField {
                         id: search
+                        objectName: "localPageFilter"
                         visible: !remote.isLog
                         Layout.fillWidth: true
+                        text: root.remoteSearch
+                        onTextEdited: root.remoteSearch = text
                         placeholderText: root.tr("Filter this page", "Diese Seite filtern")
                     }
                     Label {
-                        visible: !remote.isLog && remote.loaded && remote.rows.length === 0
-                        text: root.tr("No entries on this page.", "Keine Einträge auf dieser Seite.")
+                        visible: !remote.isLog && remote.loaded && mainScroll.count === 0
+                        text: remote.rows.length === 0
+                              ? root.tr("No entries on this page.", "Keine Einträge auf dieser Seite.")
+                              : root.tr("No matching entries.", "Keine passenden Einträge.")
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                    }
-                    Repeater {
-                        model: remote.rows
-                        delegate: Panel {
-                            id: resultCard
-                            objectName: "resultCard_" + modelData.index
-                            required property var modelData
-                            Layout.fillWidth: true
-                            visible: JSON.stringify(modelData).toLowerCase().includes(search.text.toLowerCase())
-                            contentItem: ColumnLayout {
-                                spacing: 5
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: modelData.headingIsLabel ? remote.displayLabel(modelData.heading, root.german) : modelData.heading
-                                    color: root.ink
-                                    font.pixelSize: 16
-                                    textFormat: Text.PlainText
-                                    font.weight: Font.DemiBold
-                                    wrapMode: Text.Wrap
-                                }
-                                Repeater {
-                                    model: resultCard.modelData.fields
-                                    delegate: Label {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        text: remote.displayLabel(modelData.label, root.german) + ": " +
-                                              remote.displayState(resultCard.modelData.headingIsLabel && modelData.label === "Value"
-                                                  ? resultCard.modelData.heading : modelData.label, modelData.value, root.german)
-                                        color: root.fieldColor(modelData.label, modelData.value)
-                                        font.pixelSize: 13
-                                        font.weight: color === root.muted ? Font.Normal : Font.DemiBold
-                                        textFormat: Text.PlainText
-                                        wrapMode: Text.WrapAnywhere
-                                    }
-                                }
-                                Repeater {
-                                    model: resultCard.modelData.steps
-                                    delegate: Label {
-                                        required property string modelData
-                                        Layout.fillWidth: true
-                                        text: modelData
-                                        textFormat: Text.PlainText
-                                        wrapMode: Text.WrapAnywhere
-                                    }
-                                }
-                                GridLayout {
-                                    visible: resultCard.modelData.actions.length > 0 || resultCard.modelData.writeActions.length > 0
-                                    Layout.fillWidth: true
-                                    columns: root.width >= 650 ? 3 : 2
-                                    columnSpacing: 6
-                                    rowSpacing: 6
-                                Repeater {
-                                    model: resultCard.modelData.actions
-                                    delegate: ActionButton {
-                                        required property string modelData
-                                        objectName: "readAction_" + modelData + "_" + resultCard.modelData.index
-                                        Layout.preferredWidth: 1
-                                        text: root.actionTitle(modelData)
-                                        primaryAction: modelData === "dashboard" || modelData === "log"
-                                        enabled: !remote.busy
-                                        onClicked: {
-                                            if (remote.follow(resultCard.modelData.index, modelData,
-                                                              resultCard.modelData.revision)) {
-                                                search.text = ""; Qt.callLater(root.resetScroll)
-                                            }
-                                        }
-                                    }
-                                }
-                                Repeater {
-                                    model: resultCard.modelData.writeActions
-                                    delegate: ActionButton {
-                                        required property string modelData
-                                        Layout.fillWidth: true
-                                        Layout.preferredWidth: 1
-                                        text: root.actionTitle(modelData)
-                                        destructive: ["delete_repo", "remove_source", "cancel_build", "cancel_run", "remove_dependency"].includes(modelData)
-                                        enabled: !remote.busy && !remote.commandBusy
-                                        onClicked: {
-                                            const target = remote.commandTarget(resultCard.modelData.index, modelData,
-                                                                                resultCard.modelData.revision)
-                                            if (target !== "") {
-                                                commandDialog.rowIndex = resultCard.modelData.index
-                                                commandDialog.revision = resultCard.modelData.revision
-                                                commandDialog.action = modelData
-                                                commandDialog.targetText = target
-                                                commandDialog.initialDescription = modelData === "edit_description" && resultCard.modelData.fields.length
-                                                    ? resultCard.modelData.fields[0].value : ""
-                                                commandDialog.open()
-                                            }
-                                        }
-                                    }
-                                }
-                                }
-                            }
-                        }
                     }
                     Label {
                         visible: remote.isLog && remote.logTruncated
@@ -1193,7 +1111,7 @@ ApplicationWindow {
                         property int shownRevision: remote.revision
                         onShownRevisionChanged: {
                             logSearch.clear()
-                            logFeedback.text = ""
+                            root.logFeedbackText = ""
                         }
                         function findNext() {
                             const needle = logSearch.text
@@ -1202,17 +1120,16 @@ ApplicationWindow {
                             let at = haystack.indexOf(needle, logEditor.selectionEnd)
                             if (at < 0) at = haystack.indexOf(needle)
                             if (at < 0) {
-                                logFeedback.text = root.tr("No match in preview", "Kein Treffer in der Vorschau")
+                                root.logFeedbackText = root.tr("No match in preview", "Kein Treffer in der Vorschau")
                                 return
                             }
                             logEditor.forceActiveFocus()
                             logEditor.select(at, at + needle.length)
-                            logFeedback.text = root.tr("Match found", "Treffer gefunden")
+                            root.logFeedbackText = root.tr("Match found", "Treffer gefunden")
                             Qt.callLater(function() {
-                                const flick = mainScroll.contentItem
-                                const target = logEditor.mapToItem(flick.contentItem, 0, logEditor.cursorRectangle.y)
-                                flick.contentY = Math.max(flick.originY, Math.min(target.y - 20,
-                                    flick.originY + Math.max(0, flick.contentHeight - flick.height)))
+                                const target = logEditor.mapToItem(mainScroll, 0, logEditor.cursorRectangle.y)
+                                mainScroll.contentY += target.y - 20
+                                mainScroll.returnToBounds()
                             })
                         }
                         id: logTools
@@ -1236,13 +1153,13 @@ ApplicationWindow {
                             ActionButton {
                                 text: root.tr("Copy preview", "Vorschau kopieren")
                                 onClicked: if (remote.copyLog(remote.revision, false))
-                                    logFeedback.text = root.tr("Copied", "Kopiert")
+                                    root.logFeedbackText = root.tr("Copied", "Kopiert")
                             }
                             ActionButton {
                                 visible: remote.publicLogUrl !== ""
                                 text: root.tr("Copy log link", "Log-Link kopieren")
                                 onClicked: if (remote.copyLog(remote.revision, true))
-                                    logFeedback.text = root.tr("Copied", "Kopiert")
+                                    root.logFeedbackText = root.tr("Copied", "Kopiert")
                             }
                         }
                         ActionButton {
@@ -1269,7 +1186,7 @@ ApplicationWindow {
                             }
                             textFormat: Text.PlainText
                         }
-                        Secondary { id: logFeedback; visible: text !== "" }
+                        Secondary { text: root.logFeedbackText; visible: text !== "" }
                         TextArea {
                             id: logEditor
                             Layout.fillWidth: true
@@ -1281,19 +1198,119 @@ ApplicationWindow {
                             text: remote.logText
                         }
                     }
-                    RowLayout {
-                        visible: !remote.isLog
+                }
+            }
+            delegate: Panel {
+                id: resultCard
+                objectName: "resultCard_" + modelData.index
+                required property var modelData
+                width: Math.max(0, mainScroll.width - 32)
+                x: 16
+                height: implicitHeight
+                contentItem: ColumnLayout {
+                    spacing: 5
+                    Label {
                         Layout.fillWidth: true
-                        ActionButton {
-                            text: root.tr("Previous", "Zurückblättern")
-                            enabled: remote.offset > 0 && !remote.busy
-                            onClicked: { remote.turnPage(-1); Qt.callLater(root.resetScroll) }
+                        text: modelData.headingIsLabel ? remote.displayLabel(modelData.heading, root.german) : modelData.heading
+                        color: root.ink
+                        font.pixelSize: 16
+                        textFormat: Text.PlainText
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.Wrap
+                    }
+                    Repeater {
+                        model: resultCard.modelData.fields
+                        delegate: Label {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: remote.displayLabel(modelData.label, root.german) + ": " +
+                                  remote.displayState(resultCard.modelData.headingIsLabel && modelData.label === "Value"
+                                      ? resultCard.modelData.heading : modelData.label, modelData.value, root.german)
+                            color: root.fieldColor(modelData.label, modelData.value)
+                            font.pixelSize: 13
+                            font.weight: color === root.muted ? Font.Normal : Font.DemiBold
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
                         }
-                        ActionButton {
-                            text: root.tr("Next", "Weiterblättern")
-                            enabled: remote.hasNext && !remote.busy
-                            onClicked: { remote.turnPage(1); Qt.callLater(root.resetScroll) }
+                    }
+                    Repeater {
+                        model: resultCard.modelData.steps
+                        delegate: Label {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            text: modelData
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
                         }
+                    }
+                    GridLayout {
+                        visible: resultCard.modelData.actions.length > 0 || resultCard.modelData.writeActions.length > 0
+                        Layout.fillWidth: true
+                        columns: root.width >= 650 ? 3 : 2
+                        columnSpacing: 6
+                        rowSpacing: 6
+                    Repeater {
+                        model: resultCard.modelData.actions
+                        delegate: ActionButton {
+                            required property string modelData
+                            objectName: "readAction_" + modelData + "_" + resultCard.modelData.index
+                            Layout.preferredWidth: 1
+                            text: root.actionTitle(modelData)
+                            primaryAction: modelData === "dashboard" || modelData === "log"
+                            enabled: !remote.busy
+                            onClicked: {
+                                if (remote.follow(resultCard.modelData.index, modelData,
+                                                  resultCard.modelData.revision)) {
+                                    root.remoteSearch = ""; Qt.callLater(root.resetScroll)
+                                }
+                            }
+                        }
+                    }
+                    Repeater {
+                        model: resultCard.modelData.writeActions
+                        delegate: ActionButton {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            text: root.actionTitle(modelData)
+                            destructive: ["delete_repo", "remove_source", "cancel_build", "cancel_run", "remove_dependency"].includes(modelData)
+                            enabled: !remote.busy && !remote.commandBusy
+                            onClicked: {
+                                const target = remote.commandTarget(resultCard.modelData.index, modelData,
+                                                                    resultCard.modelData.revision)
+                                if (target !== "") {
+                                    commandDialog.rowIndex = resultCard.modelData.index
+                                    commandDialog.revision = resultCard.modelData.revision
+                                    commandDialog.action = modelData
+                                    commandDialog.targetText = target
+                                    commandDialog.initialDescription = modelData === "edit_description" && resultCard.modelData.fields.length
+                                        ? resultCard.modelData.fields[0].value : ""
+                                    commandDialog.open()
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+
+            footer: Item {
+                width: mainScroll.width
+                visible: root.page === 2 && !remote.isLog
+                height: visible ? pager.implicitHeight + 32 : 0
+                RowLayout {
+                    id: pager
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    ActionButton {
+                        text: root.tr("Previous", "Zurückblättern")
+                        enabled: remote.offset > 0 && !remote.busy
+                        onClicked: { remote.turnPage(-1); Qt.callLater(root.resetScroll) }
+                    }
+                    ActionButton {
+                        text: root.tr("Next", "Weiterblättern")
+                        enabled: remote.hasNext && !remote.busy
+                        onClicked: { remote.turnPage(1); Qt.callLater(root.resetScroll) }
                     }
                 }
             }
@@ -1398,7 +1415,7 @@ ApplicationWindow {
                          archiveSelection.openedRevision === remote.revision
                 onClicked: {
                     if (remote.openMultiDashboard(archiveSelection.selected, archiveSelection.openedRevision)) {
-                        search.clear()
+                        root.remoteSearch = ""
                         Qt.callLater(root.resetScroll)
                         archiveSelection.close()
                     }
@@ -1452,7 +1469,7 @@ ApplicationWindow {
                     enabled: filterStateBox.currentIndex >= 0 && !remote.busy && serverFilter.openedRevision === remote.revision
                     onClicked: {
                         if (remote.applyFilter(filterNameField.text, remote.filterStates[filterStateBox.currentIndex])) {
-                            search.clear()
+                            root.remoteSearch = ""
                             Qt.callLater(root.resetScroll)
                             serverFilter.close()
                         }
@@ -1820,7 +1837,7 @@ ApplicationWindow {
         defaultSuffix: "txt"
         nameFilters: [root.tr("Text files (*.txt)", "Textdateien (*.txt)"), root.tr("All files (*)", "Alle Dateien (*)")]
         onAccepted: if (!remote.exportLog(revision, selectedFile) && revision === remote.revision)
-            logFeedback.text = root.tr("Export unavailable; reopen the log.", "Export nicht verfügbar; Log erneut öffnen.")
+            root.logFeedbackText = root.tr("Export unavailable; reopen the log.", "Export nicht verfügbar; Log erneut öffnen.")
     }
     FileDialog {
         id: logoPicker

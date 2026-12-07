@@ -113,6 +113,9 @@ def configure():
     permission_lines = '        permissions.add("android.permission.INTERNET")\n'
     if mobile_p4a:
         permission_lines += '        permissions.add("android.permission.POST_NOTIFICATIONS")\n'
+        # Required by Android 14+ for a JobScheduler network constraint;
+        # normal manifest permission, no runtime prompt.
+        permission_lines += '        permissions.add("android.permission.ACCESS_NETWORK_STATE")\n'
         permission_lines += '        permissions.add("android.permission.REQUEST_INSTALL_PACKAGES")\n'
     updated = source.replace(anchor, replacement).replace(
         permission_anchor, permission_lines + permission_anchor,

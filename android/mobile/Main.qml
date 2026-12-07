@@ -397,7 +397,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 16
                     visible: remote.commandBusy || remote.commandMessage !== ""
-                    text: remote.commandBusy ? root.tr("Command in progress…", "Auftrag läuft…") : remote.commandMessage
+                    text: remote.commandBusy ? root.tr("Command in progress…", "Auftrag läuft…") : remote.displayMessage(remote.commandMessage, root.german)
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
                 }
@@ -971,7 +971,7 @@ ApplicationWindow {
                     visible: root.page === 2
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    SectionTitle { text: remote.title; textFormat: Text.PlainText }
+                    SectionTitle { text: remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
                     Secondary {
                         text: remote.authenticated ? root.tr("Signed-in GitHub", "Angemeldetes GitHub")
                               : root.tr("Public data", "Öffentliche Daten")
@@ -979,7 +979,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         visible: remote.summary !== "" && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
-                        text: remote.summary
+                        text: remote.displaySummary(remote.summary, root.german)
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
@@ -1225,7 +1225,9 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             text: remote.displayLabel(modelData.label, root.german) + ": " +
                                   remote.displayState(resultCard.modelData.headingIsLabel && modelData.label === "Value"
-                                      ? resultCard.modelData.heading : modelData.label, modelData.value, root.german)
+                                      ? resultCard.modelData.heading : modelData.label,
+                                      remote.displayRowValue(resultCard.modelData.heading, modelData.label, modelData.value, root.german),
+                                      root.german)
                             color: root.fieldColor(modelData.label, modelData.value)
                             font.pixelSize: 13
                             font.weight: color === root.muted ? Font.Normal : Font.DemiBold

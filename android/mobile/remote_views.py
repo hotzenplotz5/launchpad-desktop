@@ -31,6 +31,7 @@ from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
+from mobile_text import exact_text, title_text, summary_text, row_text, command_text
 
 
 @dataclass(frozen=True)
@@ -124,6 +125,15 @@ _LABEL_PAIRS = (
     ("Source", "Quelle"),
     ("Review", "Prüfung"),
     ("Last success", "Letzter Erfolg"),
+    ("Build recipe", "Build-Rezept"), ("Daily builds", "Daily-Builds"),
+    ("Ubuntu series", "Ubuntu-Serien"), ("Launchpad base repository", "Launchpad-Basisrepository"),
+    ("Launchpad target (project / package / person)", "Launchpad-Ziel (Projekt / Paket / Person)"),
+    ("Repository type", "Repository-Typ"), ("Launchpad default branch", "Launchpad-Standardbranch"),
+    ("Launchpad ref commit", "Launchpad-Ref-Commit"), ("Import review status", "Import-Review-Status"),
+    ("Last successful import", "Letzter erfolgreicher Import"), ("GitHub import source", "GitHub-Importquelle"),
+    ("GitHub default branch", "GitHub-Standardbranch"), ("Last recipe build (reference)", "Letzter Recipe-Build (Referenz)"),
+    ("Built Git commit", "Gebauter Git-Commit"), ("Binary builds / package versions", "Binär-Builds / Paketversionen"),
+    ("Repository", "Repository"), ("Name", "Name"), ("Pocket", "Pocket"),
 )
 _STATE_PAIRS = (
     ("Successfully built", "Erfolgreich gebaut"),
@@ -180,7 +190,7 @@ def localized(value, german, pairs):
 
 
 def display_label(value, german):
-    return localized(value, german, _LABEL_PAIRS)
+    return exact_text(localized(value, german, _LABEL_PAIRS), german)
 
 
 def display_state(header, value, german):
@@ -674,12 +684,32 @@ class RemoteViews(QObject):
     def displayState(self, header, value, german):
         return display_state(header, value, german)
 
+    @Slot(str, bool, result=str)
+    def displayTitle(self, value, german):
+        return title_text(self._request.view if self._request else "", value, german)
+
+    @Slot(str, bool, result=str)
+    def displaySummary(self, value, german):
+        return summary_text(self._request.view if self._request else "", value, german)
+
+    @Slot(str, bool, result=str)
+    def displayMessage(self, value, german):
+        return command_text(value, german)
+
+    @Slot(str, str, str, bool, result=str)
+    def displayRowValue(self, heading, label, value, german):
+        view = self._request.view if self._request else ""
+        return row_text(view, heading, label, value, german)
+
     @Property("QVariantList", notify=changed)
     def rows(self):
         if not isinstance(self._page, DetailPage) or self._request is None:
             return []
         return [{"heading": row.cells[0] if row.cells else "",
-                 "headingIsLabel": bool(self._page.headers and self._page.headers[0] == "Field"),
+                 "headingIsLabel": bool(self._page.headers and (
+                     self._page.headers[0] in ("Stufe", "Group") or
+                     (self._page.headers[0] == "Field" and self._request.view not in ("copy_review", "remove_source")
+                      and not getattr(row, "dependency", None)))),
                  "fields": [{"label": label, "value": cell}
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),

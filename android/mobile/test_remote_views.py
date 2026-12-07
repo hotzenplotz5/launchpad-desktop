@@ -4,7 +4,7 @@ from threading import Event
 from unittest.mock import patch
 
 from launchpad_desktop.launchpad import Cancelled, DetailPage, DetailRow, LogPreview, SourcePage, SourcePublication
-from remote_views import Request, read_page, child_requests
+from remote_views import Request, read_page, child_requests, filtered_request
 
 
 class PublicReadTests(unittest.TestCase):
@@ -25,7 +25,38 @@ class PublicReadTests(unittest.TestCase):
         event = Event()
         with patch("remote_views.list_public_builds") as reader:
             read_page(Request("ppa", "other/ppa", "builds", 50), event)
-            reader.assert_called_once_with("other", "ppa", 50, event)
+            reader.assert_called_once_with("other", "ppa", 50, event, "", "")
+
+    def test_server_filters_preserve_scope_and_reset_page(self):
+        request = Request("ppa", "other/ppa", "builds", 50, lp_account="actor")
+        filtered = filtered_request(request, " example ", "Failed to build")
+        self.assertEqual((filtered.value, filtered.offset, filtered.lp_account), ("other/ppa", 0, "actor"))
+        event = Event()
+        with patch("remote_views.list_public_builds") as reader:
+            read_page(filtered, event)
+            reader.assert_called_once_with("other", "ppa", 0, event, "example", "Failed to build")
+        from dataclasses import replace
+        with patch("remote_views.list_public_builds") as reader:
+            read_page(replace(filtered, offset=50), event)
+            reader.assert_called_once_with("other", "ppa", 50, event, "example", "Failed to build")
+        with self.assertRaises(ValueError):
+            filtered_request(request, "", "Published")
+
+    def test_binary_filter_distinguishes_default_published_from_all(self):
+        event = Event()
+        request = Request("ppa", "other/ppa", "binaries")
+        with patch("remote_views.list_binary_publications") as reader:
+            read_page(request, event)
+            reader.assert_called_once_with("other", "ppa", 0, event, "", "Published")
+        with patch("remote_views.list_binary_publications") as reader:
+            read_page(filtered_request(request, "example", ""), event)
+            reader.assert_called_once_with("other", "ppa", 0, event, "example", "")
+        with self.assertRaises(ValueError):
+            filtered_request(Request("account", "other", "archives"), "", "")
+
+    def test_archive_has_direct_build_list(self):
+        actions = child_requests(Request("account", "other", "archives"), DetailRow(("ppa",)))
+        self.assertEqual(actions["builds"], Request("ppa", "other/ppa", "builds"))
 
     def test_source_page_preserves_rows_and_pagination(self):
         page = SourcePage((SourcePublication("example", "1", "noble", "Release", "Published"),), 50, True, "")

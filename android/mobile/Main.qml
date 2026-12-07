@@ -228,7 +228,7 @@ ApplicationWindow {
             rerun_failed: tr("Rerun failed jobs", "Fehlgeschlagene Jobs wiederholen"),
             log: tr("Open log", "Log öffnen"), jobs: "Jobs", runs: "Runs",
             workflows: "Workflows", branches: "Branches", repositories: "Repositories",
-            dashboard: tr("Dashboard", "Build-Übersicht"), packages: tr("Sources", "Quellpakete"),
+            dashboard: tr("Dashboard", "Build-Übersicht"), builds: tr("Binary builds", "Binär-Builds"), packages: tr("Sources", "Quellpakete"),
             binaries: tr("Binaries", "Binärpakete"), details: tr("PPA details", "PPA-Details"),
             architectures: tr("Architectures", "Architekturen"), source_builds: tr("Source builds", "Builds der Quelle"),
             source_binaries: tr("Source binaries", "Binärpublikationen der Quelle"),
@@ -920,6 +920,24 @@ ApplicationWindow {
                             commandDialog.open()
                         }
                     }
+                    Panel {
+                        visible: remote.filterStates.length > 0
+                        contentItem: ColumnLayout {
+                            spacing: 6
+                            Secondary {
+                                text: root.tr("Server filter", "Serverfilter") + ": " +
+                                      (remote.filterName || root.tr("All packages", "Alle Pakete")) + " · " +
+                                      (remote.filterState || root.tr("All states", "Alle Zustände"))
+                                textFormat: Text.PlainText
+                            }
+                            ActionButton {
+                                objectName: "openServerFilter"
+                                enabled: !remote.busy && !remote.commandBusy
+                                text: root.tr("Edit filter", "Filter bearbeiten")
+                                onClicked: serverFilter.open()
+                            }
+                        }
+                    }
                     TextField {
                         id: search
                         visible: !remote.isLog
@@ -1094,6 +1112,60 @@ ApplicationWindow {
                     text: root.tr("Accounts", "Konten")
                     active: root.page === 3 || (root.page === 2 && root.remoteReturnPage === 3)
                     onClicked: { remote.clear(); root.page = 3 }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: serverFilter
+        title: root.tr("Filter all results", "Alle Ergebnisse filtern")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 500)
+        standardButtons: Dialog.Cancel
+        property int openedRevision: -1
+        onOpened: {
+            openedRevision = remote.revision
+            filterNameField.text = remote.filterName
+            filterStateBox.currentIndex = remote.filterStates.indexOf(remote.filterState)
+        }
+        contentItem: ColumnLayout {
+            Secondary { text: root.tr("The server filters before pagination.", "Der Server filtert vor dem Blättern.") }
+            TextField {
+                id: filterNameField
+                objectName: "serverPackageName"
+                Layout.fillWidth: true
+                placeholderText: remote.binaryFilter ? root.tr("Exact binary package name", "Exakter Binärpaketname") :
+                                  root.tr("Exact source package name", "Exakter Quellpaketname")
+            }
+            ComboBox {
+                id: filterStateBox
+                objectName: "serverState"
+                Layout.fillWidth: true
+                model: remote.filterStates.map(s => s || root.tr("All states", "Alle Zustände"))
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                ActionButton {
+                    text: root.tr("Reset", "Zurücksetzen")
+                    onClicked: {
+                        filterNameField.clear()
+                        filterStateBox.currentIndex = remote.filterStates.indexOf(remote.binaryFilter ? "Published" : "")
+                    }
+                }
+                ActionButton {
+                    objectName: "applyServerFilter"
+                    primaryAction: true
+                    text: root.tr("Apply", "Anwenden")
+                    enabled: filterStateBox.currentIndex >= 0 && !remote.busy && serverFilter.openedRevision === remote.revision
+                    onClicked: {
+                        if (remote.applyFilter(filterNameField.text, remote.filterStates[filterStateBox.currentIndex])) {
+                            search.clear()
+                            Qt.callLater(root.resetScroll)
+                            serverFilter.close()
+                        }
+                    }
                 }
             }
         }

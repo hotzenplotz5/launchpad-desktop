@@ -12,7 +12,7 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Android Keystore / restore / logout | Implemented | Host + ARM64/x86_64 APK + native emulator Keystore probe green (47664092730); synthetic AES/GCM restart/restore/delete test added (CI pending); real account login and restore verification pending |
 | GitHub repos / branches / workflows / runs / jobs / logs | Implemented | Full device navigation pending |
 | Launchpad account PPAs / recipes / projects / repositories | Implemented | Maintainer screenshots confirm public PPA list on ARM64; other interactions pending |
-| PPA source/binary lists, dashboard, details, architecture read | Implemented | Filter parity and device tests pending |
+| PPA source/binary lists, dashboard, details, architecture read | Implemented | Server-side exact package/build state and binary publication filters implemented using shared adapters; direct build list added; device tests pending |
 | Exact source publication build and binary chain | Implemented | Device tests pending |
 | Recipe details/builds, project chain, edit/create/build request | Implemented | Device verification pending |
 | Git import details / associated recipes / create/request | Implemented | Device verification pending |

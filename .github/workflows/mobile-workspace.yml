@@ -1,6 +1,17 @@
 name: Mobile workspace and Android APK
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/mobile/**'
+      - 'android/build_apk.sh'
+      - 'android/probe/configure_deployment.py'
+      - 'android/probe/requirements-android.txt'
+      - 'android/probe/verified_https.py'
+      - 'android/enable_kvm.sh'
+      - 'src/launchpad_desktop/**'
+      - '.github/workflows/mobile-workspace.yml'
   workflow_dispatch:
     inputs:
       scope:
@@ -15,6 +26,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: mobile-workspace-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   mobile-workspace:
@@ -46,13 +61,13 @@ jobs:
         run: python android/mobile/main.py --smoke
 
   android-mobile:
-    if: inputs.scope != 'host-only'
+    if: github.event_name == 'push' || inputs.scope != 'host-only'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.scope == 'full' && '[{"arch":"aarch64","abi":"arm64-v8a"},{"arch":"x86_64","abi":"x86_64"}]' || '[{"arch":"aarch64","abi":"arm64-v8a"}]') }}
+        include: ${{ fromJSON((github.event_name == 'push' || inputs.scope == 'full') && '[{"arch":"aarch64","abi":"arm64-v8a"},{"arch":"x86_64","abi":"x86_64"}]' || '[{"arch":"aarch64","abi":"arm64-v8a"}]') }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -83,7 +98,7 @@ jobs:
           retention-days: 14
 
   emulator:
-    if: inputs.scope == 'full'
+    if: github.event_name == 'push' || inputs.scope == 'full'
     needs: android-mobile
     runs-on: ubuntu-24.04
     timeout-minutes: 45

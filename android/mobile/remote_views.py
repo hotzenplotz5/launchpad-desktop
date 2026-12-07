@@ -16,6 +16,7 @@ from launchpad_desktop.launchpad import (Cancelled, DetailPage, DetailRow, LogPr
                                          read_recipe_details, SourcePublication)
 from launchpad_desktop.recipe_admin import list_project_repositories, read_import
 from launchpad_desktop.dashboard_metrics import COUNTERS
+from launchpad_desktop.ui_state import BUILD_STATES, PUBLICATION_STATES
 from launchpad_desktop.build_management import BuildDetails, dashboard, read_build, change_build
 from launchpad_desktop.actions_commands import dispatch_workflow, change_run
 from launchpad_desktop.launchpad import WriteUnconfirmed
@@ -40,6 +41,22 @@ class Request:
     build_kind: str = ""
     source: SourcePublication | None = None
     plan: ProjectPlan | None = None
+    package_name: str = ""
+    filter_state: str | None = None
+
+
+def filter_states(view):
+    if view == "builds":
+        return ["", *BUILD_STATES]
+    if view == "binaries":
+        return [s for s in PUBLICATION_STATES if s != "Entfernung vorgemerkt"] + [""]
+    return []
+
+
+def filtered_request(request, name, state):
+    if request.kind != "ppa" or state not in filter_states(request.view):
+        raise ValueError("Unsupported filter")
+    return replace(request, offset=0, package_name=name.strip(), filter_state=state)
 
 
 @dataclass(frozen=True)
@@ -197,11 +214,14 @@ def read_page(request, cancelled, cache=None):
     if kind == "ppa":
         owner, ppa = value.split("/", 1)
         if view == "builds":
-            return list_public_builds(owner, ppa, offset, cancelled)
+            return list_public_builds(owner, ppa, offset, cancelled,
+                                      request.package_name, request.filter_state or "")
         if view == "dashboard":
             return dashboard(owner, ppa, offset, cancelled)
         if view == "binaries":
-            return list_binary_publications(owner, ppa, offset, cancelled)
+            return list_binary_publications(owner, ppa, offset, cancelled,
+                                            request.package_name,
+                                            "Published" if request.filter_state is None else request.filter_state)
         if view in ("source_builds", "source_binaries") and request.source:
             return publication_chain(owner, (ppa, request.source, None),
                                      "Binär-Builds" if view == "source_builds" else "Binärpublikationen",
@@ -229,7 +249,7 @@ def child_requests(request, row):
         return {"log": Request(kind, value, "job_log", ids=(row.action_id,))}
     if kind == "account" and view == "archives" and row.cells:
         target = value + "/" + row.cells[0]
-        return {v: Request("ppa", target, v) for v in ("dashboard", "packages", "binaries", "details", "architectures")}
+        return {v: Request("ppa", target, v) for v in ("dashboard", "builds", "packages", "binaries", "details", "architectures")}
     if kind == "ppa" and view == "packages" and isinstance(row, SourceRow) and row.source and row.source.link:
         return {v: Request("ppa", value, v, source=row.source) for v in (("source_builds", "source_binaries", "copy_review", "remove_source") if row.source.status == "Published" else ("source_builds", "source_binaries"))}
     if row.recipe_link:
@@ -407,6 +427,39 @@ class RemoteViews(QObject):
                  "writeActions": command_options(self._request, row, *self._actors()),
                  "index": index, "revision": self._revision}
                 for index, row in enumerate(self._page.rows)]
+
+    @Property("QStringList", notify=changed)
+    def filterStates(self):
+        r = self._request
+        return filter_states(r.view) if r and r.kind == "ppa" else []
+
+    @Property(str, notify=changed)
+    def filterName(self):
+        return self._request.package_name if self._request else ""
+
+    @Property(str, notify=changed)
+    def filterState(self):
+        r = self._request
+        if not r:
+            return ""
+        if r.filter_state is not None:
+            return r.filter_state
+        return "Published" if r.view == "binaries" else ""
+
+    @Property(bool, notify=changed)
+    def binaryFilter(self):
+        return bool(self._request and self._request.kind == "ppa" and self._request.view == "binaries")
+
+    @Slot(str, str, result=bool)
+    def applyFilter(self, name, state):
+        if not self._request or self.busy or self.commandBusy:
+            return False
+        try:
+            request = filtered_request(self._request, name, state)
+        except ValueError:
+            return False
+        self._submit(request)
+        return True
 
     @Property(bool, notify=changed)
     def hasNext(self):

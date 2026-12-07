@@ -2,6 +2,8 @@
 
 ## Launchpad Mobile (Entwicklung)
 
+- Serverseitige Paket- und Statusfilter für Binär-Builds/Binärpublikationen wie am Desktop, direkte Buildliste pro PPA; Filter bleiben beim Blättern erhalten.
+
 - Android-Kopf- und Fußnavigation in den automatisch sicheren Inhaltsbereich verschoben; kompakte Navigationsbeschriftungen. Hardwareprüfung nach Build-Freigabe offen.
 
 - Eindeutige APK-Buildidentität und optionale private Testsignierung mit dauerhaftem Maintainer-Schlüssel; keine Veröffentlichung oder automatische Deinstallation.

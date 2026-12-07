@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.68
+
+- Direkter GitHub/Launchpad-Vergleich je Repository in der Desktop-Tabelle und auf der Android-Karte, mit grünem Aktualisierungsbutton bei bestätigtem Bedarf. Mehrere Ziele werden explizit ausgewählt; fehlende Zuordnung kann eingegeben werden. Importstand und veröffentlichter Paketstand werden nicht gleichgesetzt.
+
 ## 0.1.67
 
 - Erste gemeinsame GitHub → Launchpad-Paketaktualisierung: bestätigte Repository-Zuordnung, Rezeptbranch, Git-Import- und Buildstatus prüfen; Import und Rezeptbuild gezielt für ein konfiguriertes PPA-/Ubuntu-Serienziel anfordern. Paketpublikationsnachweis und dauerhafte Fortsetzung noch in Arbeit.

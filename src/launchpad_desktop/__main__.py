@@ -133,6 +133,7 @@ class MainWindow(QMainWindow):
         self.detail_offset = 0
         self.detail_has_next = False
         self.github_log_dialog = None
+        self.repo_inline_reviews = {}
         self.repo_mapping_candidate = None
         self.project_assistant_dialog = None
         self.setWindowTitle(f"Launchpad Desktop {__version__}")
@@ -708,6 +709,7 @@ class MainWindow(QMainWindow):
     def clear_details(self):
         self.desktop.tracker.reset()
         self.dashboard_panel.clear()
+        self.repo_inline_reviews.clear()
         self.repo_mapping_candidate = None
         self.repo_mapping_save.setEnabled(False)
         self.detail_ppa = None
@@ -733,6 +735,11 @@ class MainWindow(QMainWindow):
         self.next_button.setVisible(paged)
         self.previous_button.setEnabled(not busy and paged and self.detail_offset > 0)
         self.next_button.setEnabled(not busy and paged and self.detail_has_next)
+        if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+            for i in range(self.sources.rowCount()):
+                button = self.sources.cellWidget(i, 1)
+                if isinstance(button, QPushButton) and button.objectName() == "inlinePackageRefresh":
+                    button.setEnabled(not busy)
 
     def fit_ppa_list(self):
         # Limit the list to its content, with scrolling for larger accounts.
@@ -2035,6 +2042,55 @@ class MainWindow(QMainWindow):
                 QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             self.enqueue_detail("repository_delete", before)
 
+    def render_inline_package_button(self, index, row):
+        from .package_refresh import COMPARISON_LABELS
+        review = self.repo_inline_reviews.get(row.github_name)
+        button = QPushButton(tr("Vergleichen"), self.sources)
+        button.setObjectName("inlinePackageRefresh")
+        if review is not None:
+            button.setText(tr(COMPARISON_LABELS[review.state][1]))
+            button.setToolTip(review.page.summary)
+            if review.state == "available":
+                button.setText(tr("Aktualisieren"))
+                button.setStyleSheet("QPushButton { background-color: #218648; color: white; }"
+                                     "QPushButton:disabled { background-color: #777; }")
+            elif review.state == "import_current":
+                button.setStyleSheet("QPushButton { background-color: #666; color: white; }")
+        button.clicked.connect(lambda checked=False, name=row.github_name: self.inline_package_action(name))
+        self.sources.setCellWidget(index, 1, button)
+
+    def inline_package_action(self, github):
+        if self.job is not None or self.pending is not None or not self.detail_query:
+            return
+        mode, owner = self.detail_query[:2]
+        if mode not in ("github_repositories", "github_private_repositories"):
+            return
+        if not any(r.github_name == github for r in self.detail_rows):
+            return
+        review = self.repo_inline_reviews.get(github)
+        source = read_association(self.settings, (self.active_account, owner, github))
+        if review and review.page.repository_link:
+            source = review.page.repository_link
+        if review and review.state == "available" and review.single and self.authenticated:
+            before = review.single.reviewed
+            if QMessageBox.question(self, "Paket aktualisieren", before.target + "\nGitHub-Branch: " + before.branch) == QMessageBox.StandardButton.Yes:
+                self.repo_inline_reviews.pop(github, None)
+                self.enqueue_detail("package_refresh_write", before)
+            return
+        if review and (review.state == "choose" or (review.state == "available" and not review.single)):
+            self.request_detail("repository_refresh", ((source, github), (mode, owner, self.detail_offset), ""), 0)
+            return
+        if review and review.state == "available" and not self.authenticated:
+            self.status.setText("Bitte zuerst bei Launchpad anmelden.")
+            return
+        if review and review.state == "unmapped":
+            path, ok = QInputDialog.getText(self, "Launchpad-Zuordnung", "Launchpad-Git-Repository-Pfad", QLineEdit.EchoMode.Normal, source)
+            if not ok:
+                return
+            source = path.strip()
+        self.repo_inline_reviews.pop(github, None)
+        self.enqueue_detail("repository_compare_inline", (source, github))
+
     @Slot()
     def open_package_refresh(self):
         from .package_refresh import RefreshRow, ACTIONABLE
@@ -2046,8 +2102,7 @@ class MainWindow(QMainWindow):
             self.status.setText("Bitte ein Repository oder Rezeptziel auswählen.")
             return
         if mode in ("github_repositories", "github_private_repositories") and row.github_name:
-            source = read_association(self.settings, (self.active_account, target, row.github_name))
-            self.request_detail("repository_refresh", ((source, row.github_name), (mode, target, self.detail_offset), ""), 0)
+            self.inline_package_action(row.github_name)
         elif mode == "repository_refresh":
             if isinstance(row, RefreshRow) and row.reviewed:
                 before = row.reviewed
@@ -2880,6 +2935,11 @@ class MainWindow(QMainWindow):
             self.status.setText("Daily-Ziel von Launchpad bestätigt: " + target_name)
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode in ("package_refresh_write", "repository_compare_inline") and self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+                name = self.job.ppa.github if self.job.mode == "package_refresh_write" else self.job.ppa[1]
+                for index, row in enumerate(self.detail_rows):
+                    if row.github_name == name:
+                        self.render_inline_package_button(index, row)
             if self.job is not None and self.job.mode == "sources":
                 if not self.source_rows:
                     self.detail_title.setText("Paketabfrage fehlgeschlagen")
@@ -2934,7 +2994,19 @@ class MainWindow(QMainWindow):
         if kind == "log_exported":
             self.status.setText(f"Vollständiger Log gespeichert: {data[0]} · {data[1]} Bytes")
             return
+        if kind == "repository_compared_inline":
+            if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+                self.repo_inline_reviews[data.github] = data
+                for index, row in enumerate(self.detail_rows):
+                    if row.github_name == data.github:
+                        self.render_inline_package_button(index, row)
+            self.status.setText(data.page.summary)
+            return
         if kind == "package_refresh_written":
+            if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+                for index, row in enumerate(self.detail_rows):
+                    if row.github_name == self.job.ppa.github:
+                        self.render_inline_package_button(index, row)
             self.status.setText(data)
             QMessageBox.information(self, "Paket aktualisieren", data)
             return
@@ -2972,8 +3044,17 @@ class MainWindow(QMainWindow):
                 self.desktop.observe((self.active_account, self.detail_query, data.offset), data.rows)
             else:
                 self.desktop.tracker.reset()
-            self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
-                                     [detail_identity(mode, r) for r in data.rows])
+            if mode in ("github_repositories", "github_private_repositories"):
+                self.repo_inline_reviews.clear()
+                self.result_table.render(mode, (data.headers[0], "Launchpad-Paket", *data.headers[1:]),
+                                         [(r.cells[0], "", *r.cells[1:]) for r in data.rows],
+                                         [detail_identity(mode, r) for r in data.rows])
+                self.sources.setColumnWidth(1, max(180, self.sources.columnWidth(1)))
+                for index, row in enumerate(data.rows):
+                    self.render_inline_package_button(index, row)
+            else:
+                self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
+                                         [detail_identity(mode, r) for r in data.rows])
             self.sources.setVisible(mode not in ("dashboard", "dashboard_multi", "profile_ppa") or bool(data.rows))
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             if self.navigation.currentRow() in GIT_SCOPES:

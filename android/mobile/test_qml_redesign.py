@@ -45,6 +45,7 @@ def scenario():
     from launchpad_desktop.launchpad import DetailPage, DetailRow
     from build_monitor import BuildMonitor
     from mobile_auth import MobileAuth, SessionStore
+    from mobile_updates import MobileUpdates
     from remote_views import RemoteViews
     from workspace import Workspace
 
@@ -90,9 +91,10 @@ def scenario():
         auth = MobileAuth(workspace, SessionStore())
         remote = RemoteViews(workspace, reader=read, auth=auth)
         monitor = BuildMonitor(workspace, settings)
+        updates = MobileUpdates(auth, settings)
         engine = QQmlApplicationEngine()
         for name, obj in (("workspace", workspace), ("remote", remote),
-                          ("mobileAuth", auth), ("buildMonitor", monitor)):
+                          ("mobileAuth", auth), ("buildMonitor", monitor), ("mobileUpdates", updates)):
             engine.rootContext().setContextProperty(name, obj)
         try:
             engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))
@@ -154,6 +156,7 @@ def scenario():
             assert [r.view for r in requests] == ["archives", "dashboard", "archives"]
             root.close()
         finally:
+            updates.shutdown()
             monitor.shutdown()
             remote.shutdown()
             auth.shutdown()

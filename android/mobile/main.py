@@ -15,6 +15,7 @@ from build_monitor import BuildMonitor, AndroidBuildNotifications
 from remote_views import RemoteViews
 from mobile_auth import MobileAuth, SessionStore
 from android_credentials import AndroidCredentialStore
+from mobile_updates import MobileUpdates, AndroidInstaller, read_build
 from launchpad_desktop.auth import configure_credential_store
 from launchpad_desktop.cache import Cache
 
@@ -92,11 +93,16 @@ def main():
     monitor = BuildMonitor(workspace, settings, notifier=notifier)
     app.applicationStateChanged.connect(monitor.applicationStateChanged)
     monitor.applicationStateChanged(app.applicationState())
+    installer = AndroidInstaller() if QSysInfo.productType() == "android" else None
+    updates = MobileUpdates(auth, settings, read_build(Path(__file__).resolve().parent), installer)
+    app.applicationStateChanged.connect(updates.applicationStateChanged)
+    updates.applicationStateChanged(app.applicationState())
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("workspace", workspace)
     engine.rootContext().setContextProperty("remote", remote)
     engine.rootContext().setContextProperty("buildMonitor", monitor)
     engine.rootContext().setContextProperty("mobileAuth", auth)
+    engine.rootContext().setContextProperty("mobileUpdates", updates)
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))
     if not engine.rootObjects():
         return 1
@@ -106,6 +112,7 @@ def main():
     if "--smoke" in sys.argv:
         QTimer.singleShot(100, app.quit)
     code = app.exec()
+    updates.shutdown()
     monitor.shutdown()
     remote.shutdown()
     auth.shutdown()

@@ -6,7 +6,7 @@ arch="${2:?wheel architecture}"
 abi="${3:?APK ABI}"
 case "$variant" in
   probe) app=LaunchpadMobileEvaluation; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery"; files=(main.py Main.qml verified_https.py) ;;
-  mobile) app=LaunchpadMobile; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery github_actions recipe_admin operations auth build_management publication_chain repository_links project_overview ppa_admin ppa_build_config actions_commands repository_delete cache copy_workflow project_assistant build_notices ui_state multi_dashboard"; files=(main.py Main.qml workspace.py remote_views.py mobile_auth.py android_credentials.py admin_forms.py build_monitor.py) ;;
+  mobile) app=LaunchpadMobile; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery github_actions recipe_admin operations auth build_management publication_chain repository_links project_overview ppa_admin ppa_build_config actions_commands repository_delete cache copy_workflow project_assistant build_notices ui_state multi_dashboard updates update_download application"; files=(main.py Main.qml workspace.py remote_views.py mobile_auth.py android_credentials.py admin_forms.py build_monitor.py mobile_updates.py) ;;
   *) exit 2 ;;
 esac
 case "$arch/$abi" in aarch64/arm64-v8a|x86_64/x86_64) ;; *) exit 2 ;; esac
@@ -32,10 +32,11 @@ done
 if [ "$variant" = mobile ]; then
   cp "$repo/android/probe/verified_https.py" "$stage/"
   revision="$(git -C "$repo" rev-parse HEAD)"
-  python - "$stage" "$revision" <<'PY'
-import hashlib, json, pathlib, sys
+  python - "$stage" "$revision" "$abi" <<'PY'
+import hashlib, json, os, pathlib, sys
 stage = pathlib.Path(sys.argv[1])
-info = {"commit": sys.argv[2], "qml_sha256": hashlib.sha256((stage / "Main.qml").read_bytes()).hexdigest()}
+info = {"commit": sys.argv[2], "qml_sha256": hashlib.sha256((stage / "Main.qml").read_bytes()).hexdigest(),
+        "abi": sys.argv[3], "run_number": int(os.environ.get("GITHUB_RUN_NUMBER", "0"))}
 (stage / "build-info.json").write_text(json.dumps(info), encoding="utf-8")
 print("Mobile build identity:", info)
 PY

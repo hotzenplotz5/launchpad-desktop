@@ -30,8 +30,19 @@ def prepare_mobile_p4a(directory):
     root = directory / "pythonforandroid"
     bootstraps = root / "bootstraps"
     java = bootstraps / "qt/build/src/main/java/org/kivy/android"
-    for name in ("LpdBuildNotifications.java", "LpdCredentialCrypto.java"):
+    for name in ("LpdBuildNotifications.java", "LpdCredentialCrypto.java",
+                 "LpdUpdateInstaller.java", "LpdUpdateProvider.java"):
         shutil.copyfile(Path(__file__).resolve().parents[1] / "mobile" / name, java / name)
+    manifest = bootstraps / "qt/build/templates/AndroidManifest.tmpl.xml"
+    number = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
+    if 0 < number < 2000000000 - 100000:
+        replace_once(manifest, 'android:versionCode="{{ args.numeric_version }}"',
+                     f'android:versionCode="{100000 + number}"')
+    replace_once(manifest, "        {% for l in args.android_used_libs %}",
+                 '        <provider android:name="org.kivy.android.LpdUpdateProvider"\n'
+                 '                  android:authorities="{{ args.package }}.lpd-update"\n'
+                 '                  android:exported="false" android:grantUriPermissions="true" />\n'
+                 "        {% for l in args.android_used_libs %}")
     relative = Path("build/jni/application/src")
     qt = bootstraps / "qt" / relative
     shutil.copyfile(bootstraps / "webview" / relative / "pyjniusjni.c", qt / "pyjniusjni.c")
@@ -89,6 +100,7 @@ def configure():
     permission_lines = '        permissions.add("android.permission.INTERNET")\n'
     if mobile_p4a:
         permission_lines += '        permissions.add("android.permission.POST_NOTIFICATIONS")\n'
+        permission_lines += '        permissions.add("android.permission.REQUEST_INSTALL_PACKAGES")\n'
     updated = source.replace(anchor, replacement).replace(
         permission_anchor, permission_lines + permission_anchor,
     )

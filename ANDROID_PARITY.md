@@ -26,7 +26,7 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Persistent theme and full localization | Partial | Persistent system/light/dark and German/English switching implemented; bilingual common field labels and exact status presentation/filter captions implemented; free-form core summaries, diagnostics and full device review pending |
 | Pull to refresh, optimized large lists | Partial | Refresh button, paging and pull gesture implemented; device gesture and list virtualization pending |
 | Build monitoring and lifecycle | Partial | Opt-in foreground monitoring of selected PPA build pages with shared transition tracker and pause on inactivity implemented; opt-in native Android notifications for observed foreground transitions implemented; Android permission/delivery test and suspended/background scheduling pending |
-| Updates | Missing | Stable APK signing/version identity and authenticated artifact discovery/install pending |
+| Updates | Implemented | Authenticated bounded discovery of newer successful matching-ABI artifacts, digest/package/version/signer verification, explicit Android installer handoff and configurable daily foreground check implemented; real download/install and update preservation NOT_VERIFIED |
 | Release/signing/documentation | Partial | Maintainer-signed ARM64 build 47691831107 installed after clean install; in-place update verification pending; no publication authorized |
 | Mobile UI/UX redesign | Implemented | Signed build a5d1171 starts redesigned overview on device; safe-area overlap observed, candidate correction implemented, retest deferred |
 

@@ -574,6 +574,77 @@ ApplicationWindow {
                     }
                 }
 
+                Panel {
+                    visible: root.page === 3 && mobileUpdates.supported
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    contentItem: ColumnLayout {
+                        spacing: 6
+                        SectionTitle { text: "Updates" }
+                        Secondary { text: root.tr("Installed build: ", "Installierter Build: ") + mobileUpdates.installedVersion }
+                        Secondary {
+                            visible: mobileAuth.githubAccount === ""
+                            text: root.tr("Sign in to GitHub to check and download test updates.", "Für die Prüfung und den Download von Testupdates bei GitHub anmelden.")
+                        }
+                        CheckBox {
+                            text: root.tr("Check automatically once per day", "Täglich automatisch prüfen")
+                            checked: mobileUpdates.automatic
+                            onToggled: mobileUpdates.setAutomatic(checked)
+                        }
+                        ActionButton {
+                            text: root.tr("Check for updates", "Nach Updates suchen")
+                            enabled: !mobileUpdates.busy && mobileAuth.githubAccount !== ""
+                            onClicked: mobileUpdates.checkNow()
+                        }
+                        Secondary {
+                            visible: mobileUpdates.candidate !== ""
+                            text: root.tr("Available build: ", "Verfügbarer Build: ") + mobileUpdates.candidate
+                        }
+                        Secondary {
+                            visible: mobileUpdates.status !== ""
+                            text: {
+                                switch (mobileUpdates.status) {
+                                case "check": return root.tr("Checking…", "Prüfe…")
+                                case "download": return root.tr("Downloading and verifying…", "Lade herunter und prüfe…")
+                                case "install": return root.tr("Checking APK…", "Prüfe APK…")
+                                case "available": return root.tr("A newer tested build is available.", "Ein neuerer geprüfter Build ist verfügbar.")
+                                case "current": return root.tr("No newer eligible build found.", "Kein neuerer passender Build gefunden.")
+                                case "ready": return root.tr("APK verified; install when ready.", "APK geprüft; Installation kann gestartet werden.")
+                                case "permission": return root.tr("Android requires permission to install apps from this source.", "Android verlangt die Erlaubnis zur Installation aus dieser Quelle.")
+                                case "installer-requested": return root.tr("Installer requested. Confirm in Android.", "Installer angefordert. In Android bestätigen.")
+                                case "cancelled": return root.tr("Cancelled", "Abgebrochen")
+                                case "error": return root.tr("Update operation failed: ", "Updatevorgang fehlgeschlagen: ") + mobileUpdates.error
+                                default: return ""
+                                }
+                            }
+                            textFormat: Text.PlainText
+                        }
+                        ActionButton {
+                            visible: mobileUpdates.candidate !== "" && !mobileUpdates.ready
+                            enabled: !mobileUpdates.busy
+                            text: root.tr("Download and verify APK", "APK herunterladen und prüfen")
+                            onClicked: mobileUpdates.download()
+                        }
+                        ActionButton {
+                            visible: mobileUpdates.ready && mobileUpdates.status === "permission"
+                            text: root.tr("Open Android installation settings", "Android-Installationseinstellungen öffnen")
+                            onClicked: mobileUpdates.settingsPage()
+                        }
+                        ActionButton {
+                            visible: mobileUpdates.ready
+                            enabled: !mobileUpdates.busy
+                            text: root.tr("Install update", "Update installieren")
+                            primaryAction: true
+                            onClicked: mobileUpdates.install()
+                        }
+                        ActionButton {
+                            visible: mobileUpdates.busy && mobileUpdates.status !== "install"
+                            text: root.tr("Cancel", "Abbrechen")
+                            onClicked: mobileUpdates.cancel()
+                        }
+                    }
+                }
+
                 ColumnLayout {
                     objectName: "overviewPage"
                     visible: root.page === 0

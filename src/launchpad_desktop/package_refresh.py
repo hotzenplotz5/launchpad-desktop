@@ -419,7 +419,7 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
             notes.append(t.target + ": lokaler Importbeleg " + receipt["outcome"] + " · " + receipt["checked_at"] +
                          ". Erneut vergleichen; bei Bedarf Import separat in der Importverwaltung anfordern.")
         if t.evidence:
-            notes.append(t.target + ": " + t.evidence + (" · " + t.last_build_link if t.last_build_link else ""))
+            notes.append(t.target + ": " + t.evidence + "\nGitHub: " + (t.github_sha[:12] or "—") + " · Launchpad: " + (t.imported_sha[:12] or "—") + " · Build: " + (t.built_sha[:12] or "—") + (" · " + t.last_build_link if t.last_build_link else ""))
         observed.append(t)
     rows = tuple(RefreshRow((t.name, t.archive, t.series, t.branch,
                              t.github_sha, t.imported_sha, t.built_sha or "Nicht nachgewiesen", t.head_date, t.last_build_date, LABELS[t.state]),

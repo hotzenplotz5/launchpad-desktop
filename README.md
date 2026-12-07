@@ -4,7 +4,7 @@ Native Anwendung zur Verwaltung von GitHub-Repositories und Launchpad-Paketproje
 
 Git-Quellen, Launchpad-Importe, Source-Package-Rezepte, PPAs, Builds und veröffentlichte Pakete in einem Arbeitsbereich verbinden. Keine Browserhülle, kein eigener Server, keine Abhängigkeit von VDR-Suite.
 
-**Entwicklungsstand: 0.1.70 (7. Dezember 2026).** Die Anwendung befindet sich in der Testphase; es gibt noch keinen freigegebenen öffentlichen 1.0-Release. Der neue Produktname ersetzt die bisherigen sichtbaren Bezeichnungen Launchpad Desktop und Launchpad Mobile ab 0.1.69. Bestehende Installationen zeigen bis zum entsprechenden Update noch den bisherigen Namen; technische Installationsidentitäten bleiben unverändert. Unabhängiges Projekt, keine offizielle Anwendung von Canonical oder GitHub.
+**Entwicklungsstand: 0.1.71 (7. Dezember 2026).** Die Anwendung befindet sich in der Testphase; es gibt noch keinen freigegebenen öffentlichen 1.0-Release. Der neue Produktname ersetzt die bisherigen sichtbaren Bezeichnungen Launchpad Desktop und Launchpad Mobile ab 0.1.69. Bestehende Installationen zeigen bis zum entsprechenden Update noch den bisherigen Namen; technische Installationsidentitäten bleiben unverändert. Unabhängiges Projekt, keine offizielle Anwendung von Canonical oder GitHub.
 
 ## Funktionen
 
@@ -37,7 +37,7 @@ Die Testartefakte stammen aus [GitHub Actions](https://github.com/hotzenplotz5/l
 
 ### Letzter dokumentierter Buildstatus (0.1.68)
 
-0.1.70 umfasst die Umbenennung und die daran angepassten Windows-/Linux-Installationsprüfungen; die koordinierte CI und praktische Upgrade-Abnahme dieser Version sind noch nicht verifiziert.
+0.1.71 umfasst die Umbenennung und die verbesserte automatische Rezeptzuordnung; koordinierte CI und praktische Abnahme sind noch nicht verifiziert.
 
 Quellstand [d0f89bd](https://github.com/hotzenplotz5/launchpad-desktop/commit/d0f89bd12e0953a30dbceb9b77dcfc3fe825faa6).
 
@@ -62,7 +62,7 @@ Ein erfolgreicher CI-Lauf ersetzt keine Live-Abnahme. Auf dem realen Android-Ger
 Seit 0.1.68 befindet sich die Aktion direkt in der GitHub-Repository-Liste (Desktop-Tabelle bzw. Android-Karte).
 
 1. Beim gewünschten Repository **Vergleichen** wählen. Es wird nur dieses Repository untersucht, kein automatischer Vollscan.
-2. Die App prüft die tatsächliche Import-/Rezeptzuordnung und den verwendeten Rezeptbranch. Falls die Zuordnung fehlt, den Launchpad-Repository-Pfad auswählen bzw. eingeben. Bei mehreren Zielen das gewünschte Ziel separat auswählen.
+2. Die App prüft die tatsächliche Import-/Rezeptzuordnung und den verwendeten Rezeptbranch. Wenn die Standardpfade nicht zu einem passenden Rezept führen, prüft die App die tatsächlichen Basis-Repositories der eigenen Launchpad-Rezepte und deren Import-URLs, auch bei unterschiedlichen Namen. Ergebnisse einer vollständigen Prüfung werden kurz lokal wiederverwendet. Mehrere passende Rezepte/Ziele separat auswählen; bei verbleibend unklarer Zuordnung kann weiterhin ein Launchpad-Pfad eingegeben werden.
 3. Bei nachgewiesenem Aktualisierungsbedarf erscheint eine grüne **Aktualisieren**-Aktion. Ziel, Serie und angezeigten Befund vor dem Auftrag prüfen.
 4. Nach ausdrücklicher Auslösung verwendet die App die bestehenden autorisierten Import- und Build-Funktionen. Import, Rezeptbuild, Binärbuild und Veröffentlichung sind unterschiedliche Zustände.
 5. Paket- und Buildstatus in der zugehörigen Launchpad-Ansicht kontrollieren.

@@ -100,7 +100,7 @@ jobs:
           try {
             if ($app.WaitForExit(8000)) { throw "Application exited early: $($app.ExitCode)" }
             $app.Refresh()
-            $expectedTitle = "Launchpad Desktop $env:EXPECTED_VERSION"
+            $expectedTitle = "Launchpad App $env:EXPECTED_VERSION"
             if ($app.MainWindowHandle -eq 0 -or $app.MainWindowTitle -ne $expectedTitle) {
               throw "Expected application window '$expectedTitle'; observed '$($app.MainWindowTitle)'"
             }
@@ -150,7 +150,8 @@ jobs:
           try {
             if ($app.WaitForExit(8000)) { throw "Baseline app exited: $($app.ExitCode)" }
             $app.Refresh()
-            if ($app.MainWindowTitle -ne "Launchpad Desktop $($baseline.version)") { throw "Baseline title: $($app.MainWindowTitle)" }
+            $baselineName = if ([version]$baseline.version -lt [version]'0.1.69') { 'Launchpad Desktop' } else { 'Launchpad App' }
+            if ($app.MainWindowTitle -ne "$baselineName $($baseline.version)") { throw "Baseline title: $($app.MainWindowTitle)" }
           } finally {
             if (-not $app.HasExited) {
               [void]$app.CloseMainWindow()
@@ -165,7 +166,7 @@ jobs:
           $setup = Start-Process -FilePath $env:SETUP_PATH -ArgumentList @('/SILENT', '/NORESTART', '/LPDUPDATE=1', "/DIR=""$dir""", "/LOG=""$upgradeLog""") -PassThru
           if (-not $setup.WaitForExit(120000)) { throw 'Upgrade setup did not exit' }
           if ($setup.ExitCode -ne 0) { throw "Upgrade setup exit: $($setup.ExitCode)" }
-          $expected = "Launchpad Desktop $env:EXPECTED_VERSION"
+          $expected = "Launchpad App $env:EXPECTED_VERSION"
           $restarted = $null
           try {
             for ($i = 0; $i -lt 30 -and -not $restarted; $i++) {

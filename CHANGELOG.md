@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.72
+
+- GitHub-Quellstand mit letztem erfolgreichen Launchpad-Recipe-Build je PPA und Ubuntu-Serie vergleichen. Bei Aktualisierungsbedarf grüne Aktion „Aktualisieren“, sonst „Aktuell“ im gekennzeichneten Zeit-/Rezeptvergleich; unbekannte Daten bleiben separat sichtbar.
+- Auch bereits importierte neuere Sourcen können einen neuen Paketbau auslösen. Bestehende Packaging-Rezeptanweisungen bleiben unverändert. Importstatus bleibt über App-Neustarts erhalten; bei noch nicht abgeschlossenem Import erneut vergleichen.
+- Gemeinsamer Buildstand für Windows, Linux und Android. Live-Abnahme der Zuordnung, des Paketbaus und der installierten Apps steht aus.
+
 ## 0.1.71
 
 - Automatische GitHub/Launchpad-Zuordnung berücksichtigt tatsächliche Basis-Repositories und Import-URLs eigener Launchpad-Rezepte, unabhängig vom Rezeptnamen. Mehrere Treffer auswählbar, Teilprüfungen und fehlende Build-Ziele separat dargestellt.

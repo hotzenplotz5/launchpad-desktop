@@ -256,6 +256,8 @@ def execute_project_step(account, target, cancelled):
     if step == "import":
         _public_repo(plan, cancelled)
         result = create_import(account, CreateImport(plan.project, plan.import_name, plan.clone_url), cancelled)
+        from .repository_links import invalidate_recipe_matches
+        invalidate_recipe_matches(account)
         return "Import-Ressource bestätigt: " + result.name + " · Review/Import-Erfolg separat prüfen."
     if step == "recipe":
         if not isinstance(payload, CreateRecipe) or payload.name != plan.recipe_name:
@@ -268,6 +270,8 @@ def execute_project_step(account, target, cancelled):
             raise ValueError("Launchpad import source not confirmed")
         _check(cancelled)
         link = create_recipe(account, payload, cancelled)
+        from .repository_links import invalidate_recipe_matches
+        invalidate_recipe_matches(account)
         return "Rezept bestätigt: " + link + (" · Daily-Builds aktiv" if payload.settings.daily else " · Daily-Builds aus") + "; kein manueller Build angefordert."
     if step == "build":
         _public_repo(plan, cancelled)

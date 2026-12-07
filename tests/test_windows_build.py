@@ -40,6 +40,14 @@ class WindowsBuildTests(TestCase):
         self.assertIn("/O" + str(output), args)
         self.assertIn("/DAppIcon=" + str(output / "app.ico"), args)
 
+    def test_display_name_changes_without_installer_identity_change(self):
+        source = (Path(__file__).resolve().parents[1] / "scripts/windows_installer.iss").read_text(encoding="utf-8")
+        self.assertIn("AppName=Launchpad App\n", source)
+        self.assertIn("AppId=LaunchpadDesktop\n", source)
+        self.assertIn("DefaultDirName={localappdata}\\Programs\\LaunchpadDesktop\n", source)
+        self.assertIn("OutputBaseFilename=LaunchpadDesktop-", source)
+        self.assertIn('Name: "{autoprograms}\\Launchpad App";', source)
+
     def test_manifest_hashes_all_nested_files(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

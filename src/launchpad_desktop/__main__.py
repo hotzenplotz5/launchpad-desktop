@@ -565,6 +565,9 @@ class MainWindow(QMainWindow):
         self.repo_recipes = QPushButton(tr("Projektverwaltung"))
         self.repo_recipes.clicked.connect(self.open_repository_recipes)
         row_actions.addWidget(self.repo_recipes)
+        self.repo_package_refresh = QPushButton(tr("Paketstatus / aktualisieren"))
+        self.repo_package_refresh.clicked.connect(self.open_package_refresh)
+        row_actions.addWidget(self.repo_package_refresh)
         self.repo_mapping_edit = QPushButton(tr("Zuordnung ändern"))
         self.repo_mapping_edit.clicked.connect(self.open_repository_mapping)
         secondary_actions.addWidget(self.repo_mapping_edit)
@@ -815,7 +818,7 @@ class MainWindow(QMainWindow):
         index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
         actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
-        linked = mode in ("repository_recipes", "repository_recipe_project")
+        linked = mode in ("repository_recipes", "repository_recipe_project", "repository_refresh")
         if actions:
             index = 7
         elif linked:
@@ -889,6 +892,8 @@ class MainWindow(QMainWindow):
             self.git_scope.hide()
         self.repo_recipes.setVisible(mode in ("git_repositories", "personal_repositories",
                                              "github_repositories", "github_private_repositories"))
+        self.repo_package_refresh.setVisible(mode in ("github_repositories", "github_private_repositories", "repository_refresh"))
+        self.repo_package_refresh.setText(tr("Paket aktualisieren") if mode == "repository_refresh" else tr("Paketstatus / aktualisieren"))
         self.repo_mapping_edit.setVisible(mode in ("github_repositories", "github_private_repositories", "repository_recipes"))
         self.repo_mapping_save.setVisible(mode == "repository_recipes")
         self.repo_recipe_chain.setVisible(mode == "repository_recipes")
@@ -942,8 +947,9 @@ class MainWindow(QMainWindow):
             "owned_projects": (self.git_open_project,),
             "personal_repositories": (self.git_details, self.repo_recipes),
             "git_repositories": (self.git_details, self.repo_recipes),
-            "github_repositories": (self.repo_recipes, self.github_actions),
-            "github_private_repositories": (self.repo_recipes, self.github_actions),
+            "github_repositories": (self.repo_package_refresh, self.repo_recipes),
+            "github_private_repositories": (self.repo_package_refresh, self.repo_recipes),
+            "repository_refresh": (self.repo_package_refresh, self.repo_recipe_back),
             "repository_recipes": (self.repo_recipe_back, self.repo_recipe_chain),
             "repository_recipe_project": (self.repo_recipe_back, self.repo_recipe_refresh),
         }.get(mode, ())
@@ -1034,7 +1040,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "package_refresh_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -2030,6 +2036,35 @@ class MainWindow(QMainWindow):
             self.enqueue_detail("repository_delete", before)
 
     @Slot()
+    def open_package_refresh(self):
+        from .package_refresh import RefreshRow, ACTIONABLE
+        if self.write_in_progress() or not self.detail_query:
+            return
+        row = self.selected_detail()
+        mode, target = self.detail_query[:2]
+        if row is None:
+            self.status.setText("Bitte ein Repository oder Rezeptziel auswählen.")
+            return
+        if mode in ("github_repositories", "github_private_repositories") and row.github_name:
+            source = read_association(self.settings, (self.active_account, target, row.github_name))
+            self.request_detail("repository_refresh", ((source, row.github_name), (mode, target, self.detail_offset), ""), 0)
+        elif mode == "repository_refresh":
+            if isinstance(row, RefreshRow) and row.reviewed:
+                before = row.reviewed
+                if not self.authenticated or before.state not in ACTIONABLE:
+                    self.status.setText("Kein bestätigter Aktualisierungsbedarf oder Anmeldung fehlt.")
+                    return
+                if QMessageBox.question(self, "Paket aktualisieren", before.target + "\nGitHub-Branch: " + before.branch) == QMessageBox.StandardButton.Yes:
+                    self.enqueue_detail("package_refresh_write", before)
+            elif row.recipe_link:
+                selection, parent, _ = target
+                repository = selection[0] or row.repository_link
+                if not repository:
+                    self.status.setText("Bitte zuerst die Launchpad-Zuordnung bestätigen.")
+                    return
+                self.request_detail("repository_refresh", ((repository, selection[1]), parent, row.recipe_link), 0)
+
+    @Slot()
     def open_repository_recipes(self):
         self._open_repository_recipes(edit=False)
 
@@ -2115,12 +2150,12 @@ class MainWindow(QMainWindow):
         mode, target = self.detail_query[:2]
         if mode == "repository_recipe_project":
             self.request_detail("repository_recipes", target[1], target[2])
-        elif mode == "repository_recipes":
+        elif mode in ("repository_recipes", "repository_refresh"):
             self.request_detail(*target[1])
 
     @Slot()
     def refresh_repository_recipes(self):
-        if self.detail_query and self.detail_query[0] in ("repository_recipes", "repository_recipe_project"):
+        if self.detail_query and self.detail_query[0] in ("repository_recipes", "repository_recipe_project", "repository_refresh"):
             self.request_detail(*self.detail_query[:2], self.detail_offset)
 
     @Slot()
@@ -2899,6 +2934,10 @@ class MainWindow(QMainWindow):
         if kind == "log_exported":
             self.status.setText(f"Vollständiger Log gespeichert: {data[0]} · {data[1]} Bytes")
             return
+        if kind == "package_refresh_written":
+            self.status.setText(data)
+            QMessageBox.information(self, "Paket aktualisieren", data)
+            return
         if kind == "github_action_accepted":
             self.status.setText(data)
             QMessageBox.information(self, "GitHub Actions", data)
@@ -2941,6 +2980,9 @@ class MainWindow(QMainWindow):
                 self.filter_git_page()
             provider = ("GitHub · angemeldeter Zugriff" if mode.startswith("github_private_") else
                         "Öffentliche GitHub-Daten" if mode.startswith("github_") else "Öffentliche Launchpad-Daten")
+            if mode == "repository_refresh" and self.detail_query and self.detail_query[0] == mode and data.repository_link:
+                selection, parent, recipe = self.detail_query[1]
+                self.detail_query = (mode, ((data.repository_link, selection[1]), parent, recipe), *self.detail_query[2:])
             if mode == "repository_recipes" and self.detail_query and self.detail_query[0] == mode:
                 selection, parent = self.detail_query[1]
                 github = selection[1]

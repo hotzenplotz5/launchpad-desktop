@@ -29,6 +29,7 @@ from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
+from launchpad_desktop.package_refresh import RefreshRow, ACTIONABLE, refresh_page, advance_refresh
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -52,6 +53,8 @@ class Request:
     sources: tuple[SourcePublication, ...] = ()
     copy_result: CopyResult | None = None
     archives: tuple[str, ...] = ()
+    refresh_repository: str = ""
+    refresh_recipe: str = ""
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -235,6 +238,8 @@ class CreateRow(DetailRow):
 
 
 def command_actor(command, row, lp_actor, github_actor):
+    if command == "package_refresh":
+        return lp_actor
     if command == "assistant_repository":
         return github_actor
     if command == "compare_copy":
@@ -245,6 +250,8 @@ def command_actor(command, row, lp_actor, github_actor):
 
 
 def command_options(request, row, lp_actor="", github_actor=""):
+    if isinstance(row, RefreshRow):
+        return ["package_refresh"] if row.reviewed and row.reviewed.state in ACTIONABLE and lp_actor and lp_actor == request.lp_account else []
     if isinstance(row, AdminRow):
         return admin_options(request, row, lp_actor, github_actor)
     if isinstance(row, DeleteRow) and row.reviewed and row.reviewed.allowed:
@@ -273,6 +280,8 @@ def command_options(request, row, lp_actor="", github_actor=""):
 def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=None):
     if command not in command_options(request, row, actor, actor):
         raise ValueError("Invalid reviewed command")
+    if isinstance(row, RefreshRow):
+        return advance_refresh(actor, row.reviewed, cancelled)
     if isinstance(row, AdminRow):
         return execute_admin(request, row, command, actor, inputs, cancelled, cache)
     if command in ("retry_build", "cancel_build"):
@@ -321,6 +330,8 @@ def read_page(request, cancelled, cache=None):
         if request.github_account and value.casefold() == request.github_account.casefold():
             return github_repositories(value, offset, cancelled, authenticated=True, include_shared=True)
         return github_repositories(value, offset, cancelled)
+    if kind == "github" and view == "package_refresh":
+        return refresh_page(request.lp_account, (request.refresh_repository, value), cancelled, request.refresh_recipe)
     if kind == "github" and view == "branches":
         return (github_branches(value, offset, cancelled, account=request.github_account)
                 if request.github_account else github_branches(value, offset, cancelled))
@@ -405,9 +416,16 @@ def child_requests(request, row):
     if kind == "account" and view == "copy_history" and isinstance(row, AdminRow) and isinstance(row.reviewed, CopyResult):
         return {"copy_details": Request("account", value, "copy_details", copy_result=row.reviewed)}
     if kind == "github_owner" and view == "repositories" and row.github_name:
-        return {"branches": Request("github", row.github_name, "branches"),
+        return {**({"package_refresh": Request("github", row.github_name, "package_refresh")} if request.lp_account else {}),
+                "branches": Request("github", row.github_name, "branches"),
                 "workflows": Request("github", row.github_name, "workflows"),
                 **({"delete_preview": Request("github", row.github_name, "delete_preview")} if request.github_account and request.github_account.casefold() == request.value.casefold() else {})}
+    if kind == "github" and view == "package_refresh":
+        if isinstance(row, RefreshRow):
+            return {"recipe_builds": Request("recipe", row.recipe_link, "recipe_builds")}
+        if row.recipe_link and row.repository_link:
+            return {"package_refresh": Request("github", value, "package_refresh", refresh_repository=row.repository_link, refresh_recipe=row.recipe_link)}
+        return {}
     if kind == "github" and view == "workflows" and row.action_id > 0:
         return {"runs": Request(kind, value, "runs", ids=(row.action_id,))}
     if kind == "github" and view == "runs" and row.action_id > 0 and row.action_attempt > 0:
@@ -875,6 +893,8 @@ class RemoteViews(QObject):
         row = self._command_row(index)
         if row is None or action not in command_options(self._request, row, *self._actors()):
             return ""
+        if isinstance(row, RefreshRow):
+            return row.reviewed.target + "\nGitHub: " + row.reviewed.branch
         if isinstance(row, AdminRow):
             return row.target
         if isinstance(row, DeleteRow):
@@ -1021,7 +1041,7 @@ class RemoteViews(QObject):
             return False
         self._history.clear()
         account = self.auth.githubAccount
-        self._submit(Request("github_owner", account, "repositories", github_account=account))
+        self._submit(Request("github_owner", account, "repositories", github_account=account, lp_account=self.workspace.account))
         return True
 
     def _submit(self, request, preserve=False):

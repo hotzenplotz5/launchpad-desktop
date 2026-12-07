@@ -131,6 +131,12 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .publication_chain import publication_chain
             kind = "Binär-Builds" if mode == "source_chain_builds" else "Binärpublikationen"
             data = publication_chain(account, target, kind, offset, cancelled)
+        elif mode == "repository_refresh":
+            from .package_refresh import refresh_page
+            data = refresh_page(account, target[0], cancelled, target[2])
+        elif mode == "package_refresh_write":
+            from .package_refresh import advance_refresh
+            data = advance_refresh(account, target, cancelled)
         elif mode == "repository_recipes":
             from .repository_links import repository_recipes
             data = repository_recipes(target[0], offset, cancelled, account)
@@ -264,6 +270,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "github_run_command": "github_action_accepted",
                     "project_assistant_inspect": "project_assistant_status",
                     "project_assistant_write": "project_assistant_written",
+                    "package_refresh_write": "package_refresh_written",
                     "ppa_details": "ppa_details", "ppa_save": "ppa_written",
                     "ppa_create": "ppa_written", "ppa_architectures": "ppa_architectures",
                     "ppa_dependencies": "ppa_dependencies", "ppa_architectures_save": "ppa_config_written",

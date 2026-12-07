@@ -57,6 +57,7 @@ ApplicationWindow {
         id: actionButton
         property bool primaryAction: false
         property bool destructive: false
+        property bool updateAvailable: false
         padding: 9
         horizontalPadding: 12
         Layout.fillWidth: true
@@ -68,6 +69,7 @@ ApplicationWindow {
             implicitHeight: 44
             radius: 9
             color: !actionButton.enabled ? root.subtleColor :
+                   actionButton.updateAvailable ? (actionButton.down ? Qt.darker(root.successColor, 1.15) : root.successColor) :
                    actionButton.primaryAction ? (actionButton.down ? Qt.darker(root.accent, 1.15) : root.accent) :
                    actionButton.down ? root.outline : root.subtleColor
             border.color: actionButton.activeFocus ? root.accent : "transparent"
@@ -78,7 +80,7 @@ ApplicationWindow {
             textFormat: Text.PlainText
             font: actionButton.font
             color: !actionButton.enabled ? root.muted :
-                   actionButton.primaryAction ? (root.darkMode ? "#10151e" : "#ffffff") :
+                   (actionButton.primaryAction || actionButton.updateAvailable) ? (root.darkMode ? "#10151e" : "#ffffff") :
                    actionButton.destructive ? root.dangerColor : root.ink
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -214,6 +216,7 @@ ApplicationWindow {
     }
     function actionTitle(action) {
         const labels = {
+            package_refresh: tr("Refresh package", "Paket aktualisieren"),
             inspect_project: tr("Inspect project chain", "Projektkette prüfen"),
             assistant_repository: tr("Create GitHub repository", "GitHub-Repository erstellen"),
             assistant_project: tr("Register Launchpad project", "Launchpad-Projekt registrieren"),
@@ -1356,6 +1359,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             text: root.actionTitle(modelData)
+                            updateAvailable: modelData === "package_refresh"
                             destructive: ["delete_repo", "remove_source", "cancel_build", "cancel_run", "remove_dependency"].includes(modelData)
                             enabled: !remote.busy && !remote.commandBusy
                             onClicked: {

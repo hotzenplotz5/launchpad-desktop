@@ -1,14 +1,21 @@
-# Launchpad Desktop – Architekturvertrag
+# Launchpad App – Architekturvertrag
 
-Stand 2026-12-05 | LPD.0 | [AGENTS.md](AGENTS.md) | [ROADMAP.md](ROADMAP.md)
+Stand 2026-12-07 | LPD.0 | [AGENTS.md](AGENTS.md) | [ROADMAP.md](ROADMAP.md)
 
 ## Ziel und Entscheidungen
 
-Native Qt-Widgets-Anwendung für Windows, ohne Webview als primäre GUI,
-ohne zusätzlichen Server und ohne VDR-Abhängigkeit. Launchpad ist die
-einzige Autorität für Remote-Objekte; SQLite ist ausschließlich Cache.
-Ein Benutzerkonto ist konfigurierbar, hotzenplotz5 ist der erste reale
-Akzeptanzfall und kein fest verdrahtetes Anwendungsprofil.
+Ein gemeinsamer Python-Anwendungskern für Windows/Linux (Qt Widgets) und Android (Qt Quick/QML). Native Oberfläche statt Browserhülle, ohne eigenen Server und VDR-Abhängigkeit. Launchpad und GitHub sind die Autoritäten ihrer jeweiligen Remote-Ressourcen; SQLite hält lokale Daten und Cache, nicht eine zweite Remote-Autorität. Lokale Projektprofile und Provider-Identitäten bleiben getrennt.
+
+### Aktueller Architekturüberblick
+
+- Desktop-Composition-Root: `src/launchpad_desktop/__main__.py`; mobile Composition-Root: `android/mobile/main.py`, Darstellung in `Main.qml`.
+- Gemeinsame fachliche Adapter und Anwendungslogik unter `src/launchpad_desktop/`: Launchpad, GitHub, Projektprofile, Kopier-, Build-, Recipe- und Refresh-Abläufe. Kein paralleler API-Owner in QML.
+- Plattformadapter: Windows Credential Store, Linux Secret Service, Android Keystore mit app-privater verschlüsselter Ablage. GUI- und Worker-Lebenszyklen sind plattformspezifisch.
+- Update- und Distributionseinheiten: Windows Setup, Linux DEB, Android signierte APK. Die koordinierte Produktversion und Androids monotone native versionCode sind unterschiedliche Identitäten.
+- Branding: Launchpad App als Produktname; interne Modulnamen, QSettings/QStandardPaths-Namensräume, AppId, Paketnamen, Android Application-ID, Signer und Update-Artefaktverträge bleiben stabil. Eine Änderung eines sichtbaren Namens darf keinen Profilverlust oder Neuinstallationszwang verursachen.
+- Paketrefresh: ein gemeinsamer Owner für Zuordnungs-, Git-Ref- und Rezeptvergleich; explizite Zielauswahl und autorisierte Aktionen. Importstand, Recipe-/Binärbuild und Publikationsstand getrennt darstellen. Vollständige Paket-Provenienz und dauerhafte Fortsetzung offen.
+
+Die folgenden Abschnitte enthalten die ursprünglichen Architekturentscheidungen und deren Erweiterungen in zeitlicher Folge. Ältere Windows-only- und Prototypbeschreibungen sind historische Baselines, nicht das aktuelle Produktziel.
 
 Entwicklungsbaseline: CPython 3.14 (3.14.5 auf dem Maintainer-PC),
 launchpadlib 2.3.0 mit erfolgreicher öffentlicher Windows-Live-Abfrage.
@@ -942,3 +949,7 @@ Maintainer explicitly requests that all platform versions be updated together. A
 
 
 2026-12-07 – Inline repository comparison (0.1.68): explicit comparison for a single repository in its list; no full-account scan. Desktop inline table column, Android inline card button, reviewed action target retained in memory only, reset on reload/account changes, green actionable, neutral import-current with explicit package provenance caveat, multiple targets selected separately, manual Launchpad repository path when mapping missing. One exact recipe-name fallback still verifies import URL/back-reference, never trusts name alone. Added shared and mobile contracts. Exact published package provenance and durable queued import continuation remain open; CI and runtime NOT_VERIFIED. Coordinated 0.1.68 version bump triggers existing desktop and mobile workflows; no new gates or provider mutations.
+
+### Verifizierter Buildstand 0.1.68 (2026-12-07)
+
+Quellstand `d0f89bd12e0953a30dbceb9b77dcfc3fe825faa6`. Windows [#54](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317924) und Linux [#35](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317947) PASS. Android [#41](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897318096) FAIL: Host und x86_64 PASS, ARM64 Gradle-Abhängigkeitsauflösung von Maven Central mit HTTP 429; Emulator übersprungen. Kein Nachweis einer Code-Regression aus diesem Fehler. Live-Abnahme der neuen Repository-Aktion weiterhin NOT_VERIFIED.

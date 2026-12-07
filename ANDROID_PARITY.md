@@ -1,6 +1,6 @@
-# Desktop / Android parity (development inventory)
+# Launchpad App – Desktop / Android parity
 
-Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does not mean accepted on a real device. Public product APK startup was confirmed at c10a4af. Host tests and Android runs must be reported separately. No production mutations used for testing.
+Desktop baseline: 0.1.68. "Implemented" means a mobile code path exists; it does not mean accepted on a real device. Public product APK startup was confirmed at c10a4af. Host tests and Android runs must be reported separately. No production mutations used for testing.
 
 | Function | Android status | Remaining work / evidence |
 |---|---|---|
@@ -26,7 +26,8 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Persistent theme and full localization | Implemented | Persistent system/light/dark and German/English switching, common labels/statuses, generated summaries/project evidence, form choices, copy results and diagnostic messages localized; residual translation and device review NOT_VERIFIED; provider text and OS dialogs retain their own language |
 | Pull to refresh, optimized large lists | Implemented | Single virtualized ListView with bounded server pages and local filter, header/forms/logs remain in the same viewport; host QML run 47791895768 failed after filtered row navigation invalidated its delegate; persistent window navigation correction and strengthened host regression PASS in 47855734855; device gesture/performance NOT_VERIFIED |
 | Build monitoring and lifecycle | Partial | Opt-in foreground monitoring of selected PPA build pages with shared transition tracker and pause on inactivity implemented; opt-in native Android notifications for observed foreground transitions implemented; opt-in OS JobScheduler background polling candidate and shared transition journal implemented; actual native job startup, permission/delivery and suspended lifecycle NOT_VERIFIED |
-| Updates | Implemented | Authenticated bounded discovery of newer successful matching-ABI artifacts, digest/package/version/signer verification, explicit Android installer handoff and configurable daily foreground check implemented; x86_64 emulator adb in-place install and synthetic Keystore preservation PASS in 47855734855; authenticated private download and Android installer UI, QSettings/profile preservation and real account restoration NOT_VERIFIED |
+| Updates | Implemented | Authenticated bounded discovery of newer successful matching-ABI artifacts, digest/package/version/signer verification, explicit Android installer handoff and configurable daily foreground check implemented; x86_64 emulator adb in-place install and synthetic Keystore preservation PASS in 47855734855; authenticated in-app download/install and retained GitHub identity confirmed by maintainer for #38 → #39; full QSettings/profile preservation and Launchpad identity after upgrade NOT_VERIFIED |
+| Inline repository comparison and package refresh | Partial | Desktop table and Android card action implemented in 0.1.68; exact published commit, durable import continuation and live end-to-end acceptance pending |
 | Release/signing/documentation | Partial | Maintainer-signed ARM64 build 47691831107 installed after clean install; #37 signer and versionCode 100037 verified in build logs, emulator in-place upgrade PASS; direct signed #38 APK installed on Xiaomi on second attempt; full data preservation not verified; no publication authorized |
 | Mobile UI/UX redesign | Implemented | Signed build a5d1171 starts redesigned overview on device; safe-area overlap observed, candidate correction implemented, retest deferred |
 
@@ -83,3 +84,7 @@ Maintainer explicitly requests that all platform versions be updated together. A
 
 
 2026-12-07 – Inline repository comparison (0.1.68): explicit comparison for a single repository in its list; no full-account scan. Desktop inline table column, Android inline card button, reviewed action target retained in memory only, reset on reload/account changes, green actionable, neutral import-current with explicit package provenance caveat, multiple targets selected separately, manual Launchpad repository path when mapping missing. One exact recipe-name fallback still verifies import URL/back-reference, never trusts name alone. Added shared and mobile contracts. Exact published package provenance and durable queued import continuation remain open; CI and runtime NOT_VERIFIED. Coordinated 0.1.68 version bump triggers existing desktop and mobile workflows; no new gates or provider mutations.
+
+### Verifizierter Buildstand 0.1.68 (2026-12-07)
+
+Quellstand `d0f89bd12e0953a30dbceb9b77dcfc3fe825faa6`. Windows [#54](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317924) und Linux [#35](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317947) PASS. Android [#41](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897318096) FAIL: Host und x86_64 PASS, ARM64 Gradle-Abhängigkeitsauflösung von Maven Central mit HTTP 429; Emulator übersprungen. Kein Nachweis einer Code-Regression aus diesem Fehler. Live-Abnahme der neuen Repository-Aktion weiterhin NOT_VERIFIED.

@@ -44,3 +44,22 @@ class DesktopTests(TestCase):
             path = Path(directory) / "app.ico"
             write_windows_icon(path)
             self.assertGreater(path.stat().st_size, 1000)
+
+
+    def test_unmapped_package_button_opens_assistant_for_clicked_repository(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.__main__ import MainWindow
+        from launchpad_desktop.launchpad import DetailRow, DetailPage
+        from launchpad_desktop.package_refresh import comparison_from_page
+        github = "owner/suiteosd"
+        row = DetailRow((github, "OSD plugin"), github_name=github)
+        review = comparison_from_page(github, DetailPage("Test", (), (), 0, False, "No mapping"))
+        window = SimpleNamespace(job=None, pending=None, detail_query=("github_repositories", "owner"),
+                                 detail_rows=[row], repo_inline_reviews={github: review},
+                                 settings=None, active_account="lp",
+                                 open_project_assistant=Mock(), enqueue_detail=Mock())
+        with patch("launchpad_desktop.__main__.read_association", return_value=""):
+            MainWindow.inline_package_action(window, github)
+        window.open_project_assistant.assert_called_once_with(github=github, package_setup=True, repository_link="")
+        window.enqueue_detail.assert_not_called()

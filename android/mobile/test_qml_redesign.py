@@ -75,6 +75,9 @@ def scenario():
 
     def read(request, cancelled):
         requests.append(request)
+        if request.view == "repositories":
+            return DetailPage("Test repositories", ("Repository", "Description"),
+                              (DetailRow(("example/source", "test"), github_name="example/source"),), 0, False)
         if request.view == "archives":
             return DetailPage("Test archives", ("PPA", "Name"),
                               (DetailRow(("test-ppa", "Test archive")),) + tuple(
@@ -187,6 +190,14 @@ def scenario():
                 wait(lambda: updates.status == "current" and not updates.busy)
                 discover.assert_called_once()
                 assert "#34" in item("mobileUpdateFeedback").property("text")
+            root.setProperty("page", 0)
+            wait(lambda: item("homePackageUpdates").isVisible())
+            assert QMetaObject.invokeMethod(item("homePackageUpdates"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert root.property("page") == 2 and root.property("remoteReturnPage") == 0
+            assert requests[-1].view == "repositories"
+            remote.clear()
+            root.setProperty("page", 3)
             auth._github = ""
             auth.identityChanged.emit()
             auth.changed.emit()
@@ -227,7 +238,7 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert remote.dashboardMetrics == []
             wait(lambda: item("mobileScroll").property("count") == 50)
-            assert [r.view for r in requests] == ["archives", "dashboard", "archives"]
+            assert [r.view for r in requests] == ["repositories", "archives", "dashboard", "archives"]
             root.close()
         finally:
             updates.shutdown()

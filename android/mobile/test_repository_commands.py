@@ -40,7 +40,7 @@ class RepositoryCommands(unittest.TestCase):
         with patch("remote_views.compare_repository") as compare:
             cancel = Event()
             read_page(req, cancel)
-            compare.assert_called_once_with("alice", ("", "alice/repo"), cancel)
+            compare.assert_called_once_with("alice", ("", "alice/repo"), cancel, cache=None)
         t = RefreshTarget("alice/repo", "repo", "recipe", "recipe", "text", "import",
                           "main", "a", "a", "archive", "series", "build_available")
         row = RefreshRow(("recipe",), github_name=t.github, reviewed=t)
@@ -49,4 +49,4 @@ class RepositoryCommands(unittest.TestCase):
         self.assertEqual(command_options(req, row, "bob", "alice"), [])
         with patch("remote_views.advance_refresh", return_value="accepted") as advance:
             execute_command(req, row, "package_refresh", "alice", "", "", cancel)
-            advance.assert_called_once_with("alice", t, cancel)
+            advance.assert_called_once_with("alice", t, cancel, cache=None)

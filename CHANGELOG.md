@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.73
+
+- Korrigiert falschen Status „Aktuell“: exakter Commit aus dem veröffentlichten PPA-Quellpaket und zugehörige Binär-Builds statt Datum/Rezeptstatus allein. Historischer Recipe-Checkout als Ersatzevidenz; unbekannter Paketstand bleibt sichtbar.
+- Gezielt passende Rezeptreferenzen prüfen, bestätigte Zuordnung wiederverwenden. Android: direkter Einstieg „Pakete aktualisieren“ auf der Startseite, Commit-IDs und PPA-Version sichtbar.
+- Windows-Installationsprüfung akzeptiert die tatsächlich beobachteten exakten nativen Qt-Fenstertitelvarianten. Live-Abnahme und neue CI noch offen.
+
 ## 0.1.72
 
 - GitHub-Quellstand mit letztem erfolgreichen Launchpad-Recipe-Build je PPA und Ubuntu-Serie vergleichen. Bei Aktualisierungsbedarf grüne Aktion „Aktualisieren“, sonst „Aktuell“ im gekennzeichneten Zeit-/Rezeptvergleich; unbekannte Daten bleiben separat sichtbar.

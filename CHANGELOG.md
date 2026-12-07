@@ -1,4 +1,4 @@
-# Launchpad Desktop – Änderungen
+# Launchpad App – Änderungen
 
 ## Launchpad Mobile (Entwicklung)
 

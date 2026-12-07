@@ -1,5 +1,6 @@
 """Shared, explicit GitHub-to-Launchpad package refresh."""
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 import re
 import sqlite3
 from urllib.parse import quote
@@ -15,7 +16,8 @@ ACTIONABLE = ("import_available", "build_available")
 LABELS = {
     "import_available": "Aktualisierbar: Git-Import fehlt",
     "import_waiting": "Import angefordert / unbestätigt · erneut prüfen",
-    "build_available": "Aktualisierbar: Rezept veraltet",
+    "build_available": "Aktualisierbar: neuer Paketbau erforderlich",
+    "package_current": "Aktuell (Zeit-/Rezeptvergleich)",
     "building": "Build läuft / wartet",
     "import_current": "Import aktuell; Paketstand nicht nachgewiesen",
     "unknown": "Paketstand unbekannt",
@@ -43,6 +45,10 @@ class RefreshTarget:
     archive: str
     series: str
     state: str
+    head_date: str = ""
+    last_build_date: str = ""
+    last_build_link: str = ""
+    evidence: str = ""
 
     @property
     def target(self):
@@ -60,13 +66,20 @@ class RefreshRow(DetailRow):
 
 
 def recipe_branch(text, repo):
-    """Recognize simple recipes; never substitute default branch for a pin."""
+    """Recognize the base branch, also in recipes with additional packaging.
+
+    This comparison concerns the selected GitHub base only; the original
+    complete recipe (including packaging branches) is used for the build.
+    Never substitute the default branch for a pinned commit or tag.
+    """
     lines = [line.strip() for line in text.splitlines()
              if line.strip() and not line.lstrip().startswith("#")]
-    if len(lines) != 1:
+    if not lines:
         return ""
     fields = lines[0].split()
     if len(fields) not in (1, 2):
+        return ""
+    if any(line.split()[0] not in ("merge", "nest", "nest-part", "run") for line in lines[1:]):
         return ""
     name = str(repo.unique_name).removeprefix("lp:")
     aliases = {"lp:" + name, "https://git.launchpad.net/" + name,
@@ -101,6 +114,47 @@ def _state(head, imported, comparison, stale, pending, last_failed):
     return "import_current" if stale is False else "unknown"
 
 
+def _utc(value):
+    if not value:
+        return None
+    try:
+        date = value if isinstance(value, datetime) else datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return date.astimezone(timezone.utc) if date.tzinfo is not None else None
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def _build_state(head, imported, comparison, stale, pending, last_failed,
+                 head_date, success, history_complete):
+    """Practical per-target freshness; timestamps are evidence, not built SHA."""
+    if pending:
+        return "building", "Launchpad meldet einen laufenden Auftrag."
+    if not head or not imported:
+        return "unknown", "GitHub- oder Launchpad-Ref fehlt."
+    if head != imported:
+        return ("import_available", "GitHub liegt vor dem importierten Ref.") if comparison == "ahead" else (
+            "diverged", "GitHub und Launchpad sind nicht eindeutig vorwärts vergleichbar.")
+    if success is None:
+        if history_complete:
+            return "build_available", "Noch kein erfolgreicher Recipe-Build für dieses Ziel."
+        if stale is True:
+            return "build_available", "Launchpad meldet das Rezept als veraltet."
+        return "unknown", "Letzter erfolgreicher Build außerhalb der gelesenen Historie."
+    # Use dispatch/start, not finish: a commit made during a build need not
+    # have been included. Date comparison is heuristic (e.g. delayed imports).
+    start = _utc(getattr(success, "date_started", None) or getattr(success, "date_first_dispatched", None))
+    commit = _utc(head_date)
+    if commit and start and commit > start:
+        return "build_available", "GitHub-Commit ist neuer als der Start des letzten erfolgreichen Recipe-Builds (Zeitvergleich)."
+    if stale is True:
+        return "build_available", "Launchpad meldet das Rezept als veraltet."
+    if last_failed:
+        return "failed", "Letzter Recipe-Build fehlgeschlagen."
+    if commit and start and stale is False:
+        return "package_current", "Kein neuerer GitHub-Commit im Zeitvergleich; Import identisch, Rezept nicht veraltet. Kein exakter Build-SHA-Nachweis."
+    return "unknown", "Zeitvergleich oder Recipe-Status nicht verfügbar."
+
+
 def review_recipe(account, github, repository, recipe_link, cancelled):
     _check(cancelled)
     lp = public_session()
@@ -117,10 +171,12 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
             or entry.review_status != "Reviewed"):
         raise RecipeChanged("Reviewed GitHub import not confirmed")
     branch = recipe_branch(recipe.recipe_text, repo)
-    head = imported = comparison = ""
+    head = imported = comparison = head_date = ""
     if branch:
         response, _ = _github_get(_repo_path(github) + "/branches/" + quote(branch, safe=""), cancelled)
         head = _sha((response.get("commit") or {}).get("sha")) if response.get("name") == branch else ""
+        if head:
+            head_date = str((((response.get("commit") or {}).get("commit") or {}).get("committer") or {}).get("date") or "")
         ref = repo.getRefByPath(path="refs/heads/" + branch)
         if ref is not None:
             imported = _sha(ref.commit_sha1)
@@ -138,7 +194,9 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     pending = tuple(recipe.pending_builds[:51])
     if len(pending) > 50:
         raise ValueError("Pending build list exceeds bounded review")
-    latest = tuple(recipe.completed_builds[:10])
+    latest = tuple(recipe.completed_builds[:51])
+    history_complete = len(latest) <= 50
+    latest = latest[:50]
     result = []
     for series_link in series:
         _check(cancelled)
@@ -150,10 +208,16 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
         last = next((b for b in latest if b.archive_link == archive
                      and b.distro_series_link == series_link and b.pocket == "Release"), None)
         failed = bool(last and last.buildstate in ("Failed to build", "Failed to upload", "Chroot problem", "Dependency wait"))
+        success = next((b for b in latest if b.archive_link == archive
+                        and b.distro_series_link == series_link and b.pocket == "Release"
+                        and b.buildstate == "Successfully built"), None)
+        state, evidence = _build_state(head, imported, comparison, recipe.is_stale, active,
+                                      failed, head_date, success, history_complete)
         result.append(RefreshTarget(github, repository, recipe_link, recipe.name,
                                     recipe.recipe_text, entry.self_link, branch, head, imported,
-                                    archive, series_link,
-                                    _state(head, imported, comparison, recipe.is_stale, active, failed)))
+                                    archive, series_link, state, head_date,
+                                    str(getattr(success, "date_started", None) or getattr(success, "date_first_dispatched", None) or ""),
+                                    str(getattr(success, "self_link", "") or ""), evidence))
     _check(cancelled)
     return tuple(result)
 
@@ -185,6 +249,8 @@ def comparison_from_page(github, page):
         state = "building"
     elif "failed" in states:
         state = "failed"
+    elif states == {"package_current"}:
+        state = "package_current"
     elif states == {"import_current"}:
         state = "import_current"
     elif targets:
@@ -203,6 +269,7 @@ COMPARISON_LABELS = {
     "import_waiting": ("Check requested import", "Import erneut prüfen"),
     "building": ("Build running / queued", "Build läuft / wartet"),
     "failed": ("Build failed", "Build fehlgeschlagen"),
+    "package_current": ("Current (date comparison)", "Aktuell"),
     "import_current": ("Import current; package unverified", "Import aktuell · Paket nicht bestätigt"),
     "unknown": ("Package status unknown", "Paketstand unbekannt"),
     "choose": ("Select recipe / target", "Rezept / Ziel auswählen"),
@@ -275,16 +342,18 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
             t = replace(t, state="import_waiting")
             notes.append(t.target + ": lokaler Importbeleg " + receipt["outcome"] + " · " + receipt["checked_at"] +
                          ". Erneut vergleichen; bei Bedarf Import separat in der Importverwaltung anfordern.")
+        if t.evidence:
+            notes.append(t.target + ": " + t.evidence)
         observed.append(t)
     rows = tuple(RefreshRow((t.name, t.archive, t.series, t.branch,
-                             t.github_sha, t.imported_sha, LABELS[t.state]),
+                             t.github_sha, t.imported_sha, t.head_date, t.last_build_date, LABELS[t.state]),
                             recipe_link=t.recipe, repository_link=t.repository,
-                            github_name=t.github, reviewed=t) for t in observed)
+                            github_name=t.github, build_link=t.last_build_link, reviewed=t) for t in observed)
     return DetailPage(github + " · Paketstatus",
-                      ("Rezept", "Ziel-PPA", "Ubuntu-Serie", "Branch", "GitHub-HEAD", "Launchpad-Ref", "Status"),
+                      ("Rezept", "Ziel-PPA", "Ubuntu-Serie", "Branch", "GitHub-HEAD", "Launchpad-Ref", "GitHub-Commitdatum", "Letzter erfolgreicher Build (Start)", "Status"),
                       rows, 0, False,
-                      "Git-Import und Rezeptstatus sind keine Publikationsnachweise. "
-                      "Nur bestätigte Aktualisierungsschritte sind ausführbar." +
+                      "Vergleich des GitHub-Quellstands mit dem letzten erfolgreichen Recipe-Build je Ziel. "
+                      "Zeit-/Rezeptvergleich ist kein exakter Nachweis des gebauten Commits." +
                       ("" if targets else " Kein konfiguriertes Daily-Ziel-PPA oder keine Ubuntu-Serie.") +
                       ("\n" + "\n".join(notes) if notes else ""),
                       repository_link=repository)

@@ -3,3 +3,46 @@ __pycache__/
 *.pyc
 
 /src/launchpad_desktop/translations/*.qm
+
+# Local environments and user-specific configuration
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.local/
+*.local.ini
+*.local.json
+*.local.toml
+*.local.yaml
+*.local.yml
+*.local.conf
+
+# Credentials, signing material and private local data
+credentials.json
+credentials.ini
+credentials.toml
+credentials.yaml
+credentials.yml
+secrets.json
+secrets.ini
+secrets.toml
+secrets.yaml
+secrets.yml
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-wal
+*.db-shm
+*.log

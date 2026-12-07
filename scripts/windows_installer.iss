@@ -12,10 +12,10 @@
 
 [Setup]
 AppId=LaunchpadDesktop
-AppName=Launchpad Desktop
+AppName=Launchpad App
 AppVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\LaunchpadDesktop
-DefaultGroupName=Launchpad Desktop
+DefaultGroupName=Launchpad App
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -36,11 +36,15 @@ Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 [Files]
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+; Replace only the exact shortcut created by earlier installers.
+[InstallDelete]
+Type: files; Name: "{autoprograms}\Launchpad Desktop.lnk"
+
 [Icons]
-Name: "{autoprograms}\Launchpad Desktop"; Filename: "{app}\LaunchpadDesktop.exe"
+Name: "{autoprograms}\Launchpad App"; Filename: "{app}\LaunchpadDesktop.exe"
 
 [Run]
-Filename: "{app}\LaunchpadDesktop.exe"; Description: "Launchpad Desktop starten"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\LaunchpadDesktop.exe"; Description: "Launchpad App starten"; Flags: nowait postinstall skipifsilent
 
 ; Only an explicitly requested in-app silent update starts the application.
 Filename: "{app}\LaunchpadDesktop.exe"; Flags: nowait skipifnotsilent; Check: IsAppUpdate

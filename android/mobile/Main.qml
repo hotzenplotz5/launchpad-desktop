@@ -9,7 +9,7 @@ ApplicationWindow {
     width: 430
     height: 800
     visible: true
-    title: "Launchpad Mobile"
+    title: "Launchpad App"
     property bool german: workspace.language === "de"
     Material.theme: workspace.theme === "dark" ? Material.Dark : workspace.theme === "light" ? Material.Light : Material.System
     // Shared presentation tokens; provider state remains in the existing controllers.
@@ -300,7 +300,7 @@ ApplicationWindow {
                     spacing: 0
                     Label {
                         Layout.fillWidth: true
-                        text: "Launchpad"
+                        text: "Launchpad App"
                         color: root.ink
                         font.pixelSize: 20
                         font.weight: Font.DemiBold

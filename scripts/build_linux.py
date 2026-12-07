@@ -82,7 +82,7 @@ def stage_package(root, output, version):
     launcher.chmod(0o755)
     desktop = stage / "usr/share/applications" / (PACKAGE + ".desktop")
     desktop.parent.mkdir(parents=True)
-    desktop.write_text("[Desktop Entry]\nType=Application\nName=Launchpad Desktop\n"
+    desktop.write_text("[Desktop Entry]\nType=Application\nName=Launchpad App\n"
                        "Exec=launchpad-desktop\nIcon=launchpad-desktop\nTerminal=false\n"
                        "Categories=Development;\n", encoding="utf-8")
     icon = stage / "usr/share/icons/hicolor/scalable/apps" / (PACKAGE + ".svg")

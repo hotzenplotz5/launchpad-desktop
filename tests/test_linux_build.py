@@ -41,8 +41,10 @@ class LinuxBuildTests(TestCase):
             self.assertTrue((stage / "opt/launchpad-desktop/LaunchpadDesktop").is_file())
             self.assertIn('exec /opt/launchpad-desktop/LaunchpadDesktop "$@"',
                           (stage / "usr/bin/launchpad-desktop").read_text())
-            self.assertIn("Exec=launchpad-desktop",
-                          (stage / "usr/share/applications/launchpad-desktop.desktop").read_text())
+            desktop = (stage / "usr/share/applications/launchpad-desktop.desktop").read_text()
+            self.assertIn("Name=Launchpad App\n", desktop)
+            self.assertIn("Exec=launchpad-desktop", desktop)
+            self.assertIn("Package: launchpad-desktop\n", package_control("0.1.48"))
             self.assertTrue((stage / "usr/share/icons/hicolor/scalable/apps/launchpad-desktop.svg").is_file())
             self.assertEqual([p.name for p in (stage / "DEBIAN").iterdir()], ["control"])
             self.assertIn("Architecture: amd64", package_control("0.1.48"))

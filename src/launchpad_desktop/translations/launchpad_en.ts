@@ -25,7 +25,7 @@
 <message><source>Launchpad-Projekte, Git-Repositories und Importe verwalten.</source><translation>Manage Launchpad projects, Git repositories and imports.</translation></message>
 <message><source>GitHub-Repositories, Branches und Actions verwalten.</source><translation>Manage GitHub repositories, branches and Actions.</translation></message>
 <message><source>Einstellungen …</source><translation>Settings …</translation></message>
-<message><source>Launchpad Desktop · Einstellungen</source><translation>Launchpad Desktop · Settings</translation></message>
+<message><source>Launchpad App · Einstellungen</source><translation>Launchpad App · Settings</translation></message>
 <message><source>Konten</source><translation>Accounts</translation></message>
 <message><source>Launchpad-Konto:</source><translation>Launchpad account:</translation></message>
 <message><source>Launchpad-Benutzername</source><translation>Launchpad username</translation></message>

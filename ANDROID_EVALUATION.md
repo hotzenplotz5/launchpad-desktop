@@ -365,3 +365,14 @@ to the existing artifact download helper; previously its separate opener
 ignored the configured global context. Redirect and authorization rules,
 digest, package and signer validation unchanged. Host transport regression
 added; authenticated live download and install remain NOT_VERIFIED.
+
+
+## Run #37 – Android stabilization evidence (2026-12-07)
+
+[47855734855](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47855734855), head 5ae49dc686ecc228d9d38cce60bacfb0946b3c88, completed success. Host job 146756065361: six shared profile tests, 86 mobile tests (including the 5,040 permutations and TLS transport regressions), host QML start PASS. The separate host entry-point smoke emitted null-context QML TypeErrors after its successful marker; the follow-up teardown correction and regression are NOT_VERIFIED.
+
+ARM64 job 146756064075 and x86_64 job 146756064800: actual --qt-libs arguments Core,Gui,Network,OpenGL,Qml,Quick,QuickControls2; Gradle success, packaged payload identity MATCH, package org.launchpadmobile.launchpadmobile, versionCode 100037, same maintainer signer SHA-256 ead5f45d362dce9c8cce78f1ab617aa0930b076b73b7eac78a4ebadd291ac767. Signed ARM64 APK SHA-256 c24fd76a5300dc8a91f5bb79aae0bff94334e28937e82bede64c85697aec99b9; artifact 16076806070. Signed x86_64 APK SHA-256 b71006da184372a524f3f390d25fa8f331842d611ed0b9cc84a7e8256c40b398; artifact 16076801219. These hashes are from build logs, not independent downloads.
+
+Emulator job 146762528291 on x86_64 API 35: baseline 0576f01060d596946761a9b411ef0bc9492a30eb / 100036 started and wrote its synthetic fixture. Target 100037 installed using adb install -r, reported matching native package and QML identity, and restored/removed the baseline fixture. Target wrote a new fixture; after the test script deliberately corrupted files/app/Main.qml, another process started with matching QML identity and restored/removed the fixture. The explicit in-place and repair PASS summaries were emitted. No SIGSEGV/SIGABRT observed in retrieved job log. This is native emulator evidence, not proof of Android 17 ARM64 stability, actual login, actual QSettings/profile survival or the in-app authenticated download and OS installer UI.
+
+Device test: download the signed ARM64 artifact from the private run, extract the signed-test APK, install as an update without clearing data/uninstalling, confirm build label 5ae49dc686ec and versionCode 100037. Test GitHub and Launchpad login separately, restart, confirm both identities and existing workspace/settings, then test in-app update when a newer eligible signed build is available. If install is refused or startup fails, record the actual PackageInstaller error or crash category without exposing tokens; do not clear application data. No production release authorized.

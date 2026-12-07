@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QSettings, QStandardPaths, QSysInfo, QTimer, QUrl, qInfo
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
+from shiboken6 import delete as delete_qt_object
 
 from workspace import Workspace
 from build_monitor import BuildMonitor, AndroidBuildNotifications, AndroidMonitorScheduler
@@ -117,21 +118,25 @@ def main():
     engine.rootContext().setContextProperty("buildMonitor", monitor)
     engine.rootContext().setContextProperty("mobileAuth", auth)
     engine.rootContext().setContextProperty("mobileUpdates", updates)
-    engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))
-    if not engine.rootObjects():
-        return 1
-    qInfo("LPD_AND_MOBILE_WORKSPACE_START_OK")
-    print("LPD_AND_MOBILE_WORKSPACE_START_OK", flush=True)
-    QTimer.singleShot(0, auth.restore)
-    if "--smoke" in sys.argv:
-        QTimer.singleShot(100, app.quit)
-    code = app.exec()
-    updates.shutdown()
-    monitor.shutdown()
-    remote.shutdown()
-    auth.shutdown()
-    configure_credential_store(None)
-    return code
+    try:
+        engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))
+        if not engine.rootObjects():
+            return 1
+        qInfo("LPD_AND_MOBILE_WORKSPACE_START_OK")
+        print("LPD_AND_MOBILE_WORKSPACE_START_OK", flush=True)
+        QTimer.singleShot(0, auth.restore)
+        if "--smoke" in sys.argv:
+            QTimer.singleShot(100, app.quit)
+        return app.exec()
+    finally:
+        # Destroy QML bindings while their Python context objects are still
+        # alive. Otherwise interpreter teardown can null those objects first.
+        delete_qt_object(engine)
+        updates.shutdown()
+        monitor.shutdown()
+        remote.shutdown()
+        auth.shutdown()
+        configure_credential_store(None)
 
 
 if __name__ == "__main__":

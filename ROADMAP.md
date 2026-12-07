@@ -1345,9 +1345,9 @@ ohne Server. Desktop Windows/Ubuntu und bestehende CI bleiben erhalten.
 | LPD.AND.2 | ARM64-Test-APK, Emulator-Start, lesende Live-API | DONE (CI, Hardware offen) |
 | LPD.AND.3 | Projektkacheln, responsive QML, Bottom-Navigation | IN_PROGRESS |
 | LPD.AND.4 | GitHub, Launchpad OAuth, Keystore, Login-Persistenz | IN_PROGRESS |
-| LPD.AND.5 | PPA/Pakete/Rezepte/Builds/Git/Actions/Assistent/Repository-Verwaltung | PLANNED |
-| LPD.AND.6 | Benachrichtigungen, Hintergrundarbeit, Updates | PLANNED |
-| LPD.AND.7 | Signierung, F-Droid/Play-Evaluation, Dokumentation | PLANNED |
+| LPD.AND.5 | PPA/Pakete/Rezepte/Builds/Git/Actions/Assistent/Repository-Verwaltung | IMPLEMENTED (Geräteabnahme offen) |
+| LPD.AND.6 | Benachrichtigungen, Hintergrundarbeit, Updates | IN_PROGRESS |
+| LPD.AND.7 | Signierung, F-Droid/Play-Evaluation, Dokumentation | IN_PROGRESS |
 
 [Technische Evaluation und getrennte Evidenz](ANDROID_EVALUATION.md).
 DE/EN, hell/dunkel, Suche/Filter, Touch-Listen, Logs, Pull-to-refresh,
@@ -1494,3 +1494,6 @@ the verified Android TLS context for the separate artifact downloader.
 Existing data and credential format retained. Host, new APK/runtime,
 Android 17 real device, actual provider logins and in-app installation
 acceptance remain NOT_VERIFIED. No new feature or separate CI gate.
+
+
+2026-12-07: [Run 47855734855 (#37)](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47855734855), head 5ae49dc686ecc228d9d38cce60bacfb0946b3c88: all four jobs PASS. Six shared profile tests, 86 mobile tests and host QML start passed. Both ABI build logs contain Core,Gui,Network,OpenGL,Qml,Quick,QuickControls2 in the actual --qt-libs arguments, matching payload SHA and versionCode 100037, and the same maintainer signer. Native API-35 x86_64 emulator ran two successful APK installs (100036 -> 100037), all four synthetic credential phases and the target extracted Main.qml corruption/recovery scenario. No native SIGSEGV/SIGABRT observed in the retrieved log. ARM64 artifact 16076806070 is a signed private device-test candidate, not an accepted production release. Actual Android 17 startup, provider login/restore, QSettings/profile preservation on device and authenticated in-app download/installer remain NOT_VERIFIED. The host smoke emitted null-context QML errors after the successful start marker; the next grouped development change explicitly destroys the QML engine before its Python context objects and adds a real host entry-point regression. This follow-up has not been runtime-tested; no new CI gate and no extra full APK build for this change alone.

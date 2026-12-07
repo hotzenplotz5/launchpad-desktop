@@ -923,3 +923,6 @@ also checks the QML digest and both p4a extraction markers; only the
 replaceable program directory is re-extracted. Artifact downloads reuse
 the existing verified Android SSLContext without weakening TLS or
 forwarding GitHub credentials to redirected storage.
+
+
+Mobile application shutdown: the QML engine must be destroyed while its Python context objects are still alive. Run 47855734855 host entry-point smoke emitted null-context TypeErrors after the start marker. Explicit engine destruction precedes worker shutdown in the follow-up candidate, including the failed-load path; an isolated subprocess regression exercises the actual entry point. No provider, storage, deployment or CI workflow contract changes. Runtime verification of this follow-up is pending.

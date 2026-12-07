@@ -8,6 +8,22 @@ import unittest
 
 
 class MobileQmlRedesignTests(unittest.TestCase):
+    def test_product_smoke_shuts_down_without_null_context_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, QT_QPA_PLATFORM="offscreen",
+                       QT_QUICK_BACKEND="software",
+                       QT_QUICK_CONTROLS_STYLE="Material",
+                       XDG_CONFIG_HOME=directory,
+                       XDG_DATA_HOME=directory,
+                       XDG_CACHE_HOME=directory)
+            result = subprocess.run(
+                [sys.executable, str(Path(__file__).with_name("main.py")), "--smoke"],
+                env=env, capture_output=True, text=True, timeout=40)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("LPD_AND_MOBILE_WORKSPACE_START_OK", result.stdout)
+        self.assertNotRegex(result.stderr, r"Main\.qml:\d+: TypeError: Cannot (?:read property|call method).*of null")
+        self.assertNotIn("ReferenceError: root is not defined", result.stderr)
+
     def test_build_identity_detects_wrong_qml(self):
         import hashlib
         import json

@@ -15,7 +15,7 @@ Git-Quellen, Launchpad-Importe, Source-Package-Rezepte, PPAs, Builds und veröff
 | GitHub Actions | Workflows, Runs, Jobs, Schritte, Logs, Workflow-Start, Abbruch und Wiederholung fehlgeschlagener Jobs bei entsprechenden Rechten |
 | Launchpad | Öffentliche PPAs, Quell- und Binärpakete, Git-Importe, Rezepte und Build-Historien |
 | PPA-Verwaltung | PPA-Erstellung, Einstellungen, Architekturen und Build-Abhängigkeiten; Paketkopie, Vergleich, Kopierstatus und gezielte Paketentfernung |
-| Paketaktualisierung | Einzelnes GitHub-Repository mit zugeordnetem Launchpad-Import/Rezept vergleichen und überprüfte Aktualisierung anfordern |
+| Paketaktualisierung | GitHub-Quellstand mit letztem erfolgreichen Launchpad-Recipe-Build vergleichen; bei neueren Sourcen Paketbau anstoßen |
 | Monitoring | Build-Dashboard, Statusfilter, Log-Vorschau, vollständiger Log-Export und optionale Benachrichtigungen |
 | Anwendung | Deutsch/Englisch, System-/Hell-/Dunkel-Darstellung, lokale Einstellungen und plattformspezifische Updates |
 
@@ -63,18 +63,18 @@ Seit 0.1.68 befindet sich die Aktion direkt in der GitHub-Repository-Liste (Desk
 
 1. Beim gewünschten Repository **Vergleichen** wählen. Es wird nur dieses Repository untersucht, kein automatischer Vollscan.
 2. Die App prüft die tatsächliche Import-/Rezeptzuordnung und den verwendeten Rezeptbranch. Wenn die Standardpfade nicht zu einem passenden Rezept führen, prüft die App die tatsächlichen Basis-Repositories der eigenen Launchpad-Rezepte und deren Import-URLs, auch bei unterschiedlichen Namen. Ergebnisse einer vollständigen Prüfung werden kurz lokal wiederverwendet. Mehrere passende Rezepte/Ziele separat auswählen; bei verbleibend unklarer Zuordnung kann weiterhin ein Launchpad-Pfad eingegeben werden.
-3. Bei nachgewiesenem Aktualisierungsbedarf erscheint eine grüne **Aktualisieren**-Aktion. Ziel, Serie und angezeigten Befund vor dem Auftrag prüfen.
+3. Die App vergleicht den GitHub-Stand mit dem letzten erfolgreichen Recipe-Build je Ziel-PPA und Ubuntu-Serie. Bei neueren Sourcen erscheint **Aktualisieren** in Grün, andernfalls **Aktuell** in Grau (Zeit-/Rezeptvergleich). Ziel und Befund vor dem Auftrag prüfen.
 4. Nach ausdrücklicher Auslösung verwendet die App die bestehenden autorisierten Import- und Build-Funktionen. Import, Rezeptbuild, Binärbuild und Veröffentlichung sind unterschiedliche Zustände.
 5. Paket- und Buildstatus in der zugehörigen Launchpad-Ansicht kontrollieren.
 
 | Anzeige | Bedeutung |
 | --- | --- |
 | Vergleichen | Noch keine aktuelle Prüfung dieser Repository-Zeile |
-| Aktualisieren (grün) | Nachgewiesener Handlungsbedarf im unterstützten Import-/Rezeptablauf |
-| Import aktuell (neutral/grau) | Importstand passt; kein Beweis, dass das veröffentlichte Paket exakt diesem Git-Commit entspricht |
+| Aktualisieren (grün) | Neuere GitHub-Sourcen oder neuer Recipe-Build erforderlich, auch bei bereits aktuellem Import |
+| Aktuell (grau) | Kein neuerer Stand im Zeit-/Rezeptvergleich; kein exakter Nachweis des gebauten Commits |
 | Unklar / laufend | Details lesen und Status erneut prüfen; keine unkontrollierte erneute Mutation |
 
-Noch offen: vollständiger Commit-Nachweis bis zur veröffentlichten Paketversion, dauerhafte automatische Fortsetzung länger laufender Importe und Live-Abnahme des neuen Workflows. Komplexe oder nicht sicher zuordenbare Rezepte werden nicht automatisch gebaut.
+Noch offen: Live-Abnahme und exakter historischer Commit-Nachweis. Ist der Import nach der begrenzten Beobachtung noch nicht abgeschlossen, erneut vergleichen. Rezepte mit zusätzlicher Packaging-Anweisung werden mit ihrem unveränderten Inhalt gebaut; bei nicht sicher zuordenbaren Refs bleibt der Status unbekannt.
 
 ## Arbeitsabläufe
 

@@ -133,13 +133,13 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = publication_chain(account, target, kind, offset, cancelled)
         elif mode == "repository_compare_inline":
             from .package_refresh import compare_repository
-            data = compare_repository(account, target, cancelled)
+            data = compare_repository(account, target, cancelled, cache=cache)
         elif mode == "repository_refresh":
             from .package_refresh import refresh_page
-            data = refresh_page(account, target[0], cancelled, target[2])
+            data = refresh_page(account, target[0], cancelled, target[2], cache=cache)
         elif mode == "package_refresh_write":
             from .package_refresh import advance_refresh
-            data = advance_refresh(account, target, cancelled)
+            data = advance_refresh(account, target, cancelled, cache=cache)
         elif mode == "repository_recipes":
             from .repository_links import repository_recipes
             data = repository_recipes(target[0], offset, cancelled, account)

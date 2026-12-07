@@ -2054,7 +2054,7 @@ class MainWindow(QMainWindow):
                 button.setText(tr("Aktualisieren"))
                 button.setStyleSheet("QPushButton { background-color: #218648; color: white; }"
                                      "QPushButton:disabled { background-color: #777; }")
-            elif review.state == "import_current":
+            elif review.state in ("package_current", "import_current"):
                 button.setStyleSheet("QPushButton { background-color: #666; color: white; }")
         button.clicked.connect(lambda checked=False, name=row.github_name: self.inline_package_action(name))
         self.sources.setCellWidget(index, 1, button)

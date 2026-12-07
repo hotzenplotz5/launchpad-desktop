@@ -509,3 +509,7 @@ Git-Rezeptvorlage: https://ubuntu.com/docs/launchpad/user/explanation/packaging/
 optionale Refs, deb-version und nest-part packaging. Daily-Option und
 manueller Build verwenden vorhandene createRecipe/requestBuild-Adapter.
 Keine produktiven Mutationen im Entwicklungstest.
+
+### Source package recipe build provenance – 2026-12-07
+
+Rechecked official [Launchpad devel REST schema](https://api.launchpad.net/devel/#source_package_recipe_build): the source_package_recipe_build representation documents buildstate, archive_link, distro_series_link, pocket, timestamps, self_link and log URLs. It does not expose a Git commit SHA or an explicit source publication link. The recipe itself exposes base_git_repository_link, recipe_text, completed/pending build collections and is_stale. These are useful independent observations but do not prove which commit produced a published package. Existing publication_chain follows direct source publication relationships to binaries, not a guessed recipe-to-package join. Do not mark a package current solely from import HEAD equality, recipe is_stale, recipe name, version template or timestamps. Exact publication provenance remains NOT_VERIFIED; no new endpoint or production mutation introduced.

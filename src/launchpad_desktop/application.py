@@ -131,6 +131,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .publication_chain import publication_chain
             kind = "Binär-Builds" if mode == "source_chain_builds" else "Binärpublikationen"
             data = publication_chain(account, target, kind, offset, cancelled)
+        elif mode == "repository_compare_inline":
+            from .package_refresh import compare_repository
+            data = compare_repository(account, target, cancelled)
         elif mode == "repository_refresh":
             from .package_refresh import refresh_page
             data = refresh_page(account, target[0], cancelled, target[2])
@@ -271,6 +274,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "project_assistant_inspect": "project_assistant_status",
                     "project_assistant_write": "project_assistant_written",
                     "package_refresh_write": "package_refresh_written",
+                    "repository_compare_inline": "repository_compared_inline",
                     "ppa_details": "ppa_details", "ppa_save": "ppa_written",
                     "ppa_create": "ppa_written", "ppa_architectures": "ppa_architectures",
                     "ppa_dependencies": "ppa_dependencies", "ppa_architectures_save": "ppa_config_written",

@@ -7,7 +7,7 @@ from .git_discovery import _github_get, _repo_path
 from .launchpad import Cancelled, DetailPage, DetailRow, RecipeChanged, _api_link, public_session
 from .operations import request_recipe_build
 from .project_overview import github_source_name, _sha
-from .recipe_admin import read_import, request_import
+from .recipe_admin import read_import, request_import, _get_recipe
 from .repository_links import repository_recipes
 
 ACTIONABLE = ("import_available", "build_available")
@@ -152,6 +152,58 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     return tuple(result)
 
 
+@dataclass(frozen=True)
+class RepositoryComparison:
+    github: str
+    page: DetailPage
+    state: str
+
+    @property
+    def actionable(self):
+        return tuple(r for r in self.page.rows if isinstance(r, RefreshRow)
+                     and r.reviewed and r.reviewed.state in ACTIONABLE)
+
+    @property
+    def single(self):
+        return self.actionable[0] if len(self.actionable) == 1 else None
+
+
+def comparison_from_page(github, page):
+    targets = [r.reviewed for r in page.rows if isinstance(r, RefreshRow) and r.reviewed]
+    states = {t.state for t in targets}
+    if states.intersection(ACTIONABLE):
+        state = "available"
+    elif "building" in states:
+        state = "building"
+    elif "failed" in states:
+        state = "failed"
+    elif states == {"import_current"}:
+        state = "import_current"
+    elif targets:
+        state = "unknown"
+    elif page.rows:
+        state = "choose"
+    else:
+        state = "unmapped"
+    return RepositoryComparison(github, page, state)
+
+
+COMPARISON_LABELS = {
+    "available": ("Update available", "Aktualisierbar"),
+    "building": ("Build running / queued", "Build läuft / wartet"),
+    "failed": ("Build failed", "Build fehlgeschlagen"),
+    "import_current": ("Import current; package unverified", "Import aktuell · Paket nicht bestätigt"),
+    "unknown": ("Package status unknown", "Paketstand unbekannt"),
+    "choose": ("Select recipe / target", "Rezept / Ziel auswählen"),
+    "unmapped": ("No confirmed mapping", "Keine bestätigte Zuordnung"),
+}
+
+
+def compare_repository(account, selection, cancelled):
+    page = refresh_page(account, selection, cancelled)
+    return comparison_from_page(selection[1], page)
+
+
 def refresh_page(account, selection, cancelled, recipe_link=""):
     repository, github = selection
     if not account or not github:
@@ -161,10 +213,23 @@ def refresh_page(account, selection, cancelled, recipe_link=""):
         owned = [r for r in page.rows if r.recipe_link and len(r.cells) >= 3
                  and r.cells[1].rstrip("/").rsplit("/", 1)[-1] == "~" + account
                  and r.cells[2] == "Basisrepository"]
-        if not page.repository_link or len(owned) != 1 or page.has_next:
-            return replace(page, rows=tuple(replace(r, repository_link=page.repository_link) for r in owned),
-                           has_next=False, summary=page.summary + "\nBitte ein eigenes Basisrezept auswählen.")
-        repository, recipe_link = page.repository_link, owned[0].recipe_link
+        if not page.repository_link and not repository:
+            # One exact recipe-name lookup is a hint, never a proven mapping.
+            lp = public_session()
+            hint = _get_recipe(lp.people[account], github.rsplit("/", 1)[-1])
+            if hint is not None and hint.base_git_repository_link:
+                candidate = lp.load(_api_link(hint.base_git_repository_link))
+                if candidate.code_import_link:
+                    entry = lp.load(_api_link(candidate.code_import_link))
+                    if (entry.git_repository_link == candidate.self_link
+                            and github_source_name(entry.url).casefold() == github.casefold()):
+                        repository = candidate.self_link
+                        recipe_link = hint.self_link
+        if not recipe_link:
+            if not page.repository_link or len(owned) != 1 or page.has_next:
+                return replace(page, rows=tuple(replace(r, repository_link=page.repository_link) for r in owned),
+                               has_next=False, summary=page.summary + "\nBitte ein eigenes Basisrezept auswählen.")
+            repository, recipe_link = page.repository_link, owned[0].recipe_link
     targets = review_recipe(account, github, repository, recipe_link, cancelled)
     rows = tuple(RefreshRow((t.name, t.archive, t.series, t.branch,
                              t.github_sha, t.imported_sha, LABELS[t.state]),

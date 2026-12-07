@@ -4,7 +4,8 @@ from threading import Event
 import unittest
 from unittest.mock import patch
 
-from launchpad_desktop.package_refresh import RefreshTarget, advance_refresh, recipe_branch, _state
+from launchpad_desktop.package_refresh import (RefreshTarget, RefreshRow, advance_refresh, recipe_branch, _state, comparison_from_page)
+from launchpad_desktop.launchpad import DetailPage
 from launchpad_desktop.launchpad import RecipeChanged
 
 
@@ -51,3 +52,15 @@ class PackageRefreshTests(unittest.TestCase):
             with self.assertRaises(RecipeChanged):
                 advance_refresh("owner", t, Event())
             build.assert_not_called()
+
+    def test_inline_review_only_offers_verified_targets(self):
+        t = self.target("build_available")
+        a = RefreshRow(("recipe",), github_name=t.github, reviewed=t)
+        page = DetailPage("repo", ("Recipe",), (a,), 0, False)
+        compared = comparison_from_page(t.github, page)
+        self.assertEqual(compared.state, "available")
+        self.assertEqual(compared.single, a)
+        current = replace(a, reviewed=replace(t, state="import_current"))
+        self.assertEqual(comparison_from_page(t.github, replace(page, rows=(current,))).state, "import_current")
+        self.assertIsNone(comparison_from_page(t.github, replace(page, rows=(a, a))).single)
+        self.assertEqual(comparison_from_page(t.github, replace(page, rows=())).state, "unmapped")

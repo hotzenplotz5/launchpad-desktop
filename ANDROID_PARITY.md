@@ -17,7 +17,7 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Exact source publication build and binary chain | Implemented | Device tests pending |
 | Recipe details/builds, project chain, edit/create/build request | Implemented | Device verification pending |
 | Git import details / associated recipes / create/request | Implemented | Device verification pending |
-| Build details/logs; retry/cancel | Implemented | Mobile log preview search/copy and public log link copy added; full export and device tests pending |
+| Build details/logs; retry/cancel | Implemented | Mobile log preview search/copy and public log link copy added; complete log export via native save dialog implemented (core streaming, scoped content URI); CI and device tests pending |
 | PPA create/edit/architecture/dependency changes | Implemented | Native typed forms; device verification pending |
 | Package copy/compare/remove, persistent copy status | Implemented | Batch selection on loaded page, shared sequential copy worker, per-item report and exact binary comparison/history details implemented; device verification pending |
 | Workflow dispatch/cancel/rerun failed jobs | Implemented | Device verification; mocked command routing only |

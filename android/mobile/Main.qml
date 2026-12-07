@@ -1140,6 +1140,30 @@ ApplicationWindow {
                                     logFeedback.text = root.tr("Copied", "Kopiert")
                             }
                         }
+                        ActionButton {
+                            objectName: "exportFullLog"
+                            text: root.tr("Save complete log", "Vollständigen Log speichern")
+                            enabled: !remote.busy && !remote.exportBusy
+                            onClicked: {
+                                logSaveDialog.revision = remote.revision
+                                logSaveDialog.open()
+                            }
+                        }
+                        Secondary {
+                            visible: remote.exportStatus !== ""
+                            text: {
+                                switch (remote.exportStatus) {
+                                case "running": return root.tr("Downloading complete log…", "Vollständiger Log wird geladen…")
+                                case "success": return root.tr("Saved", "Gespeichert") + " · " + remote.exportDetail + " B"
+                                case "cancelled": return root.tr("Export cancelled", "Export abgebrochen")
+                                case "document-error": return root.tr("Could not save complete document. Check the selected file.",
+                                    "Dokument konnte nicht vollständig gespeichert werden. Zieldatei prüfen.")
+                                case "failed": return root.tr("Export failed", "Export fehlgeschlagen") + ": " + remote.exportDetail
+                                default: return ""
+                                }
+                            }
+                            textFormat: Text.PlainText
+                        }
                         Secondary { id: logFeedback; visible: text !== "" }
                         TextArea {
                             id: logEditor
@@ -1631,6 +1655,16 @@ ApplicationWindow {
                 }
             }
         }
+    }
+    FileDialog {
+        id: logSaveDialog
+        property int revision: -1
+        title: root.tr("Save complete log", "Vollständigen Log speichern")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "txt"
+        nameFilters: [root.tr("Text files (*.txt)", "Textdateien (*.txt)"), root.tr("All files (*)", "Alle Dateien (*)")]
+        onAccepted: if (!remote.exportLog(revision, selectedFile) && revision === remote.revision)
+            logFeedback.text = root.tr("Export unavailable; reopen the log.", "Export nicht verfügbar; Log erneut öffnen.")
     }
     FileDialog {
         id: logoPicker

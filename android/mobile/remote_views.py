@@ -3,16 +3,19 @@ from dataclasses import dataclass, replace
 import json
 from functools import partial
 from threading import Event
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QObject, Property, QThread, Signal, Slot
+from PySide6.QtCore import (QFile, QIODevice, QObject, Property, QThread,
+                            QStandardPaths, QUrl, Signal, Slot)
 from PySide6.QtGui import QGuiApplication
 
 from launchpad_desktop.git_discovery import (github_branches, github_repositories, owned_projects, personal_repositories,
                                              update_github_description, create_github_repository, change_github_archived)
 from launchpad_desktop.repository_delete import DeletePreview, preview_repository, delete_repository
-from launchpad_desktop.github_actions import actions_page, read_job_log
+from launchpad_desktop.github_actions import actions_page, read_job_log, export_job_log
 from launchpad_desktop.launchpad import (Cancelled, DetailPage, DetailRow, LogPreview, PAGE_SIZE,
-                                         list_public_sources, list_public_builds, read_public_log,
+                                         list_public_sources, list_public_builds, read_public_log, export_public_log,
                                          list_public_archives, list_public_recipes, list_public_recipe_builds,
                                          read_recipe_details, SourcePublication)
 from launchpad_desktop.recipe_admin import list_project_repositories, read_import
@@ -288,6 +291,80 @@ def child_requests(request, row):
     return {}
 
 
+class DocumentWriteError(OSError):
+    """The selected document may be incomplete; never report export success."""
+
+
+def _copy_document(source, destination):
+    output = QFile(destination)
+    if not output.open(QIODevice.OpenModeFlag.WriteOnly | QIODevice.OpenModeFlag.Truncate):
+        raise DocumentWriteError()
+    try:
+        with source.open("rb") as stream:
+            while chunk := stream.read(64 * 1024):
+                if output.write(chunk) != len(chunk):
+                    raise DocumentWriteError()
+        if not output.flush():
+            raise DocumentWriteError()
+    except OSError as exc:
+        raise DocumentWriteError() from exc
+    finally:
+        output.close()
+
+
+def export_log(request, destination, cancelled):
+    """Reuse the core's complete streaming export; only adapt the selected URI."""
+    if cancelled.is_set():
+        raise Cancelled()
+    if request.kind == "github" and request.view == "job_log":
+        exporter = partial(export_job_log, (request.github_account or None, request.value, *request.ids))
+    elif request.view == "build_log" and request.log_url:
+        exporter = partial(export_public_log, request.log_url)
+    else:
+        raise ValueError("Unsupported log request")
+    if destination.isLocalFile() and destination.toLocalFile():
+        return exporter(destination.toLocalFile(), cancelled)[1]
+    if destination.scheme() != "content":
+        raise ValueError("Unsupported document URI")
+    # The core exports atomically to a local path. Do not truncate the selected
+    # document until the complete download has succeeded. Android providers
+    # do not guarantee an atomic replacement; surface any write failure.
+    cache = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.CacheLocation)
+    if not cache:
+        raise OSError("Private cache unavailable")
+    Path(cache).mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="lpd-log-", dir=cache) as directory:
+        staged = Path(directory) / "log.txt"
+        _, size = exporter(staged, cancelled)
+        if cancelled.is_set():
+            raise Cancelled()
+        # The user explicitly selected this destination. Once copying starts,
+        # finish it rather than deliberately leaving a half-written document.
+        _copy_document(staged, destination.toString())
+        return size
+
+
+class ExportJob(QThread):
+    completed = Signal(object, str, str)
+
+    def __init__(self, request, destination, revision, parent):
+        super().__init__(parent)
+        self.request, self.destination, self.revision = request, destination, revision
+        self.cancelled = Event()
+
+    def run(self):
+        try:
+            size = export_log(self.request, self.destination, self.cancelled)
+            self.completed.emit(self, "success", str(size))
+        except Cancelled:
+            self.completed.emit(self, "cancelled", "")
+        except DocumentWriteError:
+            self.completed.emit(self, "document-error", "")
+        except Exception as exc:
+            status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+            self.completed.emit(self, "failed", "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__)
+
+
 class ReadJob(QThread):
     completed = Signal(object, object, str)
 
@@ -351,6 +428,8 @@ class RemoteViews(QObject):
         self._revision = 0
         self._command = None
         self._command_message = ""
+        self._export = None
+        self._export_status = self._export_detail = ""
         workspace.changed.connect(self.clear)
 
     @Property(bool, notify=changed)
@@ -558,6 +637,49 @@ class RemoteViews(QObject):
         QGuiApplication.clipboard().setText(value)
         return True
 
+    @Property(bool, notify=changed)
+    def exportBusy(self):
+        return self._export is not None
+
+    @Property(str, notify=changed)
+    def exportStatus(self):
+        return self._export_status
+
+    @Property(str, notify=changed)
+    def exportDetail(self):
+        return self._export_detail
+
+    @Slot(int, QUrl, result=bool)
+    def exportLog(self, revision, destination):
+        if (self.busy or self.exportBusy or revision != self._revision
+                or not self.isLog or not isinstance(self._page, LogPreview)
+                or destination.scheme() not in ("file", "content")):
+            return False
+        self._export_status, self._export_detail = "running", ""
+        self._export = ExportJob(self._request, QUrl(destination), revision, self)
+        self._export.completed.connect(self._export_received)
+        self._export.finished.connect(self._export_finished)
+        self._export.start()
+        self.changed.emit()
+        return True
+
+    @Slot(object, str, str)
+    def _export_received(self, job, status, detail):
+        if job is self._export and job.revision == self._revision:
+            self._export_status, self._export_detail = status, detail
+            self.changed.emit()
+
+    @Slot()
+    def _export_finished(self):
+        job, self._export = self._export, None
+        job.deleteLater()
+        self.changed.emit()
+
+    def _reset_export(self):
+        if self._export:
+            self._export.cancelled.set()
+        self._export_status = self._export_detail = ""
+
     @Slot(int, str, int, result=str)
     def commandTarget(self, index, action, revision):
         if (self.busy or self.commandBusy or revision != self._revision or
@@ -667,6 +789,7 @@ class RemoteViews(QObject):
 
     @Slot()
     def clear(self):
+        self._reset_export()
         self._command_message = ""
         self._request = self._pending = self._page = None
         self._history.clear()
@@ -706,6 +829,7 @@ class RemoteViews(QObject):
         return True
 
     def _submit(self, request, preserve=False):
+        self._reset_export()
         self._revision += 1
         self._request = self._pending = request
         if not preserve:
@@ -762,3 +886,5 @@ class RemoteViews(QObject):
             self._job.wait()
         if self._command:
             self._command.wait()
+        if self._export:
+            self._export.wait()

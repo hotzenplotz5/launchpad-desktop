@@ -1,10 +1,13 @@
 """Public mobile request dispatch and bounded, cancellable navigation."""
 import unittest
 from threading import Event
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from PySide6.QtCore import QUrl
 from unittest.mock import patch
 
 from launchpad_desktop.launchpad import Cancelled, DetailPage, DetailRow, LogPreview, SourcePage, SourcePublication
-from remote_views import Request, read_page, child_requests, filtered_request
+from remote_views import Request, read_page, child_requests, filtered_request, export_log, _copy_document
 
 
 class PublicReadTests(unittest.TestCase):
@@ -128,3 +131,70 @@ class PublicReadTests(unittest.TestCase):
         with patch("remote_views.read_public_log") as adapter:
             read_page(children["log"], event)
             adapter.assert_called_once_with("https://launchpad.net/log", event)
+
+
+class LogExportTests(unittest.TestCase):
+    def test_public_export_reuses_exact_url_and_full_exporter(self):
+        event = Event()
+        request = Request("ppa", "owner/ppa", "build_log", log_url="https://launchpad.net/log")
+        with TemporaryDirectory() as directory:
+            target = str(Path(directory) / "log.txt")
+            with patch("remote_views.export_public_log", return_value=(target, 3000000)) as adapter:
+                self.assertEqual(export_log(request, QUrl.fromLocalFile(target), event), 3000000)
+                adapter.assert_called_once_with(request.log_url, target, event)
+
+    def test_github_export_keeps_reviewed_job_and_actor(self):
+        event = Event()
+        request = Request("github", "owner/repo", "job_log", ids=(42,), github_account="actor")
+        with TemporaryDirectory() as directory:
+            target = str(Path(directory) / "job.txt")
+            with patch("remote_views.export_job_log", return_value=(target, 7)) as adapter:
+                self.assertEqual(export_log(request, QUrl.fromLocalFile(target), event), 7)
+                adapter.assert_called_once_with(("actor", "owner/repo", 42), target, event)
+
+    def test_document_is_written_only_after_complete_download_and_stage_is_removed(self):
+        request = Request("ppa", "owner/ppa", "build_log", log_url="https://launchpad.net/log")
+        event = Event()
+        target = QUrl("content://example/document/42")
+        staged = []
+        def download(url, path, cancelled):
+            staged.append(path)
+            path.write_bytes(b"complete")
+            return str(path), 8
+        def copy(path, uri):
+            self.assertEqual(path.read_bytes(), b"complete")
+            self.assertEqual(uri, target.toString())
+        with TemporaryDirectory() as directory:
+            with patch("remote_views.QStandardPaths.writableLocation", return_value=directory), \
+                 patch("remote_views.export_public_log", side_effect=download), \
+                 patch("remote_views._copy_document", side_effect=copy) as writer:
+                self.assertEqual(export_log(request, target, event), 8)
+                writer.assert_called_once()
+            self.assertFalse(staged[0].exists())
+            with patch("remote_views.QStandardPaths.writableLocation", return_value=directory), \
+                 patch("remote_views.export_public_log", side_effect=OSError), \
+                 patch("remote_views._copy_document") as writer:
+                with self.assertRaises(OSError):
+                    export_log(request, target, event)
+                writer.assert_not_called()
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_document_writer_preserves_all_bytes(self):
+        with TemporaryDirectory() as directory:
+            source, target = Path(directory) / "source", Path(directory) / "target"
+            data = bytes(range(256)) * 600
+            source.write_bytes(data)
+            target.write_bytes(b"old" * len(data))
+            _copy_document(source, str(target))
+            self.assertEqual(target.read_bytes(), data)
+
+    def test_cancellation_and_untrusted_scheme_do_not_start_download(self):
+        request = Request("github", "owner/repo", "job_log", ids=(42,))
+        event = Event()
+        with patch("remote_views.export_job_log") as adapter:
+            with self.assertRaises(ValueError):
+                export_log(request, QUrl("https://example.com/log"), event)
+            event.set()
+            with self.assertRaises(Cancelled):
+                export_log(request, QUrl.fromLocalFile("/tmp/lpd-test-log"), event)
+            adapter.assert_not_called()

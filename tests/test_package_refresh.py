@@ -242,6 +242,10 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual(_checkout_prefix(log.replace("lp:~owner/project/+git/source", "lp:wrong"), aliases, "master"), "")
         self.assertEqual(_checkout_prefix(log.replace("HEAD is now at abc1234 base checkout\n", ""), aliases, "master"), "")
         self.assertEqual(_checkout_prefix("HEAD is now at abc1234 unrelated checkout", aliases, "master"), "")
+        fetch_only = "From https://git.launchpad.net/~owner/project/+git/source\n * [new branch] master -> source/master\nHEAD is now at abc1234 base checkout\n"
+        self.assertEqual(_checkout_prefix(fetch_only, aliases, "master"), "abc1234")
+        self.assertEqual(_checkout_prefix(fetch_only.replace("source/master", "source-packaging/master"), aliases, "master"), "")
+        self.assertEqual(_checkout_prefix(fetch_only.replace("+git/source", "+git/wrong"), aliases, "master"), "")
 
     def test_built_commit_prefix_resolved_and_cached(self):
         _built_cache.clear()

@@ -18,7 +18,7 @@ class DesktopIntegration:
         self.tray = QSystemTrayIcon(window)
         icon = window.windowIcon()
         self.tray.setIcon(app_icon() if icon.isNull() else icon)
-        self.tray.setToolTip("Launchpad Desktop")
+        self.tray.setToolTip("Launchpad App")
         self.tray_menu = QMenu(window)
         self.tray_menu.addAction(tr("Fenster öffnen"), self.restore)
         self.tray_menu.addAction(tr("Beenden"), self.request_exit)
@@ -96,7 +96,7 @@ class DesktopIntegration:
         if notice.succeeded or notice.failed:
             icon = (QSystemTrayIcon.MessageIcon.Warning if notice.failed
                     else QSystemTrayIcon.MessageIcon.Information)
-            self.tray.showMessage("Launchpad Desktop · Build-Status",
+            self.tray.showMessage("Launchpad App · Build-Status",
                                   f"{notice.succeeded} erfolgreich · {notice.failed} fehlgeschlagen\n"
                                   "Beobachtete Statuswechsel auf der geladenen Build-Seite.", icon)
 

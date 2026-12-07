@@ -282,7 +282,7 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
     if command not in command_options(request, row, actor, actor):
         raise ValueError("Invalid reviewed command")
     if isinstance(row, RefreshRow):
-        return advance_refresh(actor, row.reviewed, cancelled)
+        return advance_refresh(actor, row.reviewed, cancelled, cache=cache)
     if isinstance(row, AdminRow):
         return execute_admin(request, row, command, actor, inputs, cancelled, cache)
     if command in ("retry_build", "cancel_build"):
@@ -332,9 +332,9 @@ def read_page(request, cancelled, cache=None):
             return github_repositories(value, offset, cancelled, authenticated=True, include_shared=True)
         return github_repositories(value, offset, cancelled)
     if kind == "github" and view == "package_compare_inline":
-        return compare_repository(request.lp_account, (request.refresh_repository, value), cancelled)
+        return compare_repository(request.lp_account, (request.refresh_repository, value), cancelled, cache=cache)
     if kind == "github" and view == "package_refresh":
-        return refresh_page(request.lp_account, (request.refresh_repository, value), cancelled, request.refresh_recipe)
+        return refresh_page(request.lp_account, (request.refresh_repository, value), cancelled, request.refresh_recipe, cache=cache)
     if kind == "github" and view == "branches":
         return (github_branches(value, offset, cancelled, account=request.github_account)
                 if request.github_account else github_branches(value, offset, cancelled))

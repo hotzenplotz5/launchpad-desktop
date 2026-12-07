@@ -20,12 +20,15 @@ class ProjectAssistantDialog(QDialog):
     STEPS = ("GitHub-Repository", "Launchpad-Projekt", "Git-Import", "Rezept", "Zusammenfassung")
 
     def __init__(self, account, owner, repository, project, submit, parent=None, *,
-                 import_name="", recipe_name="", preferred_target="", settings=None):
+                 import_name="", recipe_name="", preferred_target="", settings=None,
+                 package_setup=False, description=""):
         super().__init__(parent)
         self.account = account
         self.submit = submit
         self.settings = settings
         self.preferred_target = preferred_target
+        self.package_setup = package_setup
+        self.package_identity = (owner + "/" + repository).casefold()
         self.state = None
         self.check_required = False
         self.advance_after_inspect = False
@@ -37,7 +40,7 @@ class ProjectAssistantDialog(QDialog):
         self.saved_series = None
         self.options_loaded = False
         self.suggestion = self.suggest_name(repository)
-        self.setWindowTitle(tr("Projekt neu"))
+        self.setWindowTitle(tr("Paket einrichten" if package_setup else "Projekt neu"))
         self.resize(820, 760)
         self.setWindowModality(Qt.WindowModality.WindowModal)
         layout = QVBoxLayout(self)
@@ -57,12 +60,17 @@ class ProjectAssistantDialog(QDialog):
         page, form = self.add_page()
         self.owner = QLineEdit(owner)
         self.repository = QLineEdit(repository)
-        self.description = QLineEdit()
+        self.description = QLineEdit(description)
         self.visibility = QComboBox()
         self.visibility.addItem(tr("Privat (nur GitHub)"), True)
         self.visibility.addItem(tr("Öffentlich (Git-Import möglich)"), False)
         self.initialize = QCheckBox(tr("Mit README initialisieren"))
-        self.initialize.setChecked(True)
+        self.initialize.setChecked(not package_setup)
+        if package_setup:
+            self.owner.setReadOnly(True)
+            self.repository.setReadOnly(True)
+            self.visibility.setEnabled(False)
+            self.initialize.setEnabled(False)
         for label, field in (("GitHub-Eigentümer", self.owner), ("GitHub-Repository", self.repository),
                              ("Beschreibung", self.description), ("Sichtbarkeit", self.visibility)):
             form.addRow(tr(label), field)
@@ -76,14 +84,14 @@ class ProjectAssistantDialog(QDialog):
         page, form = self.add_page()
         self.project = QLineEdit(project or self.suggestion)
         self.project_title = QLineEdit(project or self.suggestion)
-        self.project_summary = QLineEdit()
+        self.project_summary = QLineEdit(description or (repository if package_setup else ""))
         for label, field in (("Launchpad-Projekt", self.project), ("Titel", self.project_title),
                              ("Kurzbeschreibung", self.project_summary)):
             form.addRow(tr(label), field)
         self.project_button = QPushButton(tr("Öffentliches Launchpad-Projekt erstellen"))
         self.project_button.clicked.connect(lambda: self.send("project"))
         page.addWidget(self.project_button)
-        self.add_note(page, "Ein vorhandenes Projekt kann unverändert übernommen werden.")
+        self.add_note(page, "Ein vorhandenes Projekt kann unverändert übernommen werden. Dazu seinen Launchpad-Namen eintragen und den Status prüfen.")
         page.addStretch()
 
         page, form = self.add_page()
@@ -262,7 +270,7 @@ class ProjectAssistantDialog(QDialog):
 
     def next_step(self):
         current = self.pages.currentIndex()
-        if self.state is None or self.check_required:
+        if self.state is None or self.check_required or (self.package_setup and current == 0 and not self.ready_steps()[0]):
             self.send("inspect", advance=True)
         elif self.private_only() or current >= 4 or self.ready_steps()[current]:
             self.advance()
@@ -290,7 +298,13 @@ class ProjectAssistantDialog(QDialog):
         # One primary action after inspection; direct creation remains available before inspection.
         for button in actions:
             button.setVisible(not checked)
-        self.repo_button.setEnabled(not self.check_required and not ready[0])
+        if self.package_setup:
+            self.visibility.setEnabled(False)
+            self.initialize.setEnabled(False)
+            self.repo_button.hide()
+            if current == 0 and not ready[0]:
+                self.next_button.setText(tr("GitHub-Repository erneut prüfen"))
+        self.repo_button.setEnabled(not self.package_setup and not self.check_required and not ready[0])
         self.project_button.setEnabled(not self.check_required and not ready[1])
         self.import_button.setEnabled(not self.check_required and not ready[2])
         self.recipe_button.setEnabled(not self.check_required and not ready[3])
@@ -311,6 +325,9 @@ class ProjectAssistantDialog(QDialog):
 
     def send(self, step, advance=False):
         if self.running:
+            return
+        if self.package_setup and step == "repository":
+            self.status.setText(tr("Vorhandenes GitHub-Repository zuerst bestätigen; es wird nicht neu erstellt."))
             return
         plan = self.plan()
         if not all(field.text().strip() for field in self.fields[:-1]):
@@ -352,6 +369,8 @@ class ProjectAssistantDialog(QDialog):
     def show_status(self, state):
         self.state = state
         self.check_required = False
+        if self.package_setup and state.github_exists:
+            self.visibility.setCurrentIndex(max(0, self.visibility.findData(not state.github_public)))
         messages = ("GitHub: " + state.github, tr("Launchpad-Projekt: ") + state.project,
                     "Import: " + state.imported, tr("Rezept: ") + state.recipe,
                     tr("PPA-/Serienoptionen: ") + (state.options_error or (tr("geladen") if state.options else tr("nicht geladen"))))
@@ -441,6 +460,8 @@ class ProjectAssistantDialog(QDialog):
             self.send("inspect", advance=self.advance_after_inspect)
 
     def draft_key(self):
+        if self.package_setup:
+            return "project_assistant/" + self.account + "/package/" + self.package_identity + "/draft"
         return "project_assistant/" + self.account + "/draft"
 
     def save_draft(self):
@@ -461,6 +482,8 @@ class ProjectAssistantDialog(QDialog):
             return
         try:
             data = json.loads(self.settings.value(self.draft_key(), "", type=str))
+            if self.package_setup and tuple(data["names"][:2]) != (self.owner.text(), self.repository.text()):
+                raise ValueError("Draft repository mismatch")
             for field, value in zip(self.fields, data["names"]):
                 field.setText(value)
             for field, key in ((self.project_title, "title"), (self.project_summary, "summary"),

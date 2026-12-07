@@ -31,7 +31,7 @@ def prepare_mobile_p4a(directory):
     bootstraps = root / "bootstraps"
     java = bootstraps / "qt/build/src/main/java/org/kivy/android"
     for name in ("LpdBuildNotifications.java", "LpdCredentialCrypto.java",
-                 "LpdUpdateInstaller.java", "LpdUpdateProvider.java"):
+                 "LpdUpdateInstaller.java", "LpdUpdateProvider.java", "LpdMonitorJob.java"):
         shutil.copyfile(Path(__file__).resolve().parents[1] / "mobile" / name, java / name)
     manifest = bootstraps / "qt/build/templates/AndroidManifest.tmpl.xml"
     number = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
@@ -47,7 +47,15 @@ def prepare_mobile_p4a(directory):
                  '        <provider android:name="org.kivy.android.LpdUpdateProvider"\n'
                  '                  android:authorities="{{ args.package }}.lpd-update"\n'
                  '                  android:exported="false" android:grantUriPermissions="true" />\n'
+                 '        <service android:name="org.kivy.android.LpdMonitorJob"\n'
+                 '                 android:permission="android.permission.BIND_JOB_SERVICE"\n'
+                 '                 android:exported="true" android:process=":lpd_monitor" />\n'
                  "        {% for l in args.android_used_libs %}")
+    # Common PythonService nativeStart exists in the pinned Qt main library.
+    # Its headless loader otherwise asks for SDL's unqualified libmain.so.
+    utility = bootstraps / "common/build/src/main/java/org/kivy/android/PythonUtil.java"
+    replace_once(utility, '        libsList.add("main");',
+                 '        addLibraryIfExists(libsList, "main_.*", libsDir);')
     relative = Path("build/jni/application/src")
     qt = bootstraps / "qt" / relative
     shutil.copyfile(bootstraps / "webview" / relative / "pyjniusjni.c", qt / "pyjniusjni.c")

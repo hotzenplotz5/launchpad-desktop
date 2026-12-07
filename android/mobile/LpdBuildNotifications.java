@@ -7,6 +7,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.provider.Settings;
@@ -19,11 +20,11 @@ public final class LpdBuildNotifications {
 
     private LpdBuildNotifications() {}
 
-    private static NotificationManager manager(Activity activity) {
+    private static NotificationManager manager(Context activity) {
         return activity.getSystemService(NotificationManager.class);
     }
 
-    public static boolean available(Activity activity) {
+    public static boolean available(Context activity) {
         NotificationManager manager = manager(activity);
         if (manager == null || !manager.areNotificationsEnabled()) return false;
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -51,7 +52,7 @@ public final class LpdBuildNotifications {
         });
     }
 
-    public static boolean post(Activity activity, int succeeded, int failed, boolean german) {
+    public static boolean post(Context activity, int succeeded, int failed, boolean german) {
         if (!available(activity)) return false;
         NotificationManager manager = manager(activity);
         String title = german ? "Build-Aktivität" : "Build activity";
@@ -79,7 +80,7 @@ public final class LpdBuildNotifications {
         }
     }
 
-    public static void clear(Activity activity) {
+    public static void clear(Context activity) {
         NotificationManager manager = manager(activity);
         if (manager != null) manager.cancel(NOTICE);
     }

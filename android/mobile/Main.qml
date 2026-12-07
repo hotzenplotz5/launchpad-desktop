@@ -686,7 +686,7 @@ ApplicationWindow {
                             Secondary {
                                 text: !buildMonitor.enabled ? root.tr("Monitoring is off.", "Überwachung ist aus.") :
                                       buildMonitor.targetCount === 0 ? root.tr("Select a project with PPAs.", "Wähle ein Projekt mit PPAs.") :
-                                      root.tr("Observed changes in selected PPAs while active; not total builds.", "Beobachtete Änderungen in gewählten PPAs bei aktiver App; keine Gesamtzahlen.")
+                                      root.tr("Observed changes in selected PPAs; not total builds.", "Beobachtete Änderungen in gewählten PPAs; keine Gesamtzahlen.")
                             }
                             RowLayout {
                                 visible: buildMonitor.enabled && buildMonitor.targetCount > 0
@@ -821,7 +821,19 @@ ApplicationWindow {
                     }
                     Secondary {
                         visible: workspace.selectedName !== ""
-                        text: root.tr("Selected PPAs only, while the app is active.", "Nur gewählte PPAs bei aktiver App.")
+                        text: root.tr("Only selected PPAs. Foreground checks every two minutes.", "Nur gewählte PPAs. Vordergrundprüfung alle zwei Minuten.")
+                    }
+                    CheckBox {
+                        visible: buildMonitor.backgroundSupported && buildMonitor.enabled && workspace.selectedName !== ""
+                        text: root.tr("Monitor in Android background", "Auch im Android-Hintergrund überwachen")
+                        checked: buildMonitor.backgroundEnabled
+                        onToggled: buildMonitor.setBackgroundEnabled(checked)
+                    }
+                    Secondary {
+                        visible: buildMonitor.backgroundSupported && buildMonitor.backgroundEnabled && buildMonitor.enabled
+                        text: buildMonitor.backgroundState === "error"
+                              ? root.tr("Background scheduling unavailable. Foreground monitoring continues.", "Hintergrundplanung nicht verfügbar. Vordergrundüberwachung läuft weiter.")
+                              : root.tr("Android schedules checks no more frequently than every 15 minutes; battery restrictions may delay them.", "Android plant Prüfungen frühestens alle 15 Minuten; Akku-Beschränkungen können sie verzögern.")
                     }
                     CheckBox {
                         visible: buildMonitor.notificationsSupported && buildMonitor.enabled && workspace.selectedName !== ""

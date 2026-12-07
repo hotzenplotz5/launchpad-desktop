@@ -3,6 +3,7 @@ from threading import Event
 from PySide6.QtCore import QObject, Property, QThread, QTimer, Qt, Signal, Slot
 from launchpad_desktop.build_notices import BuildNoticeTracker
 from launchpad_desktop.launchpad import list_public_builds, Cancelled
+from monitor_journal import poll_pages
 
 
 def targets_for(workspace):
@@ -17,19 +18,11 @@ class PollJob(QThread):
         self.targets, self.reader, self.cancelled = targets, reader, Event()
 
     def run(self):
-        pages = {}
-        for target in self.targets:
-            if self.cancelled.is_set():
-                return
-            owner, ppa = target.split("/", 1)
-            try:
-                pages[target] = self.reader(owner, ppa, 0, self.cancelled).rows
-            except Cancelled:
-                return
-            except Exception:
-                continue  # Failed reads are not observed transitions.
-        if not self.cancelled.is_set():
-            self.received.emit(self, pages)
+        try:
+            pages = poll_pages(self.targets, self.reader, self.cancelled)
+        except Cancelled:
+            return
+        self.received.emit(self, pages)
 
 
 class AndroidBuildNotifications:
@@ -64,14 +57,28 @@ class AndroidBuildNotifications:
         bridge.clear(activity)
 
 
+class AndroidMonitorScheduler:
+    @staticmethod
+    def schedule(enabled):
+        from jnius import autoclass
+        activity = autoclass("org.kivy.android.PythonActivity").mActivity
+        if activity is None:
+            raise RuntimeError("Activity unavailable")
+        return bool(autoclass("org.kivy.android.LpdMonitorJob").schedule(activity, enabled))
+
+
 class BuildMonitor(QObject):
     changed = Signal()
 
-    def __init__(self, workspace, settings, reader=list_public_builds, notifier=None):
+    def __init__(self, workspace, settings, reader=list_public_builds, notifier=None, journal=None, scheduler=None):
         super().__init__()
         self.workspace, self.settings, self.reader = workspace, settings, reader
         self._enabled = settings.value("mobile/monitor_builds", False, type=bool)
         self._notifier = notifier
+        self._journal, self._scheduler = journal, scheduler
+        self._generation = None
+        self._background = settings.value("mobile/background_monitor", False, type=bool)
+        self._background_state = "off"
         self._notifications = settings.value("mobile/native_notifications", False, type=bool)
         self._notification_state = "off"
         self._active = False
@@ -83,11 +90,53 @@ class BuildMonitor(QObject):
         self._timer.setInterval(120_000)
         self._timer.timeout.connect(self.poll)
         workspace.changed.connect(self.reset)
+        if journal is not None:
+            workspace.appearanceChanged.connect(self._sync_background)
         self.reset()
 
     @Property(bool, notify=changed)
     def enabled(self):
         return self._enabled
+
+    @Property(bool, constant=True)
+    def backgroundSupported(self):
+        return self._journal is not None and self._scheduler is not None
+
+    @Property(bool, notify=changed)
+    def backgroundEnabled(self):
+        return self._background
+
+    @Property(str, notify=changed)
+    def backgroundState(self):
+        return self._background_state
+
+    @Slot(bool)
+    def setBackgroundEnabled(self, value):
+        if not self.backgroundSupported or value == self._background:
+            return
+        self._background = value
+        self.settings.setValue("mobile/background_monitor", value)
+        self.reset()
+
+    @Slot()
+    def _sync_background(self):
+        if not self.backgroundSupported:
+            return
+        enabled = bool(self._background and self._enabled and self._targets)
+        try:
+            generation, success, failure, changed = self._journal.configure(
+                self.workspace.account, self._targets, enabled, self._active,
+                self.workspace.language == "de", self._notifications)
+            self._generation = generation if enabled else None
+            if enabled:
+                self._succeeded, self._failed = success, failure
+            if changed:
+                self._clear_notification()
+            self._background_state = ("scheduled" if enabled else "off") if self._scheduler.schedule(enabled) else "error"
+        except Exception:
+            self._generation = None
+            self._background_state = "error"
+        self.changed.emit()
 
     @Property(bool, constant=True)
     def notificationsSupported(self):
@@ -135,6 +184,7 @@ class BuildMonitor(QObject):
                 self._notification_state = "error"
         else:
             self._refresh_notification_state()
+        self._sync_background()
         self.changed.emit()
 
     @Slot()
@@ -171,18 +221,25 @@ class BuildMonitor(QObject):
 
     @Slot()
     def acknowledge(self):
+        if self._generation:
+            try:
+                self._journal.acknowledge(self._generation)
+            except Exception:
+                self._background_state = "error"
         self._clear_notification()
         self._succeeded = self._failed = 0
         self.changed.emit()
 
     @Slot()
     def reset(self):
-        self._clear_notification()
+        if not self._background:
+            self._clear_notification()
         self._refresh_notification_state()
         self._targets = targets_for(self.workspace)
         self._trackers.clear()
         self._succeeded = self._failed = self._unavailable = 0
         self._cancel()
+        self._sync_background()
         self._schedule()
         self.changed.emit()
 
@@ -194,6 +251,7 @@ class BuildMonitor(QObject):
         elif self._notifications:
             self._refresh_notification_state()
             self.changed.emit()
+        self._sync_background()
         self._schedule()
 
     def _cancel(self):
@@ -221,11 +279,20 @@ class BuildMonitor(QObject):
             return
         self._unavailable = len(job.targets) - len(pages)
         before = (self._succeeded, self._failed)
-        for target, rows in pages.items():
-            tracker = self._trackers.setdefault(target, BuildNoticeTracker())
-            notice = tracker.observe((self.workspace.account, target), rows)
-            self._succeeded += notice.succeeded
-            self._failed += notice.failed
+        result = None
+        if self._generation:
+            try:
+                result = self._journal.observe(self._generation, pages, foreground=True)
+            except Exception:
+                self._background_state = "error"
+        if result is not None:
+            self._succeeded, self._failed = result[:2]
+        else:
+            for target, rows in pages.items():
+                tracker = self._trackers.setdefault(target, BuildNoticeTracker())
+                notice = tracker.observe((self.workspace.account, target), rows)
+                self._succeeded += notice.succeeded
+                self._failed += notice.failed
         if self._notifications and before != (self._succeeded, self._failed):
             if self._refresh_notification_state():
                 try:
@@ -245,6 +312,7 @@ class BuildMonitor(QObject):
 
     def shutdown(self):
         self._active = False
+        self._sync_background()
         self._timer.stop()
         self._cancel()
         if self._job is not None:

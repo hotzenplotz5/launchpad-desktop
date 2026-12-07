@@ -1319,6 +1319,7 @@ ApplicationWindow {
                                 case "available": return root.tr("Update", "Aktualisieren")
                                 case "building": return root.tr("Build running / queued", "Build läuft / wartet")
                                 case "import_current": return root.tr("Import current", "Import aktuell")
+                                case "import_waiting": return root.tr("Check requested import", "Import erneut prüfen")
                                 case "failed": return root.tr("Build failed", "Build fehlgeschlagen")
                                 case "choose": return root.tr("Select target", "Ziel auswählen")
                                 case "unmapped": return root.tr("Assign Launchpad", "Launchpad zuordnen")

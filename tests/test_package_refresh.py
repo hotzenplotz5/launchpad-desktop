@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from launchpad_desktop.package_refresh import (RefreshTarget, RefreshRow, advance_refresh, recipe_branch, _state, comparison_from_page, refresh_page)
+from launchpad_desktop.package_refresh import (RefreshTarget, RefreshRow, advance_refresh, recipe_branch, _build_state, comparison_from_page, refresh_page)
 from launchpad_desktop.launchpad import DetailPage, DetailRow
 from launchpad_desktop.launchpad import RecipeChanged, WriteUnconfirmed
 from launchpad_desktop.cache import Cache
@@ -19,16 +19,31 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual(recipe_branch(base + " stable", repo), "stable")
         self.assertEqual(recipe_branch(base, repo), "main")
         self.assertEqual(recipe_branch(base + " " + "a"*40, repo), "")
-        self.assertEqual(recipe_branch(base + "\nnest packaging lp:other debian", repo), "")
+        self.assertEqual(recipe_branch(base + "\nnest packaging lp:other debian", repo), "main")
+        self.assertEqual(recipe_branch(base + "\nnest-part packaging lp:other debian debian", repo), "main")
+        self.assertEqual(recipe_branch(base + "\nunknown instruction", repo), "")
         self.assertEqual(recipe_branch("lp:other main", repo), "")
 
-    def test_states_do_not_claim_publication(self):
-        self.assertEqual(_state("a", "a", "", False, False, False), "import_current")
-        self.assertEqual(_state("a", "b", "ahead", False, False, False), "import_available")
-        self.assertEqual(_state("a", "b", "diverged", True, False, False), "diverged")
-        self.assertEqual(_state("a", "a", "", True, False, False), "build_available")
-        self.assertEqual(_state("a", "a", "", True, True, False), "building")
-        self.assertEqual(_state("", "", "", True, False, False), "unknown")
+    def test_states_compare_last_success_not_only_import(self):
+        old = SimpleNamespace(date_started="2026-12-05T12:00:00Z")
+        new = SimpleNamespace(date_started="2026-12-07T12:00:00Z")
+        date = "2026-12-06T12:00:00Z"
+        def state(head="a", imported="a", comparison="", stale=False,
+                  pending=False, failed=False, success=old, complete=True, commit=date):
+            return _build_state(head, imported, comparison, stale, pending, failed,
+                                commit, success, complete)[0]
+        self.assertEqual(state(), "build_available")  # already imported, old package
+        self.assertEqual(state(success=new), "package_current")
+        self.assertEqual(state(imported="b", comparison="ahead"), "import_available")
+        self.assertEqual(state(imported="b", comparison="diverged"), "diverged")
+        self.assertEqual(state(success=new, stale=True), "build_available")
+        self.assertEqual(state(pending=True), "building")
+        self.assertEqual(state(success=None), "build_available")
+        self.assertEqual(state(success=None, complete=False), "unknown")
+        self.assertEqual(state(success=new, failed=True), "failed")
+        self.assertEqual(state(commit=""), "unknown")
+        self.assertEqual(state(head="", imported=""), "unknown")
+        self.assertIn("Zeitvergleich", _build_state("a", "a", "", False, False, False, date, old, True)[1])
 
     def target(self, state):
         return RefreshTarget("owner/project", "repo", "recipe", "project", "text",
@@ -63,8 +78,9 @@ class PackageRefreshTests(unittest.TestCase):
         compared = comparison_from_page(t.github, page)
         self.assertEqual(compared.state, "available")
         self.assertEqual(compared.single, a)
-        current = replace(a, reviewed=replace(t, state="import_current"))
-        self.assertEqual(comparison_from_page(t.github, replace(page, rows=(current,))).state, "import_current")
+        current = replace(a, reviewed=replace(t, state="package_current"))
+        self.assertEqual(comparison_from_page(t.github, replace(page, rows=(current,))).state, "package_current")
+        self.assertIsNone(comparison_from_page(t.github, replace(page, rows=(current,))).single)
         self.assertIsNone(comparison_from_page(t.github, replace(page, rows=(a, a))).single)
         self.assertEqual(comparison_from_page(t.github, replace(page, rows=())).state, "unmapped")
 
@@ -173,3 +189,39 @@ class PackageRefreshTests(unittest.TestCase):
             page = refresh_page("owner", (t.repository, t.github), Event(), t.recipe, cache=cache)
         self.assertEqual(comparison_from_page(t.github, page).state, "available")
         self.assertIn("Lokaler Importbeleg nicht lesbar", page.summary)
+
+    def test_review_uses_successful_build_for_each_target(self):
+        from launchpad_desktop.package_refresh import review_recipe
+        base = "https://api.launchpad.net/devel/"
+        repo_link = base + "~owner/+git/project"
+        recipe_link = base + "~owner/+recipe/project"
+        import_link = base + "import"
+        archive = base + "~owner/+archive/ubuntu/daily"
+        noble, resolute = base + "ubuntu/noble", base + "ubuntu/resolute"
+        sha = "a" * 40
+        repo = SimpleNamespace(self_link=repo_link, code_import_link=import_link,
+                               unique_name="~owner/+git/project", default_branch="refs/heads/main",
+                               getRefByPath=lambda **_: SimpleNamespace(commit_sha1=sha))
+        entry = SimpleNamespace(self_link=import_link, git_repository_link=repo_link,
+                                url="https://github.com/owner/project.git", review_status="Reviewed")
+        def built(series, date, suffix, status="Successfully built"):
+            return SimpleNamespace(archive_link=archive, distro_series_link=series, pocket="Release",
+                                   buildstate=status, date_started=date, self_link=base+suffix)
+        recent = built(noble, "2026-12-07T12:00:00Z", "new")
+        old = built(resolute, "2026-12-05T12:00:00Z", "old")
+        failed_other = built(resolute, "2026-12-07T13:00:00Z", "failed", "Failed to build")
+        recipe = SimpleNamespace(self_link=recipe_link, base_git_repository_link=repo_link,
+                                 owner_link=base+"~owner", name="project",
+                                 recipe_text="lp:~owner/+git/project main", daily_build_archive_link=archive,
+                                 distroseries=[noble, resolute], pending_builds=[],
+                                 completed_builds=[failed_other, recent, old], is_stale=False)
+        person = SimpleNamespace(self_link=recipe.owner_link,
+                                 getPPAByName=lambda **_: SimpleNamespace(self_link=archive))
+        ubuntu = SimpleNamespace(getSeries=lambda name_or_version: SimpleNamespace(self_link=base+"ubuntu/"+name_or_version))
+        lp = SimpleNamespace(load={repo_link:repo, recipe_link:recipe, import_link:entry}.__getitem__,
+                             people={"owner":person}, distributions={"ubuntu":ubuntu})
+        branch = {"name":"main","commit":{"sha":sha,"commit":{"committer":{"date":"2026-12-06T12:00:00Z"}}}}
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", return_value=(branch, False)):
+            results = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
+        self.assertEqual({t.series:t.state for t in results}, {noble:"package_current", resolute:"build_available"})
+        self.assertEqual({t.series:t.last_build_link for t in results}, {noble:recent.self_link, resolute:old.self_link})

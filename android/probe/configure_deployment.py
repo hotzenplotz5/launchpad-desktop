@@ -36,8 +36,13 @@ def prepare_mobile_p4a(directory):
     manifest = bootstraps / "qt/build/templates/AndroidManifest.tmpl.xml"
     number = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
     if 0 < number < 2000000000 - 100000:
-        replace_once(manifest, 'android:versionCode="{{ args.numeric_version }}"',
-                     f'android:versionCode="{100000 + number}"')
+        # Gradle defaultConfig overrides a manifest-only versionCode. Set
+        # the shared p4a build argument before either template is rendered.
+        build_script = bootstraps / "common/build/build.py"
+        replace_once(build_script, "    version_code = 0\n    if not args.numeric_version:",
+                     f'    args.numeric_version = "{100000 + number}"\n'
+                     "    version_code = 0\n    if not args.numeric_version:")
+        compile(build_script.read_text(encoding="utf-8"), str(build_script), "exec")
     replace_once(manifest, "        {% for l in args.android_used_libs %}",
                  '        <provider android:name="org.kivy.android.LpdUpdateProvider"\n'
                  '                  android:authorities="{{ args.package }}.lpd-update"\n'

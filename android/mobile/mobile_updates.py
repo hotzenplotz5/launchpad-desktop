@@ -89,7 +89,9 @@ def discover_update(owner, installed, cancelled, now=None):
         raise ValueError("Invalid artifact list")
     options = [item for row in rows if (item := reviewed_artifact(row, installed, now))]
     found = []
-    for rid, head, expires, aid, digest in sorted(options, reverse=True)[:5]:
+    # GitHub run IDs establish a bounded newest-first lookup order, but
+    # run_number (not ID, artifact order or commit timestamp) is the version.
+    for rid, head, expires, aid, digest in sorted(options, key=lambda x: (x[0], x[3]), reverse=True)[:5]:
         run, _ = _github_get(ROOT + f"/actions/runs/{rid}", cancelled, token=token)
         if eligible_run(run, rid, head, installed):
             found.append(MobileUpdate(MobileBuild(head, installed.abi, run["run_number"]), rid, aid, digest, expires))

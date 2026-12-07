@@ -99,6 +99,15 @@ except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile) as 
     print("::warning::Mobile APK payload identity NOT_VERIFIED:", type(exc).__name__)
 PY
   "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
-  "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n '1p'
+  badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n '1p')"
+  printf '%s\n' "$badging"
+  if [[ "${GITHUB_RUN_NUMBER:-0}" =~ ^[1-9][0-9]*$ ]]; then
+    expected_code=$((100000 + GITHUB_RUN_NUMBER))
+    if [[ "$badging" == *"versionCode='$expected_code'"* ]]; then
+      echo "Mobile APK versionCode MATCH: $expected_code"
+    else
+      echo "::warning::Mobile APK versionCode MISMATCH: expected $expected_code"
+    fi
+  fi
   mv "$apk" "$app-0.1-$abi-$revision-debug.apk"
 fi

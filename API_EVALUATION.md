@@ -513,3 +513,8 @@ Keine produktiven Mutationen im Entwicklungstest.
 ### Source package recipe build provenance – 2026-12-07
 
 Rechecked official [Launchpad devel REST schema](https://api.launchpad.net/devel/#source_package_recipe_build): the source_package_recipe_build representation documents buildstate, archive_link, distro_series_link, pocket, timestamps, self_link and log URLs. It does not expose a Git commit SHA or an explicit source publication link. The recipe itself exposes base_git_repository_link, recipe_text, completed/pending build collections and is_stale. These are useful independent observations but do not prove which commit produced a published package. Existing publication_chain follows direct source publication relationships to binaries, not a guessed recipe-to-package join. Do not mark a package current solely from import HEAD equality, recipe is_stale, recipe name, version template or timestamps. Exact publication provenance remains NOT_VERIFIED; no new endpoint or production mutation introduced.
+
+
+### 0.1.73: Tatsächlicher PPA-Quellstand
+
+Die Recipe-Build-API liefert build_log_url, aber keinen expliziten Git-SHA. git-build-recipe schreibt den aufgelösten Commit in debian/git-build-recipe.manifest (https://git.launchpad.net/git-build-recipe/tree/gitbuildrecipe/main.py und https://git.launchpad.net/git-build-recipe/tree/gitbuildrecipe/recipe.py). Der App-Adapter liest die exakte aktive Quellpublikation per getPublishedSources, deren sourceFileUrls und zugehörige getBuilds (https://api.launchpad.net/devel/#source_package_publishing_history). Manifest-Identität und Commit werden geprüft; fehlende oder unlesbare Evidenz bleibt unbekannt. Recipe-Log-Checkout ist getrennte Ersatzevidenz. Live-PPA-Abnahme offen.

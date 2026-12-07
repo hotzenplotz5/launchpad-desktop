@@ -224,7 +224,7 @@ def refresh_page(account, selection, cancelled, recipe_link=""):
             # comparison, not another guessed recipe name.
             owned, complete, note = account_recipe_matches(account, github, cancelled)
             links = {r.repository_link for r in owned}
-            mapped = next(iter(links)) if len(links) == 1 else ""
+            mapped = next(iter(links)) if len(links) == 1 else (page.repository_link if not links else "")
             page = DetailPage(github + " · Paketstatus", HEADERS, tuple(owned), 0, False,
                               note, repository_link=mapped)
             if not complete or len(owned) != 1:

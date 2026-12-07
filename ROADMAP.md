@@ -1509,3 +1509,8 @@ acceptance remain NOT_VERIFIED. No new feature or separate CI gate.
 
 
 2026-12-07: maintainer reports closing and reopening signed Android build #38 and supplies screenshot showing both Launchpad and GitHub identities still signed in and Android Keystore ready. Reopen persistence PASS by maintainer observation; a separately instrumented process death or device reboot was not established. Next acceptance: actual authenticated in-app download/installation of a newer signed main build and preservation of both identities and workspace/settings. Existing manual mobile-workspace workflow (full scope) is sufficient to produce the newer candidate; no artificial source commit, new CI gate or public release needed.
+
+
+### GitHub → Launchpad package refresh (2026-12-07)
+
+IN_PROGRESS: Maintainer approved shared repository-level update workflow. First core slice: confirmed import/recipe association, actual simple recipe branch, public GitHub ref/compare, imported ref, recipe stale and pending states, explicit own PPA/series, existing authenticated import/build adapters. Bounded import observation; longer import requires explicit continuation. No false package-current claim; exact publication provenance, durable continuation and cross-platform UI still to complete. Unknown/pinned/multi-input recipes not auto-built. Offline contracts added; runtime not yet verified. No production mutation or new CI gate.

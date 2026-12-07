@@ -1,0 +1,53 @@
+from dataclasses import replace
+from types import SimpleNamespace
+from threading import Event
+import unittest
+from unittest.mock import patch
+
+from launchpad_desktop.package_refresh import RefreshTarget, advance_refresh, recipe_branch, _state
+from launchpad_desktop.launchpad import RecipeChanged
+
+
+class PackageRefreshTests(unittest.TestCase):
+    def test_branch_from_recipe_not_repository_default(self):
+        repo = SimpleNamespace(unique_name="~owner/project/+git/project", default_branch="refs/heads/main")
+        base = "lp:" + repo.unique_name
+        self.assertEqual(recipe_branch(base + " stable", repo), "stable")
+        self.assertEqual(recipe_branch(base, repo), "main")
+        self.assertEqual(recipe_branch(base + " " + "a"*40, repo), "")
+        self.assertEqual(recipe_branch(base + "\nnest packaging lp:other debian", repo), "")
+        self.assertEqual(recipe_branch("lp:other main", repo), "")
+
+    def test_states_do_not_claim_publication(self):
+        self.assertEqual(_state("a", "a", "", False, False, False), "import_current")
+        self.assertEqual(_state("a", "b", "ahead", False, False, False), "import_available")
+        self.assertEqual(_state("a", "b", "diverged", True, False, False), "diverged")
+        self.assertEqual(_state("a", "a", "", True, False, False), "build_available")
+        self.assertEqual(_state("a", "a", "", True, True, False), "building")
+        self.assertEqual(_state("", "", "", True, False, False), "unknown")
+
+    def target(self, state):
+        return RefreshTarget("owner/project", "repo", "recipe", "project", "text",
+                             "import", "stable", "a", "a",
+                             "https://api.launchpad.net/devel/~owner/+archive/ubuntu/daily",
+                             "https://api.launchpad.net/devel/ubuntu/noble", state)
+
+    def test_existing_build_not_requested_twice(self):
+        t = self.target("building")
+        with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(t,)), patch("launchpad_desktop.package_refresh.request_recipe_build") as build:
+            self.assertIn("bereits", advance_refresh("owner", t, Event()))
+            build.assert_not_called()
+
+    def test_stale_recipe_uses_explicit_target(self):
+        t = self.target("build_available")
+        with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(t,)), patch("launchpad_desktop.package_refresh.request_recipe_build", return_value=("build", "Needs building")) as build:
+            cancel = Event()
+            self.assertIn("Veröffentlichung noch nicht bestätigt", advance_refresh("owner", t, cancel))
+            build.assert_called_once_with("owner", ("recipe", "daily", "noble"), cancel)
+
+    def test_source_change_never_builds(self):
+        t = self.target("build_available")
+        with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(replace(t, github_sha="b"),)), patch("launchpad_desktop.package_refresh.request_recipe_build") as build:
+            with self.assertRaises(RecipeChanged):
+                advance_refresh("owner", t, Event())
+            build.assert_not_called()

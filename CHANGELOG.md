@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.67
+
+- Erste gemeinsame GitHub → Launchpad-Paketaktualisierung: bestätigte Repository-Zuordnung, Rezeptbranch, Git-Import- und Buildstatus prüfen; Import und Rezeptbuild gezielt für ein konfiguriertes PPA-/Ubuntu-Serienziel anfordern. Paketpublikationsnachweis und dauerhafte Fortsetzung noch in Arbeit.
+- Versionsanhebungen auf main starten automatisch die vorhandenen Windows-, Linux- und Android-Builds; plattformspezifische Abnahme und sichere Update-Erkennung bleiben unverändert.
+
 ## 0.1.66
 
 - Projektressourcen-Menü in allen Ansichten: direkte GitHub-Branches, Actions, Projektkette, Launchpad-Projekt und PPA. Hauptnavigation nutzt eindeutige explizite Projektziele ohne Kontowechsel; mehrere Ziele bleiben auswählbar.

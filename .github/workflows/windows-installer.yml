@@ -1,6 +1,12 @@
 name: Windows test installer
 
 on:
+  # A coordinated product-version bump builds every supported platform.
+  # Documentation and intermediate unversioned commits do not build installers.
+  push:
+    branches: [main]
+    paths:
+      - 'src/launchpad_desktop/__init__.py'
   workflow_dispatch:
 
 permissions:

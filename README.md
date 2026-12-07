@@ -425,9 +425,11 @@ Kein Release-Artefakt veröffentlicht.
 
 Der Workflow [Windows test installer](https://github.com/hotzenplotz5/launchpad-desktop/actions/workflows/windows-installer.yml)
 baut auf Windows Server 2025 mit x64-Python 3.14.5 und dem vorhandenen
-Buildskript die Setup-EXE. Die vier Build-Workflows werden ausschließlich
-manuell über Run workflow gestartet; Commits und Pull Requests lösen
-keinen Build aus. Der Installer wird als einzelnes
+Buildskript die Setup-EXE. Seit 0.1.67 startet eine gemeinsame Produktversionsanhebung
+in `src/launchpad_desktop/__init__.py` auf `main` die Windows-, Linux- und Android-Builds
+für denselben Quellstand. Android behält zusätzlich seine bestehende pfadbezogene CI.
+Zwischencommits ohne Versionsanhebung und reine Dokumentationsänderungen lösen keine
+Desktop-Installer-Builds aus; manuelle Builds bleiben möglich. Der Installer wird als einzelnes
 privates Artefakt ohne ZIP hochgeladen, das Manifest separat (14 Tage).
 Kein öffentlicher Release und kein eingebetteter GitHub-Token.
 

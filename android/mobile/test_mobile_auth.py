@@ -3,7 +3,7 @@ import unittest
 from threading import Event
 from unittest.mock import patch, sentinel
 
-from mobile_auth import SessionStore
+from mobile_auth import MobileAuth, SessionStore
 from remote_views import Request, read_page
 from launchpad_desktop.auth import credential_store, configure_credential_store
 
@@ -44,3 +44,25 @@ class MobileAuthTests(unittest.TestCase):
             branches.assert_called_once_with("other/private", 0, cancelled, account="alice")
             read_page(Request("github", "other/private", "workflows", github_account="alice"), cancelled)
             actions.assert_called_once_with("workflows", ("alice", "other/private"), 0, cancelled)
+
+    def test_explicit_saved_login_retry_does_not_replace_token(self):
+        from unittest.mock import Mock
+        from PySide6.QtCore import QObject, Signal
+        class Workspace(QObject):
+            changed = Signal()
+            account = "alice"
+            settings = Mock()
+        workspace = Workspace()
+        workspace.settings.value.return_value = "alice"
+        store = SessionStore()
+        store.persistent = True
+        auth = MobileAuth(workspace, store)
+        with patch.object(auth, "_start", return_value=True) as start:
+            self.assertTrue(auth.retryGithub())
+            start.assert_called_once_with("github", "restore", "alice")
+            auth._github = "alice"
+            start.reset_mock()
+            self.assertFalse(auth.retryGithub())
+            start.assert_not_called()
+            self.assertTrue(auth.retryStore())
+            start.assert_called_once_with("store", "probe", "local")

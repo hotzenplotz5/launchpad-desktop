@@ -38,7 +38,7 @@ run_phase() {
     adb shell pidof "$package" || true
     adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity|$package" | tail -n 12 || true
     adb logcat -d -b main -b system -b crash -v brief >> "$logs" || true
-    grep -Ei 'LPD_AND_MOBILE_|QQmlApplicationEngine|module .* is not installed|FATAL EXCEPTION|ModuleNotFoundError|ImportError|UnsatisfiedLinkError|Traceback|PythonActivity|python-for-android|qt\.core|QtActivity|linker.*(error|cannot)|ANR in org\.launchpadmobile' "$logs" | tail -n 100 || true
+    grep -Ei 'LPD_AND_MOBILE_|QQmlApplicationEngine|module .* is not installed|FATAL EXCEPTION|Fatal signal|SIGSEGV|SIGABRT|backtrace:|tombstoned|crash_dump|JNI DETECTED ERROR|Abort message|ModuleNotFoundError|ImportError|UnsatisfiedLinkError|Traceback|PythonActivity|python-for-android|qt\.core|QtActivity|linker.*(error|cannot)|ANR in org\.launchpadmobile' "$logs" | tail -n 100 || true
     return 1
 }
 

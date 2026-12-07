@@ -31,9 +31,16 @@ class AndroidCredentialStore:
         keys.load(None, None)
         return keys
 
+    def _trace(self, stage):
+        # Fixed stage labels only, no Java messages, aliases or credentials.
+        from PySide6.QtCore import qInfo
+        qInfo("LPD_AND_MOBILE_KEYSTORE_STAGE " + stage)
+
     def probe(self):
         try:
+            self._trace("open")
             self._keystore()
+            self._trace("opened")
             if self.selftest in ("write", "restore"):
                 return self._probe_persistence(self.selftest)
         except Exception as exc:
@@ -47,12 +54,16 @@ class AndroidCredentialStore:
         value = "synthetic-local-fixture-ä"
         alias, path = self._identity(service, account)
         if phase == "write":
+            self._trace("fixture-clean")
             self.delete_password(service, account)
             try:
+                self._trace("fixture-encrypt")
                 self.set_password(service, account, value)
                 first = path.read_bytes()
+                self._trace("fixture-encrypt-again")
                 self.set_password(service, account, value)
                 second = path.read_bytes()
+                self._trace("fixture-verify")
                 if (first == second or value.encode("utf-8") in second
                         or self._key(alias, False).getEncoded() is not None
                         or self.get_password(service, account) != value
@@ -63,9 +74,11 @@ class AndroidCredentialStore:
                 raise
             return "WRITTEN"
         try:
+            self._trace("fixture-restore")
             if self.get_password(service, account) != value:
                 raise CredentialStoreUnavailable()
         finally:
+            self._trace("fixture-remove")
             self.delete_password(service, account)
         if self.get_password(service, account) is not None or self._keystore().containsAlias(alias):
             raise CredentialStoreUnavailable()

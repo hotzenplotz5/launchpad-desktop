@@ -86,7 +86,12 @@ class AuthJob(QThread):
             self.completed.emit(self, False, "Cancelled")
         except Exception as exc:
             if self.provider == "store":
-                qInfo("LPD_AND_MOBILE_KEYSTORE_FAILED " + type(exc).__name__)
+                cause = exc
+                classes = []
+                while cause is not None and len(classes) < 4:
+                    classes.append(type(cause).__name__)
+                    cause = cause.__cause__
+                qInfo("LPD_AND_MOBILE_KEYSTORE_FAILED " + "/".join(classes))
             status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
             self.completed.emit(self, False, "HTTP " + str(status)
                                 if str(status).isdigit() else type(exc).__name__)
@@ -190,6 +195,18 @@ class MobileAuth(QObject):
         if not account or not token.strip():
             return False
         return self._start("github", "login", account, token.strip())
+
+    @Slot(result=bool)
+    def retryGithub(self):
+        if self._github or not self._github_saved:
+            return False
+        return self._start("github", "restore", self._github_saved)
+
+    @Slot(result=bool)
+    def retryStore(self):
+        if not self.store.persistent:
+            return False
+        return self._start("store", "probe", "local")
 
     @Slot(result=bool)
     def loginLaunchpad(self):

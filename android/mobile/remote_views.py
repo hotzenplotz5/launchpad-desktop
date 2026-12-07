@@ -5,6 +5,7 @@ from functools import partial
 from threading import Event
 
 from PySide6.QtCore import QObject, Property, QThread, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 
 from launchpad_desktop.git_discovery import (github_branches, github_repositories, owned_projects, personal_repositories,
                                              update_github_description, create_github_repository, change_github_archived)
@@ -541,6 +542,21 @@ class RemoteViews(QObject):
     @Property(bool, notify=changed)
     def logTruncated(self):
         return isinstance(self._page, LogPreview) and self._page.truncated
+
+    @Property(str, notify=changed)
+    def publicLogUrl(self):
+        r = self._request
+        return r.log_url if r and r.view == "build_log" else ""
+
+    @Slot(int, bool, result=bool)
+    def copyLog(self, revision, link):
+        if self.busy or revision != self._revision or not self.isLog:
+            return False
+        value = self.publicLogUrl if link else self.logText
+        if not value:
+            return False
+        QGuiApplication.clipboard().setText(value)
+        return True
 
     @Slot(int, str, int, result=str)
     def commandTarget(self, index, action, revision):

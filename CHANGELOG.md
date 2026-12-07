@@ -2,6 +2,8 @@
 
 ## Launchpad Mobile (Entwicklung)
 
+- Logvorschau durchsuchen und kopieren; öffentliche Build-Log-Links kopieren. Gespeicherte GitHub-Anmeldung und Keystore erneut prüfen; gezieltere native Fehlerdiagnose.
+
 - PPA-übergreifendes Build-Dashboard mit expliziter Mehrfachauswahl, gruppenweiser Abfrage, Statusfilter und direktem Build-/Log-Drilldown.
 
 - Mehrfachauswahl veröffentlichter Quellpakete und gemeinsamer Kopierauftrag-Worker mit Einzelresultaten; vollständige Binärdetails im Vergleich und in der Kopierhistorie.

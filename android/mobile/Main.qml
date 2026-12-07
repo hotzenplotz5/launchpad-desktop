@@ -470,6 +470,12 @@ ApplicationWindow {
                               ? root.tr("Android Keystore unavailable. Public views remain available.", "Android Keystore nicht verfügbar. Öffentliche Ansichten bleiben verfügbar.")
                               : root.tr("Credentials are held in memory for this session only.", "Zugangsdaten bleiben nur für diese Sitzung im Arbeitsspeicher.")
                     }
+                    ActionButton {
+                        visible: mobileAuth.storeState === "unavailable"
+                        enabled: !mobileAuth.busy
+                        text: root.tr("Retry credential storage", "Zugangsspeicher erneut prüfen")
+                        onClicked: mobileAuth.retryStore()
+                    }
                     Panel {
                         contentItem: ColumnLayout {
                             spacing: 8
@@ -507,6 +513,12 @@ ApplicationWindow {
                                     if (mobileAuth.loginGithub(githubAccount.text, githubToken.text))
                                         githubToken.clear()
                                 }
+                            }
+                            ActionButton {
+                                visible: mobileAuth.githubAccount === "" && mobileAuth.githubStoredAccount !== ""
+                                enabled: !mobileAuth.busy
+                                text: root.tr("Check saved GitHub login", "Gespeicherten GitHub-Zugang prüfen")
+                                onClicked: mobileAuth.retryGithub()
                             }
                             ActionButton {
                                 visible: mobileAuth.githubAccount !== ""
@@ -1069,15 +1081,76 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }
-                    TextArea {
+                    ColumnLayout {
                         visible: remote.isLog && remote.loaded
                         Layout.fillWidth: true
-                        readOnly: true
-                        selectByMouse: true
-                        textFormat: TextEdit.PlainText
-                        font.family: "monospace"
-                        wrapMode: TextEdit.WrapAnywhere
-                        text: remote.logText
+                        spacing: 6
+                        property int shownRevision: remote.revision
+                        onShownRevisionChanged: {
+                            logSearch.clear()
+                            logFeedback.text = ""
+                        }
+                        function findNext() {
+                            const needle = logSearch.text
+                            if (!needle.length) return
+                            const haystack = logEditor.text
+                            let at = haystack.indexOf(needle, logEditor.selectionEnd)
+                            if (at < 0) at = haystack.indexOf(needle)
+                            if (at < 0) {
+                                logFeedback.text = root.tr("No match in preview", "Kein Treffer in der Vorschau")
+                                return
+                            }
+                            logEditor.forceActiveFocus()
+                            logEditor.select(at, at + needle.length)
+                            logFeedback.text = root.tr("Match found", "Treffer gefunden")
+                            Qt.callLater(function() {
+                                const flick = mainScroll.contentItem
+                                const target = logEditor.mapToItem(flick.contentItem, 0, logEditor.cursorRectangle.y)
+                                flick.contentY = Math.max(flick.originY, Math.min(target.y - 20,
+                                    flick.originY + Math.max(0, flick.contentHeight - flick.height)))
+                            })
+                        }
+                        id: logTools
+                        RowLayout {
+                            Layout.fillWidth: true
+                            TextField {
+                                id: logSearch
+                                Layout.fillWidth: true
+                                placeholderText: root.tr("Find in preview (case-sensitive)", "Vorschau durchsuchen (exakt)")
+                                onAccepted: logTools.findNext()
+                            }
+                            ActionButton {
+                                Layout.fillWidth: false
+                                text: root.tr("Next", "Weiter")
+                                enabled: logSearch.text.length > 0
+                                onClicked: logTools.findNext()
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            ActionButton {
+                                text: root.tr("Copy preview", "Vorschau kopieren")
+                                onClicked: if (remote.copyLog(remote.revision, false))
+                                    logFeedback.text = root.tr("Copied", "Kopiert")
+                            }
+                            ActionButton {
+                                visible: remote.publicLogUrl !== ""
+                                text: root.tr("Copy log link", "Log-Link kopieren")
+                                onClicked: if (remote.copyLog(remote.revision, true))
+                                    logFeedback.text = root.tr("Copied", "Kopiert")
+                            }
+                        }
+                        Secondary { id: logFeedback; visible: text !== "" }
+                        TextArea {
+                            id: logEditor
+                            Layout.fillWidth: true
+                            readOnly: true
+                            selectByMouse: true
+                            textFormat: TextEdit.PlainText
+                            font.family: "monospace"
+                            wrapMode: TextEdit.WrapAnywhere
+                            text: remote.logText
+                        }
                     }
                     RowLayout {
                         visible: !remote.isLog

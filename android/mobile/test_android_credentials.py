@@ -45,3 +45,8 @@ class AndroidCredentialContract(unittest.TestCase):
         with patch.object(self.store, "_decrypt", side_effect=ValueError("private")):
             with self.assertRaises(CredentialStoreUnavailable):
                 self.store.get_password("GitHub", "alice")
+
+    def test_probe_reports_fixed_stage_labels_not_credentials(self):
+        with patch.object(self.store, "_trace") as trace, patch.object(self.store, "_keystore"):
+            self.assertEqual(self.store.probe(), "")
+            self.assertEqual([c.args for c in trace.call_args_list], [("open",), ("opened",)])

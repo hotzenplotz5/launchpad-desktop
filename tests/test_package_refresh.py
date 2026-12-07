@@ -139,6 +139,7 @@ class PackageRefreshTests(unittest.TestCase):
                 review.return_value = (imported,)
                 page = refresh_page("owner", (t.repository, t.github), Event(), t.recipe, cache=cache)
                 self.assertEqual(comparison_from_page(t.github, page).state, "available")
+                self.assertIsNone(cache.load_refresh_import("owner", t))
                 self.assertIn("Build angefordert", advance_refresh("owner", page.rows[0].reviewed, Event(), cache=cache))
                 request.assert_not_called()
                 build.assert_called_once()

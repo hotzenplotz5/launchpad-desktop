@@ -385,3 +385,6 @@ Device test: download the signed ARM64 artifact from the private run, extract th
 
 
 2026-12-07: subsequent maintainer screenshot on the same signed #38 (e5d5f4b742a8 / 100038) shows simultaneous verified Launchpad and GitHub identities for the maintainer account and the Android Keystore ready text. Real-device GitHub connection and concurrent provider identity display PASS by maintainer screenshot evidence. Process restart, restoration of both real credentials, actual access to private repository/Actions artifacts, profile/settings preservation and in-app update remain NOT_VERIFIED. No token captured or production mutation performed.
+
+
+2026-12-07: maintainer reports closing and reopening signed Android build #38 and supplies screenshot showing both Launchpad and GitHub identities still signed in and Android Keystore ready. Reopen persistence PASS by maintainer observation; a separately instrumented process death or device reboot was not established. Next acceptance: actual authenticated in-app download/installation of a newer signed main build and preservation of both identities and workspace/settings. Existing manual mobile-workspace workflow (full scope) is sufficient to produce the newer candidate; no artificial source commit, new CI gate or public release needed.

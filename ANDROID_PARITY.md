@@ -7,9 +7,9 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Shared Python core | Implemented | Extend existing adapters, no duplicate API |
 | Projects add/edit/sort/remove | Implemented | Logo picker with app-private PNG copy implemented; device content URI interaction pending |
 | Project selection/account separation | Implemented | Device interaction test pending |
-| GitHub PAT / private and shared repos | Implemented | Real GitHub connection confirmed on Android 17 #38; repository navigation and restart restoration pending |
+| GitHub PAT / private and shared repos | Implemented | Real GitHub connection and close/reopen persistence confirmed on Android 17 #38; private repository navigation and instrumented process death pending |
 | Launchpad OAuth system browser | Implemented | Maintainer screenshot #38 confirms authenticated Launchpad identity on Android 17; exact OAuth exchange vs restore and restart/logout still pending |
-| Android Keystore / restore / logout | Implemented | API-35 x86_64 synthetic AES/GCM write/restart/restore/delete, upgrade 100036 -> 100037 and extracted QML recovery PASS in 47855734855; real #38 Keystore ready and both provider identities visible; restart/restore/logout pending |
+| Android Keystore / restore / logout | Implemented | API-35 x86_64 synthetic AES/GCM write/restart/restore/delete, upgrade 100036 -> 100037 and extracted QML recovery PASS in 47855734855; real #38 Keystore ready and both provider identities retained after close/reopen; instrumented process death, update preservation and logout pending |
 | GitHub repos / branches / workflows / runs / jobs / logs | Implemented | Full device navigation pending |
 | Launchpad account PPAs / recipes / projects / repositories | Implemented | Maintainer screenshots confirm public PPA list on ARM64; other interactions pending |
 | PPA source/binary lists, dashboard, details, architecture read | Implemented | Server-side exact package/build state and binary publication filters implemented using shared adapters; direct build list added; device tests pending |
@@ -64,3 +64,6 @@ Run [47855734855 (#37)](https://github.com/hotzenplotz5/launchpad-desktop/action
 
 
 2026-12-07: subsequent maintainer screenshot on the same signed #38 (e5d5f4b742a8 / 100038) shows simultaneous verified Launchpad and GitHub identities for the maintainer account and the Android Keystore ready text. Real-device GitHub connection and concurrent provider identity display PASS by maintainer screenshot evidence. Process restart, restoration of both real credentials, actual access to private repository/Actions artifacts, profile/settings preservation and in-app update remain NOT_VERIFIED. No token captured or production mutation performed.
+
+
+2026-12-07: maintainer reports closing and reopening signed Android build #38 and supplies screenshot showing both Launchpad and GitHub identities still signed in and Android Keystore ready. Reopen persistence PASS by maintainer observation; a separately instrumented process death or device reboot was not established. Next acceptance: actual authenticated in-app download/installation of a newer signed main build and preservation of both identities and workspace/settings. Existing manual mobile-workspace workflow (full scope) is sufficient to produce the newer candidate; no artificial source commit, new CI gate or public release needed.

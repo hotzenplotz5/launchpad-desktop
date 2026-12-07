@@ -167,3 +167,13 @@ class RepositoryLinksTests(TestCase):
         self.assertEqual(self.lp.load.call_count, 2)
         self.assertEqual(account_recipe_matches("owner", "owner/source", self.cancel)[0], rows)
         self.assertEqual(self.lp.load.call_count, 2)
+
+
+    def test_setup_invalidates_only_affected_account(self):
+        from launchpad_desktop.repository_links import invalidate_recipe_matches
+        _recipe_index.clear()
+        self.addCleanup(_recipe_index.clear)
+        _recipe_index.update({"owner": (0, {}), ("owner", "owner/source"): (0, {}),
+                              ("other", "other/source"): (0, {}), "other": (0, {})})
+        invalidate_recipe_matches("Owner")
+        self.assertEqual(set(_recipe_index), {"other", ("other", "other/source")})

@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.69
+
+- Einheitlicher sichtbarer Produktname **Launchpad App** unter Windows, Linux und Android: Oberfläche, Einstellungen, Tray, Installer und Launcher. Technische Installationsidentitäten, Paketnamen, bestehende Datenpfade, Signierung und Update-Artefaktverträge bleiben unverändert.
+- Neu strukturierte README mit plattformübergreifender Einrichtung, Paketvergleich, Bedienung und ehrlichem Test-/Distributionsstatus; Architektur, Roadmap, API-Vertrag und Android-Parität aktualisiert.
+- Keine neue Paketrefresh-Funktion in dieser Version; Publikationsnachweis und dauerhafte Importfortsetzung bleiben offen.
+
 ## 0.1.68
 
 - Direkter GitHub/Launchpad-Vergleich je Repository in der Desktop-Tabelle und auf der Android-Karte, mit grünem Aktualisierungsbutton bei bestätigtem Bedarf. Mehrere Ziele werden explizit ausgewählt; fehlende Zuordnung kann eingegeben werden. Importstand und veröffentlichter Paketstand werden nicht gleichgesetzt.

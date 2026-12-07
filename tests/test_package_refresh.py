@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from launchpad_desktop.package_refresh import (RefreshTarget, RefreshRow, advance_refresh, recipe_branch, _build_state, comparison_from_page, refresh_page)
+from launchpad_desktop.package_refresh import (RefreshTarget, RefreshRow, advance_refresh, recipe_branch, _build_state, comparison_from_page, refresh_page, _checkout_prefix, _last_built_sha, _built_cache)
 from launchpad_desktop.launchpad import DetailPage, DetailRow
 from launchpad_desktop.launchpad import RecipeChanged, WriteUnconfirmed
 from launchpad_desktop.cache import Cache
@@ -29,11 +29,14 @@ class PackageRefreshTests(unittest.TestCase):
         new = SimpleNamespace(date_started="2026-12-07T12:00:00Z")
         date = "2026-12-06T12:00:00Z"
         def state(head="a", imported="a", comparison="", stale=False,
-                  pending=False, failed=False, success=old, complete=True, commit=date):
+                  pending=False, failed=False, success=old, complete=True, commit=date, built="", built_comparison=""):
             return _build_state(head, imported, comparison, stale, pending, failed,
-                                commit, success, complete)[0]
+                                commit, success, complete, built, built_comparison)[0]
         self.assertEqual(state(), "build_available")  # already imported, old package
-        self.assertEqual(state(success=new), "package_current")
+        self.assertEqual(state(success=new), "unknown")  # timestamps never prove current
+        self.assertEqual(state(success=new, built="a"), "package_current")
+        self.assertEqual(state(success=new, built="b", built_comparison="ahead"), "build_available")
+        self.assertEqual(state(success=new, built="b", built_comparison="diverged"), "diverged")
         self.assertEqual(state(imported="b", comparison="ahead"), "import_available")
         self.assertEqual(state(imported="b", comparison="diverged"), "diverged")
         self.assertEqual(state(success=new, stale=True), "build_available")
@@ -221,7 +224,35 @@ class PackageRefreshTests(unittest.TestCase):
         lp = SimpleNamespace(load={repo_link:repo, recipe_link:recipe, import_link:entry}.__getitem__,
                              people={"owner":person}, distributions={"ubuntu":ubuntu})
         branch = {"name":"main","commit":{"sha":sha,"commit":{"committer":{"date":"2026-12-06T12:00:00Z"}}}}
-        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", return_value=(branch, False)):
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", side_effect=[(branch, False), ({"status": "ahead"}, False)]), patch("launchpad_desktop.package_refresh._last_built_sha", side_effect=[(sha, ""), ("b"*40, "")]):
             results = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
         self.assertEqual({t.series:t.state for t in results}, {noble:"package_current", resolute:"build_available"})
         self.assertEqual({t.series:t.last_build_link for t in results}, {noble:recent.self_link, resolute:old.self_link})
+
+    def test_extract_checkout_only_from_recipe_base(self):
+        aliases = {"lp:~owner/project/+git/source", "https://git.launchpad.net/~owner/project/+git/source"}
+        log = ("INFO:root:Retrieving revision 'master' of 'lp:~owner/project/+git/source' to put at '/build/tree'.\n"
+               "From https://git.launchpad.net/~owner/project/+git/source\n"
+               " * [new branch] master -> source/master\n"
+               "HEAD is now at abc1234 base checkout\n"
+               "INFO:root:Retrieving 'lp:other' to put at '/build/tree/debian'.\n"
+               "HEAD is now at 987abcd packaging checkout\n")
+        self.assertEqual(_checkout_prefix(log, aliases, "master"), "abc1234")
+        self.assertEqual(_checkout_prefix(log, aliases, "main"), "")
+        self.assertEqual(_checkout_prefix(log.replace("lp:~owner/project/+git/source", "lp:wrong"), aliases, "master"), "")
+        self.assertEqual(_checkout_prefix(log.replace("HEAD is now at abc1234 base checkout\n", ""), aliases, "master"), "")
+        self.assertEqual(_checkout_prefix("HEAD is now at abc1234 unrelated checkout", aliases, "master"), "")
+
+    def test_built_commit_prefix_resolved_and_cached(self):
+        _built_cache.clear()
+        self.addCleanup(_built_cache.clear)
+        repo = SimpleNamespace(unique_name="~owner/project/+git/source")
+        build = SimpleNamespace(self_link="https://api.launchpad.net/devel/build/1",
+                                build_log_url="https://launchpadlibrarian.net/1/buildlog.txt.gz")
+        log = SimpleNamespace(text="INFO:root:Retrieving revision 'master' of 'lp:~owner/project/+git/source' to put at '/build/tree'.\nHEAD is now at abc1234 checkout\n")
+        sha = "abc1234" + "0"*33
+        with patch("launchpad_desktop.package_refresh.read_public_log", return_value=log) as reader, patch("launchpad_desktop.package_refresh._github_get", return_value=({"sha":sha}, False)) as github:
+            self.assertEqual(_last_built_sha("owner/source", repo, "master", build, Event()), (sha, ""))
+            self.assertEqual(_last_built_sha("owner/source", repo, "master", build, Event()), (sha, ""))
+            reader.assert_called_once()
+            github.assert_called_once()

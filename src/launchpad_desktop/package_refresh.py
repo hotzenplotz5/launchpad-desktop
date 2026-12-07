@@ -4,7 +4,7 @@ import re
 from urllib.parse import quote
 
 from .git_discovery import _github_get, _repo_path
-from .launchpad import Cancelled, DetailPage, DetailRow, RecipeChanged, _api_link, public_session
+from .launchpad import Cancelled, DetailPage, DetailRow, RecipeChanged, WriteUnconfirmed, _api_link, public_session
 from .operations import request_recipe_build
 from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
@@ -13,6 +13,7 @@ from .repository_links import repository_recipes, account_recipe_matches, HEADER
 ACTIONABLE = ("import_available", "build_available")
 LABELS = {
     "import_available": "Aktualisierbar: Git-Import fehlt",
+    "import_waiting": "Import angefordert / unbestätigt · erneut prüfen",
     "build_available": "Aktualisierbar: Rezept veraltet",
     "building": "Build läuft / wartet",
     "import_current": "Import aktuell; Paketstand nicht nachgewiesen",
@@ -177,6 +178,8 @@ def comparison_from_page(github, page):
     states = {t.state for t in targets}
     if states.intersection(ACTIONABLE):
         state = "available"
+    elif "import_waiting" in states:
+        state = "import_waiting"
     elif "building" in states:
         state = "building"
     elif "failed" in states:
@@ -196,6 +199,7 @@ def comparison_from_page(github, page):
 
 COMPARISON_LABELS = {
     "available": ("Update available", "Aktualisierbar"),
+    "import_waiting": ("Check requested import", "Import erneut prüfen"),
     "building": ("Build running / queued", "Build läuft / wartet"),
     "failed": ("Build failed", "Build fehlgeschlagen"),
     "import_current": ("Import current; package unverified", "Import aktuell · Paket nicht bestätigt"),
@@ -205,12 +209,12 @@ COMPARISON_LABELS = {
 }
 
 
-def compare_repository(account, selection, cancelled):
-    page = refresh_page(account, selection, cancelled)
+def compare_repository(account, selection, cancelled, cache=None):
+    page = refresh_page(account, selection, cancelled, cache=cache)
     return comparison_from_page(selection[1], page)
 
 
-def refresh_page(account, selection, cancelled, recipe_link=""):
+def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
     repository, github = selection
     if not account or not github:
         raise ValueError("Launchpad workspace and GitHub repository required")
@@ -236,20 +240,31 @@ def refresh_page(account, selection, cancelled, recipe_link=""):
         else:
             repository, recipe_link = page.repository_link, owned[0].recipe_link
     targets = review_recipe(account, github, repository, recipe_link, cancelled)
+    notes = []
+    observed = []
+    for t in targets:
+        _check(cancelled)
+        receipt = cache.load_refresh_import(account, t) if cache is not None and t.github_sha else None
+        if receipt and t.state == "import_available":
+            t = replace(t, state="import_waiting")
+            notes.append(t.target + ": lokaler Importbeleg " + receipt["outcome"] + " · " + receipt["checked_at"] +
+                         ". Erneut vergleichen; bei Bedarf Import separat in der Importverwaltung anfordern.")
+        observed.append(t)
     rows = tuple(RefreshRow((t.name, t.archive, t.series, t.branch,
                              t.github_sha, t.imported_sha, LABELS[t.state]),
                             recipe_link=t.recipe, repository_link=t.repository,
-                            github_name=t.github, reviewed=t) for t in targets)
+                            github_name=t.github, reviewed=t) for t in observed)
     return DetailPage(github + " · Paketstatus",
                       ("Rezept", "Ziel-PPA", "Ubuntu-Serie", "Branch", "GitHub-HEAD", "Launchpad-Ref", "Status"),
                       rows, 0, False,
                       "Git-Import und Rezeptstatus sind keine Publikationsnachweise. "
                       "Nur bestätigte Aktualisierungsschritte sind ausführbar." +
-                      ("" if targets else " Kein konfiguriertes Daily-Ziel-PPA oder keine Ubuntu-Serie."),
+                      ("" if targets else " Kein konfiguriertes Daily-Ziel-PPA oder keine Ubuntu-Serie.") +
+                      ("\n" + "\n".join(notes) if notes else ""),
                       repository_link=repository)
 
 
-def advance_refresh(account, before, cancelled):
+def advance_refresh(account, before, cancelled, cache=None):
     """Explicit target action: observe import before requesting one build."""
     def current():
         values = review_recipe(account, before.github, before.repository, before.recipe, cancelled)
@@ -262,12 +277,30 @@ def advance_refresh(account, before, cancelled):
     if fresh.state == "building":
         return "Build läuft bereits; kein weiterer Auftrag."
     if fresh.state == "import_available":
+        if cache is not None and cache.load_refresh_import(account, fresh):
+            return "Import bereits angefordert oder unbestätigt. Erneut vergleichen; bei Bedarf separat in der Importverwaltung anfordern."
         details = read_import(fresh.repository, cancelled)
         if details.link != fresh.import_link or github_source_name(details.source_url).casefold() != fresh.github.casefold():
             raise RecipeChanged("Import source changed")
-        result = request_import(account, details, cancelled)
+        # Persist an unconfirmed intent before the POST; a process exit or
+        # uncertain transport result must not silently resend the same import.
+        _check(cancelled)
+        if cache is not None:
+            cache.save_refresh_import(account, fresh, "unconfirmed")
+        try:
+            result = request_import(account, details, cancelled)
+        except WriteUnconfirmed:
+            raise
+        except (Cancelled, RecipeChanged):
+            if cache is not None:
+                cache.save_refresh_import(account, fresh, "rejected")
+            raise
         if result.outcome not in ("accepted", "running"):
+            if cache is not None:
+                cache.save_refresh_import(account, fresh, "rejected")
             return "Import nicht bestätigt: " + result.outcome
+        if cache is not None:
+            cache.save_refresh_import(account, fresh, result.outcome)
         for _ in range(3):
             if cancelled.wait(10):
                 raise Cancelled()

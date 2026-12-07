@@ -22,7 +22,7 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | Package copy/compare/remove, persistent copy status | Implemented | Batch selection on loaded page, shared sequential copy worker, per-item report and exact binary comparison/history details implemented; device verification pending |
 | Workflow dispatch/cancel/rerun failed jobs | Implemented | Device verification; mocked command routing only |
 | GitHub repository create/description/archive/restore; GitHub and Launchpad delete | Implemented | Shared permission/identity checks and multi-step deletion confirmation; device verification pending |
-| Project assistant: inspect, repository/project/import/recipe/build steps | Implemented | Full guided-device flow and template options pending |
+| Project assistant: inspect, repository/project/import/recipe/build steps | Implemented | Shared recipe template options (source ref, version pattern, packaging repo/ref) implemented; full guided-device flow and CI pending |
 | Persistent theme and full localization | Partial | Persistent system/light/dark and German/English switching implemented; complete translated core labels and device review pending |
 | Pull to refresh, optimized large lists | Partial | Refresh button, paging and pull gesture implemented; device gesture and list virtualization pending |
 | Build monitoring and lifecycle | Partial | Opt-in foreground monitoring of selected PPA build pages with shared transition tracker and pause on inactivity implemented; opt-in native Android notifications for observed foreground transitions implemented; Android permission/delivery test and suspended/background scheduling pending |

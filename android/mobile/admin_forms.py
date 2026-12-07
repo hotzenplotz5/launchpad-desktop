@@ -239,8 +239,10 @@ def form_fields(row, command):
                 field("summary", "Public summary", "Öffentliche Kurzbeschreibung"),
                 field("description", "Description", "Beschreibung", "multiline")]
     if command == "assistant_recipe":
-        text = recipe_template(b.account, b.plan, b.status.default_branch)
-        return [field("text", "Recipe text", "Rezepttext", "multiline", text),
+        branch = b.status.default_branch.removeprefix("refs/heads/")
+        text = recipe_template(b.account, b.plan, branch)
+        return [dict(field("text", "Recipe text", "Rezepttext", "multiline", text),
+                     templateBranch=branch),
                 field("description", "Description", "Beschreibung", "multiline"),
                 field("daily", "Daily builds", "Daily-Builds", "bool", False),
                 field("archive", "Daily target", "Daily-Ziel", "select", "", [("", "No target / Kein Ziel"), *options(b.status.options.archives)]),
@@ -335,6 +337,14 @@ def validated_fields(row, command, inputs):
         if not valid:
             raise ValueError("Invalid form value")
     return values
+
+
+def assistant_template(row, branch, version, packaging_source, packaging_ref):
+    if not isinstance(row, AdminRow) or not isinstance(row.reviewed, ProjectReview) or "assistant_recipe" not in row.commands:
+        raise ValueError("No reviewed assistant recipe")
+    b = row.reviewed
+    return recipe_template(b.account, b.plan, branch.strip(), version.strip(),
+                           packaging_ref.strip(), packaging_source.strip())
 
 
 def assistant_plan(row, inputs):

@@ -1409,6 +1409,12 @@ ApplicationWindow {
             let values = ({})
             for (const f of formFields) values[f.key] = f.value
             formValues = values
+            const recipeField = formFields.find(f => f.key === "text")
+            templateBranch.text = recipeField && recipeField.templateBranch ? recipeField.templateBranch : ""
+            templateVersion.text = "{debupstream}-0~{revtime}"
+            templateSource.text = ""
+            templateRef.text = ""
+            templateError.text = ""
         }
         contentItem: ColumnLayout {
             Label {
@@ -1476,12 +1482,56 @@ ApplicationWindow {
                 ColumnLayout {
                     id: formBody
                     width: parent.width
+                    ColumnLayout {
+                        visible: commandDialog.action === "assistant_recipe"
+                        Layout.fillWidth: true
+                        Secondary { text: root.tr("Generate an optional recipe template; review and edit the result below.", "Optionale Rezeptvorlage erzeugen; Ergebnis darunter prüfen und bearbeiten.") }
+                        TextField {
+                            id: templateBranch
+                            Layout.fillWidth: true
+                            placeholderText: root.tr("Source branch / ref", "Quellbranch / Ref")
+                        }
+                        TextField {
+                            id: templateVersion
+                            Layout.fillWidth: true
+                            placeholderText: root.tr("Version pattern", "Versionsmuster")
+                        }
+                        TextField {
+                            id: templateSource
+                            Layout.fillWidth: true
+                            placeholderText: root.tr("Packaging repository (optional)", "Packaging-Repository (optional)")
+                        }
+                        TextField {
+                            id: templateRef
+                            Layout.fillWidth: true
+                            placeholderText: root.tr("Packaging branch / ref (optional)", "Packaging-Branch / Ref (optional)")
+                        }
+                        ActionButton {
+                            text: root.tr("Replace text with template", "Text durch Vorlage ersetzen")
+                            onClicked: {
+                                const generated = remote.recipeTemplate(commandDialog.rowIndex, commandDialog.revision,
+                                    templateBranch.text, templateVersion.text, templateSource.text, templateRef.text)
+                                const index = commandDialog.formFields.findIndex(f => f.key === "text")
+                                const item = index >= 0 ? formRepeater.itemAt(index) : null
+                                if (generated !== "" && item) {
+                                    item.editor.text = generated
+                                    commandDialog.setValue("text", generated)
+                                    templateError.text = ""
+                                } else {
+                                    templateError.text = root.tr("Invalid template fields or outdated review.", "Ungültige Vorlagenfelder oder veralteter Prüfstand.")
+                                }
+                            }
+                        }
+                        Secondary { id: templateError; visible: text !== ""; color: root.dangerColor }
+                    }
                     Repeater {
+                        id: formRepeater
                         model: commandDialog.formFields
                         delegate: ColumnLayout {
                             id: formItem
                             required property var modelData
                             property var spec: modelData
+                            property alias editor: multilineValue
                             Layout.fillWidth: true
                             Label {
                                 visible: formItem.spec.kind !== "bool"
@@ -1496,6 +1546,7 @@ ApplicationWindow {
                                 onTextEdited: commandDialog.setValue(formItem.spec.key, text)
                             }
                             TextArea {
+                                id: multilineValue
                                 visible: formItem.spec.kind === "multiline"
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 100

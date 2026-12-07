@@ -29,7 +29,7 @@ from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
-from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan
+from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 
 
@@ -706,6 +706,15 @@ class RemoteViews(QObject):
         if not self.commandTarget(index, action, revision):
             return []
         return form_fields(self._command_row(index), action)
+
+    @Slot(int, int, str, str, str, str, result=str)
+    def recipeTemplate(self, index, revision, branch, version, packaging_source, packaging_ref):
+        if not self.commandTarget(index, "assistant_recipe", revision):
+            return ""
+        try:
+            return assistant_template(self._command_row(index), branch, version, packaging_source, packaging_ref)
+        except ValueError:
+            return ""
 
     @Slot(int, str, int, str, str, result=bool)
     def runCommand(self, index, action, revision, ref, inputs):

@@ -3,7 +3,9 @@ import unittest
 from threading import Event
 from unittest.mock import patch
 from launchpad_desktop.project_assistant import ProjectPlan, ProjectStatus
-from admin_forms import AdminRow, ProjectReview, assistant_plan, execute_admin, admin_options
+from admin_forms import AdminRow, ProjectReview, assistant_plan, execute_admin, admin_options, assistant_template, form_fields
+from types import SimpleNamespace
+from launchpad_desktop.project_assistant import recipe_template
 from remote_views import Request
 
 
@@ -31,3 +33,21 @@ class AssistantTests(unittest.TestCase):
         request = Request("assistant", "lp-user", "inspect", lp_account="lp-user", plan=plan)
         self.assertEqual(admin_options(request, row, "", "alice"), [])
         self.assertEqual(admin_options(request, row, "lp-user", "alice"), ["assistant_build"])
+
+
+    def test_mobile_recipe_template_matches_shared_desktop_template(self):
+        plan = ProjectPlan("alice", "repo", "project", "import", "recipe")
+        status = ProjectStatus("", "", "", "", default_branch="refs/heads/main",
+                               options=SimpleNamespace(archives=(), series=()))
+        review = ProjectReview(plan, status, "lp-user")
+        row = AdminRow(("Recipe",), reviewed=review, commands=("assistant_recipe",))
+        spec = form_fields(row, "assistant_recipe")[0]
+        self.assertEqual(spec["templateBranch"], "main")
+        self.assertEqual(spec["value"], recipe_template("lp-user", plan, "main"))
+        text = assistant_template(row, " dev ", "{debupstream}-1", "lp:packaging", "release")
+        self.assertEqual(text, recipe_template("lp-user", plan, "dev", "{debupstream}-1",
+                                              "release", "lp:packaging"))
+        with self.assertRaises(ValueError):
+            assistant_template(row, "bad branch", "1", "", "")
+        with self.assertRaises(ValueError):
+            assistant_template(AdminRow(("Other",)), "main", "1", "", "")

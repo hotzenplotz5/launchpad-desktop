@@ -10,6 +10,7 @@ from launchpad_desktop.package_refresh import (RefreshTarget, RefreshRow, advanc
 from launchpad_desktop.launchpad import DetailPage, DetailRow
 from launchpad_desktop.launchpad import RecipeChanged, WriteUnconfirmed
 from launchpad_desktop.cache import Cache
+from launchpad_desktop.publication_chain import PublishedSourceEvidence
 
 
 class PackageRefreshTests(unittest.TestCase):
@@ -224,10 +225,14 @@ class PackageRefreshTests(unittest.TestCase):
         lp = SimpleNamespace(load={repo_link:repo, recipe_link:recipe, import_link:entry}.__getitem__,
                              people={"owner":person}, distributions={"ubuntu":ubuntu})
         branch = {"name":"main","commit":{"sha":sha,"commit":{"committer":{"date":"2026-12-06T12:00:00Z"}}}}
-        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", side_effect=[(branch, False), ({"status": "ahead"}, False)]), patch("launchpad_desktop.package_refresh._last_built_sha", side_effect=[(sha, ""), ("b"*40, "")]):
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", side_effect=[(branch, False), ({"status": "ahead"}, False)]), patch("launchpad_desktop.package_refresh.published_source_evidence", side_effect=[PublishedSourceEvidence(sha, "2", "built"), PublishedSourceEvidence("b"*40, "1")]):
             results = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
         self.assertEqual({t.series:t.state for t in results}, {noble:"package_current", resolute:"build_available"})
         self.assertEqual({t.series:t.last_build_link for t in results}, {noble:recent.self_link, resolute:old.self_link})
+        self.assertEqual({t.series:t.published_version for t in results}, {noble:"2", resolute:"1"})
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", return_value=(branch, False)), patch("launchpad_desktop.package_refresh.published_source_evidence", return_value=PublishedSourceEvidence()), patch("launchpad_desktop.package_refresh._source_name_from_control", return_value=""), patch("launchpad_desktop.package_refresh._last_built_sha", return_value=(sha, "")):
+            unconfirmed = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
+        self.assertNotIn("package_current", {t.state for t in unconfirmed})
 
     def test_extract_checkout_only_from_recipe_base(self):
         aliases = {"lp:~owner/project/+git/source", "https://git.launchpad.net/~owner/project/+git/source"}

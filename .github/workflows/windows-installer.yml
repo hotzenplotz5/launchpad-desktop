@@ -101,7 +101,9 @@ jobs:
             if ($app.WaitForExit(8000)) { throw "Application exited early: $($app.ExitCode)" }
             $app.Refresh()
             $expectedTitle = "Launchpad App $env:EXPECTED_VERSION"
-            if ($app.MainWindowHandle -eq 0 -or $app.MainWindowTitle -ne $expectedTitle) {
+            # Windows Qt can append applicationDisplayName to the native caption.
+            $validTitles = @($expectedTitle, "$expectedTitle - Launchpad App")
+            if ($app.MainWindowHandle -eq 0 -or $app.MainWindowTitle -notin $validTitles) {
               throw "Expected application window '$expectedTitle'; observed '$($app.MainWindowTitle)'"
             }
             "Installed EXE started: $expectedTitle" >> $env:GITHUB_STEP_SUMMARY
@@ -151,7 +153,9 @@ jobs:
             if ($app.WaitForExit(8000)) { throw "Baseline app exited: $($app.ExitCode)" }
             $app.Refresh()
             $baselineName = if ([version]$baseline.version -lt [version]'0.1.69') { 'Launchpad Desktop' } else { 'Launchpad App' }
-            if ($app.MainWindowTitle -ne "$baselineName $($baseline.version)") { throw "Baseline title: $($app.MainWindowTitle)" }
+            $baselineTitle = "$baselineName $($baseline.version)"
+            $validBaselineTitles = @($baselineTitle, "$baselineTitle - $baselineName")
+            if ($app.MainWindowHandle -eq 0 -or $app.MainWindowTitle -notin $validBaselineTitles) { throw "Baseline title: $($app.MainWindowTitle)" }
           } finally {
             if (-not $app.HasExited) {
               [void]$app.CloseMainWindow()
@@ -167,10 +171,11 @@ jobs:
           if (-not $setup.WaitForExit(120000)) { throw 'Upgrade setup did not exit' }
           if ($setup.ExitCode -ne 0) { throw "Upgrade setup exit: $($setup.ExitCode)" }
           $expected = "Launchpad App $env:EXPECTED_VERSION"
+          $validTitles = @($expected, "$expected - Launchpad App")
           $restarted = $null
           try {
             for ($i = 0; $i -lt 30 -and -not $restarted; $i++) {
-              $restarted = Get-Process -Name LaunchpadDesktop -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq $expected -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+              $restarted = Get-Process -Name LaunchpadDesktop -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -in $validTitles -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
               if (-not $restarted) { Start-Sleep -Seconds 1 }
             }
             if (-not $restarted) { throw "Installer did not restart $expected" }

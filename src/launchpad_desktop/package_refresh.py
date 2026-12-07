@@ -267,7 +267,11 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
         receipt, warning = _read_receipt(cache, account, t)
         if warning and warning not in notes:
             notes.append(warning)
-        if receipt and t.state == "import_available":
+        if receipt and t.imported_sha == t.github_sha:
+            warning = _save_receipt(cache, account, t, "observed")
+            if warning and warning not in notes:
+                notes.append(warning)
+        elif receipt and t.state == "import_available":
             t = replace(t, state="import_waiting")
             notes.append(t.target + ": lokaler Importbeleg " + receipt["outcome"] + " · " + receipt["checked_at"] +
                          ". Erneut vergleichen; bei Bedarf Import separat in der Importverwaltung anfordern.")
@@ -337,6 +341,7 @@ def advance_refresh(account, before, cancelled, cache=None):
                 raise Cancelled()
             fresh = current()
             if fresh.imported_sha == fresh.github_sha:
+                remember("observed")
                 break
         else:
             return message("Import angefordert; noch nicht abgeschlossen. Paketstatus erneut prüfen.")

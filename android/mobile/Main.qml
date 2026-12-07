@@ -749,6 +749,16 @@ ApplicationWindow {
                     spacing: 12
                     SectionTitle { text: root.tr("Overview", "Übersicht") }
                     Secondary { text: root.tr("Your projects and build activity", "Deine Projekte und Build-Aktivität") }
+                    ActionButton {
+                        objectName: "homePackageUpdates"
+                        text: root.tr("Update packages", "Pakete aktualisieren")
+                        primaryAction: true
+                        onClicked: {
+                            if (remote.openMyRepositories()) {
+                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                            } else { root.page = 3 }
+                        }
+                    }
                     Panel {
                         visible: workspace.account === ""
                         contentItem: ColumnLayout {
@@ -1341,7 +1351,7 @@ ApplicationWindow {
                                         commandDialog.initialDescription = ""
                                         commandDialog.open()
                                     }
-                                } else if (row.packageState === "choose" || (row.packageState === "available" && row.packageHasTargets)) {
+                                } else if (row.packageHasTargets && (row.packageState === "choose" || row.packageState === "available" || row.packageState === "unknown" || row.packageState === "package_current")) {
                                     if (remote.openPackageTargets(row.index, row.revision)) { root.remoteSearch = ""; root.resetScroll() }
                                 } else if (row.packageState === "unmapped") {
                                     packageMapping.rowIndex = row.index
@@ -1362,9 +1372,13 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
+                        visible: resultCard.modelData.packageEvidence !== ""
+                        text: resultCard.modelData.packageEvidence
+                    }
+                    Secondary {
                         visible: resultCard.modelData.packageState === "package_current" || resultCard.modelData.packageState === "import_current"
                         text: resultCard.modelData.packageState === "package_current"
-                              ? root.tr("Compared with last successful recipe build (dates / recipe status)", "Vergleich mit letztem erfolgreichen Recipe-Build (Datum / Rezeptstatus)")
+                              ? root.tr("Source checkout confirmed; publication separate", "Gebauter Quellcommit bestätigt; Veröffentlichung separat")
                               : root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")
                     }
                     Repeater {

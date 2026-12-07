@@ -109,3 +109,22 @@ class PublicReadTests(unittest.TestCase):
     def test_missing_action_identity_cannot_open_child(self):
         request = Request("github", "octocat/Hello-World", "runs", ids=(11,))
         self.assertEqual(child_requests(request, DetailRow(("run",), action_id=22)), {})
+
+    def test_multi_dashboard_preserves_explicit_selection_and_filter(self):
+        event = Event()
+        request = Request("account", "alice", "multi_dashboard", 50, archives=("first", "second"))
+        with patch("remote_views.multi_dashboard") as adapter:
+            read_page(request, event)
+            adapter.assert_called_once_with("alice", ("first", "second"), 50, event, "")
+        filtered = filtered_request(request, "ignored", "Failed to build")
+        self.assertEqual((filtered.archives, filtered.offset, filtered.package_name),
+                         (("first", "second"), 0, ""))
+        with patch("remote_views.multi_dashboard") as adapter:
+            read_page(filtered, event)
+            adapter.assert_called_once_with("alice", ("first", "second"), 0, event, "Failed to build")
+        children = child_requests(request, DetailRow(("p",), build_link="build/1",
+                                                    build_kind="binary", log_url="https://launchpad.net/log"))
+        self.assertEqual(children["build_details"].value, "build/1")
+        with patch("remote_views.read_public_log") as adapter:
+            read_page(children["log"], event)
+            adapter.assert_called_once_with("https://launchpad.net/log", event)

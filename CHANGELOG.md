@@ -2,6 +2,8 @@
 
 ## Launchpad Mobile (Entwicklung)
 
+- PPA-übergreifendes Build-Dashboard mit expliziter Mehrfachauswahl, gruppenweiser Abfrage, Statusfilter und direktem Build-/Log-Drilldown.
+
 - Mehrfachauswahl veröffentlichter Quellpakete und gemeinsamer Kopierauftrag-Worker mit Einzelresultaten; vollständige Binärdetails im Vergleich und in der Kopierhistorie.
 
 - Serverseitige Paket- und Statusfilter für Binär-Builds/Binärpublikationen wie am Desktop, direkte Buildliste pro PPA; Filter bleiben beim Blättern erhalten.

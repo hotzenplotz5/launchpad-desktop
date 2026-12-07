@@ -13,6 +13,7 @@ Desktop baseline: 0.1.66. "Implemented" means a mobile code path exists; it does
 | GitHub repos / branches / workflows / runs / jobs / logs | Implemented | Full device navigation pending |
 | Launchpad account PPAs / recipes / projects / repositories | Implemented | Maintainer screenshots confirm public PPA list on ARM64; other interactions pending |
 | PPA source/binary lists, dashboard, details, architecture read | Implemented | Server-side exact package/build state and binary publication filters implemented using shared adapters; direct build list added; device tests pending |
+| Multi-PPA build dashboard | Implemented | Explicit selected account PPAs, shared grouped bounded reader and server state filter; device validation pending |
 | Exact source publication build and binary chain | Implemented | Device tests pending |
 | Recipe details/builds, project chain, edit/create/build request | Implemented | Device verification pending |
 | Git import details / associated recipes / create/request | Implemented | Device verification pending |

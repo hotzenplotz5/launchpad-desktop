@@ -6,7 +6,7 @@ arch="${2:?wheel architecture}"
 abi="${3:?APK ABI}"
 case "$variant" in
   probe) app=LaunchpadMobileEvaluation; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery"; files=(main.py Main.qml verified_https.py) ;;
-  mobile) app=LaunchpadMobile; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery github_actions recipe_admin operations auth build_management publication_chain repository_links project_overview ppa_admin ppa_build_config actions_commands repository_delete cache copy_workflow project_assistant build_notices ui_state"; files=(main.py Main.qml workspace.py remote_views.py mobile_auth.py android_credentials.py admin_forms.py build_monitor.py) ;;
+  mobile) app=LaunchpadMobile; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery github_actions recipe_admin operations auth build_management publication_chain repository_links project_overview ppa_admin ppa_build_config actions_commands repository_delete cache copy_workflow project_assistant build_notices ui_state multi_dashboard"; files=(main.py Main.qml workspace.py remote_views.py mobile_auth.py android_credentials.py admin_forms.py build_monitor.py) ;;
   *) exit 2 ;;
 esac
 case "$arch/$abi" in aarch64/arm64-v8a|x86_64/x86_64) ;; *) exit 2 ;; esac

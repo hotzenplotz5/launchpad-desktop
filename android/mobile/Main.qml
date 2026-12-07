@@ -855,7 +855,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                     }
                     Secondary {
-                        visible: remote.summary !== "" && remote.dashboardMetrics.length === 0
+                        visible: remote.summary !== "" && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
                         text: remote.summary
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
@@ -882,7 +882,8 @@ ApplicationWindow {
                     }
                     Secondary {
                         visible: remote.dashboardMetrics.length > 0
-                        text: root.tr("Launchpad binary build counters · ", "Launchpad-Binär-Buildzähler · ") + remote.dashboardObservedAt
+                        text: (remote.multiDashboard ? root.tr("Selected PPA group only · ", "Nur diese PPA-Gruppe · ") :
+                               root.tr("Launchpad binary build counters · ", "Launchpad-Binär-Buildzähler · ")) + remote.dashboardObservedAt
                     }
                     ProgressBar {
                         Layout.fillWidth: true
@@ -923,6 +924,12 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
+                        visible: remote.archiveChoices.length > 1
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.tr("Multi-PPA dashboard", "PPA-übergreifendes Dashboard")
+                        onClicked: archiveSelection.open()
+                    }
+                    ActionButton {
                         visible: remote.canCopyBatch
                         enabled: !remote.busy && !remote.commandBusy
                         text: root.actionTitle("copy_batch")
@@ -939,7 +946,7 @@ ApplicationWindow {
                             spacing: 6
                             Secondary {
                                 text: root.tr("Server filter", "Serverfilter") + ": " +
-                                      (remote.filterName || root.tr("All packages", "Alle Pakete")) + " · " +
+                                      (remote.multiDashboard ? "" : (remote.filterName || root.tr("All packages", "Alle Pakete")) + " · ") +
                                       (remote.filterState || root.tr("All states", "Alle Zustände"))
                                 textFormat: Text.PlainText
                             }
@@ -1131,6 +1138,74 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: archiveSelection
+        title: root.tr("Select PPAs", "PPAs auswählen")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 500)
+        standardButtons: Dialog.Cancel
+        property int openedRevision: -1
+        property var choices: []
+        property var selected: []
+        onOpened: {
+            openedRevision = remote.revision
+            choices = remote.archiveChoices.slice()
+            selected = []
+        }
+        contentItem: ColumnLayout {
+            Secondary { text: root.tr("Only PPAs on this loaded page. The dashboard reads bounded groups.", "Nur PPAs dieser geladenen Seite. Das Dashboard ruft begrenzte Gruppen ab.") }
+            RowLayout {
+                Layout.fillWidth: true
+                ActionButton {
+                    text: root.tr("Select all", "Alle auswählen")
+                    onClicked: archiveSelection.selected = archiveSelection.choices.slice()
+                }
+                ActionButton {
+                    text: root.tr("Clear", "Auswahl aufheben")
+                    onClicked: archiveSelection.selected = []
+                }
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(archiveList.implicitHeight, root.height * 0.42)
+                contentWidth: availableWidth
+                clip: true
+                ColumnLayout {
+                    id: archiveList
+                    width: parent.width
+                    Repeater {
+                        model: archiveSelection.choices
+                        delegate: CheckBox {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            text: modelData
+                            checked: archiveSelection.selected.includes(modelData)
+                            onToggled: {
+                                let next = archiveSelection.selected.filter(v => v !== modelData)
+                                if (checked) next.push(modelData)
+                                archiveSelection.selected = next
+                            }
+                        }
+                    }
+                }
+            }
+            ActionButton {
+                text: root.tr("Open dashboard", "Dashboard öffnen") + " · " + archiveSelection.selected.length
+                primaryAction: true
+                enabled: archiveSelection.selected.length > 0 && !remote.busy &&
+                         archiveSelection.openedRevision === remote.revision
+                onClicked: {
+                    if (remote.openMultiDashboard(archiveSelection.selected, archiveSelection.openedRevision)) {
+                        search.clear()
+                        Qt.callLater(root.resetScroll)
+                        archiveSelection.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: serverFilter
         title: root.tr("Filter all results", "Alle Ergebnisse filtern")
         modal: true
@@ -1147,6 +1222,7 @@ ApplicationWindow {
             Secondary { text: root.tr("The server filters before pagination.", "Der Server filtert vor dem Blättern.") }
             TextField {
                 id: filterNameField
+                visible: !remote.multiDashboard
                 objectName: "serverPackageName"
                 Layout.fillWidth: true
                 placeholderText: remote.binaryFilter ? root.tr("Exact binary package name", "Exakter Binärpaketname") :

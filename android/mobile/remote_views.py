@@ -17,6 +17,7 @@ from launchpad_desktop.launchpad import (Cancelled, DetailPage, DetailRow, LogPr
 from launchpad_desktop.recipe_admin import list_project_repositories, read_import
 from launchpad_desktop.dashboard_metrics import COUNTERS
 from launchpad_desktop.ui_state import BUILD_STATES, PUBLICATION_STATES
+from launchpad_desktop.multi_dashboard import multi_dashboard
 from launchpad_desktop.build_management import BuildDetails, dashboard, read_build, change_build
 from launchpad_desktop.actions_commands import dispatch_workflow, change_run
 from launchpad_desktop.launchpad import WriteUnconfirmed
@@ -45,10 +46,11 @@ class Request:
     filter_state: str | None = None
     sources: tuple[SourcePublication, ...] = ()
     copy_result: CopyResult | None = None
+    archives: tuple[str, ...] = ()
 
 
 def filter_states(view):
-    if view == "builds":
+    if view in ("builds", "multi_dashboard"):
         return ["", *BUILD_STATES]
     if view == "binaries":
         return [s for s in PUBLICATION_STATES if s != "Entfernung vorgemerkt"] + [""]
@@ -56,9 +58,10 @@ def filter_states(view):
 
 
 def filtered_request(request, name, state):
-    if request.kind != "ppa" or state not in filter_states(request.view):
+    multi = request.kind == "account" and request.view == "multi_dashboard"
+    if (not multi and request.kind != "ppa") or state not in filter_states(request.view):
         raise ValueError("Unsupported filter")
-    return replace(request, offset=0, package_name=name.strip(), filter_state=state)
+    return replace(request, offset=0, package_name="" if multi else name.strip(), filter_state=state)
 
 
 @dataclass(frozen=True)
@@ -175,7 +178,7 @@ def read_page(request, cancelled, cache=None):
         return actions_page(view, (request.github_account or None, value, *request.ids), offset, cancelled)
     if kind == "github" and view == "job_log":
         return read_job_log((request.github_account or None, value, *request.ids), cancelled)
-    if view == "build_log" and kind in ("ppa", "build", "recipe"):
+    if view == "build_log" and kind in ("ppa", "build", "recipe", "account"):
         return read_public_log(request.log_url, cancelled)
     if view == "delete_preview" and kind in ("github", "repository"):
         provider = "github" if kind == "github" else "launchpad"
@@ -187,6 +190,8 @@ def read_page(request, cancelled, cache=None):
                           (DeleteRow((before.name, before.warning), reviewed=before),), 0, False,
                           "" if before.allowed else "Deletion unavailable / Löschen nicht möglich")
     if kind == "account":
+        if view == "multi_dashboard":
+            return multi_dashboard(value, request.archives, offset, cancelled, request.filter_state or "")
         if view == "archives":
             archives = list_public_archives(value, cancelled)
             return DetailPage(value + " · PPAs", ("PPA", "Name"),
@@ -272,7 +277,7 @@ def child_requests(request, row):
                 "import_create": Request("project", row.project_name, "import_create")}
     if row.repository_link:
         return {v: Request("repository", row.repository_link, v) for v in ("import_details", "repository_recipes", "delete_preview")}
-    if view in ("builds", "dashboard", "recipe_builds", "source_builds", "build_details"):
+    if view in ("builds", "dashboard", "multi_dashboard", "recipe_builds", "source_builds", "build_details"):
         actions = {}
         if row.log_url:
             actions["log"] = Request(kind, value, "build_log", log_url=row.log_url)
@@ -460,10 +465,34 @@ class RemoteViews(QObject):
                  "index": index, "revision": self._revision}
                 for index, row in enumerate(self._page.rows)]
 
+    @Property(bool, notify=changed)
+    def multiDashboard(self):
+        return bool(self._request and self._request.kind == "account" and self._request.view == "multi_dashboard")
+
+    @Property("QStringList", notify=changed)
+    def archiveChoices(self):
+        r = self._request
+        if not (r and r.kind == "account" and r.view == "archives" and isinstance(self._page, DetailPage)):
+            return []
+        return list(dict.fromkeys(row.cells[0] for row in self._page.rows if row.cells and row.cells[0]))
+
+    @Slot("QStringList", int, result=bool)
+    def openMultiDashboard(self, names, revision):
+        available = self.archiveChoices
+        selected = tuple(dict.fromkeys(names))
+        if (self.busy or self.commandBusy or revision != self._revision
+                or not selected or any(name not in available for name in selected)):
+            return False
+        r = self._request
+        self._history.append(r)
+        self._submit(Request("account", r.value, "multi_dashboard", lp_account=r.lp_account,
+                             archives=selected))
+        return True
+
     @Property("QStringList", notify=changed)
     def filterStates(self):
         r = self._request
-        return filter_states(r.view) if r and r.kind == "ppa" else []
+        return filter_states(r.view) if r and (r.kind == "ppa" or self.multiDashboard) else []
 
     @Property(str, notify=changed)
     def filterName(self):

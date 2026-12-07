@@ -1,15 +1,19 @@
-# Launchpad Desktop – Roadmap
+# Launchpad App – Roadmap
 
-Stand: 2026-12-06 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
+Stand: 2026-12-07 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
 
 ## Produktziel
 
-Schnelle native Windows-Anwendung für die tägliche Ubuntu-Paketentwicklung:
-PPAs, Source-Package-Rezepte, Git-Importe, Builds, Logs und veröffentlichte
-Pakete zentral verwalten. Primärer Nutzer: Maintainer hotzenplotz5,
-insbesondere seine VDR-bezogenen PPAs, ohne Kopplung an VDR-Suite.
-Launchpad bleibt die fachliche Autorität. Kein eingebettetes Webfrontend,
-kein Ersatzserver, kein verpflichtendes GitHub-Konto für die App.
+Plattformübergreifende native Anwendung für die tägliche Paketentwicklung auf Windows, Linux und Android: GitHub-Repositories und Actions, Launchpad-Git-Importe, Rezepte, PPAs, Builds, Logs und veröffentlichte Pakete in einem Arbeitsbereich. Eigenständiges Projekt ohne VDR-Suite-Kopplung. Launchpad und GitHub bleiben jeweils Autorität ihrer Ressourcen. Kein eingebettetes Webfrontend, kein Ersatzserver, kein verpflichtendes GitHub-Konto für öffentliche Launchpad-Lesezugriffe.
+
+### Aktuelle Prioritäten
+
+- Gemeinsame Produktbezeichnung Launchpad App; sichtbare Namen vereinheitlichen, bestehende Installations-, Paket-, Update- und Credential-Identitäten erhalten. Repository und interne Modulnamen vorerst unverändert. Keine Änderung der AGENTS-Regeln.
+- GitHub-zu-Launchpad-Refresh: Inline-Vergleich vorhanden; vollständiger Publikationsnachweis, dauerhafte Fortsetzung und realer Pakettest offen.
+- Plattformabnahme: Windows und Linux Buildnachweise, Android ARM64 erneut verifizieren; reale Workflows, Daten-/Einstellungsübernahme und Geräteparität separat nachweisen.
+- Distribution: gemeinsame Versionsstände und native Updatewege; stabile öffentliche Veröffentlichung und vertrauenswürdige Windows-Signierung noch offen.
+
+Historische LPD-Kennungen und nachfolgende Nachweise bleiben zur Rückverfolgbarkeit unverändert; ältere Zwischenstände werden durch jüngere datierte Evidenz ergänzt, nicht rückwirkend als bestanden gewertet.
 
 Verbindlich: [AGENTS.md](AGENTS.md). Alle Phasen auf main, ohne künstliche
 Stopps zwischen genehmigten Arbeitsschritten. Keine zusätzliche CI- oder
@@ -28,11 +32,13 @@ Installationssperre durch diese Roadmap.
 | LPD.6 | GitHub-Integration | IN_PROGRESS |
 | LPD.7 | Windows-Integration und Distribution | IN_PROGRESS |
 | LPD.8 | Internationalisierung, Linux, Abnahme und Release 1.0 | IN_PROGRESS |
+| LPD.AND | Android-Client und Plattformparität | IN_PROGRESS |
+| LPD.6 / LPD.AND | GitHub → Launchpad Paketaktualisierung und Publikationsnachweis | IN_PROGRESS |
 
 Statuswerte: PLANNED, IN_PROGRESS, IMPLEMENTED, ACCEPTED, BLOCKED.
 IMPLEMENTED bedeutet nicht automatisch ACCEPTED. Testnachweise separat:
 UNIT/CONTRACT, PRODUCTION-INTEGRATION, CI, WINDOWS-RUNTIME, LIVE-LAUNCHPAD.
-Zum Start sind alle Laufzeit- und Live-Nachweise NOT_VERIFIED.
+Die historischen Ausgangsbefunde stehen in den jeweiligen Abschnitten; maßgeblich sind die neueren konkreten Nachweise.
 
 ## LPD.0 – Projektgrundlage und technische API-Evaluation
 
@@ -1525,3 +1531,7 @@ Maintainer explicitly requests that all platform versions be updated together. A
 
 
 2026-12-07 – Inline repository comparison (0.1.68): explicit comparison for a single repository in its list; no full-account scan. Desktop inline table column, Android inline card button, reviewed action target retained in memory only, reset on reload/account changes, green actionable, neutral import-current with explicit package provenance caveat, multiple targets selected separately, manual Launchpad repository path when mapping missing. One exact recipe-name fallback still verifies import URL/back-reference, never trusts name alone. Added shared and mobile contracts. Exact published package provenance and durable queued import continuation remain open; CI and runtime NOT_VERIFIED. Coordinated 0.1.68 version bump triggers existing desktop and mobile workflows; no new gates or provider mutations.
+
+### Verifizierter Buildstand 0.1.68 (2026-12-07)
+
+Quellstand `d0f89bd12e0953a30dbceb9b77dcfc3fe825faa6`. Windows [#54](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317924) und Linux [#35](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317947) PASS. Android [#41](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897318096) FAIL: Host und x86_64 PASS, ARM64 Gradle-Abhängigkeitsauflösung von Maven Central mit HTTP 429; Emulator übersprungen. Kein Nachweis einer Code-Regression aus diesem Fehler. Live-Abnahme der neuen Repository-Aktion weiterhin NOT_VERIFIED.

@@ -756,6 +756,16 @@ class RemoteViews(QObject):
         return bool(self._is_repository_list() and self._request.lp_account
                     and self._actors()[0] == self._request.lp_account and review and review.single)
 
+    def _package_evidence(self, row):
+        review = self._package_reviews.get(row.github_name)
+        if not review:
+            return ""
+        targets = [r.reviewed for r in review.page.rows if isinstance(r, RefreshRow) and r.reviewed]
+        if len(targets) != 1:
+            return ""
+        t = targets[0]
+        return "GitHub: " + (t.github_sha[:12] or "—") + " · Launchpad: " + (t.imported_sha[:12] or "—") + " · Build: " + (t.built_sha[:12] or "—")
+
     def _package_has_targets(self, row):
         review = self._package_reviews.get(row.github_name)
         return bool(self._is_repository_list() and review and review.page.rows)
@@ -816,6 +826,7 @@ class RemoteViews(QObject):
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),
                  "packageState": self._package_state(row),
+                 "packageEvidence": self._package_evidence(row),
                  "packageCanUpdate": self._package_can_update(row),
                  "packageHasTargets": self._package_has_targets(row),
                  "packageCanCompare": bool(self._is_repository_list() and self._request.lp_account),

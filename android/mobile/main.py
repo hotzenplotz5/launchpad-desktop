@@ -60,7 +60,9 @@ def main():
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Material")
     app = QGuiApplication(sys.argv)
     app.setOrganizationName("Launchpad Mobile")
+    # Keep the existing QSettings and storage identity.
     app.setApplicationName("Launchpad Mobile")
+    app.setApplicationDisplayName("Launchpad App")
     commit, payload = build_identity(Path(__file__).resolve().parent)
     installed = read_build(Path(__file__).resolve().parent)
     native_version = os.environ.get("LPD_ANDROID_VERSION_CODE", "")

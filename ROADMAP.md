@@ -1539,3 +1539,5 @@ Quellstand `d0f89bd12e0953a30dbceb9b77dcfc3fe825faa6`. Windows [#54](https://git
 ### Produktname und Dokumentation (0.1.69, 2026-12-07)
 
 IMPLEMENTED: sichtbarer Name Launchpad App im Desktop-Fenster, Einstellungen, Tray, Windows-Setup/Startmenü, Linux-Desktopdatei, Android-QML und Android-Launcher-Ressource. Technische App-/Paket-/Installationsidentitäten, QSettings-Namensräume und Update-Verträge unverändert. Root-Dokumentation neu strukturiert; AGENTS.md unverändert. Fokussierte Installer-/DEB-/QML-Regressionsprüfungen ergänzt, tatsächliche CI und Upgrade-/Geräteabnahme NOT_VERIFIED. Keine Änderung der offenen Paketrefresh-Ziele.
+
+0.1.70: Bestehende Windows-/Linux-Installations-Smokeprüfungen an den neuen Fenstertitel angepasst. Windows-Baseline vor 0.1.69 erwartet den alten Titel, spätere den neuen. QSettings-Nachweis unverändert; CI und Upgrade-Abnahme NOT_VERIFIED.

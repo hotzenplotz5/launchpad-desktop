@@ -1437,7 +1437,11 @@ ApplicationWindow {
                                 default: return root.tr("Compare", "Vergleichen")
                                 }
                             }
-                            enabled: !remote.busy && !remote.commandBusy && resultCard.modelData.packageCanCompare
+                            enabled: !remote.commandBusy && resultCard.modelData.packageCanCompare &&
+                                     (!remote.busy || (resultCard.modelData.packageReadyDuringBatch &&
+                                      (resultCard.modelData.packageCanSetup ||
+                                       (resultCard.modelData.packageHasTargets &&
+                                        ["choose", "available", "unknown", "package_current"].includes(resultCard.modelData.packageState)))))
                             onClicked: {
                                 const row = resultCard.modelData
                                 if (row.packageState === "available" && row.packageCanUpdate) {

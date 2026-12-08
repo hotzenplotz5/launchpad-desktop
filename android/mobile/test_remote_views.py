@@ -18,6 +18,31 @@ class PublicReadTests(unittest.TestCase):
                           reader.return_value)
             reader.assert_called_once_with("octocat", 50, event)
 
+    def test_authenticated_owned_scope_uses_owner_affiliation(self):
+        event = Event()
+        with patch("remote_views.github_repositories") as reader:
+            request = Request("github_owner", "alice", "repositories",
+                              github_account="alice", repository_scope="own")
+            self.assertIs(read_page(request, event), reader.return_value)
+            reader.assert_called_once_with("alice", 0, event, authenticated=True, include_shared=False)
+
+    def test_project_scope_matches_explicit_names_and_owner_wildcards(self):
+        event = Event()
+        names = ("alice/core", "alice/core-other", "team/plugin", "outside/plugin")
+        page = DetailPage("Test", ("Repository",), tuple(
+            DetailRow((name,), github_name=name) for name in names), 50, True)
+        request = Request("github_owner", "alice", "repositories", 50,
+                          github_account="alice", repository_scope="project:abc",
+                          repository_refs=("ALICE/core", "team/*"), repository_profile_name="VDR")
+        with patch("remote_views.github_repositories", return_value=page) as reader:
+            result = read_page(request, event)
+            reader.assert_called_once_with("alice", 50, event, authenticated=True, include_shared=True)
+        self.assertEqual([row.github_name for row in result.rows], ["alice/core", "team/plugin"])
+        self.assertEqual(result.title, "VDR · GitHub")
+        self.assertTrue(result.has_next)
+        self.assertEqual(result.offset, 50)
+        self.assertIn("Weitere Treffer", result.summary)
+
     def test_workflows_never_infer_credentials(self):
         event = Event()
         with patch("remote_views.actions_page") as reader:

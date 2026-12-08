@@ -108,6 +108,16 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(params["affiliation"], ["owner,collaborator,organization_member"])
         self.assertEqual([row.github_name for row in result.rows], ["test/private", "other/shared"])
 
+    def test_exact_repository_bypasses_pagination_and_keeps_owner(self):
+        with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response(repository("test/vdr-suite"))) as network:
+            page = github_repositories("test", 0, Event(), exact_name="vdr-suite")
+        network.assert_called_once()
+        self.assertEqual(urlsplit(network.call_args.args[0].full_url).path, "/repos/test/vdr-suite")
+        self.assertEqual(page.rows[0].github_name, "test/vdr-suite")
+        self.assertFalse(page.has_next)
+        with self.assertRaises(ValueError):
+            github_repositories("test", 0, Event(), exact_name="other/vdr-suite")
+
     def test_branch_head_is_mapped_and_no_repository_fanout(self):
         with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response(
                 [dict(name="main", commit={"sha": "abc"}, protected=True)])) as network:

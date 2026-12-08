@@ -343,6 +343,12 @@ def read_page(request, cancelled, cache=None):
     if kind == "github_owner" and view == "organizations":
         return github_organizations(value, offset, cancelled)
     if kind == "github_owner" and view == "repositories":
+        if request.repository_scope == "exact":
+            page = github_repositories(value, 0, cancelled, authenticated=bool(request.github_account),
+                                       exact_name=request.repository_refs[0])
+            return with_cached_package_statuses(cache, request.lp_account, page)
+        if request.repository_scope == "public":
+            return with_cached_package_statuses(cache, request.lp_account, github_repositories(value, offset, cancelled))
         if request.repository_scope == "organization":
             return github_repositories(value, offset, cancelled, organization_actor=request.github_account)
         if request.repository_scope == "team_public":
@@ -1576,6 +1582,20 @@ class RemoteViews(QObject):
                              lp_account=self.workspace.account))
         return True
 
+    @Slot(str, result=bool)
+    def openExactRepository(self, name):
+        if not self.auth or not self.auth.githubAccount or self.commandBusy or not name.strip():
+            return False
+        account = self.auth.githubAccount
+        context = self.workspace.ownerContext
+        if not self.workspace.selectOwnerContext(context["name"], context["github"], context["launchpad"], False):
+            return False
+        self._history.clear()
+        self._submit(Request("github_owner", account, "repositories", github_account=account,
+                             lp_account=self.workspace.account, repository_scope="exact",
+                             repository_refs=(name.strip(),)))
+        return True
+
     @Slot(result=bool)
     def openMyRepositories(self):
         return self.openRepositoryScope("own")
@@ -1592,7 +1612,7 @@ class RemoteViews(QObject):
             if profile is None or not profile.repositories:
                 return False
             refs, name = profile.repositories, profile.name
-        elif scope not in ("own", "shared"):
+        elif scope not in ("own", "shared", "public"):
             return False
         if not self.repositoryScope:
             self._history.clear()

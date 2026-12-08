@@ -1000,3 +1000,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.87: Lokale Sortierung behält auf Desktop die geordnete DTO-Seite als Aktionsquelle, Android filtert/sortiert die Darstellung mit unveränderten Originalindizes und Revision. Mobile Batch-Dialog filtert geprüfte Zielidentitäten nach sichtbaren Paketzeilen. Keine neuen Netzwerkabfragen durch Filter oder Sortierung.
+
+
+0.1.88: explicit public-owner repository list and exact personal repository lookup use existing GitHub REST reader and DetailPage DTO; exact lookup validates owner and repository identity, may retry anonymously on authenticated 404 only, no automatic scans or persisted private data. Existing package comparison and confirmation routes remain unchanged.

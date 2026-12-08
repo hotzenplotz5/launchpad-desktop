@@ -451,6 +451,14 @@ class MainWindow(QMainWindow):
         self.git_search.setPlaceholderText(tr("Diese Seite durchsuchen"))
         self.git_search.textChanged.connect(self.filter_git_page)
         build_controls.addWidget(self.git_search, 1)
+        self.exact_repo_button = QPushButton(tr("Repository direkt öffnen"))
+        self.exact_repo_button.clicked.connect(self.open_exact_repository)
+        self.exact_repo_button.hide()
+        build_controls.addWidget(self.exact_repo_button)
+        self.public_repo_button = QPushButton(tr("Öffentliche eigene Repositories"))
+        self.public_repo_button.clicked.connect(self.open_public_repositories)
+        self.public_repo_button.hide()
+        build_controls.addWidget(self.public_repo_button)
         self.package_filter = QComboBox()
         self.package_filter.setObjectName("packageStatusFilter")
         for label, key in (("Alle Pakete", "all"), ("Aktualisierbar", "available"),
@@ -793,6 +801,25 @@ class MainWindow(QMainWindow):
         self.open_package_tasks()
 
     @Slot()
+    def open_public_repositories(self):
+        actor = self.github_connection.owner()
+        if actor:
+            self.request_detail("github_repositories", actor, 0)
+
+    @Slot()
+    def open_exact_repository(self):
+        if self.write_in_progress() or not self.detail_query:
+            return
+        mode, owner = self.detail_query[:2]
+        if mode not in ("github_repositories", "github_private_repositories"):
+            return
+        name, ok = QInputDialog.getText(self, tr("Repository direkt öffnen"),
+                                       tr("Exakter Repository-Name (auch außerhalb dieser Seite)"),
+                                       text=self.git_search.text().strip())
+        if ok and name.strip():
+            self.request_detail(mode, owner, 0, "exact:" + name.strip())
+
+    @Slot()
     def open_shared_repositories(self):
         actor = self.github_connection.owner()
         if actor and self.github_connection.state.state == "connected":
@@ -1108,6 +1135,8 @@ class MainWindow(QMainWindow):
         self.git_search.setVisible(git or package_list)
         self.git_search.setPlaceholderText(tr("Paketname suchen") if package_list else tr("Diese Seite durchsuchen"))
         self.shared_repositories_button.setVisible(mode == "github_private_repositories")
+        self.exact_repo_button.setVisible(mode in ("github_repositories", "github_private_repositories"))
+        self.public_repo_button.setVisible(mode == "github_private_repositories")
         if actions or linked:
             for widget in (self.git_load, self.git_path, self.git_create):
                 widget.hide()

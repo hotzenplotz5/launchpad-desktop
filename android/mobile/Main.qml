@@ -257,6 +257,8 @@ ApplicationWindow {
             if (project.repositoryCount > 0)
                 choices.push({key: "project:" + project.id, label: project.name})
         }
+        choices.push({key: "public", label: tr("My public repositories", "Meine öffentlichen Repositories")})
+        if (remote.repositoryScope === "exact") choices.push({key: "exact", label: tr("Exact repository", "Direkt geöffnetes Repository")})
         return choices
     }
     function chooseRepositoryScope(scope) {
@@ -724,6 +726,55 @@ ApplicationWindow {
                     }
                 }
 
+                ColumnLayout {
+                    objectName: "teamSettings"
+                    visible: root.page === 3
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    SectionTitle { text: root.tr("Team settings", "Team-Einstellungen") }
+                    ComboBox {
+                        objectName: "detectedMemberships"
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        model: [{provider: "", owner: "", label: root.tr("Choose detected membership", "Erkannte Mitgliedschaft auswählen")}].concat(remote.membershipChoices)
+                        currentIndex: 0
+                        enabled: remote.membershipChoices.length > 0 && workspace.account !== ""
+                        onActivated: {
+                            const choice = model[currentIndex]
+                            if (choice.owner) remote.selectMembership(choice.provider, choice.owner)
+                            currentIndex = 0
+                        }
+                    }
+                    Secondary {
+                        visible: remote.membershipBusy
+                        text: root.tr("Finding memberships…", "Mitgliedschaften werden ermittelt …")
+                    }
+                    Repeater {
+                        model: remote.membershipStatus
+                        delegate: Secondary {
+                            required property var modelData
+                            visible: !modelData.busy
+                            text: (modelData.provider === "github" ? "GitHub" : "Launchpad") + ": " +
+                                  (modelData.error ? remote.displayError(modelData.error, root.german) :
+                                   modelData.count + (modelData.more ? "+" : "") + root.tr(" visible memberships", " sichtbare Mitgliedschaften")) +
+                                  (modelData.note ? " · " + modelData.note : "")
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ActionButton {
+                            text: root.tr("Refresh teams", "Teams aktualisieren")
+                            enabled: !remote.membershipBusy && (mobileAuth.githubAccount !== "" || mobileAuth.launchpadAccount !== "")
+                            onClicked: remote.refreshMemberships()
+                        }
+                        ActionButton {
+                            text: root.tr("Link providers", "Team verknüpfen")
+                            enabled: workspace.account !== ""
+                            onClicked: ownerEditor.open()
+                        }
+                    }
+                }
+
                 Panel {
                     visible: root.page === 3 && mobileUpdates.supported
                     Layout.fillWidth: true
@@ -812,7 +863,7 @@ ApplicationWindow {
                     Layout.margins: 16
                     spacing: 12
                     SectionTitle { text: root.tr("Overview", "Übersicht") }
-                    SectionTitle { text: root.tr("Workspace", "Arbeitsbereich") }
+                    SectionTitle { text: root.tr("Personal packages", "Eigene Pakete") }
                     RowLayout {
                         Layout.fillWidth: true
                         ActionButton {
@@ -830,6 +881,7 @@ ApplicationWindow {
                         }
                         ActionButton {
                             objectName: "teamOwnerContext"
+                            visible: !!workspace.ownerContext.launchpad && !remote.membershipChoices.some(item => item.provider === "launchpad" && item.owner === workspace.ownerContext.launchpad)
                             text: (workspace.ownerContext.launchpad ? workspace.ownerContext.launchpad + " · " : "") + root.tr("Team packages", "Teampakete")
                             primaryAction: workspace.ownerContext.team
                             enabled: workspace.account !== ""
@@ -845,14 +897,65 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        text: workspace.ownerContext.team
-                              ? "GitHub: " + (workspace.ownerContext.github || "—") + " · Launchpad: " + (workspace.ownerContext.launchpad || "—")
-                              : "Launchpad · " + workspace.account
+                        text: mobileAuth.githubAccount ? "GitHub · " + mobileAuth.githubAccount : root.tr("Connect GitHub in Accounts", "GitHub unter Konten verbinden")
                     }
+                    ActionButton {
+                        objectName: "homePublicGithub"
+                        text: root.tr("My public GitHub repositories", "Meine öffentlichen GitHub-Repositories")
+                        enabled: !!mobileAuth.githubAccount && workspace.account !== "" && !remote.commandBusy
+                        onClicked: {
+                            const c = workspace.ownerContext
+                            if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openRepositoryScope("public")) {
+                                root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        TextField {
+                            id: exactRepoName
+                            objectName: "exactRepoName"
+                            Layout.fillWidth: true
+                            placeholderText: root.tr("Exact repository name", "Exakter Repository-Name")
+                            onAccepted: { if (exactRepoOpen.enabled) exactRepoOpen.clicked() }
+                        }
+                        ActionButton {
+                            id: exactRepoOpen
+                            objectName: "exactRepoOpen"
+                            Layout.fillWidth: false
+                            text: root.tr("Open", "Öffnen")
+                            enabled: !!mobileAuth.githubAccount && exactRepoName.text.trim() !== "" && !remote.commandBusy
+                            onClicked: {
+                                if (remote.openExactRepository(exactRepoName.text)) {
+                                    root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                }
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Repeater {
+                            model: [{view: "archives", label: "PPAs"}, {view: "recipes", label: root.tr("Recipes", "Rezepte")}, {view: "personal_repositories", label: "Launchpad-Git"}]
+                            delegate: ActionButton {
+                                required property var modelData
+                                text: modelData.label
+                                enabled: workspace.account !== "" && !remote.commandBusy
+                                onClicked: {
+                                    const c = workspace.ownerContext
+                                    if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openAccount(modelData.view)) {
+                                        root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    SectionTitle { text: root.tr("Team packages", "Teampakete") }
                     Repeater {
                         model: remote.membershipChoices.filter(item => item.provider === "launchpad")
                         delegate: ActionButton {
                             required property var modelData
+                            objectName: "teamPackages_" + modelData.owner
+                            primaryAction: workspace.ownerContext.team && workspace.ownerContext.launchpad === modelData.owner
                             text: modelData.owner + " · " + root.tr("Team packages", "Teampakete")
                             enabled: workspace.account !== "" && !remote.commandBusy
                             onClicked: {
@@ -862,50 +965,9 @@ ApplicationWindow {
                             }
                         }
                     }
-                    ComboBox {
-                        objectName: "detectedMemberships"
-                        Layout.fillWidth: true
-                        textRole: "label"
-                        model: [{provider: "", owner: "", label: root.tr("Choose detected membership", "Erkannte Mitgliedschaft auswählen")}].concat(remote.membershipChoices)
-                        currentIndex: 0
-                        enabled: remote.membershipChoices.length > 0 && workspace.account !== ""
-                        onActivated: {
-                            const choice = model[currentIndex]
-                            if (choice.owner) remote.selectMembership(choice.provider, choice.owner)
-                            currentIndex = 0
-                        }
-                    }
-                    Secondary {
-                        visible: remote.membershipBusy
-                        text: root.tr("Finding memberships…", "Mitgliedschaften werden ermittelt …")
-                    }
-                    Repeater {
-                        model: remote.membershipStatus
-                        delegate: Secondary {
-                            required property var modelData
-                            visible: !modelData.busy
-                            text: (modelData.provider === "github" ? "GitHub" : "Launchpad") + ": " +
-                                  (modelData.error ? remote.displayError(modelData.error, root.german) :
-                                   modelData.count + (modelData.more ? "+" : "") + root.tr(" visible memberships", " sichtbare Mitgliedschaften")) +
-                                  (modelData.note ? " · " + modelData.note : "")
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        ActionButton {
-                            text: root.tr("Refresh teams", "Teams aktualisieren")
-                            enabled: !remote.membershipBusy && (mobileAuth.githubAccount !== "" || mobileAuth.launchpadAccount !== "")
-                            onClicked: remote.refreshMemberships()
-                        }
-                        ActionButton {
-                            text: root.tr("Link providers", "Team verknüpfen")
-                            enabled: workspace.account !== ""
-                            onClicked: ownerEditor.open()
-                        }
-                    }
                     ActionButton {
                         objectName: "homePackageUpdates"
-                        text: workspace.ownerContext.team ? root.tr("Team packages / recipes", "Teampakete / Rezepte") : root.tr("Update / set up packages", "Pakete aktualisieren / einrichten")
+                        text: (workspace.ownerContext.team ? workspace.ownerContext.launchpad : root.tr("My packages", "Meine Pakete")) + " · " + root.tr("Update / set up", "Aktualisieren / einrichten")
                         primaryAction: true
                         enabled: !workspace.ownerContext.team || workspace.ownerContext.launchpad !== ""
                         onClicked: {

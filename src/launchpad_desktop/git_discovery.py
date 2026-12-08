@@ -1,5 +1,6 @@
 """Account-scoped Launchpad discovery and GitHub REST access."""
 import json
+import re
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -156,8 +157,29 @@ def _github_page(path, offset, cancelled, extra=None, token=None):
     return values, next_page
 
 
-def github_repositories(owner, offset, cancelled, authenticated=False, include_shared=False, organization_actor=None):
-    if organization_actor:
+def github_repositories(owner, offset, cancelled, authenticated=False, include_shared=False, organization_actor=None, exact_name=""):
+    if exact_name:
+        name = exact_name.strip()
+        if "/" in name:
+            parts = name.split("/")
+            if len(parts) != 2 or parts[0].casefold() != owner.casefold():
+                raise ValueError("Repository must belong to the selected personal owner")
+            name = parts[1]
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", name) or name in (".", ".."):
+            raise ValueError("Enter the exact GitHub repository name")
+        path = "/repos/" + quote(owner, safe="") + "/" + quote(name, safe="")
+        try:
+            value, _ = _github_get(path, cancelled, token=_github_token(owner) if authenticated else None)
+        except HTTPError as exc:
+            if not authenticated or exc.code != 404:
+                raise
+            value, _ = _github_get(path, cancelled)
+            if value.get("private"):
+                raise ValueError("Public lookup returned a private repository")
+        if value.get("full_name", "").casefold() != (owner + "/" + name).casefold():
+            raise ValueError("GitHub repository identity changed")
+        values, has_next = [value], False
+    elif organization_actor:
         values, has_next = _github_page("/orgs/" + quote(owner, safe="") + "/repos", offset, cancelled,
                                        {"type": "all", "sort": "full_name", "direction": "asc"},
                                        _github_token(organization_actor))
@@ -184,7 +206,8 @@ def github_repositories(owner, offset, cancelled, authenticated=False, include_s
             "Archiviert" if value["archived"] else "Aktiv", _text(value.get("pushed_at")),
         ), github_name=value["full_name"], github_clone_url="" if value["private"] else value["clone_url"]))
     scope = "Organisation" if organization_actor else (("Freigegebene eigene und gemeinsame" if include_shared else "Freigegebene eigene") if authenticated else "Öffentliche")
-    note = ("Nur für den gespeicherten Token freigegebene Repositories; keine privaten Daten im Cache."
+    note = ("Exakter Repository-Abruf; keine privaten Daten im Cache." if exact_name else
+            "Nur für den gespeicherten Token freigegebene Repositories; keine privaten Daten im Cache."
             if authenticated else "Nur öffentliche Repositories dieses Eigentümers.")
     return DetailPage(f"{owner} · {scope} GitHub-Repositories",
                       ("Repository", "Beschreibung", "Standardbranch", "Typ", "Sichtbarkeit", "Status", "Letzter Push"),

@@ -99,3 +99,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.87: lokale Namenssortierung und direkte Status-Einstiege auf beiden Oberflächen, sichtbare Filter bei der mobilen Sammelauswahl berücksichtigt. Host-Navigationstest deckt fehlenden und wiederhergestellten GitHub-Zugang ab; aktuelle CI und Geräteabnahme offen.
+
+
+0.1.88: Android personal resource links independent of team, explicit public repository scope and exact repository entry; desktop equivalent lookup. Team administration moved to Accounts. Real device verification pending; see roadmap for 0.1.87 CI failure details.

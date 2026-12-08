@@ -226,7 +226,7 @@ def scenario():
             assert requests[-1].repository_scope == "own"
             selector = item("repositoryScopeSelector")
             assert selector is not None and selector.isVisible()
-            assert selector.property("count") == 3
+            assert selector.property("count") == 4
             assert selector.property("currentIndex") == 0
             selector.setProperty("currentIndex", 1)
             assert QMetaObject.invokeMethod(selector, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
@@ -324,6 +324,7 @@ def scenario():
             auth.changed.emit()
             root.setProperty("page", 0)
             wait(lambda: any(c["owner"] == "example-lp-team" for c in remote.membershipChoices))
+            root.setProperty("page", 3)
             combo = item("detectedMemberships")
             wait(lambda: combo is not None and combo.isVisible() and combo.property("count") >= 2)
             # Do not assume asynchronous provider completion order.
@@ -332,6 +333,7 @@ def scenario():
             assert QMetaObject.invokeMethod(combo, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, idx))
             assert workspace.ownerContext["launchpad"] == "example-lp-team"
             assert workspace.account == "example"
+            root.setProperty("page", 0)
             assert QMetaObject.invokeMethod(item("homeBuildTasks"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].value == "example-lp-team"
@@ -350,9 +352,9 @@ def scenario():
             assert requests[-1].repository_scope == "own"
             before_sort = len(requests)
             root.setProperty("packageSort", 1)
-            wait(lambda: item("mobileScroll").property("model").toVariant()[0]["heading"] == "example/second")
+            wait(lambda: item("mobileScroll").property("model")[0]["heading"] == "example/second")
             root.setProperty("packageSort", 2)
-            wait(lambda: item("mobileScroll").property("model").toVariant()[0]["heading"] == "example/source")
+            wait(lambda: item("mobileScroll").property("model")[0]["heading"] == "example/source")
             assert len(requests) == before_sort
             root.setProperty("page", 0)
             assert workspace.selectOwnerContext("Team", "", "example-lp-team", True)

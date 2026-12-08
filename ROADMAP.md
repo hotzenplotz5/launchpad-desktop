@@ -1680,3 +1680,8 @@ Android: Teamrezepte als kompakte Paketliste, direkter Einzelvergleich und expli
 ### 2026-12-08 – Dashboard 0.1.87
 
 0.1.85 Android 48104305225 Host FAIL (129 Tests, 1 Navigationstest nach absichtlicher GitHub-Abmeldung), ABI/Emulator durch Folgecommit abgebrochen. 0.1.87 prüft Abmeldung und erneute Verbindung getrennt, ergänzt lokale Namenssortierung, Status-Direkteinstiege und Filterbezug der mobilen Sammelauswahl. Geräte-/Live-Abnahme und vollständiger Offline-Listenstart offen. Keine produktive Mutation.
+
+
+### 0.1.88 – Sichtbarkeit eigener Ressourcen
+
+Maintainer-Gerätebericht 0.1.84: eigene Suite-Pakete und GitHub-Repositories fehlen im Team-Dashboard. Direkte persönliche Ressourcen und öffentliche GitHub-Liste, exakter Repository-Abruf unabhängig von Pagination, Teamverwaltung unter Konten. Keine hartkodierten Repositorynamen oder Teamzuordnungen. 0.1.87 Windows 48107032271 und Linux 48107032424 je 354 Tests PASS; Android 48107032320 Host FAIL (QML-Modell bereits list), x86_64 PASS, ARM64 FAIL (Maven Central HTTP 429), Emulator SKIP. Aktuelle CI und echte Konten-/Geräteabnahme offen.

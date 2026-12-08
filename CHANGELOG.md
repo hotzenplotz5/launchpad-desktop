@@ -22,6 +22,13 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.88
+
+- Android: persönliche GitHub- und Launchpad-Ressourcen direkt vom Startbildschirm, unabhängig vom aktiven Team. Teamverwaltung unter Konten, erkannte Teams weiterhin als getrennte Einstiege.
+- Desktop und Android: eigene öffentliche GitHub-Repositories separat abrufen und ein exaktes Repository unabhängig von der Pagination öffnen. Kein automatischer Vollscan.
+- Android-Sortiertest korrigiert (QML-Modell bereits als Python-Liste).
+- 0.1.87 ARM64-Build scheiterte an Maven Central HTTP 429; Desktop-Regressionen 354/354 PASS.
+
 ## 0.1.87
 
 - Direkte Einstiege in aktualisierbare und fehlgeschlagene Paketstände des aktiven Arbeitsbereichs; lokale Namenssortierung auf beiden Oberflächen.

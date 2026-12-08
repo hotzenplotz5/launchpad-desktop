@@ -1012,3 +1012,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.91: responsive QML shell keeps one result viewport, switching bottom navigation to a side rail on tablet widths. Team resource actions validate an observed membership or configured team and route through existing account/recipe reads. Original vector glyphs are rendered locally. Failed desktop preview refresh marks retained observations stale.
+
+
+0.1.92: Mobile dashboard retains bounded team recipe pages only in memory keyed by authenticated actor and explicit team owner; selected team preview uses one existing recipe collection read. Preview action validates the observed recipe identity. Existing inline comparison observations update matching preview rows; no preview data authorizes a write. Both native clients expose an update entry into existing reviewed-target flows.

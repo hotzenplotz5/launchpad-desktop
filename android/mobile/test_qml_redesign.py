@@ -99,7 +99,7 @@ def scenario():
         if request.kind == "assistant":
             return DetailPage("Test assistant", ("Field", "Value"),
                               (DetailRow(("GitHub", request.plan.full_name)),), 0, False)
-        if request.view == "team_packages":
+        if request.view in ("team_packages", "team_preview"):
             assert request.value == "example-lp-team"
             return DetailPage("Team packages", ("Recipe",), (DetailRow(("plugin",), recipe_link="team-recipe"),), 0, False)
         if request.view == "team_compare_inline":
@@ -233,8 +233,8 @@ def scenario():
             root.setProperty("page", 0)
             wait(lambda: any(c["owner"] == "example-team" for c in remote.membershipChoices))
             wait(lambda: any(p["provider"] == "github" and p["names"] == ["example/vdr-suite"] for p in remote.personalResources))
-            wait(lambda: item("homePackageUpdates").isVisible())
-            assert QMetaObject.invokeMethod(item("homePackageUpdates"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("personalOwnerContext").isVisible())
+            assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert root.property("page") == 2 and root.property("remoteReturnPage") == 0
             assert requests[-1].view == "repositories"

@@ -797,6 +797,16 @@ class MainWindow(QMainWindow):
         self.show_owner_context()
         mode = "github_private_repositories" if self.github_connection.state.state == "connected" and self.github_connection.owner() == owner else "github_repositories"
         self.request_detail(mode, owner, 0, "exact:" + key)
+        if self.detail_query and self.detail_query[1] == owner:
+            self.home_check_pending = True
+
+    @Slot()
+    def update_home_packages(self):
+        if self.write_in_progress() or not self.active_account:
+            return
+        self.open_personal_package_tasks()
+        if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+            self.package_filter.setCurrentIndex(self.package_filter.findData("available"))
 
     @Slot()
     def check_home_packages(self):

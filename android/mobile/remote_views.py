@@ -397,7 +397,7 @@ def read_page(request, cancelled, cache=None):
         if view == "team_packages":
             page = list_public_recipes(value, offset, cancelled)
             return with_cached_team_statuses(cache, value, replace(page, title=value + " · Teampakete"))
-        if view == "personal_preview":
+        if view in ("personal_preview", "team_preview"):
             return with_cached_team_statuses(cache, value, list_public_recipes(value, offset, cancelled))
         if view == "memberships":
             return launchpad_teams(value, offset, cancelled, authenticated=True)
@@ -693,6 +693,8 @@ class RemoteViews(QObject):
         self._membership_errors = {}
         self._membership_jobs = {}
         self._membership_running = set()
+        self._team_previews = {}
+        self._team_preview_errors = {}
         if auth is not None:
             auth.identityChanged.connect(self._sync_memberships)
         self._sync_memberships()
@@ -700,6 +702,12 @@ class RemoteViews(QObject):
     @Slot()
     def _sync_memberships(self):
         lp, gh = self._actors()
+        if self._membership_accounts["launchpad"] != lp:
+            self._team_previews.clear()
+            self._team_preview_errors.clear()
+            old = self._membership_jobs.pop("team_preview", None)
+            if old:
+                old.cancelled.set()
         for provider, account in (("github", gh), ("launchpad", lp), ("github_preview", gh), ("launchpad_preview", lp)):
             if self._membership_accounts[provider] == account:
                 continue
@@ -712,12 +720,15 @@ class RemoteViews(QObject):
             if account:
                 self._start_membership(provider, account)
         self.membershipChanged.emit()
+        self.refreshTeamPreview()
 
     def _start_membership(self, provider, account):
         if provider == "github_preview":
             request = Request("github_owner", account, "repositories", repository_scope="recent_public", lp_account=self.workspace.account)
         elif provider == "launchpad_preview":
             request = Request("account", account, "personal_preview", lp_account=account)
+        elif provider == "team_preview":
+            request = Request("account", account, "team_preview", lp_account=self.workspace.account, package_owner=account)
         elif provider == "github":
             request = Request("github_owner", account, "organizations", github_account=account)
         else:
@@ -734,6 +745,14 @@ class RemoteViews(QObject):
     def _membership_received(self, job, page, error):
         provider = job.membership_provider
         if self._membership_jobs.get(provider) is not job or job.cancelled.is_set():
+            return
+        if provider == "team_preview":
+            key = (job.request.lp_account, job.request.value)
+            if key[0] == self.workspace.account and key[0] == self._actors()[0]:
+                if isinstance(page, DetailPage):
+                    self._team_previews[key] = page
+                self._team_preview_errors[key] = error
+            self.membershipChanged.emit()
             return
         if isinstance(page, DetailPage):
             self._membership_pages[provider] = page
@@ -764,11 +783,32 @@ class RemoteViews(QObject):
         return any(provider in self._membership_jobs for provider in ("github", "launchpad"))
 
     @Slot()
+    def refreshTeamPreview(self):
+        owner = self.workspace.ownerContext["launchpad"]
+        actor = self.workspace.account
+        if (owner and actor and actor == self._actors()[0] and
+                (actor, owner) not in self._team_previews and "team_preview" not in self._membership_jobs):
+            self._start_membership("team_preview", owner)
+            self.membershipChanged.emit()
+
+    @Property("QVariantList", notify=membershipChanged)
+    def teamResources(self):
+        from launchpad_desktop.package_overview import overview_entries
+        actor = self.workspace.account
+        if not actor or actor != self._actors()[0]:
+            return []
+        return [{"owner": owner, "entries": overview_entries(page, "team"),
+                 "more": page.has_next or len(page.rows) > 4,
+                 "error": self._team_preview_errors.get((account, owner), "")}
+                for (account, owner), page in self._team_previews.items() if account == actor]
+
+    @Slot()
     def refreshPersonalResources(self):
         for provider in ("github_preview", "launchpad_preview"):
             account = self._membership_accounts[provider]
             if account and provider not in self._membership_jobs:
                 self._start_membership(provider, account)
+        self.refreshTeamPreview()
         self.membershipChanged.emit()
 
     @Property("QVariantList", notify=membershipChanged)
@@ -789,6 +829,8 @@ class RemoteViews(QObject):
             if kind == "github" and page is not None and getattr(self, "_preview_account", "") != self.workspace.account:
                 page = replace(page, package_statuses=())
             entries = overview_entries(page, kind)
+            if self._membership_errors.get(provider):
+                entries = [dict(entry, stale=True) for entry in entries]
             result.append({"provider": kind, "names": names[:4], "entries": entries, "busy": provider in self._membership_jobs,
                            "loaded": page is not None, "more": bool(page and (page.has_next or len(names) > 4)),
                            "error": self._membership_errors.get(provider, "")})
@@ -1592,17 +1634,31 @@ class RemoteViews(QObject):
         self._submit(Request("account", owner, view, lp_account=self.workspace.account))
         return True
 
+    def _select_team_owner(self, owner):
+        context = self.workspace.ownerContext
+        if owner and context["launchpad"] == owner:
+            return self.workspace.selectOwnerContext(context["name"], context["github"], owner, True)
+        return self.selectMembership("launchpad", owner)
+
     @Slot(str, str, result=bool)
     def openTeamResource(self, owner, view):
         if self.commandBusy or view not in ("team_packages", "archives", "personal_repositories"):
             return False
-        context = self.workspace.ownerContext
-        if owner and context["launchpad"] == owner:
-            if not self.workspace.selectOwnerContext(context["name"], context["github"], owner, True):
-                return False
-        elif not self.selectMembership("launchpad", owner):
+        if not self._select_team_owner(owner):
             return False
         return self.openTeamPackages() if view == "team_packages" else self.openContextAccount(view)
+
+    @Slot(str, str, result=bool)
+    def openTeamRecipe(self, owner, key):
+        if self.commandBusy or not any(p["owner"] == owner and any(e["key"] == key for e in p["entries"])
+                                       for p in self.teamResources):
+            return False
+        if not self._select_team_owner(owner):
+            return False
+        self._history.clear()
+        self._submit(Request("recipe", key, "team_package_status", lp_account=self.workspace.account,
+                             package_owner=owner))
+        return True
 
     @Slot(str, result=bool)
     def openDetectedTeamPackages(self, owner):
@@ -1720,6 +1776,29 @@ class RemoteViews(QObject):
         self._job.finished.connect(self._finished)
         self._job.start()
 
+    def _remember_overview_review(self, review):
+        request = self._request
+        if not request or not review.checked_at:
+            return
+        if request.view == "team_packages":
+            key = (request.lp_account, request.package_owner)
+            page = self._team_previews.get(key)
+            if page is None or not any(row.recipe_link == review.github for row in page.rows):
+                return
+            statuses = tuple(s for s in page.package_statuses if s[0] != review.github)
+            self._team_previews[key] = replace(page, package_statuses=statuses + (
+                (review.github, review.state, review.checked_at, False),))
+        elif request.kind == "github_owner" and request.lp_account == getattr(self, "_preview_account", ""):
+            page = self._membership_pages.get("github_preview")
+            if page is None or not any(row.github_name == review.github for row in page.rows):
+                return
+            statuses = tuple(s for s in page.package_statuses if s[0] != review.github)
+            self._membership_pages["github_preview"] = replace(page, package_statuses=statuses + (
+                (review.github, review.state, review.checked_at, False),))
+        else:
+            return
+        self.membershipChanged.emit()
+
     @Slot(object, object, str)
     def _receive(self, job, page, error):
         if getattr(job, "inline_context", None) is not None:
@@ -1727,6 +1806,7 @@ class RemoteViews(QObject):
                     job.inline_context == (self._request, self._revision)):
                 if page is not None:
                     self._package_reviews[page.github] = page
+                    self._remember_overview_review(page)
                     if job.request.package_batch:
                         job.batch_done += 1
                 self._error = error
@@ -1735,6 +1815,13 @@ class RemoteViews(QObject):
         if job is self._job and not job.cancelled.is_set() and job.request == self._request:
             if page is not None:
                 self._page = page
+                request = job.request
+                if (isinstance(page, DetailPage) and request.view == "team_packages" and request.offset == 0
+                        and request.lp_account == self._actors()[0]):
+                    key = (request.lp_account, request.package_owner)
+                    self._team_previews[key] = page
+                    self._team_preview_errors.pop(key, None)
+                    self.membershipChanged.emit()
             self._error = error
             self.changed.emit()
 

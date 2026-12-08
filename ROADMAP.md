@@ -1700,3 +1700,8 @@ Maintainer-Entscheidung: Desktop Bild 1, Android Smartphone/Tablet Bild 2. Nativ
 ### 0.1.91 – Tablet und eindeutige Arbeitsbereiche
 
 0.1.90 Linux Job 147715478876: 358 Tests PASS, Credential Store PASS; Android Host 147715479862: 7+130 Tests PASS, inklusive QML-Navigation und Filterfalle. 0.1.91 native adaptive Tablet-Seitenleiste, lokale Vektoricons, eindeutige persönliche und Team-PPA-/Prüfaktionen; neue Layout- und Teamrouting-Regressionen. Vollständige optische und Geräteabnahme bleibt offen. Keine externen Icon-Downloads.
+
+
+### 0.1.92 – Direkte Arbeitsabläufe und Teamauszug
+
+0.1.91 Android Host 147720205915 PASS; Team-Rezeptvorschau aus beobachteten öffentlichen Rezeptseiten, isoliert nach Launchpad-Akteur und Team; kein vollständiger Team-Scan. Vorhandene Prüfergebnisse werden im Vorschauausschnitt wiederverwendet. Direkte persönliche Aktualisierungsroute bleibt eine Auswahl mit bestehenden Bestätigungen. Desktop-Einzelprüfung öffnet exaktes Repository und startet vorhandenen Vergleich. Vollständiger optischer Vergleich und Geräte-/Live-Abnahme bleiben offen.

@@ -111,3 +111,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.91: mobile native side rail at tablet widths, bottom nav on phones; original local vector icons and explicit personal/team package and PPA entrances. 0.1.90 host and Linux tests PASS; new tablet geometry and team action regressions pending. Physical device acceptance open.
+
+
+0.1.92: mobile team recipe rows and verified package state entry; desktop exact compare and both platforms update shortcut. Test version synchronized. Full visual/device and live Launchpad acceptance pending.

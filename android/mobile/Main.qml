@@ -247,15 +247,15 @@ ApplicationWindow {
     function resetScroll() {
         mainScroll.positionViewAtBeginning()
     }
-    onPageChanged: { if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = false }; showRepositoryTools = false; Qt.callLater(root.resetScroll) }
+    onPageChanged: { if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = false }; if (page === 0) remote.refreshTeamPreview(); showRepositoryTools = false; Qt.callLater(root.resetScroll) }
     property bool pullArmed: false
     property int page: 0
     property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
-    function openPersonalPackages(check) {
+    function openPersonalPackages(check, category) {
         const c = workspace.ownerContext
         if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openMyRepositories()) {
-            remoteSearch = ""; packageFilter = "all"; remoteReturnPage = 0; page = 2
+            remoteSearch = ""; packageFilter = category || "all"; remoteReturnPage = 0; page = 2
             checkAfterOpen = check
         } else { page = 3 }
     }
@@ -264,6 +264,9 @@ ApplicationWindow {
             remoteSearch = ""; packageFilter = "all"; remoteReturnPage = view === "archives" ? 4 : 0; page = 2
             checkAfterOpen = check
         }
+    }
+    function teamPreview(owner) {
+        return remote.teamResources.find(p => p.owner === owner) || {entries: [], more: false, error: ""}
     }
     function teamChoices() {
         let teams = remote.membershipChoices.filter(item => item.provider === "launchpad")
@@ -1193,6 +1196,50 @@ ApplicationWindow {
                                             onClicked: root.openTeamArea(teamCard.modelData.owner, "team_packages", false)
                                         }
                                     }
+                                    Repeater {
+                                        model: root.teamPreview(teamCard.modelData.owner).entries
+                                        delegate: Button {
+                                            id: teamEntry
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            padding: 6
+                                            background: Rectangle { radius: 8; color: teamEntry.down ? root.subtleColor : root.surfaceColor; border.color: root.outline }
+                                            contentItem: RowLayout {
+                                                OverviewGlyph { kind: "package"; strokeColor: root.warningColor }
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    spacing: 1
+                                                    Label {
+                                                        Layout.fillWidth: true
+                                                        text: teamEntry.modelData.name
+                                                        color: root.ink
+                                                        font.weight: Font.DemiBold
+                                                        wrapMode: Text.WrapAnywhere
+                                                        textFormat: Text.PlainText
+                                                    }
+                                                    Secondary { visible: !!teamEntry.modelData.ppa; text: teamEntry.modelData.ppa }
+                                                }
+                                                Label {
+                                                    text: root.statusText(teamEntry.modelData.state) + (teamEntry.modelData.stale ? " · *" : "")
+                                                    color: root.statusColor(teamEntry.modelData.stale ? "unknown" : teamEntry.modelData.state)
+                                                    font.pixelSize: 11
+                                                    wrapMode: Text.Wrap
+                                                    Layout.preferredWidth: 84
+                                                }
+                                                Label { text: "›"; color: root.muted }
+                                            }
+                                            onClicked: {
+                                                if (remote.openTeamRecipe(teamCard.modelData.owner, modelData.key)) {
+                                                    root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Secondary {
+                                        visible: root.teamPreview(teamCard.modelData.owner).more
+                                        text: root.tr("Preview · open all packages for more", "Auszug · weitere Pakete öffnen")
+                                    }
                                     RowLayout {
                                         Layout.fillWidth: true
                                         ActionButton {
@@ -1213,8 +1260,8 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         ActionButton {
                             objectName: "homePackageUpdates"
-                            text: root.tr("My packages", "Meine Pakete")
-                            onClicked: root.openPersonalPackages(false)
+                            text: root.tr("Update", "Aktualisieren")
+                            onClicked: root.openPersonalPackages(false, "available")
                         }
                         ActionButton {
                             primaryAction: true

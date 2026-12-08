@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.92
+
+- Mobile: echte Team-Rezeptzeilen im Dashboard, nach Auswahl/Öffnen des Teams wiederverwendet; ein begrenzter Auszug für den konfigurierten Arbeitsbereich. Direkter Einstieg in Paketstatus und Builds.
+- Desktop und mobile: Aktualisieren öffnet die gefilterte Paketliste, keine Mutation ohne bisherige Zielbestätigung. Desktop-Prüfen startet den Vergleich des exakt gewählten Repositories.
+- 0.1.91 Android-Host erfolgreich, koordinierte Folge-Builds und visuelle Geräteabnahme weiterhin offen.
+
 ## 0.1.91
 
 - Android Tablet: adaptive Seitenleiste, Smartphone: Start/Pakete/Builds/Konten, lokale gezeichnete Vektoricons und dezente Statuschips.

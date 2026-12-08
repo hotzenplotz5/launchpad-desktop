@@ -1177,6 +1177,21 @@ ApplicationWindow {
                         indeterminate: remote.busy
                         visible: remote.busy
                     }
+                    Secondary {
+                        visible: remote.busy
+                        text: remote.readCancelling
+                              ? root.tr("Cancelling read; waiting for current request to return.", "Abbruch läuft; laufende Netzwerkanfrage wird beendet.")
+                              : remote.readActivity !== ""
+                                ? root.tr("Comparing package: ", "Paketvergleich: ") + remote.readActivity
+                                : root.tr("Loading data…", "Daten werden geladen …")
+                    }
+                    ActionButton {
+                        objectName: "cancelRemoteRead"
+                        visible: remote.busy
+                        enabled: !remote.readCancelling
+                        text: root.tr("Cancel read", "Abfrage abbrechen")
+                        onClicked: remote.cancelRead()
+                    }
                     Label {
                         visible: remote.error !== ""
                         text: root.tr("Read failed: ", "Abruf fehlgeschlagen: ") + remote.displayError(remote.error, root.german)
@@ -1436,7 +1451,7 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
-                        visible: resultCard.modelData.packageCanSetup
+                        visible: resultCard.modelData.packageCanSetup || (resultCard.modelData.packageState === "unknown" && !resultCard.modelData.packageHasTargets)
                         text: root.tr("Choose existing Launchpad import", "Vorhandenen Launchpad-Import zuordnen")
                         enabled: !remote.busy && !remote.commandBusy
                         onClicked: {

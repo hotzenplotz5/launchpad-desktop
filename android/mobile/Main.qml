@@ -1082,8 +1082,10 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        text: root.tr("Own recipe preview · unchecked / stale: ", "Eigener Rezept-Auszug · ungeprüft / veraltet: ") +
-                              (remote.personalSummary.loaded ? remote.personalSummary.unknown : "—")
+                        text: remote.personalSummary.loaded
+                            ? (remote.personalSummary.partial ? root.tr("Loaded recipes: ", "Geladene Rezepte: ") : root.tr("Own recipes: ", "Eigene Rezepte: ")) +
+                              remote.personalSummary.total + " · " + root.tr("unchecked / stale: ", "ungeprüft / veraltet: ") + remote.personalSummary.unknown
+                            : root.tr("Recipe inventory not loaded", "Rezeptbestand noch nicht geladen")
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -1906,7 +1908,7 @@ ApplicationWindow {
                         placeholderText: remote.isPackageList ? root.tr("Search package name", "Paketname suchen") : root.tr("Filter this page", "Diese Seite filtern")
                     }
                     Label {
-                        visible: !remote.isLog && remote.loaded && mainScroll.count === 0
+                        visible: !remote.isLog && remote.loaded && mainScroll.visibleRows.length === 0
                         text: remote.rows.length === 0
                               ? root.tr("No entries on this page.", "Keine Einträge auf dieser Seite.")
                               : root.tr("No matching entries. The current filter hides existing entries.", "Keine passenden Einträge. Der Filter blendet vorhandene Einträge aus.")
@@ -1915,7 +1917,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "clearPackageFilter"
-                        visible: remote.isPackageList && remote.loaded && mainScroll.count === 0 && remote.rows.length > 0
+                        visible: remote.isPackageList && remote.loaded && mainScroll.visibleRows.length === 0 && remote.rows.length > 0
                         text: root.tr("Show all packages", "Alle Pakete anzeigen")
                         onClicked: { root.packageFilter = "all"; root.remoteSearch = "" }
                     }
@@ -2053,6 +2055,7 @@ ApplicationWindow {
                             primaryAction: resultCard.modelData.packageState === "unchecked" || resultCard.modelData.packageCanSetup
                             updateAvailable: resultCard.modelData.packageState === "available" && !resultCard.modelData.packageCached
                             text: {
+                                if (resultCard.modelData.packageUpdating) return root.tr("Submitting update…", "Aktualisierung wird beauftragt …")
                                 if (resultCard.modelData.packageState === "checking") return root.tr("Checking…", "Wird geprüft …")
                                 if (resultCard.modelData.packageState === "queued") return root.tr("Waiting", "Wartet")
                                 if (resultCard.modelData.packageCached) return root.tr("Check again", "Erneut prüfen")
@@ -2484,6 +2487,7 @@ ApplicationWindow {
 
     Dialog {
         id: commandDialog
+        objectName: "packageCommandDialog"
         property int rowIndex: -1
         property int revision: -1
         property string action: ""

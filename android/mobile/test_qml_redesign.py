@@ -51,7 +51,7 @@ class MobileQmlRedesignTests(unittest.TestCase):
 
 
 def scenario():
-    from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QSettings, Qt, QUrl
+    from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, QSettings, Qt, QUrl
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
     # Register Qt Quick wrapper types before creating the QML window.
@@ -109,8 +109,14 @@ def scenario():
             assert request.value == "example-lp-team"
             return DetailPage("Team packages", ("Recipe",), (DetailRow(("plugin",), recipe_link="team-recipe"),), 0, False)
         if request.view == "team_compare_inline":
-            from launchpad_desktop.package_refresh import RepositoryComparison
+            from launchpad_desktop.package_refresh import RepositoryComparison, RefreshTarget, RefreshRow
             assert request.package_owner == ("example" if request.value == "own-recipe" else "example-lp-team") and request.lp_account == "example"
+            if request.value == "own-recipe":
+                target = RefreshTarget("example/source", "repo", "own-recipe", "suite-package", "text", "import",
+                                       "main", "a", "a", "archive", "series", "build_available")
+                row = RefreshRow(("suite-package",), recipe_link="own-recipe", github_name=target.github, reviewed=target)
+                return RepositoryComparison(request.value, DetailPage("Status", ("Recipe",), (row,), 0, False),
+                                            "available", "2026-12-08T19:00:00+00:00")
             return RepositoryComparison(request.value, DetailPage("Status", (), (), 0, False, "Unknown"), "unknown")
         if request.view == "archives":
             return DetailPage("Test archives", ("PPA", "Name"),
@@ -253,7 +259,7 @@ def scenario():
             root.setProperty("packageFilter", "available")
             wait(lambda: item("mobileScroll").property("count") == 0)
             assert item("compareVisiblePackages").isEnabled()
-            assert item("clearPackageFilter").isVisible()
+            wait(lambda: item("clearPackageFilter") is not None and item("clearPackageFilter").isVisible())
             selector.setProperty("currentIndex", 1)
             assert QMetaObject.invokeMethod(selector, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
             assert root.property("packageFilter") == "all"
@@ -416,8 +422,16 @@ def scenario():
             assert requests[-1].value == requests[-1].package_owner == "example"
             assert remote.rows[0]["heading"] == "suite-package" and remote.rows[0]["packageDailyPpa"] == "test-ppa"
             assert QMetaObject.invokeMethod(item("compareVisiblePackages"), "clicked", Qt.ConnectionType.DirectConnection)
-            wait(lambda: not remote.busy and remote.rows[0]["packageState"] == "unknown")
+            wait(lambda: not remote.busy and remote.rows[0]["packageState"] == "available")
             assert requests[-1].value == "own-recipe" and requests[-1].package_owner == "example"
+            assert remote.rows[0]["packageCanUpdate"]
+            wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Update", "Aktualisieren"))
+            wait(lambda: item("packageUpdateStatus_0") is not None and item("packageUpdateStatus_0").isVisible())
+            assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            dialog = root.findChild(QObject, "packageCommandDialog")
+            wait(lambda: dialog is not None and dialog.property("visible"))
+            assert dialog.property("action") == "package_refresh"
+            assert "main" in dialog.property("targetText")
             assert all(p["owner"] != "example" for p in remote.teamResources)
             root.close()
         finally:

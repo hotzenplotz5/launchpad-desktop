@@ -123,3 +123,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.95: stable mobile row identity during comparison, explicit single-read progress and update/recipe-target labels. Host regression added; real device scrolling and live package update remain NOT_VERIFIED.
+
+
+0.1.96: filter visibility regression addressed; exact own-recipe update-dialog scenario and loaded-page recipe counts, independent of preview length. New CI and actual device/live acceptance pending.

@@ -20,7 +20,7 @@ def overview_entries(page, kind, limit=4):
                            category=package_list_category(state), checked=checked, stale=bool(stale),
                            ppa=row.cells[1] if kind != "github" and len(row.cells) > 1 else "",
                            private=kind == "github" and len(row.cells) > 4 and row.cells[4] == "Privat"))
-        if len(result) >= limit:
+        if limit is not None and len(result) >= limit:
             break
     return result
 
@@ -32,6 +32,14 @@ def overview_counts(entries):
         key = entry["category"]
         result[key if not entry["stale"] and key in ("package_current", "available", "building", "failed") else "unknown"] += 1
     return result
+
+
+def overview_page_counts(page, kind, stale=False):
+    """Count all rows already fetched, without another provider request."""
+    entries = overview_entries(page, kind, limit=None)
+    if stale:
+        entries = [dict(entry, stale=True) for entry in entries]
+    return dict(overview_counts(entries), partial=bool(page and page.has_next))
 
 
 def read_overview(account, github, team, cache, cancelled, authenticated=False):
@@ -61,7 +69,8 @@ def read_overview(account, github, team, cache, cancelled, authenticated=False):
                        if kind == "memberships" else overview_entries(page, kind))
             more = page.has_next or len(page.rows) > len(entries)
             result.append(dict(kind=kind, owner=owner, entries=entries, more=more, error="",
-                               authenticated=kind == "github" and authenticated))
+                               authenticated=kind == "github" and authenticated,
+                               counts=overview_page_counts(page, kind) if kind != "memberships" else {}))
         except Cancelled:
             raise
         except Exception as exc:

@@ -1,6 +1,6 @@
 import unittest
 from launchpad_desktop.launchpad import DetailPage, DetailRow
-from launchpad_desktop.package_overview import overview_entries, overview_counts
+from launchpad_desktop.package_overview import overview_entries, overview_counts, overview_page_counts
 
 
 class PackageOverviewTests(unittest.TestCase):
@@ -27,3 +27,13 @@ class PackageOverviewTests(unittest.TestCase):
         entry = overview_entries(DetailPage("Test", (), (row,), 0, False), "github")[0]
         self.assertTrue(entry["private"])
         self.assertEqual(entry["state"], "unchecked")
+
+
+    def test_inventory_counts_all_loaded_rows_without_expanding_preview(self):
+        rows = tuple(DetailRow((str(i),), recipe_link=str(i)) for i in range(10))
+        page = DetailPage("Recipes", ("Recipe",), rows, 0, True,
+                          package_statuses=(("9", "available", "time", False),))
+        self.assertEqual(len(overview_entries(page, "recipes")), 4)
+        self.assertEqual(overview_page_counts(page, "recipes"), dict(total=10, package_current=0,
+                         available=1, building=0, failed=0, unknown=9, partial=True))
+        self.assertEqual(overview_page_counts(page, "recipes", stale=True)["unknown"], 10)

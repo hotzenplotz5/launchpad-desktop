@@ -865,10 +865,11 @@ class RemoteViews(QObject):
 
     @Property("QVariantMap", notify=membershipChanged)
     def personalSummary(self):
-        from launchpad_desktop.package_overview import overview_counts
+        from launchpad_desktop.package_overview import overview_page_counts
         resources = [p for p in self.personalResources if p["provider"] == "launchpad"]
-        return dict(overview_counts(e for p in resources for e in p["entries"]),
-                    loaded=any(p["loaded"] for p in resources))
+        page = self._membership_pages.get("launchpad_preview") if resources else None
+        return dict(overview_page_counts(page, "recipes", stale=any(p["error"] for p in resources)),
+                    loaded=page is not None)
 
     @Slot(str, result=bool)
     def openPersonalRecipe(self, key):
@@ -1354,6 +1355,11 @@ class RemoteViews(QObject):
                  "packageCheckedAt": self._package_checked_at(row),
                  "packageNeedsCheck": self._package_needs_check(row),
                  "packageCanUpdate": self._package_can_update(row),
+                 "packageUpdating": bool(isinstance(self._command, CommandJob)
+                     and self._command.command == "package_refresh"
+                     and self._command.request == self._request
+                     and self._package_key(self._command.row) == self._package_key(row)
+                     and self._package_key(row)),
                  "packageHasTargets": self._package_has_targets(row),
                  "packageCanSetup": self._package_can_setup(row),
                  "packageCanCompare": bool(self._is_package_list() and self._package_key(row) and self._request.lp_account and self._request.repository_scope not in ("organization", "team_public")),

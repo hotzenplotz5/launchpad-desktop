@@ -1720,3 +1720,8 @@ Maintainer-Entscheidung: Desktop Bild 1, Android Smartphone/Tablet Bild 2. Nativ
 ### 0.1.95 – Mobile Paketvergleichs-Bedienkorrektur
 
 Maintainer meldet Scrollsprung und fehlende erkennbare Aktualisierungsaktion in 0.1.94. Android hält die bestehenden ListView-Zeilen anhand Revision/Originalindex stabil und ändert nur betroffene Präsentationsdaten. Einzelvergleich zeigt laufende Prüfung; bestätigte Aktualisierung und erforderliche Rezept-/Zielprüfung werden getrennt beschriftet. Keine Änderung des gemeinsamen Vergleichs- oder Schreibpfads. QML-Regression für erhaltene Kartenzustände bei inkrementellem Vergleich ergänzt. Lokaler Git-Zugriff scheitert an DNS, PySide6 fehlt; neue CI, Scroll-/Geräteabnahme und LIVE-LAUNCHPAD NOT_VERIFIED. 0.1.94 Workflows Windows 48139127937, Linux 48139127983, Android 48139127837 status success (Einzeljobnachweise separat). Vollständiger Mockup-Abgleich und Bestandszähler bleiben offen.
+
+
+### 0.1.96 – Filterregression und Rezeptbestandszähler
+
+0.1.95 Windows 48143916250 und Linux 48143916155 Workflow success; Android Host 147752602593: 130 Tests, 1 FAIL (clearPackageFilter-Sichtbarkeit nach Filterwechsel). Leerzustand an sichtbare DTOs statt ListView.count gebunden, Test wartet auf sichtbares Element. QML-Test für verfügbares eigenes Rezept und exakten Bestätigungsdialog ergänzt (kein Live-Schreibtest). Laufenden Einzelauftrag inline markiert. Dashboard zählt alle geladenen Rezeptzeilen, nicht nur vier Vorschaukarten; weitere Providerseiten ausdrücklich gekennzeichnet. Kein automatischer Vollscan. Lokale PySide6/launchpadlib fehlen und git ls-remote DNS FAIL bestätigt. CI und Geräte-/Live-Abnahme offen. Vollständige kontenweite Zähler bei mehreren Seiten und echte Publikationsabnahme weiterhin offen.

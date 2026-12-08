@@ -43,7 +43,7 @@ class PackageHome(QWidget):
         layout.addWidget(QLabel(tr("GitHub-Repositories und Launchpad-Pakete im Überblick")))
         self.metrics = QHBoxLayout()
         self.values = {}
-        for key, title, color in (("total", "Rezepte im Auszug", ""), ("package_current", "Aktuell", "#18834b"),
+        for key, title, color in (("total", "Geladene Rezepte", ""), ("package_current", "Aktuell", "#18834b"),
                                   ("available", "Aktualisierbar", "#b66a14"), ("failed", "Buildfehler", "#c63741"),
                                   ("unknown", "Ungeprüft / veraltet", "")):
             card = QFrame()
@@ -123,15 +123,20 @@ class PackageHome(QWidget):
             key = group["kind"]
             previous = self.groups.get(key)
             if group["error"] and previous and previous["owner"] == group["owner"]:
-                group = dict(previous, error=group["error"], entries=[dict(e, stale=True) if "state" in e else e for e in previous["entries"]])
+                counts = previous.get("counts", {})
+                if counts:
+                    counts = dict(counts, package_current=0, available=0, building=0, failed=0, unknown=counts["total"])
+                group = dict(previous, error=group["error"], counts=counts, entries=[dict(e, stale=True) if "state" in e else e for e in previous["entries"]])
             self.groups[key] = group
         group = self.groups.get("recipes", {})
         entries = group.get("entries", [])
-        counts = overview_counts(entries)
+        counts = group.get("counts") or overview_counts(entries)
         loaded = bool(group and (not group.get("error") or entries))
         for key, label in self.values.items():
             label.setText(str(counts[key]) if loaded else "—")
-        self.note.setText(tr("Persönlicher Rezept-Auszug · keine Gesamtzahlen. GitHub-Repositories werden nicht doppelt gezählt."))
+        self.note.setText(tr("Geladene Rezeptseite · weitere Seiten vorhanden.") if counts.get("partial") else
+                          tr("Eigener Rezeptbestand · GitHub-Repositories werden nicht doppelt gezählt.") if loaded else
+                          tr("Rezeptbestand noch nicht geladen."))
         for kind, (status, table) in self.tables.items():
             group = self.groups.get(kind, {})
             rows = group.get("entries", [])

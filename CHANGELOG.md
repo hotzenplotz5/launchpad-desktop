@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.96
+
+- Android: Filter-Leerzustand an die tatsächlichen sichtbaren Daten binden; Regression für bestätigte Aktualisierungsaktion und Zielauswahl.
+- Laufender Einzel-Aktualisierungsauftrag auf der Paketkarte sichtbar.
+- Dashboard-Zähler auf Windows, Linux und Android berücksichtigen alle geladenen Rezepte statt nur vier Vorschaukarten. Weitere Seiten bleiben gekennzeichnet.
+
 ## 0.1.95
 
 - Android: Paketkarten bei Statusänderungen inkrementell aktualisieren statt die gesamte Liste zurückzusetzen; Einzelvergleich zeigt den laufenden Status direkt an der Zeile.

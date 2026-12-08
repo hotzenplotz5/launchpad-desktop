@@ -314,6 +314,20 @@ class MainWindow(QMainWindow):
         page_header.addWidget(project_assistant_button)
         layout.addLayout(page_header)
 
+        # The daily tasks are visible independent of the technical navigation.
+        task_bar = QHBoxLayout()
+        self.package_tasks_button = QPushButton(tr("Pakete aktualisieren / einrichten"))
+        self.package_tasks_button.setObjectName("dailyPackageTasks")
+        self.package_tasks_button.clicked.connect(self.open_package_tasks)
+        self.package_tasks_button.setToolTip(tr("GitHub-Repository auswählen, vergleichen und ein Paket aktualisieren oder einrichten."))
+        self.build_tasks_button = QPushButton(tr("Builds überwachen"))
+        self.build_tasks_button.setObjectName("dailyBuildTasks")
+        self.build_tasks_button.clicked.connect(self.open_build_tasks)
+        task_bar.addWidget(self.package_tasks_button)
+        task_bar.addWidget(self.build_tasks_button)
+        task_bar.addStretch()
+        layout.addLayout(task_bar)
+
         self.ppa_splitter = QSplitter(Qt.Orientation.Vertical)
         self.ppa_splitter.setChildrenCollapsible(False)
         layout.addWidget(self.ppa_splitter, 1)
@@ -653,6 +667,35 @@ class MainWindow(QMainWindow):
         if self.account.text().strip():
             # Initialize the account and queue I/O before the first navigation event.
             self.refresh()
+
+    @Slot()
+    def open_package_tasks(self):
+        if self.write_in_progress():
+            return
+        if not self.active_account:
+            self.open_settings()
+            self.status.setText(tr("Bitte zuerst ein Launchpad-Konto laden."))
+            return
+        actor = self.github_connection.owner()
+        if self.github_connection.state.state == "connected" and actor:
+            self.request_detail("github_private_repositories", actor, 0)
+        else:
+            owner = self.github_owner.text().strip() or self.active_account
+            self.request_detail("github_repositories", owner, 0)
+
+    @Slot()
+    def open_build_tasks(self):
+        if self.write_in_progress():
+            return
+        if not self.active_account:
+            self.open_settings()
+            return
+        self.set_view("dashboard")
+        if self.table.currentRow() >= 0:
+            self.open_dashboard()
+        else:
+            self.clear_details()
+            self.status.setText(tr("Bitte eine PPA auswählen."))
 
     @Slot()
     def open_settings(self):

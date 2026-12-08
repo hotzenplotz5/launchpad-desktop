@@ -69,6 +69,8 @@ def scenario():
 
     app = QGuiApplication([sys.argv[0]])
     requests = []
+    from threading import Event
+    second_release = Event()
     metrics = DashboardMetrics.from_counters(
         "test-ppa", {"total": 12, "pending": 3, "failed": 2, "succeeded": 7},
         "2026-12-06T00:00:00+00:00")
@@ -76,10 +78,14 @@ def scenario():
     def read(request, cancelled):
         requests.append(request)
         if request.view == "repositories":
-            return DetailPage("Test repositories", ("Repository", "Description"),
-                              (DetailRow(("example/source", "test"), github_name="example/source"),), 0, False)
+            rows = (DetailRow(("example/source", "test"), github_name="example/source"),)
+            if not request.repository_scope.startswith("project:"):
+                rows += (DetailRow(("example/second", "test"), github_name="example/second"),)
+            return DetailPage("Test repositories", ("Repository", "Description"), rows, 0, False)
         if request.view == "package_compare_inline":
             from launchpad_desktop.package_refresh import comparison_from_page
+            if request.value == "example/second":
+                assert second_release.wait(5), "Second repository released too late"
             return comparison_from_page(request.value, DetailPage("Test mapping", (), (), 0, False, "No mapping"))
         if request.kind == "assistant":
             return DetailPage("Test assistant", ("Field", "Value"),
@@ -215,6 +221,17 @@ def scenario():
             assert QMetaObject.invokeMethod(selector, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].repository_scope == "shared"
+            batch = item("compareVisiblePackages")
+            assert batch is not None and batch.isVisible() and batch.isEnabled()
+            assert QMetaObject.invokeMethod(batch, "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.packageProgress == "1/2" and remote.rows[0]["packageCanSetup"])
+            assert remote.busy
+            assert remote.rows[0]["packageState"] == "unmapped"
+            assert remote.rows[1]["packageState"] == "checking"
+            wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Paket einrichten", "Set up package"))
+            second_release.set()
+            wait(lambda: not remote.busy and remote.rows[1]["packageCanSetup"])
+            selector = item("repositoryScopeSelector")
             selector.setProperty("currentIndex", 2)
             assert QMetaObject.invokeMethod(selector, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 2))
             wait(lambda: remote.loaded and not remote.busy)
@@ -278,11 +295,13 @@ def scenario():
             assert remote.dashboardMetrics == []
             wait(lambda: item("mobileScroll").property("count") == 50)
             assert [r.view for r in requests] == [
-                "repositories", "repositories", "repositories", "package_compare_inline", "inspect", "archives",
+                "repositories", "repositories", "package_compare_inline", "package_compare_inline",
+                "repositories", "package_compare_inline", "inspect", "archives",
                 "archives", "dashboard", "archives",
             ]
             root.close()
         finally:
+            second_release.set()
             updates.shutdown()
             monitor.shutdown()
             remote.shutdown()

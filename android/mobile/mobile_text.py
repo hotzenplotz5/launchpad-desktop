@@ -207,6 +207,7 @@ _ERRORS = {
     "PermissionError": ("Permission denied", "Zugriff verweigert"),
     "ValueError": ("Invalid input or response", "Ungültige Eingabe oder Antwort"),
     "ConnectionError": ("Connection failed", "Verbindung fehlgeschlagen"),
+    "IncompleteRead": ("Server response interrupted. Retry sign-in; do not remove saved credentials.", "Serverantwort unvollständig. Anmeldung erneut versuchen; gespeicherte Anmeldedaten nicht entfernen."),
     "URLError": ("Network request failed", "Netzwerkanfrage fehlgeschlagen"),
     "gaierror": ("DNS name resolution failed. Check your connection and retry.", "DNS-Namensauflösung fehlgeschlagen. Verbindung prüfen und erneut anmelden."),
     "ServerNotFoundError": ("Server name could not be resolved. Check your connection and retry.", "Servername konnte nicht aufgelöst werden. Verbindung prüfen und erneut anmelden."),

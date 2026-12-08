@@ -91,6 +91,12 @@ class MobileAuthTests(unittest.TestCase):
                 self.assertTrue(workspace.openWorkspace("alice"))
                 start.assert_called_once_with("launchpad", "restore", "alice")
 
+    def test_incomplete_response_diagnostics_are_safe(self):
+        from http.client import IncompleteRead
+        from urllib.error import URLError
+        from mobile_auth import auth_error
+        self.assertEqual(auth_error(URLError(IncompleteRead(b"partial", 5))), "IncompleteRead")
+
     def test_dns_diagnostics_are_safe_and_follow_wrapped_errors(self):
         from socket import gaierror
         from urllib.error import URLError

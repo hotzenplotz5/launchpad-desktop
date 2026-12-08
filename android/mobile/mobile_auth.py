@@ -47,6 +47,8 @@ def auth_error(exc):
         seen.add(id(cause))
         if isinstance(cause, gaierror) or type(cause).__name__ == "ServerNotFoundError":
             return "gaierror"
+        if type(cause).__name__ == "IncompleteRead":
+            return "IncompleteRead"
         pending.extend((cause.__cause__, cause.__context__, getattr(cause, "reason", None)))
     status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
     return "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__

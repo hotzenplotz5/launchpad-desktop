@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.79
+
+- Android: persönliche Repositories und PPAs getrennt von GitHub-Organisationen und Launchpad-Teams; technische Repository-Details und Nebenaktionen standardmäßig eingeklappt.
+- Windows/Linux/Android: öffentliche Paketstatus-Beobachtungen dauerhaft in SQLite speichern, Prüfzeit anzeigen und offene/veraltete Stände gezielt prüfen. Gespeicherte Anzeigen sind keine bestätigten Schreibziele.
+- Android: verständliche Diagnose bei unvollständiger Launchpad-Serverantwort; keine automatische Entfernung gespeicherter Anmeldung.
+
 ## 0.1.78
 
 - Windows, Linux und Android: sichtbare Repositories gemeinsam vergleichen; fertige Ergebnisse erscheinen einzeln, Fehler stoppen nicht die Liste. Bereits geprüfte Ziele sind sofort auswählbar; übrige Leseaufträge können abgebrochen werden.

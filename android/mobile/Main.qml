@@ -1509,7 +1509,7 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        visible: resultCard.modelData.packageCached
+                        visible: resultCard.modelData.packageCached && !["checking", "queued"].includes(resultCard.modelData.packageState)
                         text: root.tr("Last known: ", "Zuletzt: ") + ({available: root.tr("Update available", "Aktualisierbar"), package_current: root.tr("Current", "Aktuell"), unmapped: root.tr("No confirmed mapping", "Keine bestätigte Zuordnung"), building: root.tr("Build pending", "Build läuft / wartet"), import_waiting: root.tr("Import pending", "Import ausstehend"), failed: root.tr("Build failed", "Build fehlgeschlagen"), import_current: root.tr("Import current; package unverified", "Import aktuell · Paket nicht bestätigt"), choose: root.tr("Select target", "Ziel auswählen")}[resultCard.modelData.packageState] || root.tr("Unknown", "Unbekannt"))
                     }
                     Secondary {

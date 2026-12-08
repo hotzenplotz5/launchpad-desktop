@@ -12,7 +12,8 @@ from PySide6.QtCore import (QFile, QIODevice, QObject, Property, QThread,
 from PySide6.QtGui import QGuiApplication
 
 from launchpad_desktop.git_discovery import (github_branches, github_repositories, owned_projects, personal_repositories,
-                                             update_github_description, create_github_repository, change_github_archived)
+                                             update_github_description, create_github_repository, change_github_archived,
+                                             launchpad_teams, github_organizations)
 from launchpad_desktop.repository_delete import DeletePreview, preview_repository, delete_repository
 from launchpad_desktop.github_actions import actions_page, read_job_log, export_job_log
 from launchpad_desktop.launchpad import (Cancelled, DetailPage, DetailRow, LogPreview, PAGE_SIZE,
@@ -333,7 +334,11 @@ def read_page(request, cancelled, cache=None):
     admin = admin_page(request, cancelled, cache)
     if admin is not None:
         return admin
+    if kind == "github_owner" and view == "organizations":
+        return github_organizations(value, offset, cancelled)
     if kind == "github_owner" and view == "repositories":
+        if request.repository_scope == "organization":
+            return github_repositories(value, offset, cancelled, organization_actor=request.github_account)
         if request.github_account and value.casefold() == request.github_account.casefold():
             page = github_repositories(value, offset, cancelled, authenticated=True,
                                        include_shared=request.repository_scope != "own")
@@ -376,7 +381,7 @@ def read_page(request, cancelled, cache=None):
             return DetailPage(value + " · PPAs", ("PPA", "Name"),
                               tuple(DetailRow((a.name, a.display_name)) for a in archives[offset:offset+PAGE_SIZE]),
                               offset, len(archives) > offset+PAGE_SIZE)
-        readers = {"recipes": list_public_recipes, "owned_projects": owned_projects,
+        readers = {"teams": launchpad_teams, "recipes": list_public_recipes, "owned_projects": owned_projects,
                    "personal_repositories": personal_repositories}
         if view in readers:
             return readers[view](value, offset, cancelled)
@@ -433,8 +438,15 @@ def child_requests(request, row):
     kind, view, value = request.kind, request.view, request.value
     if kind == "account" and view == "copy_history" and isinstance(row, AdminRow) and isinstance(row.reviewed, CopyResult):
         return {"copy_details": Request("account", value, "copy_details", copy_result=row.reviewed)}
+    if kind == "github_owner" and view == "organizations" and row.project_name:
+        return {"organization_repositories": Request("github_owner", row.project_name, "repositories",
+                                                      repository_scope="organization")}
+    if kind == "account" and view == "teams" and row.project_name:
+        return {"team_repositories": Request("account", row.project_name, "personal_repositories"),
+                "team_archives": Request("account", row.project_name, "archives"),
+                "team_recipes": Request("account", row.project_name, "recipes")}
     if kind == "github_owner" and view == "repositories" and row.github_name:
-        return {**({"package_refresh": Request("github", row.github_name, "package_refresh")} if request.lp_account else {}),
+        return {**({"package_refresh": Request("github", row.github_name, "package_refresh")} if request.lp_account and request.repository_scope != "organization" else {}),
                 "branches": Request("github", row.github_name, "branches"),
                 "workflows": Request("github", row.github_name, "workflows"),
                 **({"delete_preview": Request("github", row.github_name, "delete_preview")} if request.github_account and request.github_account.casefold() == request.value.casefold() else {})}
@@ -639,7 +651,7 @@ class RemoteViews(QObject):
     def authenticated(self):
         r = self._request
         return bool(r and r.github_account and (r.kind == "github" or
-                    (r.kind == "github_owner" and r.value.casefold() == r.github_account.casefold())))
+                    (r.kind == "github_owner" and (r.value.casefold() == r.github_account.casefold() or r.repository_scope == "organization"))))
 
     @Property(bool, notify=changed)
     def busy(self):
@@ -811,7 +823,7 @@ class RemoteViews(QObject):
                     any(name == row.github_name for _, name in job.request.package_batch[:job.batch_done]))
 
     def _package_state(self, row):
-        if not self._is_repository_list() or not row.github_name:
+        if not self._is_repository_list() or not row.github_name or self._request.repository_scope == "organization":
             return ""
         review = self._package_reviews.get(row.github_name)
         job = self._job
@@ -960,7 +972,7 @@ class RemoteViews(QObject):
                  "packageCanUpdate": self._package_can_update(row),
                  "packageHasTargets": self._package_has_targets(row),
                  "packageCanSetup": self._package_can_setup(row),
-                 "packageCanCompare": bool(self._is_repository_list() and self._request.lp_account),
+                 "packageCanCompare": bool(self._is_repository_list() and self._request.lp_account and self._request.repository_scope != "organization"),
                  "packageReadyDuringBatch": self._batch_result_ready(index),
                  "actions": [a for a in self._row_actions(row) if not (a == "package_refresh" and self._is_repository_list())],
                  "writeActions": command_options(self._request, row, *self._actors()),
@@ -1257,7 +1269,7 @@ class RemoteViews(QObject):
 
     @Slot(str, result=bool)
     def openAccount(self, view):
-        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories", "ppa_create", "recipe_create", "copy_history", "project_assistant"):
+        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories", "ppa_create", "recipe_create", "copy_history", "project_assistant", "teams"):
             return False
         self._history.clear()
         self._submit(Request("account", self.workspace.account, view, lp_account=self.workspace.account))
@@ -1267,6 +1279,16 @@ class RemoteViews(QObject):
     def repositoryScope(self):
         r = self._request
         return r.repository_scope if self._is_repository_list() and r.github_account and r.github_account.casefold() == r.value.casefold() else ""
+
+    @Slot(result=bool)
+    def openOrganizations(self):
+        if not self.auth or not self.auth.githubAccount or self.commandBusy:
+            return False
+        self._history.clear()
+        account = self.auth.githubAccount
+        self._submit(Request("github_owner", account, "organizations", github_account=account,
+                             lp_account=self.workspace.account))
+        return True
 
     @Slot(result=bool)
     def openMyRepositories(self):

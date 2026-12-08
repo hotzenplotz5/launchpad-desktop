@@ -23,6 +23,26 @@ def owned_projects(account, offset, cancelled):
         ("Projekt", "Titel", "Beschreibung"))
 
 
+def launchpad_teams(account, offset, cancelled):
+    """Visible active team memberships, not guessed project names."""
+    _check(cancelled)
+    lp = public_session()
+    return _page(lp.people[account].super_teams, offset, cancelled,
+                 lambda team: DetailRow((team.name, _text(team.display_name)), project_name=team.name),
+                 "Launchpad · Teams", ("Team", "Name"))
+
+
+def github_organizations(account, offset, cancelled):
+    """Only organizations returned for the authenticated identity/token."""
+    values, has_next = _github_page("/user/orgs", offset, cancelled, token=_github_token(account))
+    rows = []
+    for value in values:
+        _check(cancelled)
+        if value.get("login"):
+            rows.append(DetailRow((value["login"], _text(value.get("description"))), project_name=value["login"]))
+    return DetailPage("GitHub · Organisationen", ("Organisation", "Beschreibung"), tuple(rows), offset, has_next)
+
+
 def personal_repositories(account, offset, cancelled):
     _check(cancelled)
     lp = public_session()
@@ -120,8 +140,12 @@ def _github_page(path, offset, cancelled, extra=None, token=None):
     return values, next_page
 
 
-def github_repositories(owner, offset, cancelled, authenticated=False, include_shared=False):
-    if authenticated:
+def github_repositories(owner, offset, cancelled, authenticated=False, include_shared=False, organization_actor=None):
+    if organization_actor:
+        values, has_next = _github_page("/orgs/" + quote(owner, safe="") + "/repos", offset, cancelled,
+                                       {"type": "all", "sort": "full_name", "direction": "asc"},
+                                       _github_token(organization_actor))
+    elif authenticated:
         token = _github_token(owner)
         values, has_next = _github_page("/user/repos", offset, cancelled,
                                        {"affiliation": "owner,collaborator,organization_member" if include_shared else "owner", "visibility": "all",
@@ -133,7 +157,7 @@ def github_repositories(owner, offset, cancelled, authenticated=False, include_s
     rows = []
     for value in values:
         _check(cancelled)
-        if value["private"] and not authenticated:
+        if value["private"] and not (authenticated or organization_actor):
             continue
         if not (authenticated and include_shared) and value["full_name"].split("/", 1)[0].casefold() != owner.casefold():
             continue
@@ -143,7 +167,7 @@ def github_repositories(owner, offset, cancelled, authenticated=False, include_s
             "Privat" if value["private"] else "Öffentlich",
             "Archiviert" if value["archived"] else "Aktiv", _text(value.get("pushed_at")),
         ), github_name=value["full_name"], github_clone_url="" if value["private"] else value["clone_url"]))
-    scope = ("Freigegebene eigene und gemeinsame" if include_shared else "Freigegebene eigene") if authenticated else "Öffentliche"
+    scope = "Organisation" if organization_actor else (("Freigegebene eigene und gemeinsame" if include_shared else "Freigegebene eigene") if authenticated else "Öffentliche")
     note = ("Nur für den gespeicherten Token freigegebene Repositories; keine privaten Daten im Cache."
             if authenticated else "Nur öffentliche Repositories dieses Eigentümers.")
     return DetailPage(f"{owner} · {scope} GitHub-Repositories",

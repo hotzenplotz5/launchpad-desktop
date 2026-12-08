@@ -27,6 +27,15 @@ def repository(name="test/example", private=False):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_organization_scope_uses_actor_token_and_exact_owner(self):
+        with patch("launchpad_desktop.git_discovery._github_token", return_value="dummy") as token, patch(
+                "launchpad_desktop.git_discovery.urlopen", return_value=Response(
+                    [repository("team/core"), repository("other/core"), repository("team/private", True)])) as network:
+            page = github_repositories("team", 0, Event(), organization_actor="alice")
+        token.assert_called_once_with("alice")
+        self.assertEqual(urlsplit(network.call_args.args[0].full_url).path, "/orgs/team/repos")
+        self.assertEqual([row.github_name for row in page.rows], ["team/core", "team/private"])
+
     def test_owned_projects_are_paged(self):
         person = Mock()
         person.getOwnedProjects.return_value = [SimpleNamespace(name=f"project-{i}", title="Project", summary=None)

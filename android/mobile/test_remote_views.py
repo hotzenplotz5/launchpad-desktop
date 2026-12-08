@@ -11,6 +11,19 @@ from remote_views import Request, read_page, child_requests, filtered_request, e
 
 
 class PublicReadTests(unittest.TestCase):
+    def test_team_and_organization_navigation_uses_exact_owner(self):
+        cancel = Event()
+        team = DetailRow(("team", "Team"), project_name="team")
+        children = child_requests(Request("account", "alice", "teams"), team)
+        self.assertEqual(children["team_repositories"].value, "team")
+        self.assertEqual(children["team_archives"].value, "team")
+        org = child_requests(Request("github_owner", "alice", "organizations"), team)["organization_repositories"]
+        from dataclasses import replace
+        org = replace(org, github_account="alice")
+        with patch("remote_views.github_repositories") as reader:
+            read_page(org, cancel)
+            reader.assert_called_once_with("team", 0, cancel, organization_actor="alice")
+
     def test_owner_is_public_and_explicit(self):
         event = Event()
         with patch("remote_views.github_repositories") as reader:

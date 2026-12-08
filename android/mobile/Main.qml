@@ -242,6 +242,9 @@ ApplicationWindow {
     }
     function actionTitle(action) {
         const labels = {
+            organization_repositories: tr("GitHub repositories", "GitHub-Repositories"),
+            team_repositories: tr("Launchpad repositories", "Launchpad-Repositories"),
+            team_archives: tr("PPAs", "PPAs"), team_recipes: tr("Recipes", "Rezepte"),
             package_refresh: tr("Refresh package", "Paket aktualisieren"),
             inspect_project: tr("Inspect project chain", "Projektkette prüfen"),
             assistant_repository: tr("Create GitHub repository", "GitHub-Repository erstellen"),
@@ -777,13 +780,23 @@ ApplicationWindow {
                     Layout.margins: 16
                     spacing: 12
                     SectionTitle { text: root.tr("Overview", "Übersicht") }
-                    Secondary { text: root.tr("What would you like to do?", "Was möchtest du erledigen?") }
+                    SectionTitle { text: root.tr("Personal workspace", "Meine Projekte") }
+                    Secondary { text: workspace.account !== "" ? "Launchpad · " + workspace.account : root.tr("Choose your account", "Konto auswählen") }
                     ActionButton {
                         objectName: "homePackageUpdates"
                         text: root.tr("Update / set up packages", "Pakete aktualisieren / einrichten")
                         primaryAction: true
                         onClicked: {
                             if (remote.openMyRepositories()) {
+                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                            } else { root.page = 3 }
+                        }
+                    }
+                    ActionButton {
+                        objectName: "homePersonalLaunchpad"
+                        text: root.tr("My Launchpad repositories", "Meine Launchpad-Repositories")
+                        onClicked: {
+                            if (remote.openAccount("personal_repositories")) {
                                 root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
                             } else { root.page = 3 }
                         }
@@ -802,6 +815,25 @@ ApplicationWindow {
                         text: root.tr("Monitor builds / select PPAs", "Builds überwachen / PPAs wählen")
                         onClicked: {
                             if (remote.openAccount("archives")) {
+                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                            } else { root.page = 3 }
+                        }
+                    }
+                    SectionTitle { text: root.tr("Team workspaces", "Teams und Mitgliedschaften") }
+                    ActionButton {
+                        objectName: "homeGithubOrganizations"
+                        text: root.tr("GitHub organizations", "GitHub-Organisationen")
+                        onClicked: {
+                            if (remote.openOrganizations()) {
+                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                            } else { root.page = 3 }
+                        }
+                    }
+                    ActionButton {
+                        objectName: "homeLaunchpadTeams"
+                        text: root.tr("Launchpad teams", "Launchpad-Teams")
+                        onClicked: {
+                            if (remote.openAccount("teams")) {
                                 root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
                             } else { root.page = 3 }
                         }
@@ -1399,6 +1431,7 @@ ApplicationWindow {
                 objectName: "resultCard_" + modelData.index
                 required property var modelData
                 property bool packageDetails: false
+                ListView.onReused: packageDetails = false
                 property bool packageListRow: modelData.packageState !== ""
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16

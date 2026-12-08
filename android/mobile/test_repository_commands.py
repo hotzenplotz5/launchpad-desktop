@@ -62,7 +62,8 @@ class RepositoryCommands(unittest.TestCase):
         review = comparison_from_page(row.github_name, DetailPage("Test", (), (), 0, False, "No mapping"))
         req = Request("github_owner", "alice", "repositories", lp_account="lp")
         view = SimpleNamespace(busy=False, commandBusy=False, _revision=4, _request=req,
-                               _is_repository_list=lambda: True, _command_row=lambda _: row,
+                               _is_repository_list=lambda: True, _is_package_list=lambda: True,
+                               _package_key=lambda r: r.github_name, _command_row=lambda _: row,
                                _package_can_setup=lambda _: True, _package_reviews={row.github_name: review},
                                _history=[], _submit=Mock())
         self.assertFalse(RemoteViews.openPackageSetup(view, 0, 3))

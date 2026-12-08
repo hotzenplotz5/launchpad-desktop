@@ -357,3 +357,19 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual(second.single.reviewed.github, target.github)
         with patch("launchpad_desktop.package_refresh.team_recipe_status", return_value=DetailPage("Unsupported", (), (), 0, False)):
             self.assertEqual(compare_team_recipe("owner", "recipe-three", Event()).state, "unknown")
+
+    def test_team_status_cache_survives_restart_without_mixing_owners_or_recipes(self):
+        from launchpad_desktop.package_refresh import compare_team_recipe, with_cached_team_statuses, team_cache_key
+        target = self.target("build_available")
+        reviewed = DetailPage("Status", (), (RefreshRow(("plugin",), reviewed=target),), 0, False)
+        listing = DetailPage("Team", ("Recipe",), (DetailRow(("one",), recipe_link="recipe-one"),
+                          DetailRow(("two",), recipe_link="recipe-two")), 0, False)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cache.sqlite"
+            with patch("launchpad_desktop.package_refresh.team_recipe_status", return_value=reviewed):
+                result = compare_team_recipe("team", "recipe-one", Event(), Cache(path))
+            cached = with_cached_team_statuses(Cache(path), "team", listing)
+            self.assertEqual(cached.package_statuses, (("recipe-one", "available", result.checked_at, False),))
+            self.assertEqual(with_cached_team_statuses(Cache(path), "other", listing).package_statuses, ())
+            Cache(path).invalidate_package_status("team", team_cache_key("recipe-one"))
+            self.assertEqual(with_cached_team_statuses(Cache(path), "team", listing).package_statuses, ())

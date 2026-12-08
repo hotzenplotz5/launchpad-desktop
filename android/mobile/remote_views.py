@@ -33,7 +33,7 @@ from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
                                                compare_repository, iter_repository_comparisons,
-                                               package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe)
+                                               package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -387,7 +387,7 @@ def read_page(request, cancelled, cache=None):
     if kind == "account":
         if view == "team_packages":
             page = list_public_recipes(value, offset, cancelled)
-            return replace(page, title=value + " · Teampakete")
+            return with_cached_team_statuses(cache, value, replace(page, title=value + " · Teampakete"))
         if view == "memberships":
             return launchpad_teams(value, offset, cancelled, authenticated=True)
         if view == "multi_dashboard":
@@ -966,7 +966,7 @@ class RemoteViews(QObject):
         return review.state if review else cached[0] if cached else "unchecked"
 
     def _cached_package(self, row):
-        if not self._is_repository_list() or not isinstance(self._page, DetailPage):
+        if not self._is_package_list() or not isinstance(self._page, DetailPage):
             return None
         return next(((state, checked, stale) for name, state, checked, stale in self._page.package_statuses
                      if name == self._package_key(row)), None)
@@ -1049,11 +1049,11 @@ class RemoteViews(QObject):
         if row is None or not self._package_key(row):
             return False
         previous = self._package_reviews.get(self._package_key(row))
-        self._package_reviews.pop(self._package_key(row), None)
         if self._is_team_package_list():
             self._start_inline_read(Request("recipe", row.recipe_link, "team_compare_inline",
                                            lp_account=self._request.lp_account, package_owner=self._request.package_owner))
             return True
+        self._package_reviews.pop(self._package_key(row), None)
         target = Request("github", self._package_key(row), "package_compare_inline",
                          lp_account=self._request.lp_account, github_account=self._request.github_account,
                          refresh_repository=source.strip() or (previous.page.repository_link if previous else ""),
@@ -1373,7 +1373,7 @@ class RemoteViews(QObject):
             if job.command == "package_refresh" and self._is_package_list():
                 self._package_reviews.pop(self._package_key(job.row), None)
                 if isinstance(self._page, DetailPage):
-                    self._page = replace(self._page, package_statuses=tuple(item for item in self._page.package_statuses if item[0] != job.row.github_name))
+                    self._page = replace(self._page, package_statuses=tuple(item for item in self._page.package_statuses if item[0] != self._package_key(job.row)))
             elif not self.busy:
                 if success and job.command == "delete_repo" and self._history:
                     self._submit(self._history.pop())

@@ -589,13 +589,43 @@ def team_recipe_status(owner, recipe_link, cancelled, cache=None):
     return refresh_page(owner, (repository, github), cancelled, recipe_link, cache=cache)
 
 
+def team_cache_key(recipe_link):
+    # Disjoint from owner/repository keys in the existing public status cache.
+    return "recipe:" + recipe_link
+
+
+def with_cached_team_statuses(cache, owner, page):
+    if cache is None:
+        return page
+    keys = {team_cache_key(row.recipe_link): row.recipe_link for row in page.rows if row.recipe_link}
+    try:
+        stored = cache.load_package_statuses(owner, keys)
+        statuses = []
+        for key, link in keys.items():
+            value = stored.get(key.casefold())
+            if value and value[0] in COMPARISON_LABELS:
+                state, checked, _ = value
+                statuses.append((link, state, checked, bool(package_status_stale(state, checked))))
+        return replace(page, package_statuses=tuple(statuses))
+    except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+        return replace(page, summary=page.summary + "\nPaketstatus-Cache nicht lesbar: " + type(exc).__name__)
+
+
 def compare_team_recipe(owner, recipe_link, cancelled, cache=None):
     """Use the recipe identity for the list result, never the source GitHub name."""
     page = team_recipe_status(owner, recipe_link, cancelled, cache=cache)
     _check(cancelled)
     result = comparison_from_page(recipe_link, page)
-    return replace(result, state="unknown" if result.state == "unmapped" else result.state,
-                   checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    result = replace(result, state="unknown" if result.state == "unmapped" else result.state,
+                     checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    # team_recipe_status uses the anonymous public API only. No target or text is persisted.
+    if cache is not None and result.state != "unknown":
+        try:
+            cache.save_package_status(owner, team_cache_key(recipe_link), result.state, result.checked_at, "")
+        except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+            result = replace(result, page=replace(page, summary=page.summary +
+                             "\nPaketstatus-Cache nicht gespeichert: " + type(exc).__name__))
+    return result
 
 
 def advance_refresh(account, before, cancelled, cache=None, owner=None):
@@ -613,6 +643,7 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None):
     if cache is not None:
         try:
             cache.invalidate_package_status(owner, before.github)
+            cache.invalidate_package_status(owner, team_cache_key(before.recipe))
         except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
             warnings.append("Paketstatus-Cache nicht aktualisiert: " + type(exc).__name__)
 

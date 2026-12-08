@@ -325,6 +325,11 @@ class MainWindow(QMainWindow):
         self.build_tasks_button.clicked.connect(self.open_build_tasks)
         task_bar.addWidget(self.package_tasks_button)
         task_bar.addWidget(self.build_tasks_button)
+        self.compare_page_button = QPushButton(tr("Sichtbare Repositories vergleichen"))
+        self.compare_page_button.setObjectName("compareRepositoryPage")
+        self.compare_page_button.clicked.connect(self.compare_repository_page)
+        self.compare_page_button.hide()
+        task_bar.addWidget(self.compare_page_button)
         task_bar.addStretch()
         layout.addLayout(task_bar)
 
@@ -774,6 +779,12 @@ class MainWindow(QMainWindow):
     def update_page_buttons(self):
         busy = self.job is not None or self.pending is not None or self.pending_account is not None
         paged = self.detail_query is not None and (self.detail_offset > 0 or self.detail_has_next)
+        batch = self.job is not None and self.job.mode == "repository_compare_batch"
+        if hasattr(self, "compare_page_button"):
+            visible = bool(self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"))
+            self.compare_page_button.setVisible(visible)
+            self.compare_page_button.setText(tr("Vergleich abbrechen") if batch else tr("Sichtbare Repositories vergleichen"))
+            self.compare_page_button.setEnabled(visible and (batch or (not busy and bool(self.detail_rows))))
         self.previous_button.setVisible(paged)
         self.next_button.setVisible(paged)
         self.previous_button.setEnabled(not busy and paged and self.detail_offset > 0)
@@ -2098,6 +2109,28 @@ class MainWindow(QMainWindow):
                 QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             self.enqueue_detail("repository_delete", before)
 
+    @Slot()
+    def compare_repository_page(self):
+        if self.job is not None and self.job.mode == "repository_compare_batch":
+            self.job.cancelled.set()
+            self.status.setText(tr("Vergleich wird abgebrochen …"))
+            return
+        if self.job is not None or self.pending is not None or not self.detail_query:
+            return
+        mode, owner = self.detail_query[:2]
+        if mode not in ("github_repositories", "github_private_repositories"):
+            return
+        selections = []
+        for index, row in enumerate(self.detail_rows):
+            if not row.github_name or self.sources.isRowHidden(index):
+                continue
+            review = self.repo_inline_reviews.get(row.github_name)
+            source = (review.page.repository_link if review and review.page.repository_link else
+                      read_association(self.settings, (self.active_account, owner, row.github_name)))
+            selections.append((source, row.github_name))
+        if selections:
+            self.enqueue_detail("repository_compare_batch", tuple(selections[:PAGE_SIZE]))
+
     def render_inline_package_button(self, index, row):
         from .package_refresh import COMPARISON_LABELS
         review = self.repo_inline_reviews.get(row.github_name)
@@ -3054,11 +3087,17 @@ class MainWindow(QMainWindow):
             return
         if kind == "repository_compared_inline":
             if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+                if self.job is not None and self.job.cancelled.is_set():
+                    return
                 self.repo_inline_reviews[data.github] = data
                 for index, row in enumerate(self.detail_rows):
                     if row.github_name == data.github:
                         self.render_inline_package_button(index, row)
-            self.status.setText(data.page.summary)
+            if self.job is not None and self.job.mode == "repository_compare_batch":
+                self.job.completed_count = getattr(self.job, "completed_count", 0) + 1
+                self.status.setText(f"{self.job.completed_count}/{len(self.job.ppa)} · {data.github} · {data.page.summary}")
+            else:
+                self.status.setText(data.page.summary)
             return
         if kind == "package_refresh_written":
             if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):

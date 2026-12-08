@@ -9,7 +9,7 @@ import sqlite3
 from urllib.parse import quote
 
 from .git_discovery import _github_get, _repo_path
-from .launchpad import Cancelled, DetailPage, DetailRow, RecipeChanged, WriteUnconfirmed, _api_link, public_session, read_public_log
+from .launchpad import PAGE_SIZE, Cancelled, DetailPage, DetailRow, RecipeChanged, WriteUnconfirmed, _api_link, public_session, read_public_log
 from .operations import request_recipe_build
 from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
@@ -438,6 +438,31 @@ def _save_receipt(cache, account, target, outcome):
 def compare_repository(account, selection, cancelled, cache=None):
     page = refresh_page(account, selection, cancelled, cache=cache)
     return comparison_from_page(selection[1], page)
+
+
+def iter_repository_comparisons(selections, cancelled, reader):
+    """Stream one read-only result at a time for an explicitly selected page."""
+    selections = tuple(dict.fromkeys(selections))
+    if len(selections) > PAGE_SIZE:
+        raise ValueError("Repository comparison exceeds one page")
+    for selection in selections:
+        _check(cancelled)
+        github = selection[1]
+        try:
+            result = reader(selection)
+            if result.github != github:
+                raise ValueError("Unexpected repository comparison identity")
+        except Cancelled:
+            raise
+        except Exception as exc:
+            _check(cancelled)
+            status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+            error = "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
+            page = DetailPage(github + " · Paketstatus", HEADERS, (), 0, False,
+                              "Paketvergleich fehlgeschlagen: " + error)
+            result = RepositoryComparison(github, page, "unknown")
+        _check(cancelled)
+        yield result
 
 
 def refresh_page(account, selection, cancelled, recipe_link="", cache=None):

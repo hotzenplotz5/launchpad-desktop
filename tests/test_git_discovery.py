@@ -36,6 +36,16 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(urlsplit(network.call_args.args[0].full_url).path, "/orgs/team/repos")
         self.assertEqual([row.github_name for row in page.rows], ["team/core", "team/private"])
 
+    def test_organization_discovery_falls_back_to_public_memberships(self):
+        from launchpad_desktop.git_discovery import github_organizations
+        with patch("launchpad_desktop.git_discovery._github_token", return_value="dummy"), patch(
+                "launchpad_desktop.git_discovery._github_page",
+                side_effect=[([], False), ([{"login": "team"}], False)]) as reader:
+            page = github_organizations("alice", 0, Event())
+        self.assertEqual(page.rows[0].project_name, "team")
+        self.assertIn("öffentliche", page.summary)
+        self.assertEqual(reader.call_args_list[1].args[0], "/users/alice/orgs")
+
     def test_owned_projects_are_paged(self):
         person = Mock()
         person.getOwnedProjects.return_value = [SimpleNamespace(name=f"project-{i}", title="Project", summary=None)

@@ -76,6 +76,9 @@ def scenario():
         "2026-12-06T00:00:00+00:00")
 
     def read(request, cancelled):
+        if request.view in ("organizations", "memberships"):
+            owner = "example-team" if request.view == "organizations" else "example-lp-team"
+            return DetailPage("Memberships", ("Team",), (DetailRow((owner,), project_name=owner),), 0, False)
         requests.append(request)
         if request.view == "repositories":
             rows = (DetailRow(("example/source", "test"), github_name="example/source"),)
@@ -207,6 +210,7 @@ def scenario():
                 discover.assert_called_once()
                 assert "#34" in item("mobileUpdateFeedback").property("text")
             root.setProperty("page", 0)
+            wait(lambda: any(c["owner"] == "example-team" for c in remote.membershipChoices))
             wait(lambda: item("homePackageUpdates").isVisible())
             assert QMetaObject.invokeMethod(item("homePackageUpdates"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)

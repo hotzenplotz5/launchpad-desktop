@@ -809,10 +809,46 @@ ApplicationWindow {
                               ? "GitHub: " + (workspace.ownerContext.github || "—") + " · Launchpad: " + (workspace.ownerContext.launchpad || "—")
                               : "Launchpad · " + workspace.account
                     }
-                    ActionButton {
-                        text: root.tr("Configure team", "Team konfigurieren")
-                        enabled: workspace.account !== ""
-                        onClicked: ownerEditor.open()
+                    ComboBox {
+                        objectName: "detectedMemberships"
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        model: [{provider: "", owner: "", label: root.tr("Choose detected membership", "Erkannte Mitgliedschaft auswählen")}].concat(remote.membershipChoices)
+                        currentIndex: 0
+                        enabled: remote.membershipChoices.length > 0 && workspace.account !== ""
+                        onActivated: {
+                            const choice = model[currentIndex]
+                            if (choice.owner) remote.selectMembership(choice.provider, choice.owner)
+                            currentIndex = 0
+                        }
+                    }
+                    Secondary {
+                        visible: remote.membershipBusy
+                        text: root.tr("Finding memberships…", "Mitgliedschaften werden ermittelt …")
+                    }
+                    Repeater {
+                        model: remote.membershipStatus
+                        delegate: Secondary {
+                            required property var modelData
+                            visible: !modelData.busy
+                            text: (modelData.provider === "github" ? "GitHub" : "Launchpad") + ": " +
+                                  (modelData.error ? remote.displayError(modelData.error, root.german) :
+                                   modelData.count + (modelData.more ? "+" : "") + root.tr(" visible memberships", " sichtbare Mitgliedschaften")) +
+                                  (modelData.note ? " · " + modelData.note : "")
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ActionButton {
+                            text: root.tr("Refresh teams", "Teams aktualisieren")
+                            enabled: !remote.membershipBusy && (mobileAuth.githubAccount !== "" || mobileAuth.launchpadAccount !== "")
+                            onClicked: remote.refreshMemberships()
+                        }
+                        ActionButton {
+                            text: root.tr("Link providers", "Team verknüpfen")
+                            enabled: workspace.account !== ""
+                            onClicked: ownerEditor.open()
+                        }
                     }
                     ActionButton {
                         objectName: "homePackageUpdates"
@@ -2145,7 +2181,19 @@ ApplicationWindow {
         contentItem: ColumnLayout {
             Secondary { text: root.tr("Enter the actual organization and team names. They need not be identical.", "Tatsächliche GitHub-Organisation und Launchpad-Team eintragen. Die Namen dürfen unterschiedlich sein.") }
             TextField { id: ownerName; Layout.fillWidth: true; placeholderText: root.tr("Workspace name", "Arbeitsbereichsname") }
+            ComboBox {
+                Layout.fillWidth: true
+                textRole: "label"
+                model: [{owner: "", label: root.tr("Detected GitHub organizations", "Erkannte GitHub-Organisationen")}].concat(remote.membershipChoices.filter(item => item.provider === "github"))
+                onActivated: { if (model[currentIndex].owner) ownerGithub.text = model[currentIndex].owner }
+            }
             TextField { id: ownerGithub; Layout.fillWidth: true; placeholderText: root.tr("GitHub organization", "GitHub-Organisation") }
+            ComboBox {
+                Layout.fillWidth: true
+                textRole: "label"
+                model: [{owner: "", label: root.tr("Detected Launchpad teams", "Erkannte Launchpad-Teams")}].concat(remote.membershipChoices.filter(item => item.provider === "launchpad"))
+                onActivated: { if (model[currentIndex].owner) ownerLaunchpad.text = model[currentIndex].owner }
+            }
             TextField { id: ownerLaunchpad; Layout.fillWidth: true; placeholderText: root.tr("Launchpad team", "Launchpad-Team") }
             Secondary { visible: workspace.error !== ""; text: root.tr("Check the team names.", "Teamnamen prüfen."); color: root.dangerColor }
             ActionButton {

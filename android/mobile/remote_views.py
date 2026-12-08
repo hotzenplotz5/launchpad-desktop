@@ -382,6 +382,8 @@ def read_page(request, cancelled, cache=None):
                           (DeleteRow((before.name, before.warning), reviewed=before),), 0, False,
                           "" if before.allowed else "Deletion unavailable / Löschen nicht möglich")
     if kind == "account":
+        if view == "memberships":
+            return launchpad_teams(value, offset, cancelled, authenticated=True)
         if view == "multi_dashboard":
             return multi_dashboard(value, request.archives, offset, cancelled, request.filter_state or "")
         if view == "archives":
@@ -622,6 +624,7 @@ class CommandJob(QThread):
 
 class RemoteViews(QObject):
     changed = Signal()
+    membershipChanged = Signal()
 
     def __init__(self, workspace, reader=read_page, auth=None, cache=None):
         super().__init__()
@@ -644,6 +647,99 @@ class RemoteViews(QObject):
         self._export = None
         self._export_status = self._export_detail = ""
         workspace.changed.connect(self.clear)
+        self._membership_accounts = {"github": "", "launchpad": ""}
+        self._membership_pages = {}
+        self._membership_errors = {}
+        self._membership_jobs = {}
+        self._membership_running = set()
+        if auth is not None:
+            auth.identityChanged.connect(self._sync_memberships)
+        self._sync_memberships()
+
+    @Slot()
+    def _sync_memberships(self):
+        lp, gh = self._actors()
+        for provider, account in (("github", gh), ("launchpad", lp)):
+            if self._membership_accounts[provider] == account:
+                continue
+            self._membership_accounts[provider] = account
+            old = self._membership_jobs.pop(provider, None)
+            if old:
+                old.cancelled.set()
+            self._membership_pages.pop(provider, None)
+            self._membership_errors.pop(provider, None)
+            if account:
+                self._start_membership(provider, account)
+        self.membershipChanged.emit()
+
+    def _start_membership(self, provider, account):
+        request = (Request("github_owner", account, "organizations", github_account=account)
+                   if provider == "github" else Request("account", account, "memberships", lp_account=account))
+        job = ReadJob(request, self.reader, self)
+        job.membership_provider = provider
+        self._membership_jobs[provider] = job
+        self._membership_running.add(job)
+        job.completed.connect(self._membership_received)
+        job.finished.connect(self._membership_finished)
+        job.start()
+
+    @Slot(object, object, str)
+    def _membership_received(self, job, page, error):
+        provider = job.membership_provider
+        if self._membership_jobs.get(provider) is not job or job.cancelled.is_set():
+            return
+        if isinstance(page, DetailPage):
+            self._membership_pages[provider] = page
+        self._membership_errors[provider] = error
+        self.membershipChanged.emit()
+
+    @Slot()
+    def _membership_finished(self):
+        job = self.sender()
+        provider = job.membership_provider
+        if self._membership_jobs.get(provider) is job:
+            self._membership_jobs.pop(provider)
+        self._membership_running.discard(job)
+        job.deleteLater()
+        self.membershipChanged.emit()
+
+    @Slot()
+    def refreshMemberships(self):
+        for provider, account in self._membership_accounts.items():
+            if account and provider not in self._membership_jobs:
+                self._start_membership(provider, account)
+        self.membershipChanged.emit()
+
+    @Property(bool, notify=membershipChanged)
+    def membershipBusy(self):
+        return bool(self._membership_jobs)
+
+    @Property("QVariantList", notify=membershipChanged)
+    def membershipChoices(self):
+        return [{"provider": provider, "owner": row.project_name,
+                 "label": ("GitHub" if provider == "github" else "Launchpad") + " · " + row.project_name}
+                for provider, page in self._membership_pages.items()
+                for row in page.rows if row.project_name]
+
+    @Property("QVariantList", notify=membershipChanged)
+    def membershipStatus(self):
+        return [{"provider": provider, "count": len(self._membership_pages[provider].rows) if provider in self._membership_pages else 0,
+                 "loaded": provider in self._membership_pages, "busy": provider in self._membership_jobs,
+                 "error": self._membership_errors.get(provider, ""),
+                 "note": self._membership_pages[provider].summary if provider in self._membership_pages else "",
+                 "more": self._membership_pages[provider].has_next if provider in self._membership_pages else False}
+                for provider, account in self._membership_accounts.items() if account]
+
+    @Slot(str, str, result=bool)
+    def selectMembership(self, provider, owner):
+        if not any(item["provider"] == provider and item["owner"] == owner for item in self.membershipChoices):
+            return False
+        # Do not silently link independent provider memberships by similar names.
+        context = self.workspace.ownerContext
+        if context.get(provider) == owner:
+            return self.workspace.selectOwnerContext(context["name"], context["github"], context["launchpad"], True)
+        return self.workspace.selectOwnerContext(owner, owner if provider == "github" else "",
+                                                 owner if provider == "launchpad" else "", True)
 
     @Property(bool, notify=changed)
     def commandBusy(self):
@@ -1443,6 +1539,10 @@ class RemoteViews(QObject):
             self._submit(replace(self._request, offset=offset))
 
     def shutdown(self):
+        for job in tuple(self._membership_running):
+            job.cancelled.set()
+        for job in tuple(self._membership_running):
+            job.wait()
         self.clear()
         if self._job:
             self._job.wait()

@@ -23,24 +23,40 @@ def owned_projects(account, offset, cancelled):
         ("Projekt", "Titel", "Beschreibung"))
 
 
-def launchpad_teams(account, offset, cancelled):
-    """Visible active team memberships, not guessed project names."""
+def launchpad_teams(account, offset, cancelled, authenticated=False):
+    """Visible direct/indirect memberships; authenticated data stays in memory."""
     _check(cancelled)
-    lp = public_session()
-    return _page(lp.people[account].super_teams, offset, cancelled,
-                 lambda team: DetailRow((team.name, _text(team.display_name)), project_name=team.name),
-                 "Launchpad · Teams", ("Team", "Name"))
+    def read(lp):
+        return _page(lp.people[account].super_teams, offset, cancelled,
+                     lambda team: DetailRow((team.name, _text(team.display_name)), project_name=team.name),
+                     "Launchpad · Teams", ("Team", "Name"))
+    if authenticated:
+        from .auth import authenticated_session
+        with authenticated_session(account) as lp:
+            return read(lp)
+    return read(public_session())
 
 
 def github_organizations(account, offset, cancelled):
     """Only organizations returned for the authenticated identity/token."""
-    values, has_next = _github_page("/user/orgs", offset, cancelled, token=_github_token(account))
+    note = ""
+    try:
+        values, has_next = _github_page("/user/orgs", offset, cancelled, token=_github_token(account))
+    except HTTPError as exc:
+        if exc.code != 403:
+            raise
+        values, has_next = [], False
+    # Fine-grained tokens can return HTTP 200 with an empty list. Public
+    # memberships are an independent fallback, not proof of no other memberships.
+    if not values and offset == 0:
+        values, has_next = _github_page("/users/" + quote(account, safe="") + "/orgs", offset, cancelled)
+        note = "Nur öffentliche Mitgliedschaften sichtbar; Tokenberechtigungen können weitere verbergen."
     rows = []
     for value in values:
         _check(cancelled)
         if value.get("login"):
             rows.append(DetailRow((value["login"], _text(value.get("description"))), project_name=value["login"]))
-    return DetailPage("GitHub · Organisationen", ("Organisation", "Beschreibung"), tuple(rows), offset, has_next)
+    return DetailPage("GitHub · Organisationen", ("Organisation", "Beschreibung"), tuple(rows), offset, has_next, note)
 
 
 def personal_repositories(account, offset, cancelled):

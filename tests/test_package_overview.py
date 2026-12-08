@@ -1,6 +1,7 @@
 import unittest
 from launchpad_desktop.launchpad import DetailPage, DetailRow
-from launchpad_desktop.package_overview import overview_entries, overview_counts, overview_page_counts
+from launchpad_desktop.package_overview import (overview_entries, overview_counts, overview_page_counts,
+                                                read_recipe_inventory, merge_recipe_preview)
 
 
 class PackageOverviewTests(unittest.TestCase):
@@ -37,3 +38,21 @@ class PackageOverviewTests(unittest.TestCase):
         self.assertEqual(overview_page_counts(page, "recipes"), dict(total=10, package_current=0,
                          available=1, building=0, failed=0, unknown=9, partial=True))
         self.assertEqual(overview_page_counts(page, "recipes", stale=True)["unknown"], 10)
+
+
+    def test_explicit_inventory_follows_pages_and_deduplicates(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.launchpad import PAGE_SIZE
+        a = DetailRow(("a",), recipe_link="a")
+        b = DetailRow(("b",), recipe_link="b")
+        first = DetailPage("Recipes", ("Recipe",), (a,), 0, True)
+        second = DetailPage("Recipes", ("Recipe",), (a, b), PAGE_SIZE, False)
+        with patch("launchpad_desktop.launchpad.list_public_recipes", side_effect=[first, second]) as reader:
+            page = read_recipe_inventory("owner", None, Event())
+            self.assertEqual([call.args[1] for call in reader.call_args_list], [0, PAGE_SIZE])
+        self.assertEqual(page.rows, (a, b))
+        self.assertFalse(page.has_next)
+        self.assertEqual(merge_recipe_preview(page, first).rows, (a, b))
+        with patch("launchpad_desktop.launchpad.list_public_recipes", return_value=first):
+            self.assertTrue(read_recipe_inventory("owner", None, Event(), max_pages=1).has_next)

@@ -1027,3 +1027,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.96: shared overview_page_counts derives counts from the already fetched complete provider page, independently of the four-entry preview, marks additional pages and stale results. No extra reads. Mobile empty-state uses visible DTOs rather than asynchronous ListView count. In-flight single package command only marks its exact row. Existing reviewed command contract unchanged.
+
+
+0.1.97: mobile ListView uses visible row count as model and index-bound DTO presentation, retaining delegate identity for same-length updates; row identity changes reset expanded details. Explicit recipe inventory uses the existing paginated reader and cache enrichment, capped at 20 pages per invocation with a partial marker, no per-recipe remote comparisons. Default preview remains bounded to one page; full inventory requested by user only.

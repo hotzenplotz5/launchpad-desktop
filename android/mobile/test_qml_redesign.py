@@ -265,6 +265,8 @@ def scenario():
             assert root.property("packageFilter") == "all"
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].repository_scope == "shared"
+            scroll = item("mobileScroll")
+            wait(lambda: scroll.property("count") == 2)
             batch = item("compareVisiblePackages")
             wait(lambda: batch is not None and batch.isVisible() and batch.isEnabled())
             assert QMetaObject.invokeMethod(batch, "clicked", Qt.ConnectionType.DirectConnection)
@@ -274,6 +276,9 @@ def scenario():
             assert remote.rows[1]["packageState"] == "checking"
             assert remote.rows[0]["packageReadyDuringBatch"]
             assert not remote.rows[1]["packageReadyDuringBatch"]
+            # The header may exceed one screen; explicitly reveal the first
+            # virtualized result instead of depending on its cacheBuffer.
+            scroll.setProperty("contentY", 0.0)
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Paket einrichten", "Set up package"))
             assert item("inlinePackage_0").isEnabled()
             assert item("packageDetails_0") is not None and item("packageDetails_0").isVisible()
@@ -293,6 +298,8 @@ def scenario():
             assert requests[-1].repository_refs == ("example/source",)
             assert remote.repositoryScope.startswith("project:")
             root.setProperty("remoteSearch", "source")
+            wait(lambda: item("mobileScroll").property("count") == 1)
+            item("mobileScroll").setProperty("contentY", 0.0)
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").isVisible())
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: not remote.busy and remote.rows[0]["packageCanSetup"])
@@ -425,6 +432,7 @@ def scenario():
             wait(lambda: not remote.busy and remote.rows[0]["packageState"] == "available")
             assert requests[-1].value == "own-recipe" and requests[-1].package_owner == "example"
             assert remote.rows[0]["packageCanUpdate"]
+            item("mobileScroll").setProperty("contentY", 0.0)
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Update", "Aktualisieren"))
             wait(lambda: item("packageUpdateStatus_0") is not None and item("packageUpdateStatus_0").isVisible())
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)

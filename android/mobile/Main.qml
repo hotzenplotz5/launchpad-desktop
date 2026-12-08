@@ -593,36 +593,14 @@ ApplicationWindow {
             boundsBehavior: Flickable.DragOverBounds
             flickableDirection: Flickable.VerticalFlick
             ScrollBar.vertical: ScrollBar {}
-            // Keep the delegate identity across status-only notifications.
-            // A new JS-array model resets ListView, including its scroll position.
+            // The model is the number of visible rows, not their data.
+            // Status-only updates therefore keep the same ListView delegates.
             readonly property var visibleRows: root.page === 2 && !remote.isLog
                 ? root.filteredRemoteRows() : []
-            model: ListModel { id: stableRows }
-            function syncRows() {
-                if (!stableRows) return
-                const rows = visibleRows
-                const keys = new Set(rows.map(row => row.revision + ":" + row.index))
-                for (let i = stableRows.count - 1; i >= 0; --i) {
-                    if (!keys.has(stableRows.get(i).rowKey))
-                        stableRows.remove(i)
-                }
-                for (let i = 0; i < rows.length; ++i) {
-                    const key = rows[i].revision + ":" + rows[i].index
-                    const payload = JSON.stringify(rows[i])
-                    let found = i
-                    while (found < stableRows.count && stableRows.get(found).rowKey !== key)
-                        ++found
-                    if (found === stableRows.count)
-                        stableRows.insert(i, {rowKey: key, payload: payload})
-                    else {
-                        if (found !== i) stableRows.move(found, i, 1)
-                        if (stableRows.get(i).payload !== payload)
-                            stableRows.setProperty(i, "payload", payload)
-                    }
-                }
-            }
-            onVisibleRowsChanged: syncRows()
-            Component.onCompleted: syncRows()
+            model: visibleRows.length
+            readonly property var emptyRow: ({index: -1, revision: -1, heading: "", headingIsLabel: false,
+                packageState: "", packageTargets: "", packageDailyPpa: "", packageCheckedAt: "",
+                packageEvidence: "", fields: [], steps: [], actions: [], writeActions: []})
             onVerticalOvershootChanged: {
                 if (dragging && root.page === 2)
                     root.pullArmed = verticalOvershoot < -72
@@ -1086,6 +1064,15 @@ ApplicationWindow {
                             ? (remote.personalSummary.partial ? root.tr("Loaded recipes: ", "Geladene Rezepte: ") : root.tr("Own recipes: ", "Eigene Rezepte: ")) +
                               remote.personalSummary.total + " · " + root.tr("unchecked / stale: ", "ungeprüft / veraltet: ") + remote.personalSummary.unknown
                             : root.tr("Recipe inventory not loaded", "Rezeptbestand noch nicht geladen")
+                    }
+                    ActionButton {
+                        objectName: "homeFullInventory"
+                        visible: remote.personalSummary.loaded && remote.personalSummary.partial
+                        enabled: !remote.personalSummary.busy
+                        text: remote.personalSummary.busy
+                            ? root.tr("Loading inventory…", "Bestand wird geladen …")
+                            : root.tr("Load complete recipe inventory", "Gesamten Rezeptbestand laden")
+                        onClicked: remote.loadPersonalInventory()
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -2025,12 +2012,14 @@ ApplicationWindow {
             }
             delegate: Panel {
                 id: resultCard
-                objectName: "resultCard_" + modelData.index
-                required property string payload
-                readonly property var modelData: JSON.parse(payload)
+                objectName: "resultCard_" + rowData.index
+                required property int index
+                readonly property var rowData: mainScroll.visibleRows[index] || mainScroll.emptyRow
+                readonly property string rowIdentity: rowData.revision + ":" + rowData.index
                 property bool packageDetails: false
+                onRowIdentityChanged: packageDetails = false
                 ListView.onReused: packageDetails = false
-                property bool packageListRow: modelData.packageState !== ""
+                property bool packageListRow: rowData.packageState !== ""
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16
                 padding: packageListRow ? 8 : 14
@@ -2039,7 +2028,7 @@ ApplicationWindow {
                     spacing: 5
                     Label {
                         Layout.fillWidth: true
-                        text: modelData.headingIsLabel ? remote.displayLabel(modelData.heading, root.german) : modelData.heading
+                        text: resultCard.rowData.headingIsLabel ? remote.displayLabel(resultCard.rowData.heading, root.german) : resultCard.rowData.heading
                         color: root.ink
                         font.pixelSize: 16
                         textFormat: Text.PlainText
@@ -2047,21 +2036,21 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                     }
                     RowLayout {
-                        visible: resultCard.modelData.packageState !== ""
+                        visible: resultCard.rowData.packageState !== ""
                         Layout.fillWidth: true
                         ActionButton {
-                            objectName: "inlinePackage_" + resultCard.modelData.index
+                            objectName: "inlinePackage_" + resultCard.rowData.index
                             Layout.fillWidth: true
-                            primaryAction: resultCard.modelData.packageState === "unchecked" || resultCard.modelData.packageCanSetup
-                            updateAvailable: resultCard.modelData.packageState === "available" && !resultCard.modelData.packageCached
+                            primaryAction: resultCard.rowData.packageState === "unchecked" || resultCard.rowData.packageCanSetup
+                            updateAvailable: resultCard.rowData.packageState === "available" && !resultCard.rowData.packageCached
                             text: {
-                                if (resultCard.modelData.packageUpdating) return root.tr("Submitting update…", "Aktualisierung wird beauftragt …")
-                                if (resultCard.modelData.packageState === "checking") return root.tr("Checking…", "Wird geprüft …")
-                                if (resultCard.modelData.packageState === "queued") return root.tr("Waiting", "Wartet")
-                                if (resultCard.modelData.packageCached) return root.tr("Check again", "Erneut prüfen")
-                                if (resultCard.modelData.packageCanSetup) return root.tr("Set up package", "Paket einrichten")
-                                switch (resultCard.modelData.packageState) {
-                                case "available": return resultCard.modelData.packageCanUpdate
+                                if (resultCard.rowData.packageUpdating) return root.tr("Submitting update…", "Aktualisierung wird beauftragt …")
+                                if (resultCard.rowData.packageState === "checking") return root.tr("Checking…", "Wird geprüft …")
+                                if (resultCard.rowData.packageState === "queued") return root.tr("Waiting", "Wartet")
+                                if (resultCard.rowData.packageCached) return root.tr("Check again", "Erneut prüfen")
+                                if (resultCard.rowData.packageCanSetup) return root.tr("Set up package", "Paket einrichten")
+                                switch (resultCard.rowData.packageState) {
+                                case "available": return resultCard.rowData.packageCanUpdate
                                     ? root.tr("Update", "Aktualisieren")
                                     : root.tr("Select updates", "Updates auswählen")
                                 case "building": return root.tr("Build running / queued", "Build läuft / wartet")
@@ -2070,18 +2059,18 @@ ApplicationWindow {
                                 case "import_waiting": return root.tr("Check requested import", "Import erneut prüfen")
                                 case "failed": return root.tr("Build failed", "Build fehlgeschlagen")
                                 case "choose": return root.tr("Check recipe / target", "Rezept / Ziel prüfen")
-                                case "unmapped": return resultCard.modelData.teamPackage ? root.tr("Status unknown", "Status unbekannt") : root.tr("Assign Launchpad", "Launchpad zuordnen")
+                                case "unmapped": return resultCard.rowData.teamPackage ? root.tr("Status unknown", "Status unbekannt") : root.tr("Assign Launchpad", "Launchpad zuordnen")
                                 case "unknown": return root.tr("Status unknown", "Status unbekannt")
                                 default: return root.tr("Compare", "Vergleichen")
                                 }
                             }
-                            enabled: !remote.commandBusy && resultCard.modelData.packageCanCompare &&
-                                     (!remote.busy || (resultCard.modelData.packageReadyDuringBatch &&
-                                      (resultCard.modelData.packageCanSetup ||
-                                       (resultCard.modelData.packageHasTargets &&
-                                        ["choose", "available", "unknown", "package_current", "failed", "building"].includes(resultCard.modelData.packageState)))))
+                            enabled: !remote.commandBusy && resultCard.rowData.packageCanCompare &&
+                                     (!remote.busy || (resultCard.rowData.packageReadyDuringBatch &&
+                                      (resultCard.rowData.packageCanSetup ||
+                                       (resultCard.rowData.packageHasTargets &&
+                                        ["choose", "available", "unknown", "package_current", "failed", "building"].includes(resultCard.rowData.packageState)))))
                             onClicked: {
-                                const row = resultCard.modelData
+                                const row = resultCard.rowData
                                 if (row.packageState === "available" && row.packageCanUpdate) {
                                     const target = remote.commandTarget(row.index, "package_refresh", row.revision)
                                     if (target !== "") {
@@ -2102,79 +2091,79 @@ ApplicationWindow {
                             }
                         }
                         ActionButton {
-                            visible: !resultCard.modelData.packageCached && resultCard.modelData.packageState !== "" && resultCard.modelData.packageState !== "unchecked" &&
-                                     resultCard.modelData.packageState !== "checking" && resultCard.modelData.packageState !== "queued"
+                            visible: !resultCard.rowData.packageCached && resultCard.rowData.packageState !== "" && resultCard.rowData.packageState !== "unchecked" &&
+                                     resultCard.rowData.packageState !== "checking" && resultCard.rowData.packageState !== "queued"
                             Layout.preferredWidth: 100
                             text: root.tr("Compare", "Vergleichen")
-                            enabled: !remote.busy && !remote.commandBusy && resultCard.modelData.packageCanCompare
-                            onClicked: remote.comparePackage(resultCard.modelData.index, resultCard.modelData.revision, "")
+                            enabled: !remote.busy && !remote.commandBusy && resultCard.rowData.packageCanCompare
+                            onClicked: remote.comparePackage(resultCard.rowData.index, resultCard.rowData.revision, "")
                         }
                     }
                     Secondary {
-                        objectName: "packageUpdateStatus_" + resultCard.modelData.index
-                        visible: !resultCard.modelData.packageCached && resultCard.modelData.packageState === "available"
+                        objectName: "packageUpdateStatus_" + resultCard.rowData.index
+                        visible: !resultCard.rowData.packageCached && resultCard.rowData.packageState === "available"
                         text: root.tr("Update available", "Aktualisierung verfügbar")
                         color: root.successColor
                     }
                     Secondary {
-                        visible: resultCard.modelData.packageState === "choose"
+                        visible: resultCard.rowData.packageState === "choose"
                         text: root.tr("Select a recipe or target to complete the comparison.", "Rezept oder Ziel auswählen, um den Vergleich abzuschließen.")
                     }
                     Secondary {
-                        visible: resultCard.modelData.packageCached && !["checking", "queued"].includes(resultCard.modelData.packageState)
-                        text: root.tr("Last known: ", "Zuletzt: ") + ({available: root.tr("Update available", "Aktualisierbar"), package_current: root.tr("Current", "Aktuell"), unmapped: root.tr("No confirmed mapping", "Keine bestätigte Zuordnung"), building: root.tr("Build pending", "Build läuft / wartet"), import_waiting: root.tr("Import pending", "Import ausstehend"), failed: root.tr("Build failed", "Build fehlgeschlagen"), import_current: root.tr("Import current; package unverified", "Import aktuell · Paket nicht bestätigt"), choose: root.tr("Select target", "Ziel auswählen")}[resultCard.modelData.packageState] || root.tr("Unknown", "Unbekannt"))
+                        visible: resultCard.rowData.packageCached && !["checking", "queued"].includes(resultCard.rowData.packageState)
+                        text: root.tr("Last known: ", "Zuletzt: ") + ({available: root.tr("Update available", "Aktualisierbar"), package_current: root.tr("Current", "Aktuell"), unmapped: root.tr("No confirmed mapping", "Keine bestätigte Zuordnung"), building: root.tr("Build pending", "Build läuft / wartet"), import_waiting: root.tr("Import pending", "Import ausstehend"), failed: root.tr("Build failed", "Build fehlgeschlagen"), import_current: root.tr("Import current; package unverified", "Import aktuell · Paket nicht bestätigt"), choose: root.tr("Select target", "Ziel auswählen")}[resultCard.rowData.packageState] || root.tr("Unknown", "Unbekannt"))
                     }
                     Secondary {
-                        visible: resultCard.modelData.packageTargets !== "" || resultCard.modelData.packageDailyPpa !== ""
-                        text: resultCard.modelData.packageTargets || (root.tr("Daily target: ", "Daily-Ziel: ") + resultCard.modelData.packageDailyPpa)
+                        visible: resultCard.rowData.packageTargets !== "" || resultCard.rowData.packageDailyPpa !== ""
+                        text: resultCard.rowData.packageTargets || (root.tr("Daily target: ", "Daily-Ziel: ") + resultCard.rowData.packageDailyPpa)
                     }
                     Secondary {
-                        visible: resultCard.modelData.packageCheckedAt !== ""
-                        text: root.tr("Checked (UTC): ", "Geprüft (UTC): ") + resultCard.modelData.packageCheckedAt.replace("T", " ").replace("+00:00", "") + (resultCard.modelData.packageCached && resultCard.modelData.packageNeedsCheck ? root.tr(" · refresh needed", " · erneut prüfen") : "")
+                        visible: resultCard.rowData.packageCheckedAt !== ""
+                        text: root.tr("Checked (UTC): ", "Geprüft (UTC): ") + resultCard.rowData.packageCheckedAt.replace("T", " ").replace("+00:00", "") + (resultCard.rowData.packageCached && resultCard.rowData.packageNeedsCheck ? root.tr(" · refresh needed", " · erneut prüfen") : "")
                     }
                     ActionButton {
-                        objectName: "packageHistory_" + resultCard.modelData.index
-                        visible: resultCard.packageListRow && resultCard.modelData.actions.includes("recipe_builds")
+                        objectName: "packageHistory_" + resultCard.rowData.index
+                        visible: resultCard.packageListRow && resultCard.rowData.actions.includes("recipe_builds")
                         text: root.tr("Build history", "Build-Historie")
                         enabled: !remote.busy && !remote.commandBusy
-                        onClicked: root.followResult(resultCard.modelData.index, "recipe_builds", resultCard.modelData.revision)
+                        onClicked: root.followResult(resultCard.rowData.index, "recipe_builds", resultCard.rowData.revision)
                     }
                     ActionButton {
-                        objectName: "packageDetails_" + resultCard.modelData.index
+                        objectName: "packageDetails_" + resultCard.rowData.index
                         visible: resultCard.packageListRow
                         text: resultCard.packageDetails ? root.tr("Hide details", "Details ausblenden") : root.tr("Details & actions", "Details & Aktionen")
                         onClicked: resultCard.packageDetails = !resultCard.packageDetails
                     }
                     ActionButton {
-                        visible: !resultCard.modelData.teamPackage && resultCard.packageDetails && (resultCard.modelData.packageCanSetup || (resultCard.modelData.packageState === "unknown" && !resultCard.modelData.packageHasTargets))
+                        visible: !resultCard.rowData.teamPackage && resultCard.packageDetails && (resultCard.rowData.packageCanSetup || (resultCard.rowData.packageState === "unknown" && !resultCard.rowData.packageHasTargets))
                         text: root.tr("Choose existing Launchpad import", "Vorhandenen Launchpad-Import zuordnen")
                         enabled: !remote.busy && !remote.commandBusy
                         onClicked: {
-                            packageMapping.rowIndex = resultCard.modelData.index
-                            packageMapping.revision = resultCard.modelData.revision
+                            packageMapping.rowIndex = resultCard.rowData.index
+                            packageMapping.revision = resultCard.rowData.revision
                             packagePath.text = ""
                             packageMapping.open()
                         }
                     }
                     Secondary {
-                        visible: resultCard.packageDetails && resultCard.modelData.packageEvidence !== ""
-                        text: resultCard.modelData.packageEvidence
+                        visible: resultCard.packageDetails && resultCard.rowData.packageEvidence !== ""
+                        text: resultCard.rowData.packageEvidence
                     }
                     Secondary {
-                        visible: !resultCard.modelData.packageCached && (resultCard.modelData.packageState === "package_current" || resultCard.modelData.packageState === "import_current")
-                        text: resultCard.modelData.packageState === "package_current"
+                        visible: !resultCard.rowData.packageCached && (resultCard.rowData.packageState === "package_current" || resultCard.rowData.packageState === "import_current")
+                        text: resultCard.rowData.packageState === "package_current"
                               ? root.tr("Source commit and binary builds confirmed", "Quellcommit und Binär-Builds im PPA bestätigt")
                               : root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")
                     }
                     Repeater {
-                        model: !resultCard.packageListRow || resultCard.packageDetails ? resultCard.modelData.fields : []
+                        model: !resultCard.packageListRow || resultCard.packageDetails ? resultCard.rowData.fields : []
                         delegate: Label {
                             required property var modelData
                             Layout.fillWidth: true
                             text: remote.displayLabel(modelData.label, root.german) + ": " +
-                                  remote.displayState(resultCard.modelData.headingIsLabel && modelData.label === "Value"
-                                      ? resultCard.modelData.heading : modelData.label,
-                                      remote.displayRowValue(resultCard.modelData.heading, modelData.label, modelData.value, root.german),
+                                  remote.displayState(resultCard.rowData.headingIsLabel && modelData.label === "Value"
+                                      ? resultCard.rowData.heading : modelData.label,
+                                      remote.displayRowValue(resultCard.rowData.heading, modelData.label, modelData.value, root.german),
                                       root.german)
                             color: root.fieldColor(modelData.label, modelData.value)
                             font.pixelSize: 13
@@ -2184,7 +2173,7 @@ ApplicationWindow {
                         }
                     }
                     Repeater {
-                        model: resultCard.modelData.steps
+                        model: resultCard.rowData.steps
                         delegate: Label {
                             required property string modelData
                             Layout.fillWidth: true
@@ -2194,27 +2183,27 @@ ApplicationWindow {
                         }
                     }
                     GridLayout {
-                        objectName: "resultActions_" + resultCard.modelData.index
-                        visible: (!resultCard.packageListRow || resultCard.packageDetails) && (resultCard.modelData.actions.length > 0 || resultCard.modelData.writeActions.length > 0)
+                        objectName: "resultActions_" + resultCard.rowData.index
+                        visible: (!resultCard.packageListRow || resultCard.packageDetails) && (resultCard.rowData.actions.length > 0 || resultCard.rowData.writeActions.length > 0)
                         Layout.fillWidth: true
                         columns: root.width >= 650 ? 3 : 2
                         columnSpacing: 6
                         rowSpacing: 6
                     Repeater {
-                        model: resultCard.modelData.actions
+                        model: resultCard.rowData.actions
                         delegate: ActionButton {
                             required property string modelData
-                            objectName: "readAction_" + modelData + "_" + resultCard.modelData.index
+                            objectName: "readAction_" + modelData + "_" + resultCard.rowData.index
                             Layout.preferredWidth: 1
                             text: root.actionTitle(modelData)
                             primaryAction: modelData === "dashboard" || modelData === "log"
                             enabled: !remote.busy
-                            onClicked: root.followResult(resultCard.modelData.index, modelData,
-                                                         resultCard.modelData.revision)
+                            onClicked: root.followResult(resultCard.rowData.index, modelData,
+                                                         resultCard.rowData.revision)
                         }
                     }
                     Repeater {
-                        model: resultCard.modelData.writeActions
+                        model: resultCard.rowData.writeActions
                         delegate: ActionButton {
                             required property string modelData
                             Layout.fillWidth: true
@@ -2224,15 +2213,15 @@ ApplicationWindow {
                             destructive: ["delete_repo", "remove_source", "cancel_build", "cancel_run", "remove_dependency"].includes(modelData)
                             enabled: !remote.busy && !remote.commandBusy
                             onClicked: {
-                                const target = remote.commandTarget(resultCard.modelData.index, modelData,
-                                                                    resultCard.modelData.revision)
+                                const target = remote.commandTarget(resultCard.rowData.index, modelData,
+                                                                    resultCard.rowData.revision)
                                 if (target !== "") {
-                                    commandDialog.rowIndex = resultCard.modelData.index
-                                    commandDialog.revision = resultCard.modelData.revision
+                                    commandDialog.rowIndex = resultCard.rowData.index
+                                    commandDialog.revision = resultCard.rowData.revision
                                     commandDialog.action = modelData
                                     commandDialog.targetText = target
-                                    commandDialog.initialDescription = modelData === "edit_description" && resultCard.modelData.fields.length
-                                        ? resultCard.modelData.fields[0].value : ""
+                                    commandDialog.initialDescription = modelData === "edit_description" && resultCard.rowData.fields.length
+                                        ? resultCard.rowData.fields[0].value : ""
                                     commandDialog.open()
                                 }
                             }

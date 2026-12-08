@@ -66,6 +66,10 @@ class PackageHome(QWidget):
         self.note = QLabel(tr("Die Übersicht verwendet überprüfte Daten und gekennzeichnete Auszüge."))
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
+        self.full_inventory = QPushButton(tr("Gesamten Rezeptbestand laden"))
+        self.full_inventory.setVisible(False)
+        self.full_inventory.clicked.connect(window.load_full_home_inventory)
+        layout.addWidget(self.full_inventory)
         self.tables = {}
         for kind, title, glyph, action in (
                 ("github", "GitHub-Repositories · Meine Projekte", 7, window.open_personal_package_tasks),
@@ -117,6 +121,7 @@ class PackageHome(QWidget):
             self.groups.clear()
             self.render([])
         self.note.setText(tr("Übersicht wird geladen · letzter verfügbarer Stand bleibt sichtbar."))
+        self.full_inventory.setEnabled(False)
 
     def render(self, groups):
         for group in groups:
@@ -134,7 +139,9 @@ class PackageHome(QWidget):
         loaded = bool(group and (not group.get("error") or entries))
         for key, label in self.values.items():
             label.setText(str(counts[key]) if loaded else "—")
-        self.note.setText(tr("Geladene Rezeptseite · weitere Seiten vorhanden.") if counts.get("partial") else
+        self.full_inventory.setVisible(bool(loaded and counts.get("partial")))
+        self.full_inventory.setEnabled(True)
+        self.note.setText(tr("Geladener Rezeptbestand · weitere Seiten vorhanden.") if counts.get("partial") else
                           tr("Eigener Rezeptbestand · GitHub-Repositories werden nicht doppelt gezählt.") if loaded else
                           tr("Rezeptbestand noch nicht geladen."))
         for kind, (status, table) in self.tables.items():

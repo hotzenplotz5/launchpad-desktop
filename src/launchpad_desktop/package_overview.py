@@ -42,8 +42,48 @@ def overview_page_counts(page, kind, stale=False):
     return dict(overview_counts(entries), partial=bool(page and page.has_next))
 
 
-def read_overview(account, github, team, cache, cancelled, authenticated=False):
-    """No fan-out per repository/recipe: at most one page per selected group."""
+def read_recipe_inventory(account, cache, cancelled, max_pages=20):
+    """Explicit, cancellable metadata inventory; never compare every recipe."""
+    from dataclasses import replace
+    from .launchpad import Cancelled, PAGE_SIZE, list_public_recipes
+    from .package_refresh import with_cached_team_statuses
+    rows = {}
+    first = None
+    page = None
+    for offset in range(0, max_pages * PAGE_SIZE, PAGE_SIZE):
+        if cancelled.is_set():
+            raise Cancelled()
+        page = list_public_recipes(account, offset, cancelled)
+        if first is None:
+            first = page
+        if page.offset != offset:
+            raise ValueError("Unexpected recipe inventory page offset")
+        for row in page.rows:
+            if row.recipe_link:
+                rows[row.recipe_link] = row
+        if not page.has_next:
+            break
+    if first is None or cancelled.is_set():
+        raise Cancelled()
+    return with_cached_team_statuses(cache, account,
+        replace(first, rows=tuple(rows.values()), has_next=page.has_next))
+
+
+def merge_recipe_preview(previous, fresh):
+    """Retain a wider observed inventory only while its first page matches."""
+    from dataclasses import replace
+    if previous is None or len(previous.rows) <= len(fresh.rows) or not fresh.has_next:
+        return fresh
+    keys = tuple(row.recipe_link for row in fresh.rows)
+    if keys != tuple(row.recipe_link for row in previous.rows[:len(keys)]):
+        return fresh
+    statuses = tuple(s for s in previous.package_statuses if s[0] not in keys)
+    return replace(previous, rows=fresh.rows + previous.rows[len(keys):],
+                   package_statuses=fresh.package_statuses + statuses)
+
+
+def read_overview(account, github, team, cache, cancelled, authenticated=False, full_inventory=False):
+    """Normally one page per group; explicit recipe inventory is bounded."""
     from .application import error_summary
     from .git_discovery import github_repositories, launchpad_teams
     from .launchpad import Cancelled, list_public_recipes
@@ -54,7 +94,8 @@ def read_overview(account, github, team, cache, cancelled, authenticated=False):
         requests.append(("github", github, lambda: with_cached_package_statuses(
             cache, account, github_repositories(github, 0, cancelled, recent=True, authenticated=authenticated))))
     if account:
-        requests.append(("recipes", account, lambda: with_cached_team_statuses(
+        requests.append(("recipes", account, lambda: read_recipe_inventory(account, cache, cancelled)
+                         if full_inventory else with_cached_team_statuses(
             cache, account, list_public_recipes(account, 0, cancelled))))
         requests.append(("memberships", account, lambda: launchpad_teams(account, 0, cancelled)))
     if team:

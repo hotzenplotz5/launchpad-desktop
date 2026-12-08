@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.97
+
+- Android: Ergebnislisten verwenden eine stabile numerische Modellgröße und separat gebundene Zeilendaten; kein JSON-/ListModel-Zwischenspeicher.
+- Windows, Linux und Android: expliziten, abbrechbaren Abruf des persönlichen Rezeptbestands über mehrere Seiten ergänzt; keine automatische Paketprüfung. Teilbestände werden weiterhin gekennzeichnet.
+
 ## 0.1.96
 
 - Android: Filter-Leerzustand an die tatsächlichen sichtbaren Daten binden; Regression für bestätigte Aktualisierungsaktion und Zielauswahl.

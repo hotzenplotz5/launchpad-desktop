@@ -403,6 +403,9 @@ def read_page(request, cancelled, cache=None):
             return with_cached_team_statuses(cache, value, replace(page, title=value + " · " + label))
         if view in ("personal_preview", "team_preview"):
             return with_cached_team_statuses(cache, value, list_public_recipes(value, offset, cancelled))
+        if view == "personal_inventory":
+            from launchpad_desktop.package_overview import read_recipe_inventory
+            return read_recipe_inventory(value, cache, cancelled)
         if view == "memberships":
             return launchpad_teams(value, offset, cancelled, authenticated=True)
         if view == "multi_dashboard":
@@ -726,11 +729,11 @@ class RemoteViews(QObject):
         self.membershipChanged.emit()
         self.refreshTeamPreview()
 
-    def _start_membership(self, provider, account):
+    def _start_membership(self, provider, account, full_inventory=False):
         if provider == "github_preview":
             request = Request("github_owner", account, "repositories", repository_scope="recent_own", github_account=account, lp_account=self.workspace.account)
         elif provider == "launchpad_preview":
-            request = Request("account", account, "personal_preview", lp_account=account)
+            request = Request("account", account, "personal_inventory" if full_inventory else "personal_preview", lp_account=account)
         elif provider == "team_preview":
             request = Request("account", account, "team_preview", lp_account=self.workspace.account, package_owner=account)
         elif provider == "github":
@@ -863,13 +866,20 @@ class RemoteViews(QObject):
                            "error": self._membership_errors.get(provider, "")})
         return result
 
+    @Slot()
+    def loadPersonalInventory(self):
+        account = self._membership_accounts["launchpad_preview"]
+        if account and account == self.workspace.account and "launchpad_preview" not in self._membership_jobs:
+            self._start_membership("launchpad_preview", account, full_inventory=True)
+            self.membershipChanged.emit()
+
     @Property("QVariantMap", notify=membershipChanged)
     def personalSummary(self):
         from launchpad_desktop.package_overview import overview_page_counts
         resources = [p for p in self.personalResources if p["provider"] == "launchpad"]
         page = self._membership_pages.get("launchpad_preview") if resources else None
         return dict(overview_page_counts(page, "recipes", stale=any(p["error"] for p in resources)),
-                    loaded=page is not None)
+                    loaded=page is not None, busy="launchpad_preview" in self._membership_jobs)
 
     @Slot(str, result=bool)
     def openPersonalRecipe(self, key):
@@ -1875,7 +1885,9 @@ class RemoteViews(QObject):
                         and request.lp_account == self._actors()[0]):
                     key = (request.lp_account, request.package_owner)
                     if request.lp_account == request.package_owner:
-                        self._membership_pages["launchpad_preview"] = page
+                        from launchpad_desktop.package_overview import merge_recipe_preview
+                        self._membership_pages["launchpad_preview"] = merge_recipe_preview(
+                            self._membership_pages.get("launchpad_preview"), page)
                         self._membership_errors.pop("launchpad_preview", None)
                     else:
                         self._team_previews[key] = page

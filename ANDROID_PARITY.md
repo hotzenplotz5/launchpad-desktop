@@ -126,3 +126,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.96: filter visibility regression addressed; exact own-recipe update-dialog scenario and loaded-page recipe counts, independent of preview length. New CI and actual device/live acceptance pending.
+
+
+0.1.97: mobile stable row presentation revised after host UI test failure; explicit paginated own-recipe inventory on mobile and desktop. New CI, actual scroll and update acceptance pending.

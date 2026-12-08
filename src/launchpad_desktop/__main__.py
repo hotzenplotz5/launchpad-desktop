@@ -782,6 +782,14 @@ class MainWindow(QMainWindow):
         self.enqueue_detail("home_preview", scope[1:])
 
     @Slot()
+    def load_full_home_inventory(self):
+        if self.view_mode != "home" or not self.active_account or self.write_in_progress():
+            return
+        scope = self.home_preview_scope()
+        self.home_panel.begin(scope)
+        self.enqueue_detail("home_preview", scope[1:], source_name="full_inventory")
+
+    @Slot()
     def open_home_recipes(self):
         if self.write_in_progress():
             return

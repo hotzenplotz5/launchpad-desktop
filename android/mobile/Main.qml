@@ -748,13 +748,31 @@ ApplicationWindow {
                     Layout.margins: 16
                     spacing: 12
                     SectionTitle { text: root.tr("Overview", "Übersicht") }
-                    Secondary { text: root.tr("Your projects and build activity", "Deine Projekte und Build-Aktivität") }
+                    Secondary { text: root.tr("What would you like to do?", "Was möchtest du erledigen?") }
                     ActionButton {
                         objectName: "homePackageUpdates"
-                        text: root.tr("Update packages", "Pakete aktualisieren")
+                        text: root.tr("Update / set up packages", "Pakete aktualisieren / einrichten")
                         primaryAction: true
                         onClicked: {
                             if (remote.openMyRepositories()) {
+                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                            } else { root.page = 3 }
+                        }
+                    }
+                    ActionButton {
+                        objectName: "homeProjectAssistant"
+                        text: root.tr("New project", "Projekt neu")
+                        onClicked: {
+                            if (remote.openAccount("project_assistant")) {
+                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                            } else { root.page = 3 }
+                        }
+                    }
+                    ActionButton {
+                        objectName: "homeBuildTasks"
+                        text: root.tr("Monitor builds / select PPAs", "Builds überwachen / PPAs wählen")
+                        onClicked: {
+                            if (remote.openAccount("archives")) {
                                 root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
                             } else { root.page = 3 }
                         }
@@ -1322,9 +1340,10 @@ ApplicationWindow {
                         ActionButton {
                             objectName: "inlinePackage_" + resultCard.modelData.index
                             Layout.fillWidth: true
-                            primaryAction: resultCard.modelData.packageState === "unchecked"
+                            primaryAction: resultCard.modelData.packageState === "unchecked" || resultCard.modelData.packageCanSetup
                             updateAvailable: resultCard.modelData.packageState === "available"
                             text: {
+                                if (resultCard.modelData.packageCanSetup) return root.tr("Set up package", "Paket einrichten")
                                 switch (resultCard.modelData.packageState) {
                                 case "available": return root.tr("Update", "Aktualisieren")
                                 case "building": return root.tr("Build running / queued", "Build läuft / wartet")
@@ -1353,11 +1372,8 @@ ApplicationWindow {
                                     }
                                 } else if (row.packageHasTargets && (row.packageState === "choose" || row.packageState === "available" || row.packageState === "unknown" || row.packageState === "package_current")) {
                                     if (remote.openPackageTargets(row.index, row.revision)) { root.remoteSearch = ""; root.resetScroll() }
-                                } else if (row.packageState === "unmapped") {
-                                    packageMapping.rowIndex = row.index
-                                    packageMapping.revision = row.revision
-                                    packagePath.text = ""
-                                    packageMapping.open()
+                                } else if (row.packageCanSetup) {
+                                    if (remote.openPackageSetup(row.index, row.revision)) { root.remoteSearch = ""; root.resetScroll() }
                                 } else {
                                     remote.comparePackage(row.index, row.revision, "")
                                 }
@@ -1369,6 +1385,17 @@ ApplicationWindow {
                             text: root.tr("Compare", "Vergleichen")
                             enabled: !remote.busy && !remote.commandBusy && resultCard.modelData.packageCanCompare
                             onClicked: remote.comparePackage(resultCard.modelData.index, resultCard.modelData.revision, "")
+                        }
+                    }
+                    ActionButton {
+                        visible: resultCard.modelData.packageCanSetup
+                        text: root.tr("Choose existing Launchpad import", "Vorhandenen Launchpad-Import zuordnen")
+                        enabled: !remote.busy && !remote.commandBusy
+                        onClicked: {
+                            packageMapping.rowIndex = resultCard.modelData.index
+                            packageMapping.revision = resultCard.modelData.revision
+                            packagePath.text = ""
+                            packageMapping.open()
                         }
                     }
                     Secondary {
@@ -1878,6 +1905,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: commandDialog.action === "copy_batch"
                     ? (commandDialog.formValues.packages || []).length + " · " + root.tr("Submit copy orders", "Kopieraufträge senden")
+                    : commandDialog.action === "inspect_project" ? root.tr("Check configuration", "Konfiguration prüfen")
                     : root.tr("Confirm command", "Auftrag bestätigen")
                 enabled: !remote.commandBusy
                          && (commandDialog.action !== "copy_batch" ||

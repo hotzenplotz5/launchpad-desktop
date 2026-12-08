@@ -18,7 +18,8 @@ def overview_entries(page, kind, limit=4):
         state, checked, stale = statuses.get(key, ("unchecked", "", False))
         result.append(dict(key=key, name=row.cells[0], state=state,
                            category=package_list_category(state), checked=checked, stale=bool(stale),
-                           ppa=row.cells[1] if kind != "github" and len(row.cells) > 1 else ""))
+                           ppa=row.cells[1] if kind != "github" and len(row.cells) > 1 else "",
+                           private=kind == "github" and len(row.cells) > 4 and row.cells[4] == "Privat"))
         if len(result) >= limit:
             break
     return result
@@ -33,7 +34,7 @@ def overview_counts(entries):
     return result
 
 
-def read_overview(account, github, team, cache, cancelled):
+def read_overview(account, github, team, cache, cancelled, authenticated=False):
     """No fan-out per repository/recipe: at most one page per selected group."""
     from .application import error_summary
     from .git_discovery import github_repositories, launchpad_teams
@@ -43,7 +44,7 @@ def read_overview(account, github, team, cache, cancelled):
     requests = []
     if github:
         requests.append(("github", github, lambda: with_cached_package_statuses(
-            cache, account, github_repositories(github, 0, cancelled, recent=True))))
+            cache, account, github_repositories(github, 0, cancelled, recent=True, authenticated=authenticated))))
     if account:
         requests.append(("recipes", account, lambda: with_cached_team_statuses(
             cache, account, list_public_recipes(account, 0, cancelled))))
@@ -59,9 +60,11 @@ def read_overview(account, github, team, cache, cancelled):
             entries = ([dict(key=row.project_name, name=row.project_name) for row in page.rows if row.project_name]
                        if kind == "memberships" else overview_entries(page, kind))
             more = page.has_next or len(page.rows) > len(entries)
-            result.append(dict(kind=kind, owner=owner, entries=entries, more=more, error=""))
+            result.append(dict(kind=kind, owner=owner, entries=entries, more=more, error="",
+                               authenticated=kind == "github" and authenticated))
         except Cancelled:
             raise
         except Exception as exc:
-            result.append(dict(kind=kind, owner=owner, entries=[], more=False, error=error_summary(exc)))
+            result.append(dict(kind=kind, owner=owner, entries=[], more=False, error=error_summary(exc),
+                               authenticated=kind == "github" and authenticated))
     return result

@@ -114,3 +114,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.92: mobile team recipe rows and verified package state entry; desktop exact compare and both platforms update shortcut. Test version synchronized. Full visual/device and live Launchpad acceptance pending.
+
+
+0.1.93: native dashboards expose private own repositories where authorized; explicit team preview loading/retry and readable stale labels. Added authenticated preview regression and private status presentation test. Device acceptance remains NOT_VERIFIED.

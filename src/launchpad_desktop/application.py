@@ -92,7 +92,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     try:
         if mode == "home_preview":
             from .package_overview import read_overview
-            data = read_overview(account, *target, cache, cancelled)
+            github, team, authenticated = target
+            data = read_overview(account, github, team, cache, cancelled, authenticated=authenticated)
             if not cancelled.is_set():
                 publish("home_preview", data)
             return

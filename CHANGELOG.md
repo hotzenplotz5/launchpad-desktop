@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.93
+
+- Persönliche GitHub-Startvorschau umfasst bestätigten eigenen öffentlichen und privaten Zugriff (keine fremden freigegebenen Repositories); private Namen nur im Arbeitsspeicher, keine Änderung des öffentlichen Paketstatus-Caches.
+- Team-Auszüge können direkt geladen oder erneut versucht werden. Netzwerkfehler und veraltete Beobachtungen sichtbar.
+- 0.1.92 Windows/Linux 358 Tests, Android Host 7+130 Tests und beide APKs erfolgreich. Optische Geräteabnahme bleibt offen.
+
 ## 0.1.92
 
 - Mobile: echte Team-Rezeptzeilen im Dashboard, nach Auswahl/Öffnen des Teams wiederverwendet; ein begrenzter Auszug für den konfigurierten Arbeitsbereich. Direkter Einstieg in Paketstatus und Builds.

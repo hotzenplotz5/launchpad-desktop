@@ -347,8 +347,11 @@ def read_page(request, cancelled, cache=None):
             page = github_repositories(value, 0, cancelled, authenticated=bool(request.github_account),
                                        exact_name=request.repository_refs[0])
             return with_cached_package_statuses(cache, request.lp_account, page)
-        if request.repository_scope == "recent_public":
-            return with_cached_package_statuses(cache, request.lp_account, github_repositories(value, offset, cancelled, recent=True))
+        if request.repository_scope in ("recent_public", "recent_own"):
+            verified = request.repository_scope == "recent_own" and bool(request.github_account) and request.github_account.casefold() == value.casefold()
+            if request.repository_scope == "recent_own" and not verified:
+                raise ValueError("Personal repository preview requires matching GitHub identity")
+            return with_cached_package_statuses(cache, request.lp_account, github_repositories(value, offset, cancelled, recent=True, authenticated=verified))
         if request.repository_scope == "public":
             return with_cached_package_statuses(cache, request.lp_account, github_repositories(value, offset, cancelled))
         if request.repository_scope == "organization":
@@ -724,7 +727,7 @@ class RemoteViews(QObject):
 
     def _start_membership(self, provider, account):
         if provider == "github_preview":
-            request = Request("github_owner", account, "repositories", repository_scope="recent_public", lp_account=self.workspace.account)
+            request = Request("github_owner", account, "repositories", repository_scope="recent_own", github_account=account, lp_account=self.workspace.account)
         elif provider == "launchpad_preview":
             request = Request("account", account, "personal_preview", lp_account=account)
         elif provider == "team_preview":
@@ -757,7 +760,7 @@ class RemoteViews(QObject):
         if isinstance(page, DetailPage):
             self._membership_pages[provider] = page
         self._membership_errors[provider] = error
-        if provider == "github_preview":
+        if provider == "github_preview" and isinstance(page, DetailPage):
             self._preview_account = job.request.lp_account
         self.membershipChanged.emit()
 
@@ -797,10 +800,33 @@ class RemoteViews(QObject):
         actor = self.workspace.account
         if not actor or actor != self._actors()[0]:
             return []
-        return [{"owner": owner, "entries": overview_entries(page, "team"),
-                 "more": page.has_next or len(page.rows) > 4,
-                 "error": self._team_preview_errors.get((account, owner), "")}
-                for (account, owner), page in self._team_previews.items() if account == actor]
+        keys = set(self._team_previews) | set(self._team_preview_errors)
+        job = self._membership_jobs.get("team_preview")
+        if job is not None:
+            keys.add((job.request.lp_account, job.request.value))
+        result = []
+        for account, owner in sorted(keys):
+            if account != actor:
+                continue
+            page = self._team_previews.get((account, owner))
+            error = self._team_preview_errors.get((account, owner), "")
+            entries = overview_entries(page, "team")
+            if error:
+                entries = [dict(entry, stale=True) for entry in entries]
+            result.append(dict(owner=owner, entries=entries, loaded=page is not None,
+                               busy=bool(job and job.request.value == owner),
+                               more=bool(page and (page.has_next or len(page.rows) > 4)), error=error))
+        return result
+
+    @Slot(str)
+    def loadTeamPreview(self, owner):
+        actor = self.workspace.account
+        observed = any(c["provider"] == "launchpad" and c["owner"] == owner for c in self.membershipChoices)
+        if (actor and actor == self._actors()[0] and owner and
+                (observed or owner == self.workspace.ownerContext["launchpad"]) and
+                "team_preview" not in self._membership_jobs):
+            self._start_membership("team_preview", owner)
+            self.membershipChanged.emit()
 
     @Slot()
     def refreshPersonalResources(self):

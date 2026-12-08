@@ -266,7 +266,7 @@ ApplicationWindow {
         }
     }
     function teamPreview(owner) {
-        return remote.teamResources.find(p => p.owner === owner) || {entries: [], more: false, error: ""}
+        return remote.teamResources.find(p => p.owner === owner) || {entries: [], more: false, error: "", loaded: false, busy: false}
     }
     function teamChoices() {
         let teams = remote.membershipChoices.filter(item => item.provider === "launchpad")
@@ -1080,7 +1080,7 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             font.weight: Font.DemiBold
                                             color: root.ink
-                                            text: personalPreview.modelData.provider === "github" ? root.tr("Public GitHub preview", "Öffentlicher GitHub-Auszug") : root.tr("Launchpad recipes", "Launchpad-Rezepte")
+                                            text: personalPreview.modelData.provider === "github" ? root.tr("My GitHub repositories", "Meine GitHub-Repositories") : root.tr("Launchpad recipes", "Launchpad-Rezepte")
                                             elide: Text.ElideRight
                                         }
                                         ToolButton {
@@ -1125,7 +1125,7 @@ ApplicationWindow {
                                                         wrapMode: Text.WrapAnywhere
                                                         textFormat: Text.PlainText
                                                     }
-                                                    Secondary { text: entryButton.modelData.ppa || (personalPreview.modelData.provider === "github" ? "GitHub" : "Launchpad") }
+                                                    Secondary { text: entryButton.modelData.ppa || (personalPreview.modelData.provider === "github" ? (entryButton.modelData.private ? root.tr("GitHub · private", "GitHub · privat") : "GitHub") : "Launchpad") }
                                                 }
                                                 ColumnLayout {
                                                     Layout.preferredWidth: 112
@@ -1139,7 +1139,7 @@ ApplicationWindow {
                                                             id: stateLabel
                                                             anchors.fill: parent
                                                             anchors.margins: 4
-                                                            text: root.statusText(entryButton.modelData.state) + (entryButton.modelData.stale ? " · *" : "")
+                                                            text: root.statusText(entryButton.modelData.state) + (entryButton.modelData.stale ? root.tr(" · stale", " · veraltet") : "")
                                                             color: root.statusColor(entryButton.modelData.stale ? "unknown" : entryButton.modelData.state)
                                                             font.pixelSize: 11
                                                             font.weight: Font.DemiBold
@@ -1196,6 +1196,21 @@ ApplicationWindow {
                                             onClicked: root.openTeamArea(teamCard.modelData.owner, "team_packages", false)
                                         }
                                     }
+                                    Secondary {
+                                        visible: root.teamPreview(teamCard.modelData.owner).busy
+                                        text: root.tr("Loading recipes…", "Rezepte werden geladen…")
+                                    }
+                                    Secondary {
+                                        visible: !!root.teamPreview(teamCard.modelData.owner).error
+                                        color: root.dangerColor
+                                        text: remote.displayError(root.teamPreview(teamCard.modelData.owner).error, root.german)
+                                    }
+                                    ActionButton {
+                                        visible: !root.teamPreview(teamCard.modelData.owner).loaded || !!root.teamPreview(teamCard.modelData.owner).error
+                                        enabled: !remote.teamResources.some(p => p.busy)
+                                        text: root.tr("Load preview", "Paketauszug laden")
+                                        onClicked: remote.loadTeamPreview(teamCard.modelData.owner)
+                                    }
                                     Repeater {
                                         model: root.teamPreview(teamCard.modelData.owner).entries
                                         delegate: Button {
@@ -1221,7 +1236,7 @@ ApplicationWindow {
                                                     Secondary { visible: !!teamEntry.modelData.ppa; text: teamEntry.modelData.ppa }
                                                 }
                                                 Label {
-                                                    text: root.statusText(teamEntry.modelData.state) + (teamEntry.modelData.stale ? " · *" : "")
+                                                    text: root.statusText(teamEntry.modelData.state) + (teamEntry.modelData.stale ? root.tr(" · stale", " · veraltet") : "")
                                                     color: root.statusColor(teamEntry.modelData.stale ? "unknown" : teamEntry.modelData.state)
                                                     font.pixelSize: 11
                                                     wrapMode: Text.Wrap

@@ -118,6 +118,21 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIsNone(network.call_args.args[0].get_header("Authorization"))
         self.assertEqual(page.rows[0].github_name, "test/example")
 
+    def test_recent_authenticated_preview_includes_private_own_not_shared(self):
+        with patch("launchpad_desktop.git_discovery._github_token", return_value="dummy"), patch(
+                "launchpad_desktop.git_discovery.urlopen", return_value=Response(
+                    [repository("test/private", True), repository("other/shared", True), repository("test/public")])) as network:
+            page = github_repositories("test", 0, Event(), authenticated=True, recent=True)
+        network.assert_called_once()
+        request = network.call_args.args[0]
+        self.assertEqual(urlsplit(request.full_url).path, "/user/repos")
+        params = parse_qs(urlsplit(request.full_url).query)
+        self.assertEqual(params["affiliation"], ["owner"])
+        self.assertEqual(params["sort"], ["pushed"])
+        self.assertEqual(params["direction"], ["desc"])
+        self.assertEqual([r.github_name for r in page.rows], ["test/private", "test/public"])
+        self.assertFalse(page.rows[0].github_clone_url)
+
     def test_exact_repository_bypasses_pagination_and_keeps_owner(self):
         with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response(repository("test/vdr-suite"))) as network:
             page = github_repositories("test", 0, Event(), exact_name="vdr-suite")

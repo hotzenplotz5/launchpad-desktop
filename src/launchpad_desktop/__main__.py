@@ -752,6 +752,7 @@ class MainWindow(QMainWindow):
         self.navigation.setCurrentRow(-1)
         self.navigation.blockSignals(blocked)
         self.content_stack.setCurrentWidget(self.home_panel)
+        self.home_identity_changed()
         if not self.active_account:
             self.home_panel.begin(None)
             self.home_panel.note.setText(tr("Konten in den Einstellungen verbinden."))
@@ -760,14 +761,25 @@ class MainWindow(QMainWindow):
         if self.job is None and self.pending is None and self.pending_account is None:
             self.load_home_preview()
 
-    def load_home_preview(self):
-        self.home_pending = False
+    def home_preview_scope(self):
         context = load_owner_workspace(self.settings, self.active_account)
         actor = self.github_connection.owner()
         github = actor or self.github_owner.text().strip()
-        team = context.launchpad
-        self.home_panel.begin((self.active_account, github, team))
-        self.enqueue_detail("home_preview", (github, team))
+        verified = bool(actor and self.github_connection.state.state == "connected")
+        return (self.active_account, github, context.launchpad, verified)
+
+    def home_identity_changed(self):
+        scope = self.home_preview_scope() if self.active_account else None
+        if scope != self.home_panel.scope:
+            self.home_panel.begin(scope)
+            if self.view_mode == "home" and self.active_account:
+                self.home_pending = True
+
+    def load_home_preview(self):
+        self.home_pending = False
+        scope = self.home_preview_scope()
+        self.home_panel.begin(scope)
+        self.enqueue_detail("home_preview", scope[1:])
 
     @Slot()
     def open_home_recipes(self):
@@ -999,6 +1011,7 @@ class MainWindow(QMainWindow):
         if account != self.active_account:
             self.project_profiles.set_account(account)
         self.active_account = account
+        self.home_identity_changed()
         self.show_owner_context()
         self.clear_details()
         self.set_view("sources")
@@ -3241,6 +3254,7 @@ class MainWindow(QMainWindow):
             if (self.job is not None and self.job.mode == "github_connection_status"
                     and self.job.generation == generation and not self.job.cancelled.is_set()):
                 self.github_connection.receive(data)
+                self.home_identity_changed()
                 self.updates.connection_changed()
             return
         if kind == "update_notes":
@@ -3448,6 +3462,7 @@ class MainWindow(QMainWindow):
             else:
                 self.github_connection.disconnected()
                 self.status.setText("GitHub lokal abgemeldet.")
+            self.home_identity_changed()
             self.updates.connection_changed()
             return
         if kind == "recipe_options":
@@ -3623,7 +3638,8 @@ class MainWindow(QMainWindow):
             self.status.setText("Build-Log geladen.")
             return
         if kind == "home_preview":
-            if self.view_mode == "home":
+            if (self.view_mode == "home" and self.job is not None
+                    and self.home_preview_scope() == (self.job.account, *self.job.ppa)):
                 self.home_panel.render(data)
                 self.status.setText(tr("Übersicht geladen"))
             return

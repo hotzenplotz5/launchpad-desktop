@@ -68,7 +68,7 @@ class PackageHome(QWidget):
         layout.addWidget(self.note)
         self.tables = {}
         for kind, title, glyph, action in (
-                ("github", "GitHub-Repositories · Öffentlicher Auszug", 7, window.open_personal_package_tasks),
+                ("github", "GitHub-Repositories · Meine Projekte", 7, window.open_personal_package_tasks),
                 ("recipes", "Launchpad-Rezepte · Meine Pakete", 2, window.open_home_recipes),
                 ("team", "Teampakete", 1, window.open_team_package_tasks)):
             card = QFrame()
@@ -140,6 +140,8 @@ class PackageHome(QWidget):
                 text = tr("Kein Arbeitsbereich geladen")
             if group.get("error"):
                 text += " · " + tr("Abruf fehlgeschlagen: ") + group["error"]
+            if group and kind == "github":
+                text += " · " + tr("Eigene freigegebene Repositories" if group.get("authenticated") else "Nur öffentliche Repositories")
             status.setText(text)
             table.setRowCount(len(rows))
             for i, entry in enumerate(rows):
@@ -147,7 +149,8 @@ class PackageHome(QWidget):
                 label = tr(COMPARISON_LABELS.get(state, ("", "Ungeprüft"))[1])
                 if entry["stale"]:
                     label += " · " + tr("veraltet")
-                for col, value in enumerate((entry["name"], entry["ppa"] or "—", entry["checked"] or "—", label)):
+                name = entry["name"] + (" · " + tr("Privat") if entry.get("private") else "")
+                for col, value in enumerate((name, entry["ppa"] or "—", entry["checked"] or "—", label)):
                     item = QTableWidgetItem(value)
                     if col == 3 and not entry["stale"]:
                         color = {"available":"#b66a14", "package_current":"#18834b", "failed":"#c63741", "building":"#b66a14"}.get(state)

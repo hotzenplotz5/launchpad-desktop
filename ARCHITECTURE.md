@@ -1015,3 +1015,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.92: Mobile dashboard retains bounded team recipe pages only in memory keyed by authenticated actor and explicit team owner; selected team preview uses one existing recipe collection read. Preview action validates the observed recipe identity. Existing inline comparison observations update matching preview rows; no preview data authorizes a write. Both native clients expose an update entry into existing reviewed-target flows.
+
+
+0.1.93: verified personal GitHub preview reuses authenticated /user/repos with owner affiliation, sort=pushed; public desktop access remains possible when no verified identity exists. Private preview rows never enter the public comparison cache. Desktop scope includes authentication and owner identity; mobile preview cleared on identity changes. Team preview request is explicit and bounded to one page; failure retains prior stale observations and is visible even without a previous page.

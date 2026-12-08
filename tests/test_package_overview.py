@@ -20,3 +20,10 @@ class PackageOverviewTests(unittest.TestCase):
         page = DetailPage("Test", ("Recipe", "PPA"), (DetailRow(("plugin", "stable"), recipe_link="recipe-id"),), 0, False)
         entry = overview_entries(page, "recipes")[0]
         self.assertEqual((entry["key"], entry["ppa"], entry["state"]), ("recipe-id", "stable", "unchecked"))
+
+
+    def test_private_marker_does_not_infer_package_status(self):
+        row = DetailRow(("own/private", "", "main", "Eigenständig", "Privat"), github_name="own/private")
+        entry = overview_entries(DetailPage("Test", (), (row,), 0, False), "github")[0]
+        self.assertTrue(entry["private"])
+        self.assertEqual(entry["state"], "unchecked")

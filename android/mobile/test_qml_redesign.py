@@ -79,8 +79,11 @@ def scenario():
         if request.view in ("organizations", "memberships"):
             owner = "example-team" if request.view == "organizations" else "example-lp-team"
             return DetailPage("Memberships", ("Team",), (DetailRow((owner,), project_name=owner),), 0, False)
-        if request.repository_scope == "recent_public":
-            return DetailPage("Recent", ("Repository",), (DetailRow(("example/vdr-suite",), github_name="example/vdr-suite"),), 0, False)
+        if request.repository_scope == "recent_own":
+            assert request.github_account == request.value == "example"
+            return DetailPage("Recent", ("Repository",), (
+                DetailRow(("example/vdr-suite", "", "main", "Eigenständig", "Öffentlich"), github_name="example/vdr-suite"),
+                DetailRow(("example/private", "", "main", "Eigenständig", "Privat"), github_name="example/private")), 0, False)
         if request.view == "personal_preview":
             return DetailPage("Own recipes", ("Recipe",), (DetailRow(("suite-package",), recipe_link="own-recipe"),), 0, False)
         requests.append(request)
@@ -232,7 +235,8 @@ def scenario():
                 assert "#34" in item("mobileUpdateFeedback").property("text")
             root.setProperty("page", 0)
             wait(lambda: any(c["owner"] == "example-team" for c in remote.membershipChoices))
-            wait(lambda: any(p["provider"] == "github" and p["names"] == ["example/vdr-suite"] for p in remote.personalResources))
+            wait(lambda: any(p["provider"] == "github" and p["names"] == ["example/vdr-suite", "example/private"] for p in remote.personalResources))
+            assert any(e["private"] for p in remote.personalResources if p["provider"] == "github" for e in p["entries"])
             wait(lambda: item("personalOwnerContext").isVisible())
             assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)

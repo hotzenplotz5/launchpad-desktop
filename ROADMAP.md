@@ -1705,3 +1705,8 @@ Maintainer-Entscheidung: Desktop Bild 1, Android Smartphone/Tablet Bild 2. Nativ
 ### 0.1.92 – Direkte Arbeitsabläufe und Teamauszug
 
 0.1.91 Android Host 147720205915 PASS; Team-Rezeptvorschau aus beobachteten öffentlichen Rezeptseiten, isoliert nach Launchpad-Akteur und Team; kein vollständiger Team-Scan. Vorhandene Prüfergebnisse werden im Vorschauausschnitt wiederverwendet. Direkte persönliche Aktualisierungsroute bleibt eine Auswahl mit bestehenden Bestätigungen. Desktop-Einzelprüfung öffnet exaktes Repository und startet vorhandenen Vergleich. Vollständiger optischer Vergleich und Geräte-/Live-Abnahme bleiben offen.
+
+
+### 0.1.93 – Eigene private Repositories und Teamvorschau
+
+0.1.92 Windows 48135577817 / Job 147723034541: 358 Tests und Upgrade 0.1.91 → 0.1.92 PASS; Linux 48135577812 / Job 147723034201: 358 Tests und Credential Store PASS; Android 48135577759 Host 147723236328: 7+130 Tests PASS, beide ABI-Jobs erfolgreich, Emulator bei Prüfung laufend. Persönliche Dashboard-Vorschau nutzt verifizierte GitHub-Identität und genau eine nach Push sortierte eigene Seite, private Daten nur im Arbeitsspeicher. Expliziter Team-Auszug mit Fehler-/Wiederholungsweg. Geräteabnahme, vollständige Bestandssicht und optischer Mockup-Abgleich offen.

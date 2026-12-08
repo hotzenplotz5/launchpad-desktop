@@ -187,7 +187,7 @@ def github_repositories(owner, offset, cancelled, authenticated=False, include_s
         token = _github_token(owner)
         values, has_next = _github_page("/user/repos", offset, cancelled,
                                        {"affiliation": "owner,collaborator,organization_member" if include_shared else "owner", "visibility": "all",
-                                        "sort": "full_name", "direction": "asc"}, token)
+                                        "sort": "pushed" if recent else "full_name", "direction": "desc" if recent else "asc"}, token)
     else:
         values, has_next = _github_page("/users/" + quote(owner, safe="") + "/repos",
                                         offset, cancelled, {"type": "owner", "sort": "pushed" if recent else "full_name",

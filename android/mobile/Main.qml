@@ -1172,10 +1172,25 @@ ApplicationWindow {
                         text: (remote.multiDashboard ? root.tr("Selected PPA group only · ", "Nur diese PPA-Gruppe · ") :
                                root.tr("Launchpad binary build counters · ", "Launchpad-Binär-Buildzähler · ")) + remote.dashboardObservedAt
                     }
+                    ActionButton {
+                        objectName: "compareVisiblePackages"
+                        visible: remote.repositoryScope !== ""
+                        enabled: !remote.busy && !remote.commandBusy &&
+                                 mainScroll.model.some(row => row.packageCanCompare)
+                        text: root.tr("Compare visible repositories", "Sichtbare Repositories vergleichen")
+                        primaryAction: true
+                        onClicked: remote.comparePackages(
+                            mainScroll.model.filter(row => row.packageCanCompare).map(row => row.index),
+                            remote.revision)
+                    }
                     ProgressBar {
                         Layout.fillWidth: true
                         indeterminate: remote.busy
                         visible: remote.busy
+                    }
+                    Secondary {
+                        visible: remote.packageProgress !== ""
+                        text: root.tr("Repositories checked: ", "Repositories geprüft: ") + remote.packageProgress
                     }
                     Secondary {
                         visible: remote.busy
@@ -1406,6 +1421,8 @@ ApplicationWindow {
                             primaryAction: resultCard.modelData.packageState === "unchecked" || resultCard.modelData.packageCanSetup
                             updateAvailable: resultCard.modelData.packageState === "available"
                             text: {
+                                if (resultCard.modelData.packageState === "checking") return root.tr("Checking…", "Wird geprüft …")
+                                if (resultCard.modelData.packageState === "queued") return root.tr("Waiting", "Wartet")
                                 if (resultCard.modelData.packageCanSetup) return root.tr("Set up package", "Paket einrichten")
                                 switch (resultCard.modelData.packageState) {
                                 case "available": return root.tr("Update", "Aktualisieren")
@@ -1443,7 +1460,8 @@ ApplicationWindow {
                             }
                         }
                         ActionButton {
-                            visible: resultCard.modelData.packageState !== "" && resultCard.modelData.packageState !== "unchecked"
+                            visible: resultCard.modelData.packageState !== "" && resultCard.modelData.packageState !== "unchecked" &&
+                                     resultCard.modelData.packageState !== "checking" && resultCard.modelData.packageState !== "queued"
                             Layout.preferredWidth: 100
                             text: root.tr("Compare", "Vergleichen")
                             enabled: !remote.busy && !remote.commandBusy && resultCard.modelData.packageCanCompare

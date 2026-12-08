@@ -736,10 +736,10 @@ class MainWindow(QMainWindow):
             return
         context = load_owner_workspace(self.settings, self.active_account)
         if context.team:
-            if context.github:
-                self.request_detail("team_github", (self.github_connection.owner(), context.github), 0)
+            if context.launchpad:
+                self.request_detail("team_recipes", context.launchpad, 0)
             else:
-                self.status.setText(tr("GitHub-Organisation im Arbeitsbereich eintragen."))
+                self.status.setText(tr("Launchpad-Team im Arbeitsbereich eintragen."))
             return
         actor = self.github_connection.owner()
         if self.github_connection.state.state == "connected" and actor:
@@ -947,7 +947,7 @@ class MainWindow(QMainWindow):
 
     def set_view(self, mode):
         self.view_mode = mode
-        index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "team_archives": 0, "team_github": 7, "team_repositories": 6, "team_recipes": 2, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
+        index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "team_archives": 0, "team_github": 7, "team_repositories": 6, "team_recipes": 2, "team_package_status": 2, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
         actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
         linked = mode in ("repository_recipes", "repository_recipe_project", "repository_refresh")
@@ -1024,8 +1024,8 @@ class MainWindow(QMainWindow):
             self.git_scope.hide()
         self.repo_recipes.setVisible(mode in ("git_repositories", "personal_repositories",
                                              "github_repositories", "github_private_repositories"))
-        self.repo_package_refresh.setVisible(mode in ("github_repositories", "github_private_repositories", "repository_refresh"))
-        self.repo_package_refresh.setText(tr("Paket aktualisieren") if mode == "repository_refresh" else tr("Paketstatus / aktualisieren"))
+        self.repo_package_refresh.setVisible(mode in ("github_repositories", "github_private_repositories", "repository_refresh", "team_recipes", "team_package_status"))
+        self.repo_package_refresh.setText(tr("Paket aktualisieren") if mode in ("repository_refresh", "team_package_status") else tr("Paketstatus / aktualisieren"))
         self.repo_mapping_edit.setVisible(mode in ("github_repositories", "github_private_repositories", "repository_recipes"))
         self.repo_mapping_save.setVisible(mode == "repository_recipes")
         self.repo_recipe_chain.setVisible(mode == "repository_recipes")
@@ -1082,6 +1082,8 @@ class MainWindow(QMainWindow):
             "github_repositories": (self.repo_package_refresh, self.repo_recipes),
             "github_private_repositories": (self.repo_package_refresh, self.repo_recipes),
             "repository_refresh": (self.repo_package_refresh, self.repo_recipe_back),
+            "team_recipes": (self.repo_package_refresh,),
+            "team_package_status": (self.repo_package_refresh,),
             "repository_recipes": (self.repo_recipe_back, self.repo_recipe_chain),
             "repository_recipe_project": (self.repo_recipe_back, self.repo_recipe_refresh),
         }.get(mode, ())
@@ -1914,7 +1916,7 @@ class MainWindow(QMainWindow):
             elif mode == "team_repositories" and selected.repository_link:
                 self.open_import_details()
             elif mode == "team_recipes" and selected.recipe_link:
-                self.request_detail("recipe_builds", selected.recipe_link, 0)
+                self.request_detail("team_package_status", (self.detail_query[1], selected.recipe_link), 0)
             return
         if self.navigation.currentRow() not in GIT_SCOPES:
             return
@@ -2319,6 +2321,16 @@ class MainWindow(QMainWindow):
             return
         if mode in ("github_repositories", "github_private_repositories") and row.github_name:
             self.inline_package_action(row.github_name)
+        elif mode == "team_recipes" and row.recipe_link:
+            self.request_detail("team_package_status", (target, row.recipe_link), 0)
+        elif mode == "team_package_status":
+            if isinstance(row, RefreshRow) and row.reviewed:
+                before = row.reviewed
+                if not self.authenticated or before.state not in ACTIONABLE:
+                    self.status.setText("Kein bestätigter Aktualisierungsbedarf oder Anmeldung fehlt.")
+                    return
+                if QMessageBox.question(self, "Teampaket aktualisieren", before.target + "\nGitHub-Branch: " + before.branch) == QMessageBox.StandardButton.Yes:
+                    self.enqueue_detail("package_refresh_write", (target[0], before))
         elif mode == "repository_refresh":
             if isinstance(row, RefreshRow) and row.reviewed:
                 before = row.reviewed

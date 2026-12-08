@@ -343,3 +343,17 @@ class PackageRefreshTests(unittest.TestCase):
         review.assert_called_once_with("owner", target.github, target.repository, target.recipe, cancel)
         build.assert_called_once_with("member", ("recipe", "daily", "noble"), cancel,
                                       target_owner="owner", expected_archive=target.archive)
+
+
+    def test_team_comparison_keeps_distinct_recipe_keys_for_same_source(self):
+        from launchpad_desktop.package_refresh import compare_team_recipe
+        target = self.target("build_available")
+        page = DetailPage("Status", (), (RefreshRow(("plugin",), reviewed=target),), 0, False)
+        with patch("launchpad_desktop.package_refresh.team_recipe_status", return_value=page):
+            first = compare_team_recipe("owner", "recipe-one", Event())
+            second = compare_team_recipe("owner", "recipe-two", Event())
+        self.assertEqual((first.github, second.github), ("recipe-one", "recipe-two"))
+        self.assertEqual(first.state, "available")
+        self.assertEqual(second.single.reviewed.github, target.github)
+        with patch("launchpad_desktop.package_refresh.team_recipe_status", return_value=DetailPage("Unsupported", (), (), 0, False)):
+            self.assertEqual(compare_team_recipe("owner", "recipe-three", Event()).state, "unknown")

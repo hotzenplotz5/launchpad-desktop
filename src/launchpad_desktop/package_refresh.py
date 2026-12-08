@@ -665,7 +665,7 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None):
         return message("Kein veralteter Recipe-Build eindeutig bestätigt. Paketstatus erneut prüfen.")
     _check(cancelled)
     request = (fresh.recipe, fresh.archive.rstrip("/").rsplit("/", 1)[-1],
-               fresh.series.rstrip("/", 1)[-1])
+               fresh.series.rstrip("/").rsplit("/", 1)[-1])
     if owner != account:
         link, state = request_recipe_build(account, request, cancelled,
                                            target_owner=owner, expected_archive=fresh.archive)

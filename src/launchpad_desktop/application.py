@@ -145,7 +145,11 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = refresh_page(account, target[0], cancelled, target[2], cache=cache)
         elif mode == "package_refresh_write":
             from .package_refresh import advance_refresh
-            data = advance_refresh(account, target, cancelled, cache=cache)
+            if isinstance(target, tuple):
+                owner, reviewed = target
+                data = advance_refresh(account, reviewed, cancelled, cache=cache, owner=owner)
+            else:
+                data = advance_refresh(account, target, cancelled, cache=cache)
         elif mode == "repository_recipes":
             from .repository_links import repository_recipes
             data = repository_recipes(target[0], offset, cancelled, account)
@@ -211,6 +215,11 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                               offset, len(archives) > offset+PAGE_SIZE)
         elif mode == "team_recipes":
             data = list_public_recipes(target, offset, cancelled)
+            from dataclasses import replace
+            data = replace(data, title=target + " · Teampakete")
+        elif mode == "team_package_status":
+            from .package_refresh import team_recipe_status
+            data = team_recipe_status(target[0], target[1], cancelled, cache=cache)
         elif mode == "team_github":
             actor, owner = target
             data = (github_repositories(owner, offset, cancelled, organization_actor=actor) if actor

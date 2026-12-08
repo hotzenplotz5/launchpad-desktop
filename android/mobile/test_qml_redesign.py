@@ -122,6 +122,8 @@ def scenario():
         settings.setValue("mobile/updates_automatic", False)
         updates = MobileUpdates(auth, settings, MobileBuild("a" * 40, "arm64-v8a", 34), Mock())
         engine = QQmlApplicationEngine()
+        from launchpad_desktop import __version__
+        engine.rootContext().setContextProperty("mobileProductVersion", __version__)
         engine.rootContext().setContextProperty("mobileBuildLabel", "fixture-build · 100034")
         for name, obj in (("workspace", workspace), ("remote", remote),
                           ("mobileAuth", auth), ("buildMonitor", monitor), ("mobileUpdates", updates)):
@@ -130,13 +132,15 @@ def scenario():
             engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml"))))
             assert engine.rootObjects(), "Main.qml failed to load"
             root = engine.rootObjects()[0]
-            assert root.property("title") == "Launchpad App"
+            assert root.property("title") == "Launchpad App " + __version__
             root.setWidth(360)
             root.setHeight(780)
             content = root.property("contentItem")
             assert isinstance(content, QQuickItem), type(content)
             item = lambda name: find(content, name)
             wait(lambda: item("overviewPage") is not None)
+            assert item("mobileVersionLabel").property("text") == "Version " + __version__
+            assert "100034" not in item("mobileVersionLabel").property("text")
             def assert_shell_geometry():
                 shell = item("mobileShell")
                 top = item("mobileTopBar")

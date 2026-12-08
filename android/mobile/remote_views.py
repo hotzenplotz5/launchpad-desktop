@@ -636,6 +636,28 @@ class RemoteViews(QObject):
         return self._request is not None and (self._job is not None or self._pending is not None)
 
     @Property(str, notify=changed)
+    def readActivity(self):
+        if self._request is None or self._job is None:
+            return ""
+        job = self._job
+        if job.request.view == "package_compare_inline":
+            return job.request.value
+        return ""
+
+    @Property(bool, notify=changed)
+    def readCancelling(self):
+        return bool(self._job is not None and self._job.cancelled.is_set())
+
+    @Slot()
+    def cancelRead(self):
+        # Cancel only the read, never a confirmed write. Keep the last
+        # visible page and discard any pending or late result.
+        if self._job is not None:
+            self._pending = None
+            self._job.cancelled.set()
+            self.changed.emit()
+
+    @Property(str, notify=changed)
     def title(self):
         if isinstance(self._page, DetailPage):
             return self._page.title
@@ -775,6 +797,8 @@ class RemoteViews(QObject):
         if not review:
             return ""
         targets = [r.reviewed for r in review.page.rows if isinstance(r, RefreshRow) and r.reviewed]
+        if not targets:
+            return review.page.summary
         if len(targets) != 1:
             return ""
         t = targets[0]

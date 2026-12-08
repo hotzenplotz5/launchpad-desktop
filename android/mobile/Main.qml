@@ -593,9 +593,36 @@ ApplicationWindow {
             boundsBehavior: Flickable.DragOverBounds
             flickableDirection: Flickable.VerticalFlick
             ScrollBar.vertical: ScrollBar {}
-            model: root.page === 2 && !remote.isLog
-                ? root.filteredRemoteRows()
-                : []
+            // Keep the delegate identity across status-only notifications.
+            // A new JS-array model resets ListView, including its scroll position.
+            readonly property var visibleRows: root.page === 2 && !remote.isLog
+                ? root.filteredRemoteRows() : []
+            model: ListModel { id: stableRows }
+            function syncRows() {
+                if (!stableRows) return
+                const rows = visibleRows
+                const keys = new Set(rows.map(row => row.revision + ":" + row.index))
+                for (let i = stableRows.count - 1; i >= 0; --i) {
+                    if (!keys.has(stableRows.get(i).rowKey))
+                        stableRows.remove(i)
+                }
+                for (let i = 0; i < rows.length; ++i) {
+                    const key = rows[i].revision + ":" + rows[i].index
+                    const payload = JSON.stringify(rows[i])
+                    let found = i
+                    while (found < stableRows.count && stableRows.get(found).rowKey !== key)
+                        ++found
+                    if (found === stableRows.count)
+                        stableRows.insert(i, {rowKey: key, payload: payload})
+                    else {
+                        if (found !== i) stableRows.move(found, i, 1)
+                        if (stableRows.get(i).payload !== payload)
+                            stableRows.setProperty(i, "payload", payload)
+                    }
+                }
+            }
+            onVisibleRowsChanged: syncRows()
+            Component.onCompleted: syncRows()
             onVerticalOvershootChanged: {
                 if (dragging && root.page === 2)
                     root.pullArmed = verticalOvershoot < -72
@@ -1743,7 +1770,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "updateSelectedPackages"
-                        property var visibleChoices: remote.packageBatchChoices.filter(choice => mainScroll.model.some(row => row.packageKey === choice.packageKey))
+                        property var visibleChoices: remote.packageBatchChoices.filter(choice => mainScroll.visibleRows.some(row => row.packageKey === choice.packageKey))
                         visible: visibleChoices.length > 0
                         enabled: !remote.busy && !remote.commandBusy
                         text: root.tr("Update selected packages", "Pakete gesammelt aktualisieren")
@@ -1997,7 +2024,8 @@ ApplicationWindow {
             delegate: Panel {
                 id: resultCard
                 objectName: "resultCard_" + modelData.index
-                required property var modelData
+                required property string payload
+                readonly property var modelData: JSON.parse(payload)
                 property bool packageDetails: false
                 ListView.onReused: packageDetails = false
                 property bool packageListRow: modelData.packageState !== ""
@@ -2030,13 +2058,15 @@ ApplicationWindow {
                                 if (resultCard.modelData.packageCached) return root.tr("Check again", "Erneut prüfen")
                                 if (resultCard.modelData.packageCanSetup) return root.tr("Set up package", "Paket einrichten")
                                 switch (resultCard.modelData.packageState) {
-                                case "available": return root.tr("Update", "Aktualisieren")
+                                case "available": return resultCard.modelData.packageCanUpdate
+                                    ? root.tr("Update", "Aktualisieren")
+                                    : root.tr("Select updates", "Updates auswählen")
                                 case "building": return root.tr("Build running / queued", "Build läuft / wartet")
                                 case "package_current": return root.tr("Current", "Aktuell")
                                 case "import_current": return root.tr("Import current", "Import aktuell")
                                 case "import_waiting": return root.tr("Check requested import", "Import erneut prüfen")
                                 case "failed": return root.tr("Build failed", "Build fehlgeschlagen")
-                                case "choose": return root.tr("Select target", "Ziel auswählen")
+                                case "choose": return root.tr("Check recipe / target", "Rezept / Ziel prüfen")
                                 case "unmapped": return resultCard.modelData.teamPackage ? root.tr("Status unknown", "Status unbekannt") : root.tr("Assign Launchpad", "Launchpad zuordnen")
                                 case "unknown": return root.tr("Status unknown", "Status unbekannt")
                                 default: return root.tr("Compare", "Vergleichen")
@@ -2076,6 +2106,16 @@ ApplicationWindow {
                             enabled: !remote.busy && !remote.commandBusy && resultCard.modelData.packageCanCompare
                             onClicked: remote.comparePackage(resultCard.modelData.index, resultCard.modelData.revision, "")
                         }
+                    }
+                    Secondary {
+                        objectName: "packageUpdateStatus_" + resultCard.modelData.index
+                        visible: !resultCard.modelData.packageCached && resultCard.modelData.packageState === "available"
+                        text: root.tr("Update available", "Aktualisierung verfügbar")
+                        color: root.successColor
+                    }
+                    Secondary {
+                        visible: resultCard.modelData.packageState === "choose"
+                        text: root.tr("Select a recipe or target to complete the comparison.", "Rezept oder Ziel auswählen, um den Vergleich abzuschließen.")
                     }
                     Secondary {
                         visible: resultCard.modelData.packageCached && !["checking", "queued"].includes(resultCard.modelData.packageState)

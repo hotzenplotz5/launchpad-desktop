@@ -120,3 +120,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.94: native personal package action opens personal Launchpad recipes with existing comparison, selection and confirmed update paths; GitHub repository access stays independent. Personal counters use recipe observations only. Added desktop/mobile routing regressions; full device acceptance open.
+
+
+0.1.95: stable mobile row identity during comparison, explicit single-read progress and update/recipe-target labels. Host regression added; real device scrolling and live package update remain NOT_VERIFIED.

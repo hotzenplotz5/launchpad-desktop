@@ -1021,3 +1021,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.94: personal recipe package lists reuse the owner-scoped team_recipes/team_packages implementation with owner equal to the personal Launchpad account. Internal route names are retained; displayed scope and mutation target are explicit. No new API or write path. Home metrics count only recipe preview entries, not duplicated repository and recipe records. Personal preview receives matching review observations separately from team previews.
+
+
+0.1.95: Android ListView uses a presentation-only ListModel reconciled by original row revision/index. Status notifications update changed payload roles in place, not the complete list model. Local search/sort retains original action identities; no persistent data, provider calls or changes to confirmation. Single read status is scoped to the exact inline request. Runtime acceptance pending.

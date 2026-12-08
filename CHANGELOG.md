@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.95
+
+- Android: Paketkarten bei Statusänderungen inkrementell aktualisieren statt die gesamte Liste zurückzusetzen; Einzelvergleich zeigt den laufenden Status direkt an der Zeile.
+- Bestätigte Updates ausdrücklich kennzeichnen; bei noch nicht geprüftem Rezept/Ziel den nächsten Prüfschritt verständlich benennen. Keine Änderung der Schreibbestätigung.
+
 ## 0.1.94
 
 - „Meine Pakete“ führt auf beiden Plattformen direkt zur persönlichen Launchpad-Rezept-Paketliste inklusive Vergleich, Filter, Build-Historie und bestätigter Aktualisierung.

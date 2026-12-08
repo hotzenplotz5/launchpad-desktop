@@ -1715,3 +1715,8 @@ Maintainer-Entscheidung: Desktop Bild 1, Android Smartphone/Tablet Bild 2. Nativ
 ### 0.1.94 – Eigene Paketverwaltung als eigener Arbeitsablauf
 
 0.1.92 Android 48135577759 / Emulator 147730713655: APK-Upgrade 100060 → 100063, Keystore-Wiederherstellung und native Startprobe PASS. 0.1.93 Host 147733152611 erfolgreich; übrige Builds bei Prüfung laufend. 0.1.94 persönliche Launchpad-Rezept-Paketliste auf Desktop und Mobile, Vergleich und Aktualisierung ohne GitHub-Umweg. Rezept-Auszug statt gemischter Repository-/Rezept-Zähler; bestehende Rohrezept-/GitHub-Navigation bleibt erreichbar. Regression für Rückkehr vom Team zum eigenen Bestand. CI und optischer Gerätevergleich offen.
+
+
+### 0.1.95 – Mobile Paketvergleichs-Bedienkorrektur
+
+Maintainer meldet Scrollsprung und fehlende erkennbare Aktualisierungsaktion in 0.1.94. Android hält die bestehenden ListView-Zeilen anhand Revision/Originalindex stabil und ändert nur betroffene Präsentationsdaten. Einzelvergleich zeigt laufende Prüfung; bestätigte Aktualisierung und erforderliche Rezept-/Zielprüfung werden getrennt beschriftet. Keine Änderung des gemeinsamen Vergleichs- oder Schreibpfads. QML-Regression für erhaltene Kartenzustände bei inkrementellem Vergleich ergänzt. Lokaler Git-Zugriff scheitert an DNS, PySide6 fehlt; neue CI, Scroll-/Geräteabnahme und LIVE-LAUNCHPAD NOT_VERIFIED. 0.1.94 Workflows Windows 48139127937, Linux 48139127983, Android 48139127837 status success (Einzeljobnachweise separat). Vollständiger Mockup-Abgleich und Bestandszähler bleiben offen.

@@ -1123,6 +1123,11 @@ class RemoteViews(QObject):
                 return "checking"
             if any(selection[1] == self._package_key(row) for selection in remaining):
                 return "queued"
+        if (job is not None and not job.cancelled.is_set()
+                and getattr(job, "inline_context", None) == (self._request, self._revision)
+                and job.request.view in ("package_compare_inline", "team_compare_inline")
+                and job.request.value == self._package_key(row)):
+            return "checking"
         cached = self._cached_package(row)
         return review.state if review else cached[0] if cached else "unchecked"
 

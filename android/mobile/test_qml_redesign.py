@@ -274,8 +274,12 @@ def scenario():
             assert not item("resultActions_0").isVisible()
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
             assert item("resultCard_0").property("packageDetails")
+            card = item("resultCard_0")
             second_release.set()
             wait(lambda: not remote.busy and remote.rows[1]["packageCanSetup"])
+            wait(lambda: item("resultCard_0") is not None)
+            assert item("resultCard_0") == card
+            assert card.property("packageDetails")
             selector = item("repositoryScopeSelector")
             selector.setProperty("currentIndex", 2)
             assert QMetaObject.invokeMethod(selector, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 2))
@@ -380,9 +384,9 @@ def scenario():
             assert requests[-1].repository_scope == "own"
             before_sort = len(requests)
             root.setProperty("packageSort", 1)
-            wait(lambda: item("mobileScroll").property("model")[0]["heading"] == "example/second")
+            wait(lambda: item("mobileScroll").property("visibleRows")[0]["heading"] == "example/second")
             root.setProperty("packageSort", 2)
-            wait(lambda: item("mobileScroll").property("model")[0]["heading"] == "example/source")
+            wait(lambda: item("mobileScroll").property("visibleRows")[0]["heading"] == "example/source")
             assert len(requests) == before_sort
             root.setProperty("page", 0)
             assert remote.openExactRepository("example/vdr-suite")

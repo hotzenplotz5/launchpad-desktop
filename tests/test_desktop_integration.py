@@ -63,3 +63,20 @@ class DesktopTests(TestCase):
             MainWindow.inline_package_action(window, github)
         window.open_project_assistant.assert_called_once_with(github=github, package_setup=True, repository_link="")
         window.enqueue_detail.assert_not_called()
+
+
+    def test_daily_package_task_uses_account_repository_list_not_project_filter(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.__main__ import MainWindow
+        window = SimpleNamespace(write_in_progress=lambda: False, active_account="lp",
+                                 github_connection=SimpleNamespace(owner=lambda: "alice",
+                                     state=SimpleNamespace(state="connected")),
+                                 github_owner=SimpleNamespace(text=lambda: "other"),
+                                 request_detail=Mock(), open_settings=Mock(), status=Mock())
+        MainWindow.open_package_tasks(window)
+        window.request_detail.assert_called_once_with("github_private_repositories", "alice", 0)
+        window.request_detail.reset_mock()
+        window.github_connection.state.state = "disconnected"
+        MainWindow.open_package_tasks(window)
+        window.request_detail.assert_called_once_with("github_repositories", "other", 0)

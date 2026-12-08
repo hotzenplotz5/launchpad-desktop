@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.81
+
+- Android erkennt sichtbare GitHub-Organisationen und Launchpad-Teammitgliedschaften automatisch nach der Anmeldung. Erkannte Teams direkt auswählen oder unabhängige Provider-Identitäten verbinden; eingeschränkte Token-Sichtbarkeit wird angezeigt.
+- Launchpad-Tab zeigt den gewählten Arbeitsbereich; ungenutzte Zähler und doppelte Team-Einstiege reduziert.
+
 ## 0.1.80
 
 - Persönlicher und Team-Arbeitsbereich mit gespeicherter Auswahl und getrennten Provider-Identitäten; Dashboard-Einstiege führen zu den jeweiligen Repository-/PPA-Listen.

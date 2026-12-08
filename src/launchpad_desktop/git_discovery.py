@@ -48,7 +48,7 @@ def github_organizations(account, offset, cancelled):
         values, has_next = [], False
     # Fine-grained tokens can return HTTP 200 with an empty list. Public
     # memberships are an independent fallback, not proof of no other memberships.
-    if not values and offset == 0:
+    if not values:
         values, has_next = _github_page("/users/" + quote(account, safe="") + "/orgs", offset, cancelled)
         note = "Nur öffentliche Mitgliedschaften sichtbar; Tokenberechtigungen können weitere verbergen."
     rows = []

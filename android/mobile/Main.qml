@@ -557,8 +557,12 @@ ApplicationWindow {
                     visible: root.page === 4
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    SectionTitle { text: "Launchpad" }
-                    Secondary { text: root.tr("Archives, recipes and project administration", "Paketarchive, Rezepte und Projektverwaltung") }
+                    SectionTitle { text: "Launchpad · " + (workspace.ownerContext.team ? workspace.ownerContext.name : root.tr("My projects", "Meine Projekte")) }
+                    Secondary { text: workspace.ownerContext.team ? (workspace.ownerContext.launchpad || root.tr("No Launchpad team linked", "Kein Launchpad-Team verknüpft")) : workspace.account }
+                    ActionButton {
+                        text: root.tr("Change workspace", "Arbeitsbereich wechseln")
+                        onClicked: root.page = 0
+                    }
                     ActionButton {
                         visible: workspace.account === ""
                         text: root.tr("Choose workspace", "Arbeitsbereich wählen")
@@ -573,7 +577,7 @@ ApplicationWindow {
                         model: [{view: "archives", label: "PPAs"},
                                 {view: "recipes", label: root.tr("Recipes", "Rezepte")},
                                 {view: "owned_projects", label: root.tr("Owned projects", "Eigene Projekte")},
-                                {view: "personal_repositories", label: root.tr("Personal repositories", "Persönliche Repositories")},
+                                {view: "personal_repositories", label: root.tr("Repositories", "Repositories")},
                                 {view: "ppa_create", label: root.actionTitle("create_ppa")},
                                 {view: "recipe_create", label: root.actionTitle("create_recipe")},
                                 {view: "copy_history", label: root.tr("Copy history", "Kopierhistorie")},
@@ -581,7 +585,7 @@ ApplicationWindow {
                         delegate: ActionButton {
                             required property var modelData
                             visible: !workspace.ownerContext.team || ["archives", "recipes", "personal_repositories"].includes(modelData.view)
-                            enabled: workspace.account !== ""
+                            enabled: workspace.account !== "" && (!workspace.ownerContext.team || workspace.ownerContext.launchpad !== "")
                             Layout.preferredWidth: 1
                             Layout.preferredHeight: 56
                             text: modelData.label
@@ -891,10 +895,10 @@ ApplicationWindow {
                             } else { root.page = 3 }
                         }
                     }
-                    SectionTitle { text: root.tr("Team workspaces", "Teams und Mitgliedschaften") }
                     ActionButton {
                         objectName: "homeGithubOrganizations"
-                        text: root.tr("GitHub organizations", "GitHub-Organisationen")
+                        visible: remote.membershipStatus.some(s => s.provider === "github" && s.more)
+                        text: root.tr("Browse more GitHub organizations", "Weitere GitHub-Organisationen")
                         onClicked: {
                             if (remote.openOrganizations()) {
                                 root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
@@ -903,7 +907,8 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "homeLaunchpadTeams"
-                        text: root.tr("Launchpad teams", "Launchpad-Teams")
+                        visible: remote.membershipStatus.some(s => s.provider === "launchpad" && s.more)
+                        text: root.tr("Browse more Launchpad teams", "Weitere Launchpad-Teams")
                         onClicked: {
                             if (remote.openAccount("teams")) {
                                 root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
@@ -927,12 +932,14 @@ ApplicationWindow {
                         }
                     }
                     RowLayout {
+                        visible: workspace.projects.length > 0 && !workspace.ownerContext.team
                         Layout.fillWidth: true
                         spacing: 8
                         Metric { value: String(workspace.projects.length); caption: root.tr("Local projects", "Lokale Projekte") }
                         Metric { value: String(buildMonitor.targetCount); caption: root.tr("Selected PPAs", "Gewählte PPAs") }
                     }
                     Panel {
+                        visible: buildMonitor.enabled && buildMonitor.targetCount > 0 && !workspace.ownerContext.team
                         contentItem: ColumnLayout {
                             spacing: 8
                             Label {

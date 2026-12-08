@@ -310,6 +310,27 @@ def scenario():
                 "repositories", "package_compare_inline", "inspect", "archives",
                 "archives", "dashboard", "archives",
             ]
+            # Real dashboard selection routes the detected team to Launchpad;
+            # switching back restores the personal scope, not the team login.
+            auth._launchpad = "example"
+            auth.identityChanged.emit()
+            auth.changed.emit()
+            root.setProperty("page", 0)
+            wait(lambda: any(c["owner"] == "example-lp-team" for c in remote.membershipChoices))
+            combo = item("detectedMemberships")
+            wait(lambda: combo is not None and combo.isVisible() and combo.property("count") >= 2)
+            combo.setProperty("currentIndex", 1)
+            assert QMetaObject.invokeMethod(combo, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
+            assert workspace.ownerContext["launchpad"] == "example-lp-team"
+            assert workspace.account == "example"
+            assert QMetaObject.invokeMethod(item("homeBuildTasks"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].value == "example-lp-team"
+            assert requests[-1].lp_account == "example"
+            remote.clear()
+            root.setProperty("page", 0)
+            assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert not workspace.ownerContext["team"]
             root.close()
         finally:
             second_release.set()

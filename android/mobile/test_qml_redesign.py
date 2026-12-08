@@ -202,6 +202,7 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert root.property("page") == 2 and root.property("remoteReturnPage") == 0
             assert requests[-1].view == "repositories"
+            root.setProperty("remoteSearch", "source")
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").isVisible())
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: not remote.busy and remote.rows[0]["packageCanSetup"])
@@ -209,6 +210,7 @@ def scenario():
             wait(lambda: not remote.busy and requests[-1].kind == "assistant")
             assert requests[-1].plan.full_name == "example/source"
             assert requests[-1].package_setup
+            assert root.property("remoteSearch") == ""
             remote.clear()
             root.setProperty("page", 0)
             wait(lambda: item("homeBuildTasks").isVisible())
@@ -257,7 +259,10 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert remote.dashboardMetrics == []
             wait(lambda: item("mobileScroll").property("count") == 50)
-            assert [r.view for r in requests] == ["repositories", "archives", "dashboard", "archives"]
+            assert [r.view for r in requests] == [
+                "repositories", "package_compare_inline", "inspect", "archives",
+                "archives", "dashboard", "archives",
+            ]
             root.close()
         finally:
             updates.shutdown()

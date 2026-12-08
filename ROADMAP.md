@@ -1,6 +1,6 @@
 # Launchpad App – Roadmap
 
-Stand: 2026-12-07 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
+Stand: 2026-12-08 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
 
 ## Produktziel
 
@@ -12,6 +12,8 @@ Plattformübergreifende native Anwendung für die tägliche Paketentwicklung auf
 - GitHub-zu-Launchpad-Refresh: Inline-Vergleich vorhanden; vollständiger Publikationsnachweis, dauerhafte Fortsetzung und realer Pakettest offen.
 - Plattformabnahme: Windows und Linux Buildnachweise, Android ARM64 erneut verifizieren; reale Workflows, Daten-/Einstellungsübernahme und Geräteparität separat nachweisen.
 - Distribution: gemeinsame Versionsstände und native Updatewege; stabile öffentliche Veröffentlichung und vertrauenswürdige Windows-Signierung noch offen.
+- Bedienbarkeit auf Windows, Linux und Android verbessern: Aufgabenorientierter Einstieg, verständlicher Paketstatus und geführte Paketeinrichtung vor zusätzlicher Funktionsvielfalt (LPD.8.0).
+- Optionale KI-Integration als eigener Roadmap-Bereich LPD.AI: kontextbezogener Projektassistent, Paketierungsberatung, Builddiagnose und bestätigte Aktionen. Die bestehenden manuellen Abläufe bleiben vollständig nutzbar.
 
 Historische LPD-Kennungen und nachfolgende Nachweise bleiben zur Rückverfolgbarkeit unverändert; ältere Zwischenstände werden durch jüngere datierte Evidenz ergänzt, nicht rückwirkend als bestanden gewertet.
 
@@ -33,6 +35,7 @@ Installationssperre durch diese Roadmap.
 | LPD.7 | Windows-Integration und Distribution | IN_PROGRESS |
 | LPD.8 | Internationalisierung, Linux, Abnahme und Release 1.0 | IN_PROGRESS |
 | LPD.AND | Android-Client und Plattformparität | IN_PROGRESS |
+| LPD.AI | Optionaler KI-Assistent für Paketentwicklung und Bedienung | PLANNED |
 | LPD.6 / LPD.AND | GitHub → Launchpad Paketaktualisierung und Publikationsnachweis | IN_PROGRESS |
 
 Statuswerte: PLANNED, IN_PROGRESS, IMPLEMENTED, ACCEPTED, BLOCKED.
@@ -1564,3 +1567,35 @@ Ziel: In der GitHub-Repository-Liste Vergleich auslösen; bei neueren Sourcen gr
 ### LPD.8.0b – Vorhandenes GitHub-Repository als Paket einrichten
 
 Maintainer-Beispiel vdr-plugin-suiteosd (0.1.73): keine bestätigte Rezeptzuordnung, vorhandenes öffentliches GitHub-Repository mit debian/-Packaging. Desktop zeigt bei unbestätigter Zuordnung bzw. bestätigtem Import ohne Rezeptziel den direkten Einstieg „Paket einrichten“; dies ist kein Nachweis, dass kein Paket existiert. Vorhandenes Repository aus exakt angeklickter Zeile übernehmen, automatisch lesend prüfen, GitHub-Erstellung in diesem Modus ausschließen. Bestehenden Launchpad-Projektnamen eingeben oder neue Projektanlage ausdrücklich bestätigen; Git-Import, Rezept mit Ziel/Serien und erster Build jeweils einzeln bestätigen. Vorhandene Ressourcen werden übersprungen; Entwurf pro Konto und Repository getrennt, Cache nach bestätigter Import-/Rezeptanlage invalidiert, Rückkehr zur Repository-Prüfung. Bestehende Adapter und manueller Zuordnungsweg bleiben erhalten. Vier fokussierte Regressionen ergänzt; lokale Qt-/Launchpadlib-Abhängigkeiten fehlen, Git-DNS nicht verfügbar. CI, Windows-/Linux-Runtime und LIVE-LAUNCHPAD NOT_VERIFIED. Keine produktive Launchpad-Änderung. KI-Unterstützung als optionale Planungsidee, nicht implementiert.
+
+## LPD.AI – Optionaler KI-Assistent (beauftragt 2026-12-08)
+
+Status: PLANNED. Ziel ist kein isolierter Chatbot, sondern eine kontextbezogene Hilfe für die tägliche Paketentwicklung auf Windows, Linux und Android. Die KI ergänzt den vorhandenen Projektassistenten, Paketvergleich und Build-Log-Viewer; sie ersetzt keine bestätigten GitHub-/Launchpad-Daten. Bedienbarkeit und Abnahme der manuellen Kernabläufe bleiben vorrangig.
+
+### LPD.AI.0 – Anbieter und technische Evaluation
+- [ ] Anbieterneutrale, optionale Schnittstelle evaluieren: OpenAI API, lokaler oder im eigenen Netz erreichbarer Ollama-Dienst sowie kompatible Anbieter. Kein verbindlicher Anbieter ausgewählt.
+- [ ] Unterstützte Modelle, strukturierte Ausgaben, Kontextgrenzen, Abbruch, Timeouts, Kosten und plattformübergreifende Erreichbarkeit anhand offizieller Dokumentation und Tests prüfen. Keine Pflicht-Cloud, kein eigener zwingender Backend-Dienst.
+- [ ] Konfiguration mit Verbindungstest und sicherer Ablage über vorhandene Credential-Mechanismen. Sichtbare Information, welche Daten an den gewählten Anbieter gesendet werden; keine Provider-Aufrufe ohne aktivierte Funktion. Nutzungs-/Kostenhinweise soweit verfügbar.
+
+### LPD.AI.1 – Kontextbezogener Paketierungs- und Projektassistent
+- [ ] Direkter Einstieg aus ausgewähltem GitHub-Repository und bestehendem „Paket einrichten“-Assistenten. Vorhandenes Repository, Branch, Debian-Packaging (debian/control, changelog, rules, ggf. separate Packaging-Quelle), Projekt, Import, Rezept und PPA-Ziele lesend prüfen.
+- [ ] Fehlende Schritte in einfacher Sprache erklären; passende Projektzuordnung, Rezepttext, Versionsmuster, Ziel-PPA und Ubuntu-Serien mit nachvollziehbarer Begründung vorschlagen. Unsicherheit und fehlende Voraussetzungen anzeigen; vorhandene Ressourcen übernehmen statt duplizieren.
+- [ ] Vorschläge editierbar in die vorhandenen Formulare übernehmen. Jeden Schreibschritt separat mit konkretem Ziel bestätigen und über den bestehenden Application-Service/Adapter ausführen; anschließend tatsächlichen Remote-Zustand prüfen.
+- [ ] Referenzabnahme: hotzenplotz5/vdr-plugin-suiteosd, vorhandenes GitHub-Repository mit Debian-Packaging; passende Launchpad-Ressourcen prüfen, fehlende Schritte führen, erster Paketbau nach Bestätigung. Kein produktiver Build allein durch einen KI-Vorschlag.
+
+### LPD.AI.2 – Buildfehler und Paketierungsdiagnose
+- [ ] Kontextaktion „Mit KI analysieren“ am fehlgeschlagenen Build und Log-Viewer; relevante Logausschnitte, Paketversion, Ubuntu-Serie, Architektur und Rezeptkontext zusammenführen.
+- [ ] Fehlerursache, relevante Logstellen, fehlende Abhängigkeiten oder Versionskonflikte und konkrete Lösungsvorschläge getrennt darstellen. Keine erfundenen Logbefunde; Unsicherheiten kenntlich machen.
+- [ ] Quellcode-/Packaging-Korrekturen als prüfbare Diffs vorbereiten. Kein automatischer Commit, Push, erneuter Build oder Löschen; vorhandene explizit bestätigte Aktionen wiederverwenden.
+
+### LPD.AI.3 – Aufgabenorientierte Bedienhilfe und Updates
+- [ ] Natürliche Sprache als optionaler Einstieg zu vorhandenen Ansichten und Aktionen (z. B. „Welche Pakete brauchen ein Update?“, „Warum ist dieser Build fehlgeschlagen?“).
+- [ ] GitHub-Änderungen seit nachweisbarem Paketstand zusammenfassen. Aktualisierbarkeit bleibt Entscheidung des deterministischen Paketvergleichs, nicht des Sprachmodells.
+- [ ] Kontextbezogene Hilfestellung und Navigation statt zusätzlicher komplexer Menüs; identische fachliche Abläufe auf Desktop und Android.
+
+### LPD.AI.4 – Sicherheit, Datenschutz, Tests und Abnahme
+- [ ] Repository-Inhalte, Build-Logs und Modellantworten als nicht vertrauenswürdige Daten behandeln. Keine Zugangsdaten, OAuth-Tokens, privaten Inhalte ohne bewusste Freigabe oder ungefilterte Geheimnisse an Modellanbieter übertragen.
+- [ ] Strukturierte, validierte Aktionsvorschläge auf vorhandene erlaubte App-Funktionen abbilden. KI erhält keine direkten GitHub-/Launchpad-Schreibcredentials und keine autonome Shell. Bestätigung und Remote-Readback bleiben beim vorhandenen produktiven Owner.
+- [ ] Provider-Ausfall, fehlender API-Key, Offline-Betrieb, Abbruch, fehlerhafte Modellantworten und irreführende Anweisungen in Logs/Quellen testen. Alle manuellen Funktionen bleiben unabhängig nutzbar.
+- [ ] UNIT/CONTRACT, Provider-Integration, CI, Windows/Linux/Android-Runtime und konkrete LIVE-LAUNCHPAD-Abnahme getrennt belegen. Keine KI-Implementierung, kein Anbieterzugang und keine Live-Abnahme im Planungsstand behaupten.
+

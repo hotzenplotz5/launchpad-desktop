@@ -9,7 +9,7 @@ ApplicationWindow {
     width: 430
     height: 800
     visible: true
-    title: "Launchpad App"
+    title: "Launchpad App " + mobileProductVersion
     property bool german: workspace.language === "de"
     Material.theme: workspace.theme === "dark" ? Material.Dark : workspace.theme === "light" ? Material.Light : Material.System
     // Shared presentation tokens; provider state remains in the existing controllers.
@@ -316,7 +316,8 @@ ApplicationWindow {
                         elide: Text.ElideRight
                     }
                     Secondary {
-                        text: "Build " + mobileBuildLabel
+                        objectName: "mobileVersionLabel"
+                        text: "Version " + mobileProductVersion
                         wrapMode: Text.NoWrap
                         elide: Text.ElideRight
                     }
@@ -417,6 +418,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 16
                     SectionTitle { text: root.tr("Accounts", "Konten") }
+                    Secondary { text: "Version " + mobileProductVersion }
                     Secondary { text: "Build " + mobileBuildLabel }
                     Panel {
                         contentItem: ColumnLayout {
@@ -677,7 +679,8 @@ ApplicationWindow {
                     contentItem: ColumnLayout {
                         spacing: 6
                         SectionTitle { text: "Updates" }
-                        Secondary { text: root.tr("Installed build: ", "Installierter Build: ") + mobileUpdates.installedVersion }
+                        Secondary { text: root.tr("Installed version: ", "Installierte Version: ") + mobileProductVersion }
+                        Secondary { text: root.tr("Build: ", "Build: ") + mobileUpdates.installedVersion }
                         Secondary {
                             visible: mobileAuth.githubAccount === ""
                             text: root.tr("Sign in to GitHub to check and download test updates.", "Für die Prüfung und den Download von Testupdates bei GitHub anmelden.")
@@ -707,7 +710,7 @@ ApplicationWindow {
                                 case "download": return root.tr("Downloading and verifying…", "Lade herunter und prüfe…")
                                 case "install": return root.tr("Checking APK…", "Prüfe APK…")
                                 case "available": return root.tr("A newer tested build is available.", "Ein neuerer geprüfter Build ist verfügbar.")
-                                case "current": return root.tr("No newer tested build found. Installed: ", "Kein neuerer geprüfter Build gefunden. Installiert: ") + mobileUpdates.installedVersion
+                                case "current": return root.tr("No newer tested build found. Installed: ", "Kein neuerer geprüfter Build gefunden. Installiert: ") + mobileProductVersion + " (" + mobileUpdates.installedVersion + ")"
                                 case "login-required": return root.tr("Sign in to GitHub above. Test updates are in a private repository.", "Oben bei GitHub anmelden. Testupdates liegen in einem privaten Repository.")
                                 case "store-unavailable": return root.tr("Android Keystore unavailable. Retry credential storage above; a manual APK update is also possible.", "Android Keystore nicht verfügbar. Oben Zugangsspeicher erneut prüfen; ein manuelles APK-Update ist ebenfalls möglich.")
                                 case "unsupported": return root.tr("This build has no supported update identity.", "Dieser Build hat keine unterstützte Update-Identität.")

@@ -793,7 +793,9 @@ class MainWindow(QMainWindow):
             for i in range(self.sources.rowCount()):
                 button = self.sources.cellWidget(i, 1)
                 if isinstance(button, QPushButton) and button.objectName() == "inlinePackageRefresh":
-                    button.setEnabled(not busy)
+                    ready = (batch and self.pending is None and i < len(self.detail_rows)
+                             and self.detail_rows[i].github_name in getattr(self.job, "completed_names", ()))
+                    button.setEnabled(not busy or ready)
 
     def fit_ppa_list(self):
         # Limit the list to its content, with scrolling for larger accounts.
@@ -2153,7 +2155,9 @@ class MainWindow(QMainWindow):
         self.sources.setCellWidget(index, 1, button)
 
     def inline_package_action(self, github):
-        if self.job is not None or self.pending is not None or not self.detail_query:
+        ready = (self.job is not None and self.job.mode == "repository_compare_batch"
+                 and github in getattr(self.job, "completed_names", ()))
+        if (self.job is not None and not ready) or self.pending is not None or not self.detail_query:
             return
         mode, owner = self.detail_query[:2]
         if mode not in ("github_repositories", "github_private_repositories"):
@@ -3094,8 +3098,9 @@ class MainWindow(QMainWindow):
                     if row.github_name == data.github:
                         self.render_inline_package_button(index, row)
             if self.job is not None and self.job.mode == "repository_compare_batch":
-                self.job.completed_count = getattr(self.job, "completed_count", 0) + 1
-                self.status.setText(f"{self.job.completed_count}/{len(self.job.ppa)} · {data.github} · {data.page.summary}")
+                self.job.completed_names = getattr(self.job, "completed_names", set()) | {data.github}
+                self.status.setText(f"{len(self.job.completed_names)}/{len(self.job.ppa)} · {data.github} · {data.page.summary}")
+                self.update_page_buttons()
             else:
                 self.status.setText(data.page.summary)
             return
@@ -3250,6 +3255,8 @@ class MainWindow(QMainWindow):
                          and self.pending is None and self.detail_query is None
                          and self.view_mode == "sources"
                          and self.table.item(self.table.currentRow(), 0) is not None)
+        if self.job is not None and self.job.mode == "repository_compare_batch" and self.job.cancelled.is_set() and self.pending is None:
+            self.status.setText(tr("Vergleich abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
         self.job = None
         if self.closing:
             QTimer.singleShot(0, self.close)

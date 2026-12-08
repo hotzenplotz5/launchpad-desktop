@@ -1398,6 +1398,8 @@ ApplicationWindow {
                 id: resultCard
                 objectName: "resultCard_" + modelData.index
                 required property var modelData
+                property bool packageDetails: false
+                property bool packageListRow: modelData.packageState !== ""
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16
                 height: implicitHeight
@@ -1473,7 +1475,13 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
-                        visible: resultCard.modelData.packageCanSetup || (resultCard.modelData.packageState === "unknown" && !resultCard.modelData.packageHasTargets)
+                        objectName: "packageDetails_" + resultCard.modelData.index
+                        visible: resultCard.packageListRow
+                        text: resultCard.packageDetails ? root.tr("Hide details", "Details ausblenden") : root.tr("Details & actions", "Details & Aktionen")
+                        onClicked: resultCard.packageDetails = !resultCard.packageDetails
+                    }
+                    ActionButton {
+                        visible: resultCard.packageDetails && (resultCard.modelData.packageCanSetup || (resultCard.modelData.packageState === "unknown" && !resultCard.modelData.packageHasTargets))
                         text: root.tr("Choose existing Launchpad import", "Vorhandenen Launchpad-Import zuordnen")
                         enabled: !remote.busy && !remote.commandBusy
                         onClicked: {
@@ -1484,7 +1492,7 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        visible: resultCard.modelData.packageEvidence !== ""
+                        visible: resultCard.packageDetails && resultCard.modelData.packageEvidence !== ""
                         text: resultCard.modelData.packageEvidence
                     }
                     Secondary {
@@ -1494,7 +1502,7 @@ ApplicationWindow {
                               : root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")
                     }
                     Repeater {
-                        model: resultCard.modelData.fields
+                        model: !resultCard.packageListRow || resultCard.packageDetails ? resultCard.modelData.fields : []
                         delegate: Label {
                             required property var modelData
                             Layout.fillWidth: true
@@ -1521,7 +1529,8 @@ ApplicationWindow {
                         }
                     }
                     GridLayout {
-                        visible: resultCard.modelData.actions.length > 0 || resultCard.modelData.writeActions.length > 0
+                        objectName: "resultActions_" + resultCard.modelData.index
+                        visible: (!resultCard.packageListRow || resultCard.packageDetails) && (resultCard.modelData.actions.length > 0 || resultCard.modelData.writeActions.length > 0)
                         Layout.fillWidth: true
                         columns: root.width >= 650 ? 3 : 2
                         columnSpacing: 6

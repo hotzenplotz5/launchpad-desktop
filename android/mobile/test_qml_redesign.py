@@ -232,6 +232,10 @@ def scenario():
             assert not remote.rows[1]["packageReadyDuringBatch"]
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Paket einrichten", "Set up package"))
             assert item("inlinePackage_0").isEnabled()
+            assert item("packageDetails_0") is not None and item("packageDetails_0").isVisible()
+            assert not item("resultActions_0").isVisible()
+            assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert item("resultCard_0").property("packageDetails")
             second_release.set()
             wait(lambda: not remote.busy and remote.rows[1]["packageCanSetup"])
             selector = item("repositoryScopeSelector")

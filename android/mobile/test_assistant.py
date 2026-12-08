@@ -51,3 +51,32 @@ class AssistantTests(unittest.TestCase):
             assistant_template(row, "bad branch", "1", "", "")
         with self.assertRaises(ValueError):
             assistant_template(AdminRow(("Other",)), "main", "1", "", "")
+
+
+    def test_existing_package_setup_keeps_github_identity_and_checks_launchpad_names(self):
+        from admin_forms import admin_page
+        plan = ProjectPlan("alice", "suiteosd", "suiteosd", "suiteosd", "suiteosd")
+        req = Request("assistant", "lp-user", "inspect", lp_account="lp-user", plan=plan, package_setup=True)
+        status = ProjectStatus("unconfirmed", "Nicht vorhanden", "Nicht vorhanden", "Nicht vorhanden")
+        with patch("admin_forms.inspect_project", return_value=status):
+            result = admin_page(req, Event())
+        self.assertFalse(any("assistant_repository" in r.commands or "assistant_project" in r.commands for r in result.rows))
+        config = next(r for r in result.rows if "inspect_project" in r.commands)
+        self.assertEqual([f["key"] for f in form_fields(config, "inspect_project")], ["project", "import_name", "recipe"])
+        edited = assistant_plan(config, json.dumps(dict(project="vdr-suite", import_name="suiteosd", recipe="suiteosd")))
+        self.assertEqual(edited, ProjectPlan("alice", "suiteosd", "vdr-suite", "suiteosd", "suiteosd"))
+        with self.assertRaises(ValueError):
+            assistant_plan(config, json.dumps(dict(project="vdr-suite", import_name="suiteosd", recipe="suiteosd", owner="other")))
+
+    def test_existing_package_setup_offers_only_explicit_missing_step(self):
+        from admin_forms import admin_page
+        plan = ProjectPlan("alice", "suiteosd", "vdr-suite", "suiteosd", "suiteosd")
+        req = Request("assistant", "lp-user", "inspect", lp_account="lp-user", plan=plan, package_setup=True)
+        status = ProjectStatus("confirmed", "Vorhanden", "Nicht vorhanden", "Nicht vorhanden",
+                               github_exists=True, github_public=True, project_exists=True)
+        with patch("admin_forms.inspect_project", return_value=status), patch("admin_forms.execute_project_step") as execute:
+            result = admin_page(req, Event())
+            execute.assert_not_called()
+        commands = [c for r in result.rows for c in r.commands]
+        self.assertEqual(commands, ["inspect_project", "assistant_import"])
+        self.assertEqual(admin_options(req, result.rows[3], "", "alice"), [])

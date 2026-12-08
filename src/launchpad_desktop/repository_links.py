@@ -60,6 +60,8 @@ def _automatic_repository(lp, account, github, cancelled):
 # recipe inventory. Cache plain identities, not launchpadlib session objects.
 _RECIPE_INDEX_LIMIT = 200
 _RECIPE_INDEX_TTL = 120
+_RECIPE_LOOKUP_BASE_LIMIT = 8
+_RECIPE_LOOKUP_SECONDS = 12
 _recipe_index_lock = Lock()
 _recipe_index = {}
 
@@ -89,6 +91,7 @@ def account_recipe_matches(account, github, cancelled):
     if cached and monotonic() - cached[0] < _RECIPE_INDEX_TTL:
         return cached[1].get(source_key, ()), True, "Rezeptindex (lokal zwischengespeichert)."
 
+    deadline = monotonic() + _RECIPE_LOOKUP_SECONDS
     lp = public_session()
     person = lp.people[account]
     recipes = person.recipes
@@ -103,6 +106,9 @@ def account_recipe_matches(account, github, cancelled):
 
     for offset in range(0, _RECIPE_INDEX_LIMIT, PAGE_SIZE):
         _check(cancelled)
+        if monotonic() >= deadline:
+            complete = False
+            break
         batch = recipes[offset:offset + PAGE_SIZE + 1]
         for recipe in batch[:PAGE_SIZE]:
             _check(cancelled)
@@ -131,11 +137,15 @@ def account_recipe_matches(account, github, cancelled):
     matches, bases = {}, {}
 
     def inspect(rows):
+        nonlocal complete
         for row in rows:
             _check(cancelled)
             base = row.repository_link
             try:
                 if base not in bases:
+                    if len(bases) >= _RECIPE_LOOKUP_BASE_LIMIT or monotonic() >= deadline:
+                        complete = False
+                        break
                     # One load per unique candidate. Record failure too so
                     # that duplicate recipes don't repeat a failed request.
                     bases[base] = ""
@@ -143,6 +153,10 @@ def account_recipe_matches(account, github, cancelled):
                     if repo.self_link != base:
                         raise ValueError("Repository identity mismatch")
                     if repo.code_import_link:
+                        _check(cancelled)
+                        if monotonic() >= deadline:
+                            complete = False
+                            break
                         entry = lp.load(_api_link(repo.code_import_link))
                         if entry.git_repository_link != base:
                             raise ValueError("Import back-reference mismatch")
@@ -180,7 +194,7 @@ def account_recipe_matches(account, github, cancelled):
     if errors:
         note += " Teilprüfung: " + ", ".join(dict.fromkeys(errors)) + "."
     elif not complete:
-        note += " Teilprüfung: weitere Rezepte vorhanden."
+        note += " Teilprüfung: automatische Suche begrenzt; weitere Rezepte oder Importe möglich. Vorhandenen Launchpad-Import gezielt zuordnen."
     return frozen.get(source_key, ()), complete, note
 
 

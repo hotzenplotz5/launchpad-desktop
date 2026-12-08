@@ -399,7 +399,8 @@ def read_page(request, cancelled, cache=None):
     if kind == "account":
         if view == "team_packages":
             page = list_public_recipes(value, offset, cancelled)
-            return with_cached_team_statuses(cache, value, replace(page, title=value + " · Teampakete"))
+            label = "Meine Pakete" if value.casefold() == request.lp_account.casefold() else "Teampakete"
+            return with_cached_team_statuses(cache, value, replace(page, title=value + " · " + label))
         if view in ("personal_preview", "team_preview"):
             return with_cached_team_statuses(cache, value, list_public_recipes(value, offset, cancelled))
         if view == "memberships":
@@ -865,7 +866,7 @@ class RemoteViews(QObject):
     @Property("QVariantMap", notify=membershipChanged)
     def personalSummary(self):
         from launchpad_desktop.package_overview import overview_counts
-        resources = self.personalResources
+        resources = [p for p in self.personalResources if p["provider"] == "launchpad"]
         return dict(overview_counts(e for p in resources for e in p["entries"]),
                     loaded=any(p["loaded"] for p in resources))
 
@@ -880,7 +881,8 @@ class RemoteViews(QObject):
         if not self.workspace.selectOwnerContext(context["name"], context["github"], context["launchpad"], False):
             return False
         self._history.clear()
-        self._submit(Request("recipe", key, "recipe_builds", lp_account=self.workspace.account))
+        self._submit(Request("recipe", key, "team_package_status", lp_account=self.workspace.account,
+                             package_owner=self.workspace.account))
         return True
 
     @Property("QVariantList", notify=membershipChanged)
@@ -1755,6 +1757,18 @@ class RemoteViews(QObject):
         return True
 
     @Slot(result=bool)
+    def openPersonalRecipePackages(self):
+        if self.commandBusy or not self.workspace.account:
+            return False
+        context = self.workspace.ownerContext
+        if not self.workspace.selectOwnerContext(context["name"], context["github"], context["launchpad"], False):
+            return False
+        self._history.clear()
+        actor = self.workspace.account
+        self._submit(Request("account", actor, "team_packages", lp_account=actor, package_owner=actor))
+        return True
+
+    @Slot(result=bool)
     def openMyRepositories(self):
         return self.openRepositoryScope("own")
 
@@ -1808,12 +1822,16 @@ class RemoteViews(QObject):
             return
         if request.view == "team_packages":
             key = (request.lp_account, request.package_owner)
-            page = self._team_previews.get(key)
+            personal = request.lp_account == request.package_owner
+            page = self._membership_pages.get("launchpad_preview") if personal else self._team_previews.get(key)
             if page is None or not any(row.recipe_link == review.github for row in page.rows):
                 return
             statuses = tuple(s for s in page.package_statuses if s[0] != review.github)
-            self._team_previews[key] = replace(page, package_statuses=statuses + (
-                (review.github, review.state, review.checked_at, False),))
+            updated = replace(page, package_statuses=statuses + ((review.github, review.state, review.checked_at, False),))
+            if personal:
+                self._membership_pages["launchpad_preview"] = updated
+            else:
+                self._team_previews[key] = updated
         elif request.kind == "github_owner" and request.lp_account == getattr(self, "_preview_account", ""):
             page = self._membership_pages.get("github_preview")
             if page is None or not any(row.github_name == review.github for row in page.rows):
@@ -1845,8 +1863,12 @@ class RemoteViews(QObject):
                 if (isinstance(page, DetailPage) and request.view == "team_packages" and request.offset == 0
                         and request.lp_account == self._actors()[0]):
                     key = (request.lp_account, request.package_owner)
-                    self._team_previews[key] = page
-                    self._team_preview_errors.pop(key, None)
+                    if request.lp_account == request.package_owner:
+                        self._membership_pages["launchpad_preview"] = page
+                        self._membership_errors.pop("launchpad_preview", None)
+                    else:
+                        self._team_previews[key] = page
+                        self._team_preview_errors.pop(key, None)
                     self.membershipChanged.emit()
             self._error = error
             self.changed.emit()

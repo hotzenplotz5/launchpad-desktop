@@ -27,10 +27,10 @@ class PackageHome(QWidget):
         font.setBold(True)
         heading.setFont(font)
         top.addWidget(heading, 1)
-        check = QPushButton(tr("Alle prüfen"))
+        check = QPushButton(tr("Eigene Pakete prüfen"))
         check.setObjectName("overviewPrimary")
         check.setIcon(navigation_icon("M20 7A9 9 0 1 0 21 15 M20 3V8H15", self.palette()))
-        check.setToolTip(tr("Offene Paketstände der ersten persönlichen Repository-Seite prüfen"))
+        check.setToolTip(tr("Offene Paketstände der geladenen persönlichen Rezeptseite prüfen"))
         check.clicked.connect(window.check_home_packages)
         top.addWidget(check)
         update = QPushButton(tr("Aktualisieren"))
@@ -43,7 +43,7 @@ class PackageHome(QWidget):
         layout.addWidget(QLabel(tr("GitHub-Repositories und Launchpad-Pakete im Überblick")))
         self.metrics = QHBoxLayout()
         self.values = {}
-        for key, title, color in (("total", "Einträge im Auszug", ""), ("package_current", "Aktuell", "#18834b"),
+        for key, title, color in (("total", "Rezepte im Auszug", ""), ("package_current", "Aktuell", "#18834b"),
                                   ("available", "Aktualisierbar", "#b66a14"), ("failed", "Buildfehler", "#c63741"),
                                   ("unknown", "Ungeprüft / veraltet", "")):
             card = QFrame()
@@ -69,7 +69,7 @@ class PackageHome(QWidget):
         self.tables = {}
         for kind, title, glyph, action in (
                 ("github", "GitHub-Repositories · Meine Projekte", 7, window.open_personal_package_tasks),
-                ("recipes", "Launchpad-Rezepte · Meine Pakete", 2, window.open_home_recipes),
+                ("recipes", "Meine Launchpad-Pakete", 2, window.open_home_recipes),
                 ("team", "Teampakete", 1, window.open_team_package_tasks)):
             card = QFrame()
             card.setObjectName("overviewCard")
@@ -125,12 +125,13 @@ class PackageHome(QWidget):
             if group["error"] and previous and previous["owner"] == group["owner"]:
                 group = dict(previous, error=group["error"], entries=[dict(e, stale=True) if "state" in e else e for e in previous["entries"]])
             self.groups[key] = group
-        entries = [e for kind in ("github", "recipes") for e in self.groups.get(kind, {}).get("entries", [])]
+        group = self.groups.get("recipes", {})
+        entries = group.get("entries", [])
         counts = overview_counts(entries)
-        loaded = any(kind in self.groups and not self.groups[kind]["error"] for kind in ("github", "recipes"))
+        loaded = bool(group and (not group.get("error") or entries))
         for key, label in self.values.items():
             label.setText(str(counts[key]) if loaded else "—")
-        self.note.setText(tr("Persönlicher Auszug · keine Gesamtzahlen. Ungeprüfte und veraltete Stände sind nicht aktuell."))
+        self.note.setText(tr("Persönlicher Rezept-Auszug · keine Gesamtzahlen. GitHub-Repositories werden nicht doppelt gezählt."))
         for kind, (status, table) in self.tables.items():
             group = self.groups.get(kind, {})
             rows = group.get("entries", [])
@@ -157,11 +158,11 @@ class PackageHome(QWidget):
                         if color:
                             item.setForeground(QColor(color))
                     table.setItem(i, col, item)
-                button = QPushButton(tr("Prüfen") if kind == "github" else tr("Builds"))
+                button = QPushButton(tr("Prüfen") if kind == "github" else tr("Paketstatus"))
                 if kind == "github":
                     button.clicked.connect(lambda _, key=entry["key"]: self.window.open_home_repository(key))
                 else:
-                    button.clicked.connect(lambda _, key=entry["key"]: self.window.request_detail("recipe_builds", key, 0))
+                    button.clicked.connect(lambda _, owner=owner, key=entry["key"]: self.window.open_home_recipe(owner, key))
                 table.setCellWidget(i, 4, button)
                 table.setRowHeight(i, max(36, button.sizeHint().height() + 2))
             table.setMaximumHeight(max(80, table.horizontalHeader().height() + sum(table.rowHeight(i) for i in range(len(rows))) + 8))

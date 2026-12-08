@@ -1018,3 +1018,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.93: verified personal GitHub preview reuses authenticated /user/repos with owner affiliation, sort=pushed; public desktop access remains possible when no verified identity exists. Private preview rows never enter the public comparison cache. Desktop scope includes authentication and owner identity; mobile preview cleared on identity changes. Team preview request is explicit and bounded to one page; failure retains prior stale observations and is visible even without a previous page.
+
+
+0.1.94: personal recipe package lists reuse the owner-scoped team_recipes/team_packages implementation with owner equal to the personal Launchpad account. Internal route names are retained; displayed scope and mutation target are explicit. No new API or write path. Home metrics count only recipe preview entries, not duplicated repository and recipe records. Personal preview receives matching review observations separately from team previews.

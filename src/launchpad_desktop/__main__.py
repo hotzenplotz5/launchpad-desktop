@@ -783,13 +783,24 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def open_home_recipes(self):
+        if self.write_in_progress():
+            return
         if self.active_account:
             context = load_owner_workspace(self.settings, self.active_account)
             save_owner_workspace(self.settings, self.active_account, replace(context, team=False))
             self.show_owner_context()
-            self.request_detail("recipes", None, 0)
+            self.request_detail("team_recipes", self.active_account, 0)
         else:
             self.open_settings()
+
+    def open_home_recipe(self, owner, key):
+        if self.write_in_progress() or not self.active_account:
+            return
+        if owner == self.active_account:
+            context = load_owner_workspace(self.settings, self.active_account)
+            save_owner_workspace(self.settings, self.active_account, replace(context, team=False))
+            self.show_owner_context()
+        self.request_detail("team_package_status", (owner, key), 0)
 
     def open_home_team(self, owner):
         if self.write_in_progress() or not self.active_account:
@@ -816,16 +827,16 @@ class MainWindow(QMainWindow):
     def update_home_packages(self):
         if self.write_in_progress() or not self.active_account:
             return
-        self.open_personal_package_tasks()
-        if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+        self.open_home_recipes()
+        if self.detail_query and self.detail_query[:2] == ("team_recipes", self.active_account):
             self.package_filter.setCurrentIndex(self.package_filter.findData("available"))
 
     @Slot()
     def check_home_packages(self):
         if self.write_in_progress() or not self.active_account:
             return
-        self.open_personal_package_tasks()
-        if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+        self.open_home_recipes()
+        if self.detail_query and self.detail_query[:2] == ("team_recipes", self.active_account):
             self.home_check_pending = True
 
     def show_owner_context(self):
@@ -2629,7 +2640,7 @@ class MainWindow(QMainWindow):
         if mode == "team_recipes":
             if review and review.single and self.authenticated:
                 before = review.single.reviewed
-                if QMessageBox.question(self, "Teampaket aktualisieren", before.target + "\nGitHub-Branch: " + before.branch) == QMessageBox.StandardButton.Yes:
+                if QMessageBox.question(self, "Paket aktualisieren", before.target + "\nGitHub-Branch: " + before.branch) == QMessageBox.StandardButton.Yes:
                     self.repo_inline_reviews.pop(github, None)
                     self.repo_cached_statuses.pop(github, None)
                     self.enqueue_detail("package_refresh_write", (owner, before))
@@ -2681,7 +2692,7 @@ class MainWindow(QMainWindow):
                 if not self.authenticated or before.state not in ACTIONABLE:
                     self.status.setText("Kein bestätigter Aktualisierungsbedarf oder Anmeldung fehlt.")
                     return
-                if QMessageBox.question(self, "Teampaket aktualisieren", before.target + "\nGitHub-Branch: " + before.branch) == QMessageBox.StandardButton.Yes:
+                if QMessageBox.question(self, "Paket aktualisieren", before.target + "\nGitHub-Branch: " + before.branch) == QMessageBox.StandardButton.Yes:
                     self.enqueue_detail("package_refresh_write", (target[0], before))
         elif mode == "repository_refresh":
             if isinstance(row, RefreshRow) and row.reviewed:

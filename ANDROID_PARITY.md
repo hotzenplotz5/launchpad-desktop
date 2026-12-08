@@ -117,3 +117,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.93: native dashboards expose private own repositories where authorized; explicit team preview loading/retry and readable stale labels. Added authenticated preview regression and private status presentation test. Device acceptance remains NOT_VERIFIED.
+
+
+0.1.94: native personal package action opens personal Launchpad recipes with existing comparison, selection and confirmed update paths; GitHub repository access stays independent. Personal counters use recipe observations only. Added desktop/mobile routing regressions; full device acceptance open.

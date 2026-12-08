@@ -238,7 +238,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = list_public_recipes(target, offset, cancelled)
             from dataclasses import replace
             from .package_refresh import with_cached_team_statuses
-            data = with_cached_team_statuses(cache, target, replace(data, title=target + " · Teampakete"))
+            title = "Meine Pakete" if target.casefold() == account.casefold() else "Teampakete"
+            data = with_cached_team_statuses(cache, target, replace(data, title=target + " · " + title))
         elif mode == "team_package_status":
             from .package_refresh import team_recipe_status
             data = team_recipe_status(target[0], target[1], cancelled, cache=cache)

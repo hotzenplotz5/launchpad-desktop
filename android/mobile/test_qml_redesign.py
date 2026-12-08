@@ -102,12 +102,15 @@ def scenario():
         if request.kind == "assistant":
             return DetailPage("Test assistant", ("Field", "Value"),
                               (DetailRow(("GitHub", request.plan.full_name)),), 0, False)
+        if request.view == "team_packages" and request.value == "example":
+            assert request.package_owner == request.lp_account == "example"
+            return DetailPage("Own packages", ("Recipe", "PPA"), (DetailRow(("suite-package", "test-ppa"), recipe_link="own-recipe"),), 0, False)
         if request.view in ("team_packages", "team_preview"):
             assert request.value == "example-lp-team"
             return DetailPage("Team packages", ("Recipe",), (DetailRow(("plugin",), recipe_link="team-recipe"),), 0, False)
         if request.view == "team_compare_inline":
             from launchpad_desktop.package_refresh import RepositoryComparison
-            assert request.package_owner == "example-lp-team" and request.lp_account == "example"
+            assert request.package_owner == ("example" if request.value == "own-recipe" else "example-lp-team") and request.lp_account == "example"
             return RepositoryComparison(request.value, DetailPage("Status", (), (), 0, False, "Unknown"), "unknown")
         if request.view == "archives":
             return DetailPage("Test archives", ("PPA", "Name"),
@@ -400,6 +403,18 @@ def scenario():
             root.setProperty("packageFilter", "unknown")
             wait(lambda: item("mobileScroll").property("count") == 1)
             assert len(requests) == request_count
+            remote.clear()
+            root.setProperty("page", 0)
+            wait(lambda: item("homeAllOwnPackages").isVisible())
+            assert QMetaObject.invokeMethod(item("homeAllOwnPackages"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert not workspace.ownerContext["team"]
+            assert requests[-1].value == requests[-1].package_owner == "example"
+            assert remote.rows[0]["heading"] == "suite-package" and remote.rows[0]["packageDailyPpa"] == "test-ppa"
+            assert QMetaObject.invokeMethod(item("compareVisiblePackages"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: not remote.busy and remote.rows[0]["packageState"] == "unknown")
+            assert requests[-1].value == "own-recipe" and requests[-1].package_owner == "example"
+            assert all(p["owner"] != "example" for p in remote.teamResources)
             root.close()
         finally:
             second_release.set()

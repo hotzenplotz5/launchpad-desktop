@@ -238,3 +238,14 @@ class StartupNavigationTests(unittest.TestCase):
         window.on_result(bootstrap.generation, "error", "HTTP 503")
         window.on_finished(bootstrap.generation)
         self.assertEqual(self.started[-1], ("sources", "ppa", 0))
+
+
+    def test_home_personal_recipe_list_ignores_selected_team(self):
+        from launchpad_desktop.project_profiles import owner_workspace, save_owner_workspace, load_owner_workspace
+        window = self.window
+        save_owner_workspace(self.settings, "example", owner_workspace("Team", "", "team-owner", True))
+        window.open_home_recipes()
+        self.assertEqual(window.detail_query[:2], ("team_recipes", "example"))
+        self.assertFalse(load_owner_workspace(self.settings, "example").team)
+        self.assertEqual(window.pending[4], "team_recipes")
+        self.assertEqual(window.pending[2], "example")

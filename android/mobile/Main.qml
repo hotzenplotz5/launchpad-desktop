@@ -259,6 +259,12 @@ ApplicationWindow {
             checkAfterOpen = check
         } else { page = 3 }
     }
+    function openPersonalRecipes(check, category) {
+        if (remote.openPersonalRecipePackages()) {
+            remoteSearch = ""; packageFilter = category || "all"; remoteReturnPage = 0; page = 2
+            checkAfterOpen = check
+        } else { page = 3 }
+    }
     function openTeamArea(owner, view, check) {
         if (remote.openTeamResource(owner, view)) {
             remoteSearch = ""; packageFilter = "all"; remoteReturnPage = view === "archives" ? 4 : 0; page = 2
@@ -279,7 +285,7 @@ ApplicationWindow {
         if (key === "packages") {
             if (workspace.ownerContext.team && workspace.ownerContext.launchpad)
                 openTeamArea(workspace.ownerContext.launchpad, "team_packages", false)
-            else openPersonalPackages(false)
+            else openPersonalRecipes(false)
         } else {
             remote.clear()
             page = key === "home" ? 0 : key === "builds" ? 4 : 3
@@ -1049,15 +1055,16 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        text: root.tr("Personal preview · unchecked / stale: ", "Eigener Auszug · ungeprüft / veraltet: ") +
+                        text: root.tr("Own recipe preview · unchecked / stale: ", "Eigener Rezept-Auszug · ungeprüft / veraltet: ") +
                               (remote.personalSummary.loaded ? remote.personalSummary.unknown : "—")
                     }
                     RowLayout {
                         Layout.fillWidth: true
                         SectionTitle { text: root.tr("My packages", "Meine Pakete") }
                         ToolButton {
+                            objectName: "homeAllOwnPackages"
                             text: root.tr("All ›", "Alle ›")
-                            onClicked: root.openPersonalPackages(false)
+                            onClicked: root.openPersonalRecipes(false)
                         }
                     }
                     GridLayout {
@@ -1080,19 +1087,14 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             font.weight: Font.DemiBold
                                             color: root.ink
-                                            text: personalPreview.modelData.provider === "github" ? root.tr("My GitHub repositories", "Meine GitHub-Repositories") : root.tr("Launchpad recipes", "Launchpad-Rezepte")
+                                            text: personalPreview.modelData.provider === "github" ? root.tr("My GitHub repositories", "Meine GitHub-Repositories") : root.tr("Launchpad packages", "Launchpad-Pakete")
                                             elide: Text.ElideRight
                                         }
                                         ToolButton {
                                             text: root.tr("All ›", "Alle ›")
                                             onClicked: {
                                                 if (personalPreview.modelData.provider === "github") root.openPersonalPackages(false)
-                                                else {
-                                                    const c = workspace.ownerContext
-                                                    if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openAccount("recipes")) {
-                                                        root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
-                                                    }
-                                                }
+                                                else root.openPersonalRecipes(false)
                                             }
                                         }
                                     }
@@ -1276,13 +1278,13 @@ ApplicationWindow {
                         ActionButton {
                             objectName: "homePackageUpdates"
                             text: root.tr("Update", "Aktualisieren")
-                            onClicked: root.openPersonalPackages(false, "available")
+                            onClicked: root.openPersonalRecipes(false, "available")
                         }
                         ActionButton {
                             primaryAction: true
                             text: root.tr("Check mine", "Meine prüfen")
-                            enabled: !!mobileAuth.githubAccount && !remote.commandBusy
-                            onClicked: root.openPersonalPackages(true)
+                            enabled: !!workspace.account && !remote.commandBusy
+                            onClicked: root.openPersonalRecipes(true)
                         }
                     }
                     ToolButton {

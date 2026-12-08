@@ -1710,3 +1710,8 @@ Maintainer-Entscheidung: Desktop Bild 1, Android Smartphone/Tablet Bild 2. Nativ
 ### 0.1.93 – Eigene private Repositories und Teamvorschau
 
 0.1.92 Windows 48135577817 / Job 147723034541: 358 Tests und Upgrade 0.1.91 → 0.1.92 PASS; Linux 48135577812 / Job 147723034201: 358 Tests und Credential Store PASS; Android 48135577759 Host 147723236328: 7+130 Tests PASS, beide ABI-Jobs erfolgreich, Emulator bei Prüfung laufend. Persönliche Dashboard-Vorschau nutzt verifizierte GitHub-Identität und genau eine nach Push sortierte eigene Seite, private Daten nur im Arbeitsspeicher. Expliziter Team-Auszug mit Fehler-/Wiederholungsweg. Geräteabnahme, vollständige Bestandssicht und optischer Mockup-Abgleich offen.
+
+
+### 0.1.94 – Eigene Paketverwaltung als eigener Arbeitsablauf
+
+0.1.92 Android 48135577759 / Emulator 147730713655: APK-Upgrade 100060 → 100063, Keystore-Wiederherstellung und native Startprobe PASS. 0.1.93 Host 147733152611 erfolgreich; übrige Builds bei Prüfung laufend. 0.1.94 persönliche Launchpad-Rezept-Paketliste auf Desktop und Mobile, Vergleich und Aktualisierung ohne GitHub-Umweg. Rezept-Auszug statt gemischter Repository-/Rezept-Zähler; bestehende Rohrezept-/GitHub-Navigation bleibt erreichbar. Regression für Rückkehr vom Team zum eigenen Bestand. CI und optischer Gerätevergleich offen.

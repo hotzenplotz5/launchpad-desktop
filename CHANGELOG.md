@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.94
+
+- „Meine Pakete“ führt auf beiden Plattformen direkt zur persönlichen Launchpad-Rezept-Paketliste inklusive Vergleich, Filter, Build-Historie und bestätigter Aktualisierung.
+- GitHub bleibt separater Einstieg. Dashboard-Zähler beziehen sich nur auf den eigenen Rezept-Auszug; keine Doppelzählung von GitHub-Repositories und Rezepten.
+- Persönliche Rezeptvergleiche nutzen denselben geprüften Owner- und Zielvertrag wie Teamrezepte; persönlicher und Team-Bestand bleiben getrennt.
+
 ## 0.1.93
 
 - Persönliche GitHub-Startvorschau umfasst bestätigten eigenen öffentlichen und privaten Zugriff (keine fremden freigegebenen Repositories); private Namen nur im Arbeitsspeicher, keine Änderung des öffentlichen Paketstatus-Caches.

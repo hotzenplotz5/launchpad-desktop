@@ -348,7 +348,7 @@ def read_page(request, cancelled, cache=None):
                                        exact_name=request.repository_refs[0])
             return with_cached_package_statuses(cache, request.lp_account, page)
         if request.repository_scope == "recent_public":
-            return github_repositories(value, offset, cancelled, recent=True)
+            return with_cached_package_statuses(cache, request.lp_account, github_repositories(value, offset, cancelled, recent=True))
         if request.repository_scope == "public":
             return with_cached_package_statuses(cache, request.lp_account, github_repositories(value, offset, cancelled))
         if request.repository_scope == "organization":
@@ -398,7 +398,7 @@ def read_page(request, cancelled, cache=None):
             page = list_public_recipes(value, offset, cancelled)
             return with_cached_team_statuses(cache, value, replace(page, title=value + " · Teampakete"))
         if view == "personal_preview":
-            return list_public_recipes(value, offset, cancelled)
+            return with_cached_team_statuses(cache, value, list_public_recipes(value, offset, cancelled))
         if view == "memberships":
             return launchpad_teams(value, offset, cancelled, authenticated=True)
         if view == "multi_dashboard":
@@ -715,7 +715,7 @@ class RemoteViews(QObject):
 
     def _start_membership(self, provider, account):
         if provider == "github_preview":
-            request = Request("github_owner", account, "repositories", repository_scope="recent_public")
+            request = Request("github_owner", account, "repositories", repository_scope="recent_public", lp_account=self.workspace.account)
         elif provider == "launchpad_preview":
             request = Request("account", account, "personal_preview", lp_account=account)
         elif provider == "github":
@@ -738,6 +738,8 @@ class RemoteViews(QObject):
         if isinstance(page, DetailPage):
             self._membership_pages[provider] = page
         self._membership_errors[provider] = error
+        if provider == "github_preview":
+            self._preview_account = job.request.lp_account
         self.membershipChanged.emit()
 
     @Slot()
@@ -783,10 +785,35 @@ class RemoteViews(QObject):
             if page is not None:
                 names = [row.github_name if kind == "github" else row.cells[0]
                          for row in page.rows if (row.github_name if kind == "github" else row.recipe_link and row.cells)]
-            result.append({"provider": kind, "names": names[:4], "busy": provider in self._membership_jobs,
+            from launchpad_desktop.package_overview import overview_entries
+            if kind == "github" and page is not None and getattr(self, "_preview_account", "") != self.workspace.account:
+                page = replace(page, package_statuses=())
+            entries = overview_entries(page, kind)
+            result.append({"provider": kind, "names": names[:4], "entries": entries, "busy": provider in self._membership_jobs,
                            "loaded": page is not None, "more": bool(page and (page.has_next or len(names) > 4)),
                            "error": self._membership_errors.get(provider, "")})
         return result
+
+    @Property("QVariantMap", notify=membershipChanged)
+    def personalSummary(self):
+        from launchpad_desktop.package_overview import overview_counts
+        resources = self.personalResources
+        return dict(overview_counts(e for p in resources for e in p["entries"]),
+                    loaded=any(p["loaded"] for p in resources))
+
+    @Slot(str, result=bool)
+    def openPersonalRecipe(self, key):
+        if self.commandBusy or not self.workspace.account:
+            return False
+        if not any(p["provider"] == "launchpad" and any(e["key"] == key for e in p["entries"])
+                   for p in self.personalResources):
+            return False
+        context = self.workspace.ownerContext
+        if not self.workspace.selectOwnerContext(context["name"], context["github"], context["launchpad"], False):
+            return False
+        self._history.clear()
+        self._submit(Request("recipe", key, "recipe_builds", lp_account=self.workspace.account))
+        return True
 
     @Property("QVariantList", notify=membershipChanged)
     def membershipChoices(self):

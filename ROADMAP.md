@@ -1690,3 +1690,8 @@ Maintainer-Gerätebericht 0.1.84: eigene Suite-Pakete und GitHub-Repositories fe
 ### 0.1.89 – Persönliche Ressourcen sichtbar
 
 0.1.88 Android Host 147660447737: 130 Regressionstests PASS und QML-Smoke PASS. Android-Start zeigt jetzt echte öffentliche, nach Push sortierte eigene GitHub-Repositories und eigene Launchpad-Rezeptnamen (je maximal vier sichtbare Einträge) unabhängig vom ausgewählten Team; zwei begrenzte Lesevorgänge nach verifizierter Identität, erneuter Abruf nur explizit oder bei Identitätswechsel. Keine Paketstatusberechnung. Desktop besitzt dieselben expliziten Listen und exakten Abruf; automatische Startseitenvorschau dort noch offen. Reale Geräteabnahme und vollständiges Dashboard weiterhin offen.
+
+
+### 0.1.90 – Freigegebene Mockup-Umsetzung (IN_PROGRESS)
+
+Maintainer-Entscheidung: Desktop Bild 1, Android Smartphone/Tablet Bild 2. Native Startseite mit echten, klar bezeichneten Auszügen und Statuskacheln; mobile kompakte Repository-/Rezeptzeilen statt großer Buttons, getrennte Teams, weitere Verwaltung eingeklappt. Desktop separate Startseite mit Tabellen und direkter Navigation. Gemeinsame Präsentationsklassifikation; veraltete/ungeprüfte Stände nicht als aktuell zählen. Filterwechsel setzt Status zurück, Prüfung bleibt unabhängig vom sichtbaren Filter; Schreibbestätigung unverändert. Rest: exakte optische Abnahme inklusive Tablet-Navigationsleiste, vollständige Team-/Paketstatusübersichten, aktuelle CI und Geräte-/Live-Abnahme. Keine produktive Mutation.

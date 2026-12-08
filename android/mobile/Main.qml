@@ -194,6 +194,9 @@ ApplicationWindow {
         }
         return labels[key] || key
     }
+    property bool showHomeTools: false
+    property bool showRepositoryTools: false
+    property bool checkAfterOpen: false
     property string remoteSearch: ""
     property string packageFilter: "all"
     property int packageSort: 0
@@ -210,11 +213,35 @@ ApplicationWindow {
     function resetScroll() {
         mainScroll.positionViewAtBeginning()
     }
-    onPageChanged: { if (page !== 2) packageFilter = "all"; Qt.callLater(root.resetScroll) }
+    onPageChanged: { if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = false }; showRepositoryTools = false; Qt.callLater(root.resetScroll) }
     property bool pullArmed: false
     property int page: 0
     property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
+    function openPersonalPackages(check) {
+        const c = workspace.ownerContext
+        if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openMyRepositories()) {
+            remoteSearch = ""; packageFilter = "all"; remoteReturnPage = 0; page = 2
+            checkAfterOpen = check
+        } else { page = 3 }
+    }
+    function checkOutstanding() {
+        const ids = remote.rows.filter(r => r.packageCanCompare && r.packageNeedsCheck).map(r => r.index)
+        if (ids.length) remote.comparePackages(ids, remote.revision)
+    }
+    function statusText(state) {
+        const labels = {
+            package_current: tr("Current", "Aktuell"), available: tr("Update", "Aktualisierung"),
+            failed: tr("Build error", "Buildfehler"), building: tr("Building", "Build läuft"),
+            unchecked: tr("Unchecked", "Ungeprüft"), unmapped: tr("Setup", "Einrichten"),
+            import_current: tr("Import current", "Import aktuell")
+        }
+        return labels[state] || tr("Unknown", "Unbekannt")
+    }
+    function statusColor(state) {
+        return state === "package_current" ? successColor : state === "failed" ? dangerColor :
+               ["available", "building"].includes(state) ? warningColor : muted
+    }
     function openFilteredPackages(category) {
         if (workspace.ownerContext.team ? remote.openTeamPackages() : remote.openContextRepositories()) {
             remoteSearch = ""; remoteReturnPage = 0; page = 2; packageFilter = category
@@ -263,7 +290,7 @@ ApplicationWindow {
     }
     function chooseRepositoryScope(scope) {
         if (scope !== remote.repositoryScope && remote.openRepositoryScope(scope)) {
-            remoteSearch = ""
+            remoteSearch = ""; packageFilter = "all"; checkAfterOpen = false
             Qt.callLater(resetScroll)
         }
     }
@@ -313,6 +340,16 @@ ApplicationWindow {
     function openResource(kind, value, view) {
         if (remote.open(kind, value, view)) { root.remoteSearch = ""; remoteReturnPage = 1; page = 2 }
     }
+    Connections {
+        target: remote
+        function onChanged() {
+            if (root.checkAfterOpen && root.page === 2 && remote.isPackageList && remote.loaded && !remote.busy) {
+                root.checkAfterOpen = false
+                Qt.callLater(root.checkOutstanding)
+            }
+        }
+    }
+
     Connections {
         target: workspace
         function onChanged() { if (root.page === 2) root.page = 1 }
@@ -862,122 +899,181 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 16
                     spacing: 12
-                    SectionTitle { text: root.tr("Overview", "Übersicht") }
-                    SectionTitle { text: root.tr("Personal packages", "Eigene Pakete") }
-                    RowLayout {
+                    SectionTitle { text: root.tr("My development projects", "Meine Entwicklungsprojekte") }
+                    Secondary { text: root.tr("Manage GitHub and Launchpad centrally", "GitHub und Launchpad zentral verwalten") }
+                    GridLayout {
                         Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
                         ActionButton {
                             objectName: "personalOwnerContext"
-                            text: root.tr("My packages", "Meine Pakete")
-                            primaryAction: !workspace.ownerContext.team
-                            enabled: workspace.account !== ""
+                            text: "GitHub\n" + root.tr("My repositories", "Meine Repositories")
+                            primaryAction: true
+                            onClicked: root.openPersonalPackages(false)
+                        }
+                        ActionButton {
+                            objectName: "homeBuildTasks"
+                            text: "Launchpad\n" + root.tr("PPAs / builds", "PPAs / Builds")
                             onClicked: {
-                                if (workspace.selectOwnerContext(workspace.ownerContext.name, workspace.ownerContext.github, workspace.ownerContext.launchpad, false)) {
-                                    if (remote.openMyRepositories()) {
-                                        root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                                    } else { root.page = 3 }
+                                if (remote.openContextAccount("archives")) {
+                                    root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                } else root.page = 3
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 5
+                        Repeater {
+                            model: [{key: "package_current", label: root.tr("Current", "Aktuell")},
+                                    {key: "available", label: root.tr("Updates", "Updates")},
+                                    {key: "failed", label: root.tr("Errors", "Fehler")}]
+                            delegate: Metric {
+                                required property var modelData
+                                padding: 7
+                                value: remote.personalSummary.loaded ? String(remote.personalSummary[modelData.key]) : "—"
+                                caption: modelData.label
+                                valueColor: root.statusColor(modelData.key)
+                            }
+                        }
+                    }
+                    Secondary {
+                        text: root.tr("Personal preview · unchecked / stale: ", "Eigener Auszug · ungeprüft / veraltet: ") +
+                              (remote.personalSummary.loaded ? remote.personalSummary.unknown : "—")
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        SectionTitle { text: root.tr("My packages", "Meine Pakete") }
+                        ToolButton {
+                            text: root.tr("All ›", "Alle ›")
+                            onClicked: root.openPersonalPackages(false)
+                        }
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: root.width >= 700 ? 2 : 1
+                        columnSpacing: 10
+                        rowSpacing: 8
+                        Repeater {
+                            model: remote.personalResources
+                            delegate: Panel {
+                                id: personalPreview
+                                required property var modelData
+                                objectName: "personalPreview_" + modelData.provider
+                                padding: 8
+                                contentItem: ColumnLayout {
+                                    spacing: 3
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label {
+                                            Layout.fillWidth: true
+                                            font.weight: Font.DemiBold
+                                            color: root.ink
+                                            text: personalPreview.modelData.provider === "github" ? "GitHub · " + mobileAuth.githubAccount : root.tr("Launchpad recipes", "Launchpad-Rezepte")
+                                            elide: Text.ElideRight
+                                        }
+                                        ToolButton {
+                                            text: root.tr("All ›", "Alle ›")
+                                            onClicked: {
+                                                if (personalPreview.modelData.provider === "github") root.openPersonalPackages(false)
+                                                else {
+                                                    const c = workspace.ownerContext
+                                                    if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openAccount("recipes")) {
+                                                        root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Secondary { visible: personalPreview.modelData.busy && !personalPreview.modelData.loaded; text: root.tr("Loading…", "Wird geladen…") }
+                                    Secondary { visible: !!personalPreview.modelData.error; color: root.dangerColor; text: remote.displayError(personalPreview.modelData.error, root.german) }
+                                    Repeater {
+                                        model: personalPreview.modelData.entries
+                                        delegate: Button {
+                                            id: entryButton
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            padding: 7
+                                            enabled: !remote.commandBusy
+                                            background: Rectangle { radius: 8; color: entryButton.down ? root.subtleColor : root.surfaceColor; border.color: root.outline }
+                                            contentItem: RowLayout {
+                                                spacing: 6
+                                                Label {
+                                                    text: personalPreview.modelData.provider === "github" ? "◇" : "▣"
+                                                    color: root.accent
+                                                    font.pixelSize: 22
+                                                }
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    spacing: 1
+                                                    Label {
+                                                        Layout.fillWidth: true
+                                                        text: entryButton.modelData.name.split("/").pop()
+                                                        font.weight: Font.DemiBold
+                                                        color: root.ink
+                                                        wrapMode: Text.WrapAnywhere
+                                                        textFormat: Text.PlainText
+                                                    }
+                                                    Secondary { text: entryButton.modelData.ppa || (personalPreview.modelData.provider === "github" ? "GitHub" : "Launchpad") }
+                                                }
+                                                ColumnLayout {
+                                                    Layout.preferredWidth: 112
+                                                    spacing: 2
+                                                    Label {
+                                                        Layout.fillWidth: true
+                                                        text: root.statusText(entryButton.modelData.state) + (entryButton.modelData.stale ? " · *" : "")
+                                                        color: root.statusColor(entryButton.modelData.stale ? "unknown" : entryButton.modelData.state)
+                                                        font.pixelSize: 12
+                                                        font.weight: Font.DemiBold
+                                                        wrapMode: Text.Wrap
+                                                    }
+                                                    Secondary {
+                                                        visible: entryButton.modelData.checked !== ""
+                                                        text: entryButton.modelData.checked.replace("T", " ").slice(0, 16)
+                                                        font.pixelSize: 10
+                                                    }
+                                                }
+                                                Label { text: "›"; color: root.muted; font.pixelSize: 22 }
+                                            }
+                                            onClicked: {
+                                                const opened = personalPreview.modelData.provider === "github" ? remote.openExactRepository(modelData.key) : remote.openPersonalRecipe(modelData.key)
+                                                if (opened) {
+                                                    root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Secondary { visible: personalPreview.modelData.loaded && personalPreview.modelData.entries.length === 0; text: root.tr("No entries returned.", "Keine Einträge zurückgegeben.") }
+                                }
+                            }
+                        }
+                    }
+                    SectionTitle { text: root.tr("Team packages", "Teampakete") }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: root.width >= 700 ? 2 : 1
+                        Repeater {
+                            model: remote.membershipChoices.filter(item => item.provider === "launchpad")
+                            delegate: ActionButton {
+                                required property var modelData
+                                objectName: "teamPackages_" + modelData.owner
+                                text: modelData.owner + "  ›"
+                                onClicked: {
+                                    if (remote.openDetectedTeamPackages(modelData.owner)) {
+                                        root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                    }
                                 }
                             }
                         }
                         ActionButton {
                             objectName: "teamOwnerContext"
                             visible: !!workspace.ownerContext.launchpad && !remote.membershipChoices.some(item => item.provider === "launchpad" && item.owner === workspace.ownerContext.launchpad)
-                            text: (workspace.ownerContext.launchpad ? workspace.ownerContext.launchpad + " · " : "") + root.tr("Team packages", "Teampakete")
-                            primaryAction: workspace.ownerContext.team
-                            enabled: workspace.account !== ""
+                            text: workspace.ownerContext.launchpad + "  ›"
                             onClicked: {
-                                if (workspace.ownerContext.launchpad) {
-                                    if (workspace.selectOwnerContext(workspace.ownerContext.name, workspace.ownerContext.github, workspace.ownerContext.launchpad, true) && remote.openTeamPackages()) {
-                                        root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                                    }
-                                } else if (remote.openAccount("teams")) {
-                                    root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                                }
-                            }
-                        }
-                    }
-                    Secondary {
-                        text: mobileAuth.githubAccount ? "GitHub · " + mobileAuth.githubAccount : root.tr("Connect GitHub in Accounts", "GitHub unter Konten verbinden")
-                    }
-                    Repeater {
-                        model: remote.personalResources
-                        delegate: ColumnLayout {
-                            id: personalPreview
-                            required property var modelData
-                            objectName: "personalPreview_" + modelData.provider
-                            Layout.fillWidth: true
-                            spacing: 3
-                            Secondary {
-                                text: personalPreview.modelData.provider === "github"
-                                      ? root.tr("Recently updated public repositories", "Zuletzt bearbeitete öffentliche Repositories")
-                                      : root.tr("Own Launchpad recipes (preview)", "Eigene Launchpad-Rezepte (Auszug)")
-                            }
-                            Secondary {
-                                visible: personalPreview.modelData.busy && !personalPreview.modelData.loaded
-                                text: root.tr("Loading…", "Wird geladen…")
-                            }
-                            Secondary {
-                                visible: !!personalPreview.modelData.error
-                                color: root.dangerColor
-                                text: remote.displayError(personalPreview.modelData.error, root.german)
-                            }
-                            Repeater {
-                                model: personalPreview.modelData.names
-                                delegate: ActionButton {
-                                    required property string modelData
-                                    text: modelData
-                                    enabled: !remote.commandBusy
-                                    onClicked: {
-                                        const c = workspace.ownerContext
-                                        const opened = personalPreview.modelData.provider === "github"
-                                            ? remote.openExactRepository(modelData)
-                                            : workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openAccount("recipes")
-                                        if (opened) {
-                                            root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
-                                        }
-                                    }
-                                }
-                            }
-                            Secondary {
-                                visible: personalPreview.modelData.loaded && personalPreview.modelData.names.length === 0
-                                text: root.tr("No entries returned.", "Keine Einträge zurückgegeben.")
-                            }
-                        }
-                    }
-                    ActionButton {
-                        visible: remote.personalResources.some(p => p.error)
-                        enabled: !remote.personalResources.some(p => p.busy)
-                        text: root.tr("Retry personal resources", "Eigene Ressourcen erneut laden")
-                        onClicked: remote.refreshPersonalResources()
-                    }
-                    ActionButton {
-                        objectName: "homePublicGithub"
-                        text: root.tr("My public GitHub repositories", "Meine öffentlichen GitHub-Repositories")
-                        enabled: !!mobileAuth.githubAccount && workspace.account !== "" && !remote.commandBusy
-                        onClicked: {
-                            const c = workspace.ownerContext
-                            if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openRepositoryScope("public")) {
-                                root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
-                            }
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        TextField {
-                            id: exactRepoName
-                            objectName: "exactRepoName"
-                            Layout.fillWidth: true
-                            placeholderText: root.tr("Exact repository name", "Exakter Repository-Name")
-                            onAccepted: { if (exactRepoOpen.enabled) exactRepoOpen.clicked() }
-                        }
-                        ActionButton {
-                            id: exactRepoOpen
-                            objectName: "exactRepoOpen"
-                            Layout.fillWidth: false
-                            text: root.tr("Open", "Öffnen")
-                            enabled: !!mobileAuth.githubAccount && exactRepoName.text.trim() !== "" && !remote.commandBusy
-                            onClicked: {
-                                if (remote.openExactRepository(exactRepoName.text)) {
+                                const c = workspace.ownerContext
+                                if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, true) && remote.openTeamPackages()) {
                                     root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
                                 }
                             }
@@ -985,107 +1081,91 @@ ApplicationWindow {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        Repeater {
-                            model: [{view: "archives", label: "PPAs"}, {view: "recipes", label: root.tr("Recipes", "Rezepte")}, {view: "personal_repositories", label: "Launchpad-Git"}]
-                            delegate: ActionButton {
-                                required property var modelData
-                                text: modelData.label
-                                enabled: workspace.account !== "" && !remote.commandBusy
-                                onClicked: {
-                                    const c = workspace.ownerContext
-                                    if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openAccount(modelData.view)) {
-                                        root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    SectionTitle { text: root.tr("Team packages", "Teampakete") }
-                    Repeater {
-                        model: remote.membershipChoices.filter(item => item.provider === "launchpad")
-                        delegate: ActionButton {
-                            required property var modelData
-                            objectName: "teamPackages_" + modelData.owner
-                            primaryAction: workspace.ownerContext.team && workspace.ownerContext.launchpad === modelData.owner
-                            text: modelData.owner + " · " + root.tr("Team packages", "Teampakete")
-                            enabled: workspace.account !== "" && !remote.commandBusy
+                        ActionButton {
+                            objectName: "homePackageUpdates"
+                            primaryAction: true
+                            text: root.tr("Open package list", "Paketliste öffnen")
                             onClicked: {
-                                if (remote.openDetectedTeamPackages(modelData.owner)) {
-                                    root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                                }
+                                if (workspace.ownerContext.team && workspace.ownerContext.launchpad) {
+                                    if (remote.openTeamPackages()) { root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2 }
+                                } else root.openPersonalPackages(false)
                             }
                         }
-                    }
-                    ActionButton {
-                        objectName: "homePackageUpdates"
-                        text: (workspace.ownerContext.team ? workspace.ownerContext.launchpad : root.tr("My packages", "Meine Pakete")) + " · " + root.tr("Update / set up", "Aktualisieren / einrichten")
-                        primaryAction: true
-                        enabled: !workspace.ownerContext.team || workspace.ownerContext.launchpad !== ""
-                        onClicked: {
-                            if (workspace.ownerContext.team ? remote.openTeamPackages() : remote.openContextRepositories()) {
-                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                            } else { root.page = 3 }
+                        ActionButton {
+                            text: root.tr("Check all", "Alle prüfen")
+                            enabled: !!mobileAuth.githubAccount && !remote.commandBusy
+                            onClicked: root.openPersonalPackages(true)
                         }
                     }
-                    RowLayout {
+                    ToolButton {
+                        objectName: "homeToolsToggle"
+                        text: root.showHomeTools ? root.tr("Fewer tools ▴", "Weniger Funktionen ▴") : root.tr("More tools ▾", "Weitere Funktionen ▾")
+                        onClicked: root.showHomeTools = !root.showHomeTools
+                    }
+                    ColumnLayout {
+                        visible: root.showHomeTools
                         Layout.fillWidth: true
                         ActionButton {
-                            text: root.tr("Updates available", "Aktualisierbar")
-                            onClicked: root.openFilteredPackages("available")
+                            text: root.tr("Reload overview", "Übersicht neu laden")
+                            onClicked: { remote.refreshPersonalResources(); remote.refreshMemberships() }
                         }
                         ActionButton {
-                            text: root.tr("Build failures", "Buildfehler")
-                            onClicked: root.openFilteredPackages("failed")
+                            objectName: "homePublicGithub"
+                            text: root.tr("My public GitHub repositories", "Meine öffentlichen GitHub-Repositories")
+                            enabled: !!mobileAuth.githubAccount && !remote.commandBusy
+                            onClicked: {
+                                const c = workspace.ownerContext
+                                if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openRepositoryScope("public")) {
+                                    root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                }
+                            }
                         }
-                    }
-                    ActionButton {
-                        objectName: "homePersonalLaunchpad"
-                        text: root.tr("Launchpad repositories", "Launchpad-Repositories")
-                        enabled: !workspace.ownerContext.team || workspace.ownerContext.launchpad !== ""
-                        onClicked: {
-                            if (remote.openContextAccount("personal_repositories")) {
-                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                            } else { root.page = 3 }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            TextField { id: exactRepoName; objectName: "exactRepoName"; Layout.fillWidth: true; placeholderText: root.tr("Repository name", "Repository-Name") }
+                            ActionButton {
+                                objectName: "exactRepoOpen"
+                                Layout.fillWidth: false
+                                text: root.tr("Open", "Öffnen")
+                                enabled: !!mobileAuth.githubAccount && exactRepoName.text.trim() !== ""
+                                onClicked: {
+                                    if (remote.openExactRepository(exactRepoName.text)) { root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2 }
+                                }
+                            }
                         }
-                    }
-                    ActionButton {
-                        objectName: "homeProjectAssistant"
-                        visible: !workspace.ownerContext.team
-                        text: root.tr("New project", "Projekt neu")
-                        onClicked: {
-                            if (remote.openAccount("project_assistant")) {
-                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                            } else { root.page = 3 }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            ActionButton {
+                                text: root.tr("Updates", "Aktualisierbar")
+                                onClicked: root.openFilteredPackages("available")
+                            }
+                            ActionButton {
+                                text: root.tr("Build errors", "Buildfehler")
+                                onClicked: root.openFilteredPackages("failed")
+                            }
                         }
-                    }
-                    ActionButton {
-                        objectName: "homeBuildTasks"
-                        enabled: !workspace.ownerContext.team || workspace.ownerContext.launchpad !== ""
-                        text: root.tr("Monitor builds / select PPAs", "Builds überwachen / PPAs wählen")
-                        onClicked: {
-                            if (remote.openContextAccount("archives")) {
-                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                            } else { root.page = 3 }
+                        ActionButton {
+                            objectName: "homePersonalLaunchpad"
+                            text: root.tr("Launchpad repositories", "Launchpad-Repositories")
+                            onClicked: {
+                                if (remote.openContextAccount("personal_repositories")) { root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2 }
+                            }
                         }
-                    }
-                    ActionButton {
-                        objectName: "homeGithubOrganizations"
-                        visible: remote.membershipStatus.some(s => s.provider === "github" && s.more)
-                        text: root.tr("Browse more GitHub organizations", "Weitere GitHub-Organisationen")
-                        onClicked: {
-                            if (remote.openOrganizations()) {
-                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                            } else { root.page = 3 }
+                        ActionButton {
+                            objectName: "homeProjectAssistant"
+                            text: root.tr("New project", "Projekt neu")
+                            visible: !workspace.ownerContext.team
+                            onClicked: {
+                                if (remote.openAccount("project_assistant")) { root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2 }
+                            }
                         }
-                    }
-                    ActionButton {
-                        objectName: "homeLaunchpadTeams"
-                        visible: remote.membershipStatus.some(s => s.provider === "launchpad" && s.more)
-                        text: root.tr("Browse more Launchpad teams", "Weitere Launchpad-Teams")
-                        onClicked: {
-                            if (remote.openAccount("teams")) {
-                                root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                            } else { root.page = 3 }
+                        ActionButton {
+                            text: root.tr("More teams", "Weitere Teams")
+                            onClicked: { if (remote.openAccount("teams")) { root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2 } }
+                        }
+                        ActionButton {
+                            text: root.tr("GitHub organizations", "GitHub-Organisationen")
+                            onClicked: { if (remote.openOrganizations()) { root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2 } }
                         }
                     }
                     Panel {
@@ -1105,14 +1185,14 @@ ApplicationWindow {
                         }
                     }
                     RowLayout {
-                        visible: workspace.projects.length > 0 && !workspace.ownerContext.team
+                        visible: root.showHomeTools && workspace.projects.length > 0 && !workspace.ownerContext.team
                         Layout.fillWidth: true
                         spacing: 8
                         Metric { value: String(workspace.projects.length); caption: root.tr("Local projects", "Lokale Projekte") }
                         Metric { value: String(buildMonitor.targetCount); caption: root.tr("Selected PPAs", "Gewählte PPAs") }
                     }
                     Panel {
-                        visible: buildMonitor.enabled && buildMonitor.targetCount > 0 && !workspace.ownerContext.team
+                        visible: root.showHomeTools && buildMonitor.enabled && buildMonitor.targetCount > 0 && !workspace.ownerContext.team
                         contentItem: ColumnLayout {
                             spacing: 8
                             Label {
@@ -1160,6 +1240,7 @@ ApplicationWindow {
                         }
                     }
                     RowLayout {
+                        visible: root.showHomeTools
                         Layout.fillWidth: true
                         SectionTitle { text: root.tr("Projects", "Projekte") }
                         ActionButton {
@@ -1171,10 +1252,11 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        visible: workspace.projects.length === 0
+                        visible: root.showHomeTools && workspace.projects.length === 0
                         text: root.tr("No local projects yet. Add a project to group repositories and PPAs.", "Noch keine lokalen Projekte. Lege ein Projekt für Repositories und PPAs an.")
                     }
                     GridLayout {
+                        visible: root.showHomeTools
                         Layout.fillWidth: true
                         columns: root.width >= 700 ? 3 : root.width >= 500 ? 2 : 1
                         Repeater {
@@ -1460,12 +1542,10 @@ ApplicationWindow {
                         objectName: "compareVisiblePackages"
                         visible: remote.isPackageList
                         enabled: !remote.busy && !remote.commandBusy &&
-                                 mainScroll.model.some(row => row.packageCanCompare && row.packageNeedsCheck)
-                        text: root.tr("Check outstanding packages", "Offene Paketstände prüfen")
+                                 remote.rows.some(row => row.packageCanCompare && row.packageNeedsCheck)
+                        text: root.tr("Check outstanding packages on page", "Offene Paketstände dieser Seite prüfen")
                         primaryAction: true
-                        onClicked: remote.comparePackages(
-                            mainScroll.model.filter(row => row.packageCanCompare && row.packageNeedsCheck).map(row => row.index),
-                            remote.revision)
+                        onClicked: root.checkOutstanding()
                     }
                     ActionButton {
                         objectName: "updateSelectedPackages"
@@ -1512,6 +1592,7 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                     }
                     RowLayout {
+                        visible: !remote.isPackageList || root.showRepositoryTools
                         Layout.fillWidth: true
                         ActionButton {
                             text: root.tr("Back", "Zurück")
@@ -1525,7 +1606,7 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
-                        visible: remote.canCreateRepository
+                        visible: remote.canCreateRepository && (!remote.isPackageList || root.showRepositoryTools)
                         enabled: !remote.busy && !remote.commandBusy
                         text: root.actionTitle("create_repo")
                         onClicked: {
@@ -1581,9 +1662,14 @@ ApplicationWindow {
                         currentIndex: root.packageFilters.findIndex(item => item.key === root.packageFilter)
                         onActivated: root.packageFilter = root.packageFilters[currentIndex].key
                     }
+                    ToolButton {
+                        visible: remote.isPackageList
+                        text: root.showRepositoryTools ? root.tr("Fewer options ▴", "Weniger Optionen ▴") : root.tr("More options ▾", "Weitere Optionen ▾")
+                        onClicked: root.showRepositoryTools = !root.showRepositoryTools
+                    }
                     ComboBox {
                         objectName: "packageSort"
-                        visible: remote.isPackageList
+                        visible: remote.isPackageList && root.showRepositoryTools
                         Layout.fillWidth: true
                         model: [root.tr("Default order", "Standard"), root.tr("Name A–Z", "Name A–Z"), root.tr("Name Z–A", "Name Z–A")]
                         currentIndex: root.packageSort
@@ -1602,9 +1688,15 @@ ApplicationWindow {
                         visible: !remote.isLog && remote.loaded && mainScroll.count === 0
                         text: remote.rows.length === 0
                               ? root.tr("No entries on this page.", "Keine Einträge auf dieser Seite.")
-                              : root.tr("No matching entries.", "Keine passenden Einträge.")
+                              : root.tr("No matching entries. The current filter hides existing entries.", "Keine passenden Einträge. Der Filter blendet vorhandene Einträge aus.")
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
+                    }
+                    ActionButton {
+                        objectName: "clearPackageFilter"
+                        visible: remote.isPackageList && remote.loaded && mainScroll.count === 0 && remote.rows.length > 0
+                        text: root.tr("Show all packages", "Alle Pakete anzeigen")
+                        onClicked: { root.packageFilter = "all"; root.remoteSearch = "" }
                     }
                     Label {
                         visible: remote.isLog && remote.logTruncated
@@ -1717,6 +1809,7 @@ ApplicationWindow {
                 property bool packageListRow: modelData.packageState !== ""
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16
+                padding: packageListRow ? 8 : 14
                 height: implicitHeight
                 contentItem: ColumnLayout {
                     spacing: 5
@@ -1914,8 +2007,8 @@ ApplicationWindow {
 
             footer: Item {
                 width: mainScroll.width
-                visible: root.page === 2 && !remote.isLog
-                height: visible ? pager.implicitHeight + 32 : 0
+                visible: root.page === 2 && !remote.isLog && (remote.offset > 0 || remote.hasNext)
+                height: visible ? pager.implicitHeight + 16 : 0
                 RowLayout {
                     id: pager
                     anchors.fill: parent

@@ -235,8 +235,13 @@ def scenario():
             assert selector is not None and selector.isVisible()
             assert selector.property("count") == 4
             assert selector.property("currentIndex") == 0
+            root.setProperty("packageFilter", "available")
+            wait(lambda: item("mobileScroll").property("count") == 0)
+            assert item("compareVisiblePackages").isEnabled()
+            assert item("clearPackageFilter").isVisible()
             selector.setProperty("currentIndex", 1)
             assert QMetaObject.invokeMethod(selector, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
+            assert root.property("packageFilter") == "all"
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].repository_scope == "shared"
             batch = item("compareVisiblePackages")

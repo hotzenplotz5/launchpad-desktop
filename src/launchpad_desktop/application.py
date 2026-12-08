@@ -90,6 +90,12 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
                                list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
+        if mode == "home_preview":
+            from .package_overview import read_overview
+            data = read_overview(account, *target, cache, cancelled)
+            if not cancelled.is_set():
+                publish("home_preview", data)
+            return
         if mode == "ppa_architectures":
             from .ppa_build_config import read_architectures
             data = read_architectures(account, target, cancelled)

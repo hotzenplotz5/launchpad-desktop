@@ -105,3 +105,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.89: Android personal resource preview added; actual public repo and recipe names, four each, no fake totals; desktop explicit list paths equivalent, automatic preview still pending. 0.1.88 Android host 130 tests PASS (147660447737). Device acceptance pending.
+
+
+0.1.90: approved desktop/mobile mockup direction first implemented: compact rows, provider entrances, real observed status summary, team separation and collapsible tools; wide mobile layout uses two columns. Desktop and mobile package checks independent of status filter. Full visual match, tablet side navigation and real device verification remain pending.

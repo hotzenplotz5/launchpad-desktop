@@ -1006,3 +1006,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.89: mobile account discovery reuses existing bounded read jobs and cancellation/identity checks for separate public repository and personal recipe previews; no membership inference, no private preview cache, no writes, no automatic package comparison. GitHub REST API 2022-11-28 public repository collection uses documented sort=pushed and direction=desc. Preview is a subset, never a package publication claim.
+
+
+0.1.90: read-only package_overview presentation module uses existing bounded DetailPage reads and persisted package observations. A repository/recipe entry is not a publication; stale evidence is excluded from confirmed counters. Desktop PackageHome uses existing worker, navigation and reviewed write flows. Mobile reuses existing asynchronous preview jobs; no new cache, external icon dependency or API endpoint. Bulk checking uses the loaded page independent of status filtering; write choices still honor visible selection and reviewed targets.

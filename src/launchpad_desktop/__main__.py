@@ -11,7 +11,7 @@ from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCurs
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame, QTabWidget, QGroupBox, QSizePolicy,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame, QTabWidget, QGroupBox, QSizePolicy, QStackedWidget,
 )
 
 from .i18n import tr, language_preference, install_language
@@ -24,7 +24,8 @@ from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
 from .repository_preferences import read_association, save_association, forget_association
 from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, GIT_SCOPES, apply_help, dynamic_help, set_help
 from .dashboard_metrics import THEMES, theme_preference
-from .ui_appearance import DashboardPanel, ConnectionMark, NavigationList, apply_theme, decorate_navigation
+from .ui_appearance import DashboardPanel, ConnectionMark, NavigationList, apply_theme, decorate_navigation, navigation_icon
+from .ui_package_home import PackageHome
 from .ui_layout import WindowLayout, status_item
 from .ui_tables import ResultTable
 from .table_state import detail_identity, unique_index
@@ -159,13 +160,28 @@ class MainWindow(QMainWindow):
         self.navigation.setMaximumWidth(360)
         decorate_navigation(self.navigation)
         self.navigation.setCurrentRow(1)
-        self.navigation_splitter.addWidget(self.navigation)
+        navigation_rail = QWidget()
+        rail = QVBoxLayout(navigation_rail)
+        rail.setContentsMargins(0, 0, 0, 0)
+        self.home_button = QPushButton(tr("Start"))
+        self.home_button.setObjectName("packageHomeNavigation")
+        self.home_button.setIcon(navigation_icon("M3 11L12 3L21 11 M5 10V21H10V15H14V21H19V10", self.palette()))
+        self.home_button.clicked.connect(self.open_home)
+        rail.addWidget(self.home_button)
+        rail.addWidget(self.navigation, 1)
+        self.navigation_splitter.addWidget(navigation_rail)
         content = QWidget()
+        self.content_stack = QStackedWidget()
+        self.content_stack.addWidget(content)
+        self.home_panel = PackageHome(self)
+        self.content_stack.addWidget(self.home_panel)
+        self.home_pending = False
+        self.home_check_pending = False
         # A wide contextual toolbar must not resize the native window off-screen.
         self.content_scroll = QScrollArea()
         self.content_scroll.setWidgetResizable(True)
         self.content_scroll.setMinimumWidth(0)
-        self.content_scroll.setWidget(content)
+        self.content_scroll.setWidget(self.content_stack)
         self.navigation_splitter.addWidget(self.content_scroll)
         self.navigation_splitter.setStretchFactor(1, 1)
         layout = QVBoxLayout(content)
@@ -726,6 +742,70 @@ class MainWindow(QMainWindow):
             # Initialize the account and queue I/O before the first navigation event.
             self.refresh()
 
+    @Slot()
+    def open_home(self):
+        if self.write_in_progress():
+            return
+        self.home_check_pending = False
+        self.view_mode = "home"
+        blocked = self.navigation.blockSignals(True)
+        self.navigation.setCurrentRow(-1)
+        self.navigation.blockSignals(blocked)
+        self.content_stack.setCurrentWidget(self.home_panel)
+        if not self.active_account:
+            self.home_panel.begin(None)
+            self.home_panel.note.setText(tr("Konten in den Einstellungen verbinden."))
+            return
+        self.home_pending = True
+        if self.job is None and self.pending is None and self.pending_account is None:
+            self.load_home_preview()
+
+    def load_home_preview(self):
+        self.home_pending = False
+        context = load_owner_workspace(self.settings, self.active_account)
+        actor = self.github_connection.owner()
+        github = actor or self.github_owner.text().strip()
+        team = context.launchpad
+        self.home_panel.begin((self.active_account, github, team))
+        self.enqueue_detail("home_preview", (github, team))
+
+    @Slot()
+    def open_home_recipes(self):
+        if self.active_account:
+            context = load_owner_workspace(self.settings, self.active_account)
+            save_owner_workspace(self.settings, self.active_account, replace(context, team=False))
+            self.show_owner_context()
+            self.request_detail("recipes", None, 0)
+        else:
+            self.open_settings()
+
+    def open_home_team(self, owner):
+        if self.write_in_progress() or not self.active_account:
+            return
+        context = load_owner_workspace(self.settings, self.active_account)
+        value = replace(context, team=True) if context.launchpad == owner else owner_workspace(owner, "", owner, True)
+        save_owner_workspace(self.settings, self.active_account, value)
+        self.show_owner_context()
+        self.request_detail("team_recipes", owner, 0)
+
+    def open_home_repository(self, key):
+        if self.write_in_progress() or not self.active_account:
+            return
+        owner = key.split("/", 1)[0]
+        context = load_owner_workspace(self.settings, self.active_account)
+        save_owner_workspace(self.settings, self.active_account, replace(context, team=False))
+        self.show_owner_context()
+        mode = "github_private_repositories" if self.github_connection.state.state == "connected" and self.github_connection.owner() == owner else "github_repositories"
+        self.request_detail(mode, owner, 0, "exact:" + key)
+
+    @Slot()
+    def check_home_packages(self):
+        if self.write_in_progress() or not self.active_account:
+            return
+        self.open_personal_package_tasks()
+        if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+            self.home_check_pending = True
+
     def show_owner_context(self):
         context = load_owner_workspace(self.settings, self.active_account)
         self.owner_context.setText(context.name if context.team else tr("Meine Projekte"))
@@ -960,7 +1040,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "compare_page_button"):
             visible = bool(self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"))
             self.compare_page_button.setVisible(visible)
-            self.compare_page_button.setText(tr("Vergleich abbrechen") if batch else tr("Offene Paketstände prüfen"))
+            self.compare_page_button.setText(tr("Vergleich abbrechen") if batch else tr("Offene Paketstände dieser Seite prüfen"))
             self.compare_page_button.setEnabled(visible and (batch or (not busy and bool(self.detail_rows))))
             self.update_packages_button.setVisible(visible)
             self.update_packages_button.setEnabled(visible and not busy and bool(self.authenticated) and
@@ -1057,6 +1137,9 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
+        self.home_pending = False
+        self.home_check_pending = False
+        self.content_stack.setCurrentIndex(0)
         self.view_mode = mode
         index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "team_archives": 0, "team_github": 7, "team_repositories": 6, "team_recipes": 2, "team_package_status": 2, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
@@ -2453,7 +2536,7 @@ class MainWindow(QMainWindow):
         selections = []
         for index, row in enumerate(self.detail_rows):
             key = self.package_row_key(row)
-            if not key or self.sources.isRowHidden(index):
+            if not key:
                 continue
             review = self.repo_inline_reviews.get(key)
             source = (review.page.repository_link if review and review.page.repository_link else
@@ -3529,6 +3612,11 @@ class MainWindow(QMainWindow):
             self.show_log(*data)
             self.status.setText("Build-Log geladen.")
             return
+        if kind == "home_preview":
+            if self.view_mode == "home":
+                self.home_panel.render(data)
+                self.status.setText(tr("Übersicht geladen"))
+            return
         if kind == "detail":
             self.source_rows = ()
             self.detail_offset = data.offset
@@ -3673,6 +3761,12 @@ class MainWindow(QMainWindow):
                 else:
                     self.start_pending()
             self.update_page_buttons()
+            if self.job is None and self.pending is None:
+                if self.home_pending and self.view_mode == "home":
+                    self.load_home_preview()
+                elif self.home_check_pending:
+                    self.home_check_pending = False
+                    self.compare_repository_page()
             self.updates.advance_update()
 
     def closeEvent(self, event):
@@ -3722,6 +3816,7 @@ def main():
     window.show()
     QTimer.singleShot(0, window.window_layout.ensure_visible)
     window.github_connection.request()
+    window.open_home()
     return app.exec()
 
 

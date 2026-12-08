@@ -22,6 +22,13 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.90
+
+- Erste Umsetzung der vom Maintainer ausgewählten Dashboard-Mockups: eigenständige native Desktop-Startseite mit kompakten Tabellen und echten Statusauszügen, mobile Startseite mit Provider-Einstiegen, Statuskacheln und kompakten anklickbaren Vorschauzeilen, zweispaltig auf breiten Geräten.
+- Persönliche Rezepte und Teamressourcen bleiben getrennt. Originale generische lokale Icons; keine externen Markenassets oder Netzwerk-Icon-Downloads.
+- Filterfalle korrigiert: Prüfaktion arbeitet auf offenen Ständen der geladenen Seite, nicht auf dem sichtbaren Statusfilter. Leere Filteransicht kann direkt zurückgesetzt werden.
+- Vollständige optische und funktionale Abnahme der Mockups bleibt offen.
+
 ## 0.1.89
 
 - Android: echte zuletzt bearbeitete öffentliche GitHub-Repositories und eigene Launchpad-Rezeptnamen als kompakter Auszug auf dem Startbildschirm. Ein begrenzter Lesevorgang pro verifizierter Identität, keine Paketvergleiche oder automatischen Vollscans. Keine privaten Vorschaudaten.

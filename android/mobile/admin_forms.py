@@ -96,8 +96,8 @@ def admin_page(request, cancelled, cache=None):
         plan = request.plan
         status = inspect_project(value, plan, cancelled)
         review = ProjectReview(plan, status, value)
-        github_cmd = () if status.github_exists else ("assistant_repository",)
-        project_cmd = ("assistant_project",) if status.project == "Nicht vorhanden" else ()
+        github_cmd = () if status.github_exists or request.package_setup else ("assistant_repository",)
+        project_cmd = ("assistant_project",) if status.project == "Nicht vorhanden" and (not request.package_setup or status.github_public) else ()
         import_cmd = ("assistant_import",) if status.github_public and status.project_exists and status.imported == "Nicht vorhanden" else ()
         recipe_cmd = ("assistant_recipe",) if status.github_public and status.import_matches and status.recipe == "Nicht vorhanden" and status.options else ()
         build_cmd = ("assistant_build",) if status.github_public and status.recipe_matches and status.options else ()
@@ -107,6 +107,9 @@ def admin_page(request, cancelled, cache=None):
                 row("Git import", status.imported, review, import_cmd, target),
                 row("Recipe", status.recipe, review, recipe_cmd, target),
                 row("Build", status.recipe_target or "—", review, build_cmd, target)]
+        if request.package_setup:
+            rows.insert(1, row("Project chain", plan.project + " / " + plan.import_name + " / " + plan.recipe_name,
+                               plan, ("inspect_project",), plan.full_name))
         if status.options_error:
             rows.append(row("Options", status.options_error))
         return page(plan.full_name + " · Project assistant", rows,
@@ -225,6 +228,10 @@ def form_fields(row, command):
         return []
     b = row.reviewed
     if command == "inspect_project":
+        if isinstance(b, ProjectPlan):
+            return [field("project", "Launchpad project", "Launchpad-Projekt", value=b.project),
+                    field("import_name", "Git import name", "Git-Importname", value=b.import_name),
+                    field("recipe", "Recipe name", "Rezeptname", value=b.recipe_name)]
         return [field("owner", "GitHub owner", "GitHub-Eigentümer"),
                 field("repository", "Repository", "Repository"),
                 field("project", "Launchpad project", "Launchpad-Projekt"),
@@ -349,6 +356,9 @@ def assistant_template(row, branch, version, packaging_source, packaging_ref):
 
 def assistant_plan(row, inputs):
     v = validated_fields(row, "inspect_project", inputs)
+    if isinstance(row.reviewed, ProjectPlan):
+        return ProjectPlan(row.reviewed.github_owner, row.reviewed.repository, v["project"].strip(),
+                           v["import_name"].strip(), v["recipe"].strip())
     return ProjectPlan(v["owner"].strip(), v["repository"].strip(), v["project"].strip(),
                        v["import_name"].strip(), v["recipe"].strip())
 

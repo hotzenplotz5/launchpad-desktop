@@ -50,3 +50,26 @@ class RepositoryCommands(unittest.TestCase):
         with patch("remote_views.advance_refresh", return_value="accepted") as advance:
             execute_command(req, row, "package_refresh", "alice", "", "", cancel)
             advance.assert_called_once_with("alice", t, cancel, cache=None)
+
+
+    def test_package_setup_selects_exact_row_and_rejects_stale_revision(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.launchpad import DetailPage
+        from launchpad_desktop.package_refresh import comparison_from_page
+        from remote_views import RemoteViews
+        row = DetailRow(("alice/suiteosd",), github_name="alice/suiteosd")
+        review = comparison_from_page(row.github_name, DetailPage("Test", (), (), 0, False, "No mapping"))
+        req = Request("github_owner", "alice", "repositories", lp_account="lp")
+        view = SimpleNamespace(busy=False, commandBusy=False, _revision=4, _request=req,
+                               _is_repository_list=lambda: True, _command_row=lambda _: row,
+                               _package_can_setup=lambda _: True, _package_reviews={row.github_name: review},
+                               _history=[], _submit=Mock())
+        self.assertFalse(RemoteViews.openPackageSetup(view, 0, 3))
+        view._submit.assert_not_called()
+        self.assertTrue(RemoteViews.openPackageSetup(view, 0, 4))
+        target = view._submit.call_args.args[0]
+        self.assertEqual(target.plan.full_name, "alice/suiteosd")
+        self.assertEqual(target.plan.project, "suiteosd")
+        self.assertTrue(target.package_setup)
+        self.assertEqual(view._history, [req])

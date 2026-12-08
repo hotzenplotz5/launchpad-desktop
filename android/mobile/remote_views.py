@@ -660,7 +660,7 @@ class RemoteViews(QObject):
     @Property(str, notify=changed)
     def packageProgress(self):
         job = self._job
-        if job is not None and job.request.package_batch and self._request is not None:
+        if job is not None and job.request.package_batch and getattr(job, "inline_context", None) == (self._request, self._revision):
             return f"{job.batch_done}/{len(job.request.package_batch)}"
         return ""
 
@@ -801,6 +801,15 @@ class RemoteViews(QObject):
         return bool(self._request and self._request.kind == "github_owner" and
                     self._request.view == "repositories")
 
+    def _batch_result_ready(self, index):
+        job = self._job
+        if (job is None or not job.request.package_batch or job.cancelled.is_set()
+                or getattr(job, "inline_context", None) != (self._request, self._revision)):
+            return False
+        row = self._command_row(index)
+        return bool(row and row.github_name in self._package_reviews and
+                    any(name == row.github_name for _, name in job.request.package_batch[:job.batch_done]))
+
     def _package_state(self, row):
         if not self._is_repository_list() or not row.github_name:
             return ""
@@ -892,7 +901,7 @@ class RemoteViews(QObject):
 
     @Slot(int, int, result=bool)
     def openPackageSetup(self, index, revision):
-        if self.busy or self.commandBusy or revision != self._revision or not self._is_repository_list():
+        if (self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision or not self._is_repository_list():
             return False
         row = self._command_row(index)
         if row is None or not self._package_can_setup(row):
@@ -914,13 +923,15 @@ class RemoteViews(QObject):
 
     @Slot(int, int, result=bool)
     def openPackageTargets(self, index, revision):
-        if (self.busy or self.commandBusy or revision != self._revision
+        if ((self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision
                 or not self._is_repository_list()):
             return False
         row = self._command_row(index)
         review = self._package_reviews.get(row.github_name) if row else None
         if not review or not review.page.rows:
             return False
+        if self.busy:
+            self.cancelRead()
         self._history.append(self._request)
         target = Request("github", row.github_name, "package_refresh",
                          lp_account=self._request.lp_account, github_account=self._request.github_account,
@@ -950,6 +961,7 @@ class RemoteViews(QObject):
                  "packageHasTargets": self._package_has_targets(row),
                  "packageCanSetup": self._package_can_setup(row),
                  "packageCanCompare": bool(self._is_repository_list() and self._request.lp_account),
+                 "packageReadyDuringBatch": self._batch_result_ready(index),
                  "actions": [a for a in self._row_actions(row) if not (a == "package_refresh" and self._is_repository_list())],
                  "writeActions": command_options(self._request, row, *self._actors()),
                  "index": index, "revision": self._revision}
@@ -1092,7 +1104,7 @@ class RemoteViews(QObject):
 
     @Slot(int, str, int, result=str)
     def commandTarget(self, index, action, revision):
-        if (self.busy or self.commandBusy or revision != self._revision or
+        if ((self.busy and not (action == "package_refresh" and self._batch_result_ready(index))) or self.commandBusy or revision != self._revision or
                 not isinstance(self._page, DetailPage) or not self._request):
             return ""
         row = self._command_row(index, action)
@@ -1160,6 +1172,11 @@ class RemoteViews(QObject):
             return False
         lp_actor, github_actor = self._actors()
         actor = command_actor(action, row, lp_actor, github_actor)
+        if action == "package_refresh" and self.busy:
+            # User confirmed this completed result. Stop remaining reads;
+            # the existing write adapter independently revalidates the target.
+            self.cancelRead()
+            self._package_reviews.pop(row.github_name, None)
         self._command_message = ""
         self._command = CommandJob(self._request, row, action, actor, ref, inputs, self, self.cache)
         self._command.completed.connect(self._command_received)
@@ -1176,13 +1193,14 @@ class RemoteViews(QObject):
         lp_actor, github_actor = self._actors()
         actor = command_actor(job.command, job.row, lp_actor, github_actor)
         self._command_message = message if actor == job.actor else ""
-        if self._request == job.request and not self.busy and actor == job.actor:
-            if success and job.command == "delete_repo" and self._history:
-                self._submit(self._history.pop())
-            elif job.command == "package_refresh" and self._is_repository_list():
+        if self._request == job.request and actor == job.actor:
+            if job.command == "package_refresh" and self._is_repository_list():
                 self._package_reviews.pop(job.row.github_name, None)
-            else:
-                self._submit(self._request, preserve=True)
+            elif not self.busy:
+                if success and job.command == "delete_repo" and self._history:
+                    self._submit(self._history.pop())
+                else:
+                    self._submit(self._request, preserve=True)
         self.changed.emit()
 
     @Slot()

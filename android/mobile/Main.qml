@@ -252,9 +252,9 @@ ApplicationWindow {
     property int page: 0
     property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
+    readonly property string personalGithubOwner: mobileAuth.githubAccount || mobileAuth.githubStoredAccount || workspace.account
     function openPersonalPackages(check, category) {
-        const c = workspace.ownerContext
-        if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openMyRepositories()) {
+        if (remote.openHomeRepositories()) {
             remoteSearch = ""; packageFilter = category || "all"; remoteReturnPage = 0; page = 2
             checkAfterOpen = check
         } else { page = 3 }
@@ -1028,8 +1028,11 @@ ApplicationWindow {
                         rowSpacing: 8
                         ActionButton {
                             objectName: "personalOwnerContext"
-                            text: "GitHub\n" + root.tr("My repositories", "Meine Repositories")
+                            Layout.columnSpan: 2
+                            text: root.tr("GitHub repositories", "GitHub-Repositories") +
+                                  (root.personalGithubOwner ? " · " + root.personalGithubOwner : "")
                             primaryAction: true
+                            enabled: !remote.commandBusy
                             onClicked: root.openPersonalPackages(false)
                         }
                         ActionButton {
@@ -1692,7 +1695,7 @@ ApplicationWindow {
                     visible: root.page === 2
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    SectionTitle { text: remote.repositoryScope !== "" ? root.tr("Repositories", "Repositories") : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
+                    SectionTitle { text: remote.repositoryScope !== "" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + root.personalGithubOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
                     ColumnLayout {
                         visible: remote.repositoryScope !== ""
                         Layout.fillWidth: true

@@ -937,7 +937,7 @@ class RemoteViews(QObject):
     @Property(bool, notify=changed)
     def authenticated(self):
         r = self._request
-        return bool(r and r.github_account and (r.kind == "github" or
+        return bool(r and r.github_account and r.repository_scope != "public" and (r.kind == "github" or
                     (r.kind == "github_owner" and (r.value.casefold() == r.github_account.casefold() or r.repository_scope == "organization"))))
 
     @Property(bool, notify=changed)
@@ -1787,6 +1787,24 @@ class RemoteViews(QObject):
         self._history.clear()
         actor = self.workspace.account
         self._submit(Request("account", actor, "team_packages", lp_account=actor, package_owner=actor))
+        return True
+
+    @Slot(result=bool)
+    def openHomeRepositories(self):
+        # The dashboard opens the owner's complete public GitHub collection,
+        # not a Launchpad team, recent preview or token-restricted subset.
+        actor = self.auth.githubAccount if self.auth else ""
+        stored = self.auth.githubStoredAccount if self.auth else ""
+        owner = actor or stored or self.workspace.account
+        if not owner or self.commandBusy:
+            return False
+        if self.workspace.account:
+            context = self.workspace.ownerContext
+            if not self.workspace.selectOwnerContext(context["name"], context["github"], context["launchpad"], False):
+                return False
+        self._history.clear()
+        self._submit(Request("github_owner", owner, "repositories", github_account=actor,
+                             lp_account=self.workspace.account, repository_scope="public"))
         return True
 
     @Slot(result=bool)

@@ -247,15 +247,16 @@ def scenario():
             wait(lambda: any(p["provider"] == "github" and p["names"] == ["example/vdr-suite", "example/private"] for p in remote.personalResources))
             assert any(e["private"] for p in remote.personalResources if p["provider"] == "github" for e in p["entries"])
             wait(lambda: item("personalOwnerContext").isVisible())
+            assert "example" in item("personalOwnerContext").property("text")
             assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert root.property("page") == 2 and root.property("remoteReturnPage") == 0
             assert requests[-1].view == "repositories"
-            assert requests[-1].repository_scope == "own"
+            assert requests[-1].repository_scope == "public" and requests[-1].value == "example"
             selector = item("repositoryScopeSelector")
             assert selector is not None and selector.isVisible()
             assert selector.property("count") == 4
-            assert selector.property("currentIndex") == 0
+            assert selector.property("currentValue") == "public"
             root.setProperty("packageFilter", "available")
             wait(lambda: item("mobileScroll").property("count") == 0)
             assert item("compareVisiblePackages").isEnabled()
@@ -387,19 +388,23 @@ def scenario():
             root.setProperty("page", 0)
             assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             assert not workspace.ownerContext["team"]
-            assert root.property("page") == 3  # GitHub was disconnected above.
+            assert root.property("page") == 2  # Public personal collection also works without a token.
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].repository_scope == "public"
+            assert requests[-1].value == "example" and not requests[-1].github_account
+            assert not remote.authenticated
             auth._github = "example"
             auth.identityChanged.emit()
             auth.changed.emit()
             root.setProperty("page", 0)
             assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
-            assert requests[-1].repository_scope == "own"
+            assert requests[-1].repository_scope == "public" and requests[-1].value == "example"
             before_sort = len(requests)
             root.setProperty("packageSort", 1)
-            wait(lambda: item("mobileScroll").property("visibleRows")[0]["heading"] == "example/second")
+            wait(lambda: item("mobileScroll").property("visibleRows").toVariant()[0]["heading"] == "example/second")
             root.setProperty("packageSort", 2)
-            wait(lambda: item("mobileScroll").property("visibleRows")[0]["heading"] == "example/source")
+            wait(lambda: item("mobileScroll").property("visibleRows").toVariant()[0]["heading"] == "example/source")
             assert len(requests) == before_sort
             root.setProperty("page", 0)
             assert remote.openExactRepository("example/vdr-suite")

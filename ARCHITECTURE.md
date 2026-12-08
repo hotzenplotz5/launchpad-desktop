@@ -1030,3 +1030,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.97: mobile ListView uses visible row count as model and index-bound DTO presentation, retaining delegate identity for same-length updates; row identity changes reset expanded details. Explicit recipe inventory uses the existing paginated reader and cache enrichment, capped at 20 pages per invocation with a partial marker, no per-recipe remote comparisons. Default preview remains bounded to one page; full inventory requested by user only.
+
+
+0.1.98: dashboard GitHub action routes directly to existing public owner repository collection with original pagination, independent of Launchpad team context and GitHub token scope. Authenticated scope selection remains available for private repositories; no new API or write route. Account label derives from verified/stored GitHub identity or personal workspace fallback.

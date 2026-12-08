@@ -129,3 +129,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.97: mobile stable row presentation revised after host UI test failure; explicit paginated own-recipe inventory on mobile and desktop. New CI, actual scroll and update acceptance pending.
+
+
+0.1.98: explicit personal GitHub owner button opens public repository collection rather than preview/team list; authenticated private repository scope remains available. Host and device acceptance pending.

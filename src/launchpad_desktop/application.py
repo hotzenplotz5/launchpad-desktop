@@ -156,6 +156,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = owned_projects(account, offset, cancelled)
         elif mode == "personal_repositories":
             data = personal_repositories(account, offset, cancelled)
+        elif mode == "team_repositories":
+            data = personal_repositories(target, offset, cancelled)
         elif mode == "github_repositories":
             data = github_repositories(target, offset, cancelled)
             from .package_refresh import with_cached_package_statuses
@@ -201,6 +203,18 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "dashboard_multi":
             from .multi_dashboard import multi_dashboard
             data = multi_dashboard(account, target, offset, cancelled, build_state)
+        elif mode == "team_archives":
+            from .launchpad import list_public_archives, DetailPage, DetailRow, PAGE_SIZE
+            archives = list_public_archives(target, cancelled)
+            data = DetailPage(target + " · PPAs", ("PPA", "Name"),
+                              tuple(DetailRow((a.name, a.display_name)) for a in archives[offset:offset+PAGE_SIZE]),
+                              offset, len(archives) > offset+PAGE_SIZE)
+        elif mode == "team_recipes":
+            data = list_public_recipes(target, offset, cancelled)
+        elif mode == "team_github":
+            actor, owner = target
+            data = (github_repositories(owner, offset, cancelled, organization_actor=actor) if actor
+                    else github_repositories(owner, offset, cancelled))
         elif mode == "profile_ppa":
             owner, ppa = target
             data = dashboard(owner, ppa, offset, cancelled)

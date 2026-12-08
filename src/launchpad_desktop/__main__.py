@@ -34,7 +34,7 @@ from .ui_updates import UpdateIntegration
 from .ui_github_connection import GitHubConnectionControls
 from .ui_action_menu import ContextActionMenu, button_menu
 from .ui_project_profiles import ProjectProfilesPanel
-from .project_profiles import resource_entries, single_navigation_resource
+from .project_profiles import resource_entries, single_navigation_resource, load_owner_workspace, save_owner_workspace, owner_workspace
 
 
 class LogHighlighter(QSyntaxHighlighter):
@@ -304,6 +304,10 @@ class MainWindow(QMainWindow):
         self.project_context.setToolTip(tr("Aktiven Projektkontext wechseln; Ressourcen bleiben unverändert."))
         self.project_context.hide()
         page_header.addWidget(self.project_context)
+        self.owner_context = QPushButton(tr("Meine Projekte"))
+        self.owner_context.setObjectName("ownerContext")
+        self.owner_context.clicked.connect(self.configure_owner_context)
+        page_header.addWidget(self.owner_context)
         self.project_resource_menu = QPushButton(tr("Projektressourcen …"))
         self.project_resource_menu.setMenu(QMenu(self.project_resource_menu))
         self.project_resource_menu.setToolTip(tr("Explizit verknüpfte Ressourcen des aktiven Projekts öffnen."))
@@ -674,6 +678,54 @@ class MainWindow(QMainWindow):
             # Initialize the account and queue I/O before the first navigation event.
             self.refresh()
 
+    def show_owner_context(self):
+        context = load_owner_workspace(self.settings, self.active_account)
+        self.owner_context.setText(context.name if context.team else tr("Meine Projekte"))
+
+    @Slot()
+    def configure_owner_context(self):
+        if not self.active_account or self.write_in_progress():
+            return
+        context = load_owner_workspace(self.settings, self.active_account)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Arbeitsbereich wählen"))
+        layout = QVBoxLayout(dialog)
+        choice = QComboBox()
+        choice.addItem(tr("Meine Projekte"), False)
+        choice.addItem(tr("Team / Mitgliedschaft"), True)
+        choice.setCurrentIndex(int(context.team))
+        layout.addWidget(choice)
+        name = QLineEdit(context.name)
+        github = QLineEdit(context.github)
+        launchpad = QLineEdit(context.launchpad)
+        for label, field in (("Arbeitsbereichsname", name), ("GitHub-Organisation", github), ("Launchpad-Team", launchpad)):
+            layout.addWidget(QLabel(tr(label)))
+            layout.addWidget(field)
+        error = QLabel()
+        layout.addWidget(error)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        def accept():
+            try:
+                value = owner_workspace(name.text(), github.text(), launchpad.text(), choice.currentData())
+            except ValueError as exc:
+                error.setText(str(exc))
+                return
+            save_owner_workspace(self.settings, self.active_account, value)
+            dialog.accept()
+        buttons.accepted.connect(accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.show_owner_context()
+            self.generation += 1
+            self.pending = None
+            if self.job is not None and not self.account_job_active():
+                self.job.cancelled.set()
+            self.clear_details()
+            self.set_view("dashboard")
+            self.detail_title.setText(tr("Arbeitsbereich gewählt"))
+            self.open_build_tasks()
+
     @Slot()
     def open_package_tasks(self):
         if self.write_in_progress():
@@ -681,6 +733,13 @@ class MainWindow(QMainWindow):
         if not self.active_account:
             self.open_settings()
             self.status.setText(tr("Bitte zuerst ein Launchpad-Konto laden."))
+            return
+        context = load_owner_workspace(self.settings, self.active_account)
+        if context.team:
+            if context.github:
+                self.request_detail("team_github", (self.github_connection.owner(), context.github), 0)
+            else:
+                self.status.setText(tr("GitHub-Organisation im Arbeitsbereich eintragen."))
             return
         actor = self.github_connection.owner()
         if self.github_connection.state.state == "connected" and actor:
@@ -695,6 +754,13 @@ class MainWindow(QMainWindow):
             return
         if not self.active_account:
             self.open_settings()
+            return
+        context = load_owner_workspace(self.settings, self.active_account)
+        if context.team:
+            if context.launchpad:
+                self.request_detail("team_archives", context.launchpad, 0)
+            else:
+                self.status.setText(tr("Launchpad-Team im Arbeitsbereich eintragen."))
             return
         self.set_view("dashboard")
         if self.table.currentRow() >= 0:
@@ -737,6 +803,7 @@ class MainWindow(QMainWindow):
         if account != self.active_account:
             self.project_profiles.set_account(account)
         self.active_account = account
+        self.show_owner_context()
         self.clear_details()
         self.set_view("sources")
         self.cache_warning = None
@@ -880,7 +947,7 @@ class MainWindow(QMainWindow):
 
     def set_view(self, mode):
         self.view_mode = mode
-        index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
+        index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "team_archives": 0, "team_github": 7, "team_repositories": 6, "team_recipes": 2, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
         actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
         linked = mode in ("repository_recipes", "repository_recipe_project", "repository_refresh")
@@ -1029,6 +1096,20 @@ class MainWindow(QMainWindow):
         if self.write_in_progress():
             self.set_view(self.detail_query[0] if self.detail_query else "sources")
             return
+        context = load_owner_workspace(self.settings, self.active_account)
+        if context.team:
+            if index == 7:
+                self.open_package_tasks()
+                return
+            if index == 6 and context.launchpad:
+                self.request_detail("team_repositories", context.launchpad, 0)
+                return
+            if index == 2 and context.launchpad:
+                self.request_detail("team_recipes", context.launchpad, 0)
+                return
+            if index == 0:
+                self.open_build_tasks()
+                return
         shortcut = single_navigation_resource(self.project_profiles.selected, index)
         if shortcut is not None and self.active_account:
             self.open_profile_resource(*shortcut)
@@ -1624,7 +1705,12 @@ class MainWindow(QMainWindow):
             return
         mode = self.git_scope.currentData()
         self.set_view(mode)
-        if mode == "git_repositories":
+        context = load_owner_workspace(self.settings, self.active_account)
+        if context.team and mode in ("personal_repositories", "team_repositories") and context.launchpad:
+            self.request_detail("team_repositories", context.launchpad, 0)
+        elif context.team and mode in ("github_repositories", "github_private_repositories", "team_github"):
+            self.open_package_tasks()
+        elif mode == "git_repositories":
             self.open_git_project()
         elif mode == "github_private_repositories":
             owner = self.github_connection.owner()
@@ -1813,9 +1899,25 @@ class MainWindow(QMainWindow):
 
     @Slot(int, int)
     def open_git_selection(self, row, column):
-        if self.navigation.currentRow() not in GIT_SCOPES or not self.detail_query:
+        if not self.detail_query:
             return
         mode = self.detail_query[0]
+        if mode in ("team_archives", "team_github", "team_repositories", "team_recipes"):
+            selected = self.selected_detail()
+            if not selected:
+                return
+            if mode == "team_archives" and selected.cells:
+                self.request_detail("profile_ppa", (self.detail_query[1], selected.cells[0]), 0)
+            elif mode == "team_github" and selected.github_name:
+                actor = self.detail_query[1][0]
+                self.request_detail("github_private_branches" if actor else "github_branches", (actor, selected.github_name) if actor else selected.github_name, 0)
+            elif mode == "team_repositories" and selected.repository_link:
+                self.open_import_details()
+            elif mode == "team_recipes" and selected.recipe_link:
+                self.request_detail("recipe_builds", selected.recipe_link, 0)
+            return
+        if self.navigation.currentRow() not in GIT_SCOPES:
+            return
         if mode == "owned_projects":
             self.open_selected_project()
         elif mode in ("github_repositories", "github_private_repositories"):

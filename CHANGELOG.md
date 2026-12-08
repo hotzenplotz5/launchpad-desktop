@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.74
+
+- Direkte Einstiege für Paketaktualisierung und Builds unter Windows/Linux; Android-Startseite mit Paketaufgaben, Projektassistent und PPA-/Build-Auswahl.
+- „Paket einrichten“ startet für ein vorhandenes GitHub-Repository den kontextbezogenen Projektassistenten, ohne die Quelle neu anzulegen. Launchpad-Namen editieren, vorhandene Ressourcen prüfen und die fehlenden Schritte einzeln bestätigen. Manuelle Zuordnung bleibt verfügbar.
+- Neue Regressionen für Desktop, Mobile und QML. Visuelle Geräteabnahme und der konkrete SuiteOSD-Paketbau bleiben offen. KI-Unterstützung ist geplant, nicht enthalten.
+
 ## 0.1.73
 
 - Korrigiert falschen Status „Aktuell“: exakter Commit aus dem veröffentlichten PPA-Quellpaket und zugehörige Binär-Builds statt Datum/Rezeptstatus allein. Historischer Recipe-Checkout als Ersatzevidenz; unbekannter Paketstand bleibt sichtbar.

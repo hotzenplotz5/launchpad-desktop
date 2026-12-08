@@ -121,9 +121,13 @@ class Workspace(QObject):
     def projects(self):
         return [
             {"id": p.id, "name": p.name, "resourceCount": len(resource_entries(p)),
+             "repositoryCount": len(p.repositories),
              "logo": self._logo_url(p.icon), "selected": self._selected is not None and p.id == self._selected.id}
             for p in self._profiles
         ]
+
+    def repository_profile(self, identity):
+        return next((p for p in self._profiles if p.id == identity), None)
 
     @Property("QVariantMap", notify=changed)
     def selectedProject(self):

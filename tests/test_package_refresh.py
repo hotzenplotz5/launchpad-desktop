@@ -311,3 +311,24 @@ class PackageRefreshTests(unittest.TestCase):
             fetch_detail("repository_compare_batch", "owner", (("", "owner/first"), ("", "owner/second")),
                          0, "", "", Event(), publish)
         self.assertEqual([call.args[1].github for call in publish.call_args_list], ["owner/first", "owner/second"])
+
+    def test_public_package_status_survives_restart_and_marks_changed_push(self):
+        from launchpad_desktop.package_refresh import compare_repository, package_selection, with_cached_package_statuses
+        public = DetailRow(("owner/project", "", "main", "Eigenständig", "Öffentlich", "Aktiv", "push1"),
+                           github_name="owner/project", github_clone_url="https://github.com/owner/project.git")
+        private = replace(public, github_name="owner/private", github_clone_url="")
+        page = DetailPage("Repositories", (), (public, private), 0, False)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cache.sqlite"
+            with patch("launchpad_desktop.package_refresh.refresh_page",
+                       return_value=DetailPage("No mapping", (), (), 0, False)):
+                result = compare_repository("owner", package_selection(public), Event(), Cache(path))
+                compare_repository("owner", package_selection(private), Event(), Cache(path))
+            cached = with_cached_package_statuses(Cache(path), "owner", page)
+            self.assertEqual(cached.package_statuses, (("owner/project", "unmapped", result.checked_at, False),))
+            self.assertEqual(with_cached_package_statuses(Cache(path), "other", page).package_statuses, ())
+            changed = replace(public, cells=public.cells[:-1] + ("push2",))
+            self.assertTrue(with_cached_package_statuses(Cache(path), "owner",
+                            replace(page, rows=(changed,))).package_statuses[0][3])
+            Cache(path).invalidate_package_status("owner", "owner/project")
+            self.assertEqual(with_cached_package_statuses(Cache(path), "owner", page).package_statuses, ())

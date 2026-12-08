@@ -1208,11 +1208,11 @@ ApplicationWindow {
                         objectName: "compareVisiblePackages"
                         visible: remote.repositoryScope !== ""
                         enabled: !remote.busy && !remote.commandBusy &&
-                                 mainScroll.model.some(row => row.packageCanCompare)
-                        text: root.tr("Compare visible repositories", "Sichtbare Repositories vergleichen")
+                                 mainScroll.model.some(row => row.packageCanCompare && row.packageNeedsCheck)
+                        text: root.tr("Check outstanding packages", "Offene Paketstände prüfen")
                         primaryAction: true
                         onClicked: remote.comparePackages(
-                            mainScroll.model.filter(row => row.packageCanCompare).map(row => row.index),
+                            mainScroll.model.filter(row => row.packageCanCompare && row.packageNeedsCheck).map(row => row.index),
                             remote.revision)
                     }
                     ProgressBar {
@@ -1454,10 +1454,11 @@ ApplicationWindow {
                             objectName: "inlinePackage_" + resultCard.modelData.index
                             Layout.fillWidth: true
                             primaryAction: resultCard.modelData.packageState === "unchecked" || resultCard.modelData.packageCanSetup
-                            updateAvailable: resultCard.modelData.packageState === "available"
+                            updateAvailable: resultCard.modelData.packageState === "available" && !resultCard.modelData.packageCached
                             text: {
                                 if (resultCard.modelData.packageState === "checking") return root.tr("Checking…", "Wird geprüft …")
                                 if (resultCard.modelData.packageState === "queued") return root.tr("Waiting", "Wartet")
+                                if (resultCard.modelData.packageCached) return root.tr("Check again", "Erneut prüfen")
                                 if (resultCard.modelData.packageCanSetup) return root.tr("Set up package", "Paket einrichten")
                                 switch (resultCard.modelData.packageState) {
                                 case "available": return root.tr("Update", "Aktualisieren")
@@ -1499,13 +1500,21 @@ ApplicationWindow {
                             }
                         }
                         ActionButton {
-                            visible: resultCard.modelData.packageState !== "" && resultCard.modelData.packageState !== "unchecked" &&
+                            visible: !resultCard.modelData.packageCached && resultCard.modelData.packageState !== "" && resultCard.modelData.packageState !== "unchecked" &&
                                      resultCard.modelData.packageState !== "checking" && resultCard.modelData.packageState !== "queued"
                             Layout.preferredWidth: 100
                             text: root.tr("Compare", "Vergleichen")
                             enabled: !remote.busy && !remote.commandBusy && resultCard.modelData.packageCanCompare
                             onClicked: remote.comparePackage(resultCard.modelData.index, resultCard.modelData.revision, "")
                         }
+                    }
+                    Secondary {
+                        visible: resultCard.modelData.packageCached
+                        text: root.tr("Last known: ", "Zuletzt: ") + ({available: root.tr("Update available", "Aktualisierbar"), package_current: root.tr("Current", "Aktuell"), unmapped: root.tr("No confirmed mapping", "Keine bestätigte Zuordnung"), building: root.tr("Build pending", "Build läuft / wartet"), import_waiting: root.tr("Import pending", "Import ausstehend"), failed: root.tr("Build failed", "Build fehlgeschlagen"), import_current: root.tr("Import current; package unverified", "Import aktuell · Paket nicht bestätigt"), choose: root.tr("Select target", "Ziel auswählen")}[resultCard.modelData.packageState] || root.tr("Unknown", "Unbekannt"))
+                    }
+                    Secondary {
+                        visible: resultCard.modelData.packageCheckedAt !== ""
+                        text: root.tr("Checked (UTC): ", "Geprüft (UTC): ") + resultCard.modelData.packageCheckedAt.replace("T", " ").replace("+00:00", "") + (resultCard.modelData.packageCached && resultCard.modelData.packageNeedsCheck ? root.tr(" · refresh needed", " · erneut prüfen") : "")
                     }
                     ActionButton {
                         objectName: "packageDetails_" + resultCard.modelData.index
@@ -1529,7 +1538,7 @@ ApplicationWindow {
                         text: resultCard.modelData.packageEvidence
                     }
                     Secondary {
-                        visible: resultCard.modelData.packageState === "package_current" || resultCard.modelData.packageState === "import_current"
+                        visible: !resultCard.modelData.packageCached && (resultCard.modelData.packageState === "package_current" || resultCard.modelData.packageState === "import_current")
                         text: resultCard.modelData.packageState === "package_current"
                               ? root.tr("Source commit and binary builds confirmed", "Quellcommit und Binär-Builds im PPA bestätigt")
                               : root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")

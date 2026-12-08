@@ -158,10 +158,14 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = personal_repositories(account, offset, cancelled)
         elif mode == "github_repositories":
             data = github_repositories(target, offset, cancelled)
+            from .package_refresh import with_cached_package_statuses
+            data = with_cached_package_statuses(cache, account, data)
         elif mode == "github_branches":
             data = github_branches(target, offset, cancelled)
         elif mode == "github_private_repositories":
             data = github_repositories(target, offset, cancelled, authenticated=True, include_shared=True)
+            from .package_refresh import with_cached_package_statuses
+            data = with_cached_package_statuses(cache, account, data)
         elif mode == "github_private_branches":
             owner, repository = target
             data = github_branches(repository, offset, cancelled, account=owner)

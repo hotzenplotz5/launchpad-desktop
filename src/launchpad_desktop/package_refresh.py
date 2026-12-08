@@ -366,6 +366,7 @@ class RepositoryComparison:
     github: str
     page: DetailPage
     state: str
+    checked_at: str = ""
 
     @property
     def actionable(self):
@@ -435,9 +436,54 @@ def _save_receipt(cache, account, target, outcome):
         return "Lokaler Importbeleg nicht gespeichert: " + type(exc).__name__
 
 
+# Existing GitHub list DTO exposes a clone URL only for public repositories.
+def package_selection(row, source=""):
+    return ((source, row.github_name, row.cells[-1]) if row.github_clone_url and
+            len(row.cells) == 7 and row.cells[4] == "Öffentlich" else (source, row.github_name))
+
+
+def package_status_stale(state, checked):
+    observed = _utc(checked)
+    return (not observed or not 0 <= (datetime.now(timezone.utc) - observed).total_seconds() < 900
+            or state in ("unknown", "building", "import_waiting", "failed"))
+
+
+def with_cached_package_statuses(cache, account, page):
+    if cache is None or not account:
+        return page
+    public = {row.github_name: row.cells[-1] for row in page.rows
+              if len(package_selection(row)) == 3}
+    try:
+        stored = cache.load_package_statuses(account, public)
+        statuses = []
+        for github, pushed in public.items():
+            value = stored.get(github.casefold())
+            if not value:
+                continue
+            state, checked, previous_push = value
+            if state not in COMPARISON_LABELS:
+                continue
+            stale = not pushed or previous_push != pushed or package_status_stale(state, checked)
+            statuses.append((github, state, checked, bool(stale)))
+        return replace(page, package_statuses=tuple(statuses))
+    except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+        return replace(page, summary=page.summary + "\nPaketstatus-Cache nicht lesbar: " + type(exc).__name__)
+
+
 def compare_repository(account, selection, cancelled, cache=None):
-    page = refresh_page(account, selection, cancelled, cache=cache)
-    return comparison_from_page(selection[1], page)
+    page = refresh_page(account, selection[:2], cancelled, cache=cache)
+    _check(cancelled)
+    result = replace(comparison_from_page(selection[1], page),
+                     checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    if cache is not None and len(selection) == 3:
+        try:
+            if result.state != "unknown":
+                cache.save_package_status(account, result.github, result.state,
+                                          result.checked_at, selection[2])
+        except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+            result = replace(result, page=replace(page, summary=page.summary +
+                             "\nPaketstatus-Cache nicht gespeichert: " + type(exc).__name__))
+    return result
 
 
 def iter_repository_comparisons(selections, cancelled, reader):
@@ -534,6 +580,11 @@ def advance_refresh(account, before, cancelled, cache=None):
 
     fresh = current()
     warnings = []
+    if cache is not None:
+        try:
+            cache.invalidate_package_status(account, before.github)
+        except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+            warnings.append("Paketstatus-Cache nicht aktualisiert: " + type(exc).__name__)
 
     def message(text):
         return text + ("\n" + "\n".join(dict.fromkeys(warnings)) if warnings else "")

@@ -124,6 +124,7 @@ class DetailPage:
     summary: str = ""
     repository_link: str = ""
     dashboard_metrics: DashboardMetrics | None = None
+    package_statuses: tuple[tuple[str, str, str, bool], ...] = ()
 
 
 BUILD_HEADERS = ("Paket / Build", "Version", "Ubuntu-Serie", "Architektur", "Build-Status", "Erstellt", "Ziel-PPA")

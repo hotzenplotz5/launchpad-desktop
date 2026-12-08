@@ -32,7 +32,8 @@ from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
-                                               compare_repository, iter_repository_comparisons)
+                                               compare_repository, iter_repository_comparisons,
+                                               package_selection, with_cached_package_statuses, package_status_stale)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -62,7 +63,8 @@ class Request:
     repository_scope: str = "shared"
     repository_refs: tuple[str, ...] = ()
     repository_profile_name: str = ""
-    package_batch: tuple[tuple[str, str], ...] = ()
+    package_batch: tuple[tuple[str, ...], ...] = ()
+    package_push: str | None = None
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -347,12 +349,16 @@ def read_page(request, cancelled, cache=None):
                 rows = tuple(row for row in page.rows if row.github_name and
                              (row.github_name.casefold() in refs or
                               row.github_name.split("/", 1)[0].casefold() + "/*" in refs))
-                return replace(page, rows=rows, title=request.repository_profile_name + " · GitHub",
+                page = replace(page, rows=rows, title=request.repository_profile_name + " · GitHub",
                                summary="Projektfilter auf freigegebenen Repositories dieser Seite. Weitere Treffer können auf weiteren Seiten liegen." if page.has_next or offset else "")
-            return page
-        return github_repositories(value, offset, cancelled)
+        else:
+            page = github_repositories(value, offset, cancelled)
+        return with_cached_package_statuses(cache, request.lp_account, page)
     if kind == "github" and view == "package_compare_inline":
-        return compare_repository(request.lp_account, (request.refresh_repository, value), cancelled, cache=cache)
+        selection = (request.refresh_repository, value)
+        if request.package_push is not None:
+            selection += (request.package_push,)
+        return compare_repository(request.lp_account, selection, cancelled, cache=cache)
     if kind == "github" and view == "package_refresh":
         return refresh_page(request.lp_account, (request.refresh_repository, value), cancelled, request.refresh_recipe, cache=cache)
     if kind == "github" and view == "branches":
@@ -573,9 +579,10 @@ class ReadJob(QThread):
         try:
             if self.request.package_batch:
                 def compare(selection):
-                    source, github = selection
+                    source, github = selection[:2]
                     return self.reader(replace(self.request, view="package_compare_inline", value=github,
-                                               refresh_repository=source, package_batch=()), self.cancelled)
+                                               refresh_repository=source, package_batch=(),
+                                               package_push=selection[2] if len(selection) == 3 else None), self.cancelled)
                 for result in iter_repository_comparisons(self.request.package_batch, self.cancelled, compare):
                     self.completed.emit(self, result, "")
                 return
@@ -820,7 +827,7 @@ class RemoteViews(QObject):
             return False
         row = self._command_row(index)
         return bool(row and row.github_name in self._package_reviews and
-                    any(name == row.github_name for _, name in job.request.package_batch[:job.batch_done]))
+                    any(selection[1] == row.github_name for selection in job.request.package_batch[:job.batch_done]))
 
     def _package_state(self, row):
         if not self._is_repository_list() or not row.github_name or self._request.repository_scope == "organization":
@@ -831,9 +838,30 @@ class RemoteViews(QObject):
             remaining = job.request.package_batch[job.batch_done:]
             if remaining and remaining[0][1] == row.github_name:
                 return "checking"
-            if any(name == row.github_name for _, name in remaining):
+            if any(selection[1] == row.github_name for selection in remaining):
                 return "queued"
-        return review.state if review else "unchecked"
+        cached = self._cached_package(row)
+        return review.state if review else cached[0] if cached else "unchecked"
+
+    def _cached_package(self, row):
+        if not self._is_repository_list() or not isinstance(self._page, DetailPage):
+            return None
+        return next(((state, checked, stale) for name, state, checked, stale in self._page.package_statuses
+                     if name == row.github_name), None)
+
+    def _package_needs_check(self, row):
+        if not self._is_repository_list() or not row.github_name:
+            return False
+        review = self._package_reviews.get(row.github_name)
+        if review:
+            return package_status_stale(review.state, review.checked_at)
+        cached = self._cached_package(row)
+        return not cached or cached[2] or package_status_stale(cached[0], cached[1])
+
+    def _package_checked_at(self, row):
+        review = self._package_reviews.get(row.github_name)
+        cached = self._cached_package(row)
+        return review.checked_at if review else cached[1] if cached else ""
 
     def _package_can_update(self, row):
         review = self._package_reviews.get(row.github_name)
@@ -869,7 +897,7 @@ class RemoteViews(QObject):
             if row is None or not row.github_name:
                 continue
             previous = self._package_reviews.get(row.github_name)
-            selections.append((previous.page.repository_link if previous else "", row.github_name))
+            selections.append(package_selection(row, previous.page.repository_link if previous else ""))
         selections = tuple(dict.fromkeys(selections))[:PAGE_SIZE]
         if not selections:
             return False
@@ -901,7 +929,8 @@ class RemoteViews(QObject):
         self._package_reviews.pop(row.github_name, None)
         target = Request("github", row.github_name, "package_compare_inline",
                          lp_account=self._request.lp_account, github_account=self._request.github_account,
-                         refresh_repository=source.strip() or (previous.page.repository_link if previous else ""))
+                         refresh_repository=source.strip() or (previous.page.repository_link if previous else ""),
+                         package_push=package_selection(row)[2] if len(package_selection(row)) == 3 else None)
         self._start_inline_read(target)
         return True
 
@@ -969,6 +998,9 @@ class RemoteViews(QObject):
                  "steps": list(row.action_steps),
                  "packageState": self._package_state(row),
                  "packageEvidence": self._package_evidence(row),
+                 "packageCached": bool(self._cached_package(row) and row.github_name not in self._package_reviews),
+                 "packageCheckedAt": self._package_checked_at(row),
+                 "packageNeedsCheck": self._package_needs_check(row),
                  "packageCanUpdate": self._package_can_update(row),
                  "packageHasTargets": self._package_has_targets(row),
                  "packageCanSetup": self._package_can_setup(row),
@@ -1208,6 +1240,8 @@ class RemoteViews(QObject):
         if self._request == job.request and actor == job.actor:
             if job.command == "package_refresh" and self._is_repository_list():
                 self._package_reviews.pop(job.row.github_name, None)
+                if isinstance(self._page, DetailPage):
+                    self._page = replace(self._page, package_statuses=tuple(item for item in self._page.package_statuses if item[0] != job.row.github_name))
             elif not self.busy:
                 if success and job.command == "delete_repo" and self._history:
                     self._submit(self._history.pop())

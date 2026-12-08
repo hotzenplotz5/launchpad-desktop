@@ -42,6 +42,12 @@ class Cache:
                 "import_key TEXT NOT NULL, payload TEXT NOT NULL, "
                 "PRIMARY KEY(account, api_version, import_key))"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS public_package_status_v1 ("
+                "account TEXT NOT NULL, api_version TEXT NOT NULL, "
+                "github TEXT NOT NULL, state TEXT NOT NULL, checked_at TEXT NOT NULL, "
+                "pushed_at TEXT NOT NULL, PRIMARY KEY(account, api_version, github))"
+            )
         except Exception:
             conn.close()
             raise
@@ -135,3 +141,32 @@ class Cache:
         if not isinstance(value.get("checked_at"), str):
             raise ValueError("Invalid cached import receipt timestamp")
         return value
+
+    def save_package_status(self, account, github, state, checked_at, pushed_at):
+        """Public observations only, never reviewed actions or recipe text."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO public_package_status_v1 VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(account, api_version, github) DO UPDATE SET "
+                "state=excluded.state, checked_at=excluded.checked_at, pushed_at=excluded.pushed_at",
+                (account.casefold(), API_VERSION, github.casefold(), state, checked_at, pushed_at),
+            )
+
+    def load_package_statuses(self, account, names):
+        keys = tuple(dict.fromkeys(name.casefold() for name in names))
+        if not keys:
+            return {}
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT github, state, checked_at, pushed_at FROM public_package_status_v1 "
+                "WHERE account = ? AND api_version = ? AND github IN (" +
+                ",".join("?" for _ in keys) + ")", (account.casefold(), API_VERSION, *keys),
+            ).fetchall()
+        return {name: (state, checked, pushed) for name, state, checked, pushed in rows}
+
+    def invalidate_package_status(self, account, github):
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "DELETE FROM public_package_status_v1 WHERE account = ? AND api_version = ? AND github = ?",
+                (account.casefold(), API_VERSION, github.casefold()),
+            )

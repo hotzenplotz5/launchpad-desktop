@@ -78,6 +78,12 @@ def scenario():
         if request.view == "repositories":
             return DetailPage("Test repositories", ("Repository", "Description"),
                               (DetailRow(("example/source", "test"), github_name="example/source"),), 0, False)
+        if request.view == "package_compare_inline":
+            from launchpad_desktop.package_refresh import comparison_from_page
+            return comparison_from_page(request.value, DetailPage("Test mapping", (), (), 0, False, "No mapping"))
+        if request.kind == "assistant":
+            return DetailPage("Test assistant", ("Field", "Value"),
+                              (DetailRow(("GitHub", request.plan.full_name)),), 0, False)
         if request.view == "archives":
             return DetailPage("Test archives", ("PPA", "Name"),
                               (DetailRow(("test-ppa", "Test archive")),) + tuple(
@@ -196,6 +202,19 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert root.property("page") == 2 and root.property("remoteReturnPage") == 0
             assert requests[-1].view == "repositories"
+            wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").isVisible())
+            assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: not remote.busy and remote.rows[0]["packageCanSetup"])
+            assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: not remote.busy and requests[-1].kind == "assistant")
+            assert requests[-1].plan.full_name == "example/source"
+            assert requests[-1].package_setup
+            remote.clear()
+            root.setProperty("page", 0)
+            wait(lambda: item("homeBuildTasks").isVisible())
+            assert QMetaObject.invokeMethod(item("homeBuildTasks"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].view == "archives" and root.property("remoteReturnPage") == 0
             remote.clear()
             root.setProperty("page", 3)
             auth._github = ""

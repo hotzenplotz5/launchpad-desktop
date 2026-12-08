@@ -373,3 +373,18 @@ class PackageRefreshTests(unittest.TestCase):
             self.assertEqual(with_cached_team_statuses(Cache(path), "other", listing).package_statuses, ())
             Cache(path).invalidate_package_status("team", team_cache_key("recipe-one"))
             self.assertEqual(with_cached_team_statuses(Cache(path), "team", listing).package_statuses, ())
+
+
+    def test_batch_refresh_keeps_distinct_targets_and_uncertain_results(self):
+        from launchpad_desktop.package_refresh import refresh_package_batch
+        first = self.target("build_available")
+        second = replace(first, recipe="other-recipe")
+        cancel = Event()
+        with patch("launchpad_desktop.package_refresh.advance_refresh",
+                   side_effect=[WriteUnconfirmed(), "Build angefordert"]) as advance:
+            result = refresh_package_batch("member", "owner", (first, first, second), cancel)
+        self.assertEqual(len(result), 2)
+        self.assertIn("unbestätigt", result[0][1])
+        self.assertEqual(result[1], (second, "Build angefordert"))
+        self.assertEqual(advance.call_count, 2)
+        self.assertEqual(advance.call_args.kwargs["owner"], "owner")

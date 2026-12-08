@@ -335,6 +335,10 @@ class MainWindow(QMainWindow):
         self.compare_page_button.clicked.connect(self.compare_repository_page)
         self.compare_page_button.hide()
         task_bar.addWidget(self.compare_page_button)
+        self.update_packages_button = QPushButton(tr("Pakete gesammelt aktualisieren"))
+        self.update_packages_button.clicked.connect(self.open_package_batch)
+        self.update_packages_button.hide()
+        task_bar.addWidget(self.update_packages_button)
         task_bar.addStretch()
         layout.addLayout(task_bar)
 
@@ -854,6 +858,9 @@ class MainWindow(QMainWindow):
             self.compare_page_button.setVisible(visible)
             self.compare_page_button.setText(tr("Vergleich abbrechen") if batch else tr("Offene Paketstände prüfen"))
             self.compare_page_button.setEnabled(visible and (batch or (not busy and bool(self.detail_rows))))
+            self.update_packages_button.setVisible(visible)
+            self.update_packages_button.setEnabled(visible and not busy and bool(self.authenticated) and
+                any(review.actionable for review in self.repo_inline_reviews.values()))
         self.previous_button.setVisible(paged)
         self.next_button.setVisible(paged)
         self.previous_button.setEnabled(not busy and paged and self.detail_offset > 0)
@@ -1188,7 +1195,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "package_refresh_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -2216,6 +2223,46 @@ class MainWindow(QMainWindow):
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             self.enqueue_detail("repository_delete", before)
+
+    @Slot()
+    def open_package_batch(self):
+        if self.job is not None or self.pending is not None or not self.authenticated or not self.detail_query:
+            return
+        mode, owner = self.detail_query[:2]
+        if mode not in ("github_repositories", "github_private_repositories", "team_recipes"):
+            return
+        owner = owner if mode == "team_recipes" else self.active_account
+        targets = tuple(dict.fromkeys(target.reviewed
+            for index, row in enumerate(self.detail_rows) if not self.sources.isRowHidden(index)
+            for review in (self.repo_inline_reviews.get(self.package_row_key(row)),) if review
+            for target in review.actionable))
+        if not targets:
+            self.status.setText("Zuerst Paketstände prüfen.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Pakete gesammelt aktualisieren")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Ziele einzeln auswählen · Import/Build wird je Ziel erneut geprüft."))
+        choices = QListWidget()
+        for target in targets:
+            item = QListWidgetItem(target.target + "\nGitHub: " + target.github + " · " + target.branch)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            choices.addItem(item)
+        layout.addWidget(choices)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        send = buttons.addButton("Ausgewählte aktualisieren", QDialogButtonBox.ButtonRole.AcceptRole)
+        send.setEnabled(False)
+        choices.itemChanged.connect(lambda _: send.setEnabled(any(
+            choices.item(i).checkState() == Qt.CheckState.Checked for i in range(choices.count()))))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.resize(720, 440)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            selected = tuple(t for i, t in enumerate(targets) if choices.item(i).checkState() == Qt.CheckState.Checked)
+            if selected:
+                self.enqueue_detail("package_refresh_batch_write", (owner, selected))
 
     def package_row_key(self, row):
         return row.recipe_link if self.detail_query and self.detail_query[0] == "team_recipes" else row.github_name
@@ -3254,6 +3301,23 @@ class MainWindow(QMainWindow):
                 self.update_page_buttons()
             else:
                 self.status.setText(data.page.summary)
+            return
+        if kind == "package_refresh_batch_written":
+            team = self.detail_query and self.detail_query[0] == "team_recipes"
+            keys = {target.recipe if team else target.github for target, _ in data}
+            for key in keys:
+                self.repo_cached_statuses.pop(key, None)
+                self.repo_inline_reviews.pop(key, None)
+            for index, row in enumerate(self.detail_rows):
+                if self.package_row_key(row) in keys:
+                    self.render_inline_package_button(index, row)
+            self.status.setText(f"{len(data)} Einzelaufträge bearbeitet · Status erneut prüfen.")
+            dialog = QMessageBox(self)
+            dialog.setWindowTitle("Sammelaktualisierung")
+            dialog.setText(self.status.text())
+            dialog.setDetailedText("\n\n".join(target.target + "\n" + message for target, message in data))
+            dialog.exec()
+            self.update_page_buttons()
             return
         if kind == "package_refresh_written":
             if self.detail_query and self.detail_query[0] == "team_recipes":

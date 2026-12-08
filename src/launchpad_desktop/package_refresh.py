@@ -703,3 +703,27 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None):
     else:
         link, state = request_recipe_build(account, request, cancelled)
     return message("Build angefordert: " + link + " · " + state + " · Veröffentlichung noch nicht bestätigt.")
+
+
+def refresh_package_batch(account, owner, targets, cancelled, cache=None):
+    """Submit explicitly selected, reviewed targets independently; never retry a write."""
+    targets = tuple(dict.fromkeys(targets))
+    if not targets or len(targets) > PAGE_SIZE:
+        raise ValueError("Select targets on one page")
+    results = []
+    for target in targets:
+        _check(cancelled)
+        if target.state not in ACTIONABLE:
+            results.append((target, "Kein bestätigter Aktualisierungsbedarf"))
+            continue
+        try:
+            message = advance_refresh(account, target, cancelled, cache=cache, owner=owner)
+        except Cancelled:
+            raise
+        except WriteUnconfirmed:
+            message = "Auftrag unbestätigt; Status erneut prüfen, nicht automatisch wiederholen."
+        except Exception as exc:
+            status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+            message = "Fehlgeschlagen: " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__)
+        results.append((target, message))
+    return tuple(results)

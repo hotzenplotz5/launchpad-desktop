@@ -152,6 +152,10 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "repository_refresh":
             from .package_refresh import refresh_page
             data = refresh_page(account, target[0], cancelled, target[2], cache=cache)
+        elif mode == "package_refresh_batch_write":
+            from .package_refresh import refresh_package_batch
+            owner, targets = target
+            data = refresh_package_batch(account, owner, targets, cancelled, cache=cache)
         elif mode == "package_refresh_write":
             from .package_refresh import advance_refresh
             if isinstance(target, tuple):
@@ -317,6 +321,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "project_assistant_inspect": "project_assistant_status",
                     "project_assistant_write": "project_assistant_written",
                     "package_refresh_write": "package_refresh_written",
+                    "package_refresh_batch_write": "package_refresh_batch_written",
                     "repository_compare_inline": "repository_compared_inline",
                     "team_compare_inline": "repository_compared_inline",
                     "ppa_details": "ppa_details", "ppa_save": "ppa_written",

@@ -265,3 +265,49 @@ class PackageRefreshTests(unittest.TestCase):
             self.assertEqual(_last_built_sha("owner/source", repo, "master", build, Event()), (sha, ""))
             reader.assert_called_once()
             github.assert_called_once()
+
+
+    def test_batch_yields_first_result_before_next_read_and_isolates_errors(self):
+        from launchpad_desktop.package_refresh import iter_repository_comparisons
+        from urllib.error import HTTPError
+        calls = []
+        def reader(selection):
+            calls.append(selection)
+            if selection[1] == "owner/second":
+                raise HTTPError("https://example.test", 503, "Unavailable", {}, None)
+            return comparison_from_page(selection[1], DetailPage("Test", (), (), 0, False, "No mapping"))
+        targets = (("", "owner/first"), ("", "owner/second"), ("", "owner/third"))
+        results = iter_repository_comparisons(targets, Event(), reader)
+        self.assertEqual(next(results).github, "owner/first")
+        self.assertEqual(calls, [targets[0]])
+        failed = next(results)
+        self.assertEqual(failed.state, "unknown")
+        self.assertIn("HTTP 503", failed.page.summary)
+        self.assertEqual(next(results).github, "owner/third")
+        self.assertEqual(list(results), [])
+
+    def test_batch_cancellation_keeps_completed_result_and_skips_remaining(self):
+        from launchpad_desktop.package_refresh import iter_repository_comparisons
+        from launchpad_desktop.launchpad import Cancelled
+        from unittest.mock import Mock
+        cancel = Event()
+        reader = Mock(return_value=comparison_from_page("owner/first", DetailPage("Test", (), (), 0, False)))
+        results = iter_repository_comparisons((("", "owner/first"), ("", "owner/second")), cancel, reader)
+        self.assertEqual(next(results).github, "owner/first")
+        cancel.set()
+        with self.assertRaises(Cancelled):
+            next(results)
+        reader.assert_called_once_with(("", "owner/first"))
+
+    def test_desktop_batch_publishes_each_result_before_next_call(self):
+        from launchpad_desktop.application import fetch_detail
+        from unittest.mock import Mock
+        publish = Mock()
+        def compare(account, selection, cancel, cache=None):
+            if selection[1] == "owner/second":
+                self.assertEqual(publish.call_count, 1)
+            return comparison_from_page(selection[1], DetailPage("Test", (), (), 0, False))
+        with patch("launchpad_desktop.package_refresh.compare_repository", side_effect=compare):
+            fetch_detail("repository_compare_batch", "owner", (("", "owner/first"), ("", "owner/second")),
+                         0, "", "", Event(), publish)
+        self.assertEqual([call.args[1].github for call in publish.call_args_list], ["owner/first", "owner/second"])

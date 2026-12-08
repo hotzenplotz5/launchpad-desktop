@@ -1,5 +1,6 @@
 """Read-only mobile navigation; existing core adapters own all remote calls."""
 from dataclasses import dataclass, replace
+import re
 import json
 from functools import partial
 from threading import Event
@@ -56,6 +57,7 @@ class Request:
     archives: tuple[str, ...] = ()
     refresh_repository: str = ""
     refresh_recipe: str = ""
+    package_setup: bool = False
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -793,6 +795,34 @@ class RemoteViews(QObject):
         self.changed.emit()
         return True
 
+    def _package_can_setup(self, row):
+        review = self._package_reviews.get(row.github_name)
+        return bool(self._is_repository_list() and self._request.lp_account and review
+                    and (review.state == "unmapped" or
+                         (review.state == "unknown" and not review.page.rows and review.page.repository_link)))
+
+    @Slot(int, int, result=bool)
+    def openPackageSetup(self, index, revision):
+        if self.busy or self.commandBusy or revision != self._revision or not self._is_repository_list():
+            return False
+        row = self._command_row(index)
+        if row is None or not self._package_can_setup(row):
+            return False
+        owner, repository = row.github_name.split("/", 1)
+        name = re.sub(r"[^a-z0-9.+-]", "-", repository.lower()).strip(".+-")
+        if not name:
+            return False
+        project = import_name = name
+        link = self._package_reviews[row.github_name].page.repository_link
+        prefix = f"https://api.launchpad.net/devel/~{self._request.lp_account}/"
+        if link.startswith(prefix) and "/+git/" in link[len(prefix):]:
+            project, import_name = link[len(prefix):].split("/+git/", 1)
+        plan = ProjectPlan(owner, repository, project, import_name, name)
+        self._history.append(self._request)
+        self._submit(Request("assistant", self._request.lp_account, "inspect",
+                             lp_account=self._request.lp_account, plan=plan, package_setup=True))
+        return True
+
     @Slot(int, int, result=bool)
     def openPackageTargets(self, index, revision):
         if (self.busy or self.commandBusy or revision != self._revision
@@ -829,6 +859,7 @@ class RemoteViews(QObject):
                  "packageEvidence": self._package_evidence(row),
                  "packageCanUpdate": self._package_can_update(row),
                  "packageHasTargets": self._package_has_targets(row),
+                 "packageCanSetup": self._package_can_setup(row),
                  "packageCanCompare": bool(self._is_repository_list() and self._request.lp_account),
                  "actions": [a for a in self._row_actions(row) if not (a == "package_refresh" and self._is_repository_list())],
                  "writeActions": command_options(self._request, row, *self._actors()),
@@ -1030,9 +1061,11 @@ class RemoteViews(QObject):
                 self._command_message = "Invalid project plan / Ungültiger Projektplan"
                 self.changed.emit()
                 return False
-            self._history.append(self._request)
+            package_setup = self._request.package_setup
+            if not package_setup:
+                self._history.append(self._request)
             self._submit(Request("assistant", self.workspace.account, "inspect",
-                                 lp_account=self.workspace.account, plan=plan))
+                                 lp_account=self.workspace.account, plan=plan, package_setup=package_setup))
             return True
         if action == "delete_repo" and (ref != row.reviewed.name or inputs != "confirmed"):
             return False

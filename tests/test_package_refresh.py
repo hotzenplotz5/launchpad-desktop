@@ -332,3 +332,14 @@ class PackageRefreshTests(unittest.TestCase):
                             replace(page, rows=(changed,))).package_statuses[0][3])
             Cache(path).invalidate_package_status("owner", "owner/project")
             self.assertEqual(with_cached_package_statuses(Cache(path), "owner", page).package_statuses, ())
+
+
+    def test_team_refresh_uses_team_target_and_personal_actor(self):
+        target = self.target("build_available")
+        cancel = Event()
+        with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(target,)) as review, patch(
+                "launchpad_desktop.package_refresh.request_recipe_build", return_value=("build", "Needs building")) as build:
+            advance_refresh("member", target, cancel, owner="owner")
+        review.assert_called_once_with("owner", target.github, target.repository, target.recipe, cancel)
+        build.assert_called_once_with("member", ("recipe", "daily", "noble"), cancel,
+                                      target_owner="owner", expected_archive=target.archive)

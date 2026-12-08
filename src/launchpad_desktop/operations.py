@@ -169,13 +169,17 @@ def save_recipe_text(account, request, cancelled, session_factory=None):
     raise WriteUnconfirmed() from failure
 
 
-def request_recipe_build(account, request, cancelled, session_factory=None):
+def request_recipe_build(account, request, cancelled, session_factory=None, *, target_owner=None, expected_archive=None):
     link, archive_name, series_name = request
     _api_link(link)
     _check(cancelled)
     with _session(session_factory)(account) as lp:
         recipe = lp.load(link)
-        archive = lp.people[account].getPPAByName(name=archive_name)
+        person = lp.people[target_owner or account]
+        archive = person.getPPAByName(name=archive_name)
+        if target_owner and (recipe.owner_link != person.self_link or archive.self_link != expected_archive
+                             or recipe.daily_build_archive_link != expected_archive):
+            raise RecipeChanged("Team recipe or target PPA changed")
         series = lp.distributions["ubuntu"].getSeries(name_or_version=series_name)
         _check(cancelled)
         try:

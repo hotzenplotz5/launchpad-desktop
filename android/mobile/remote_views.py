@@ -33,7 +33,7 @@ from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
                                                compare_repository, iter_repository_comparisons,
-                                               package_selection, with_cached_package_statuses, package_status_stale)
+                                               package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -65,6 +65,7 @@ class Request:
     repository_profile_name: str = ""
     package_batch: tuple[tuple[str, ...], ...] = ()
     package_push: str | None = None
+    package_owner: str = ""
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -291,6 +292,8 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
     if command not in command_options(request, row, actor, actor):
         raise ValueError("Invalid reviewed command")
     if isinstance(row, RefreshRow):
+        if request.package_owner and request.package_owner != actor:
+            return advance_refresh(actor, row.reviewed, cancelled, cache=cache, owner=request.package_owner)
         return advance_refresh(actor, row.reviewed, cancelled, cache=cache)
     if isinstance(row, AdminRow):
         return execute_admin(request, row, command, actor, inputs, cancelled, cache)
@@ -396,6 +399,8 @@ def read_page(request, cancelled, cache=None):
         if view in readers:
             return readers[view](value, offset, cancelled)
     if kind == "recipe":
+        if view == "team_package_status":
+            return team_recipe_status(request.package_owner, value, cancelled, cache=cache)
         if view == "recipe_builds":
             return list_public_recipe_builds(value, offset, cancelled)
         if view == "project_overview":
@@ -479,7 +484,10 @@ def child_requests(request, row):
     if kind == "ppa" and view == "packages" and isinstance(row, SourceRow) and row.source and row.source.link:
         return {v: Request("ppa", value, v, source=row.source) for v in (("source_builds", "source_binaries", "copy_review", "remove_source") if row.source.status == "Published" else ("source_builds", "source_binaries"))}
     if row.recipe_link:
-        return {v: Request("recipe", row.recipe_link, v) for v in ("recipe_details", "recipe_builds", "project_overview")}
+        actions = {v: Request("recipe", row.recipe_link, v) for v in ("recipe_details", "recipe_builds", "project_overview")}
+        if kind == "account" and view == "recipes" and request.lp_account and value != request.lp_account:
+            actions = {"team_package_status": Request("recipe", row.recipe_link, "team_package_status", package_owner=value), **actions}
+        return actions
     if row.project_name:
         return {"repositories": Request("project", row.project_name, "repositories"),
                 "import_create": Request("project", row.project_name, "import_create")}
@@ -1411,6 +1419,13 @@ class RemoteViews(QObject):
         self._history.clear()
         self._submit(Request("account", owner, view, lp_account=self.workspace.account))
         return True
+
+    @Slot(result=bool)
+    def openTeamPackages(self):
+        context = self.workspace.ownerContext
+        if not context["team"] or not context["launchpad"] or self.commandBusy:
+            return False
+        return self.openContextAccount("recipes")
 
     @Slot(result=bool)
     def openContextRepositories(self):

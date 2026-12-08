@@ -246,6 +246,7 @@ ApplicationWindow {
             team_repositories: tr("Launchpad repositories", "Launchpad-Repositories"),
             team_archives: tr("PPAs", "PPAs"), team_recipes: tr("Recipes", "Rezepte"),
             package_refresh: tr("Refresh package", "Paket aktualisieren"),
+            team_package_status: tr("Check package status", "Paketstatus prüfen"),
             inspect_project: tr("Inspect project chain", "Projektkette prüfen"),
             assistant_repository: tr("Create GitHub repository", "GitHub-Repository erstellen"),
             assistant_project: tr("Register Launchpad project", "Launchpad-Projekt registrieren"),
@@ -791,14 +792,14 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         ActionButton {
                             objectName: "personalOwnerContext"
-                            text: root.tr("My projects", "Meine Projekte")
+                            text: root.tr("My packages", "Meine Pakete")
                             primaryAction: !workspace.ownerContext.team
                             enabled: workspace.account !== ""
                             onClicked: workspace.selectOwnerContext(workspace.ownerContext.name, workspace.ownerContext.github, workspace.ownerContext.launchpad, false)
                         }
                         ActionButton {
                             objectName: "teamOwnerContext"
-                            text: workspace.ownerContext.name || root.tr("Team", "Team")
+                            text: workspace.ownerContext.name || root.tr("Team packages", "Teampakete")
                             primaryAction: workspace.ownerContext.team
                             enabled: workspace.account !== ""
                             onClicked: {
@@ -856,11 +857,11 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "homePackageUpdates"
-                        text: workspace.ownerContext.team ? root.tr("GitHub repositories", "GitHub-Repositories") : root.tr("Update / set up packages", "Pakete aktualisieren / einrichten")
+                        text: workspace.ownerContext.team ? root.tr("Team packages / recipes", "Teampakete / Rezepte") : root.tr("Update / set up packages", "Pakete aktualisieren / einrichten")
                         primaryAction: true
-                        enabled: !workspace.ownerContext.team || workspace.ownerContext.github !== ""
+                        enabled: !workspace.ownerContext.team || workspace.ownerContext.launchpad !== ""
                         onClicked: {
-                            if (remote.openContextRepositories()) {
+                            if (workspace.ownerContext.team ? remote.openTeamPackages() : remote.openContextRepositories()) {
                                 root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
                             } else { root.page = 3 }
                         }

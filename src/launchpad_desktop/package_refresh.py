@@ -569,10 +569,31 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
                       repository_link=repository)
 
 
-def advance_refresh(account, before, cancelled, cache=None):
+def team_recipe_status(owner, recipe_link, cancelled, cache=None):
+    """Start from an existing team-owned recipe, not a GitHub organization."""
+    _check(cancelled)
+    lp = public_session()
+    recipe = lp.load(_api_link(recipe_link))
+    if recipe.owner_link != lp.people[owner].self_link:
+        raise RecipeChanged("Recipe owner does not match selected team")
+    repository = str(recipe.base_git_repository_link or "")
+    github = ""
+    if repository:
+        repo = lp.load(_api_link(repository))
+        if repo.code_import_link:
+            entry = lp.load(_api_link(repo.code_import_link))
+            github = github_source_name(entry.url)
+    if not github:
+        return DetailPage(recipe.name + " · Paketstatus", (), (), 0, False,
+                          "Kein unterstützter GitHub-Import für dieses Rezept nachgewiesen. Rezept und Builds bleiben verfügbar.")
+    return refresh_page(owner, (repository, github), cancelled, recipe_link, cache=cache)
+
+
+def advance_refresh(account, before, cancelled, cache=None, owner=None):
     """Explicit target action: observe import before requesting one build."""
+    owner = owner or account
     def current():
-        values = review_recipe(account, before.github, before.repository, before.recipe, cancelled)
+        values = review_recipe(owner, before.github, before.repository, before.recipe, cancelled)
         target = next((t for t in values if t.series == before.series), None)
         if target is None or target.identity != before.identity:
             raise RecipeChanged("Source or configured target changed; review again")
@@ -582,7 +603,7 @@ def advance_refresh(account, before, cancelled, cache=None):
     warnings = []
     if cache is not None:
         try:
-            cache.invalidate_package_status(account, before.github)
+            cache.invalidate_package_status(owner, before.github)
         except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
             warnings.append("Paketstatus-Cache nicht aktualisiert: " + type(exc).__name__)
 
@@ -590,14 +611,14 @@ def advance_refresh(account, before, cancelled, cache=None):
         return text + ("\n" + "\n".join(dict.fromkeys(warnings)) if warnings else "")
 
     def remember(outcome):
-        warning = _save_receipt(cache, account, fresh, outcome)
+        warning = _save_receipt(cache, owner, fresh, outcome)
         if warning:
             warnings.append(warning)
 
     if fresh.state == "building":
         return message("Build läuft bereits; kein weiterer Auftrag.")
     if fresh.state == "import_available":
-        receipt, warning = _read_receipt(cache, account, fresh)
+        receipt, warning = _read_receipt(cache, owner, fresh)
         if warning:
             warnings.append(warning)
         if receipt:
@@ -634,7 +655,11 @@ def advance_refresh(account, before, cancelled, cache=None):
     if fresh.state != "build_available" or fresh.github_sha != fresh.imported_sha:
         return message("Kein veralteter Recipe-Build eindeutig bestätigt. Paketstatus erneut prüfen.")
     _check(cancelled)
-    link, state = request_recipe_build(account, (fresh.recipe,
-        fresh.archive.rstrip("/").rsplit("/", 1)[-1],
-        fresh.series.rstrip("/").rsplit("/", 1)[-1]), cancelled)
+    request = (fresh.recipe, fresh.archive.rstrip("/").rsplit("/", 1)[-1],
+               fresh.series.rstrip("/", 1)[-1])
+    if owner != account:
+        link, state = request_recipe_build(account, request, cancelled,
+                                           target_owner=owner, expected_archive=fresh.archive)
+    else:
+        link, state = request_recipe_build(account, request, cancelled)
     return message("Build angefordert: " + link + " · " + state + " · Veröffentlichung noch nicht bestätigt.")

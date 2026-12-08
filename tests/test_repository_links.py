@@ -177,3 +177,34 @@ class RepositoryLinksTests(TestCase):
                               ("other", "other/source"): (0, {}), "other": (0, {})})
         invalidate_recipe_matches("Owner")
         self.assertEqual(set(_recipe_index), {"other", ("other", "other/source")})
+
+
+    def test_slow_fallback_stops_without_claiming_no_mapping(self):
+        _recipe_index.clear()
+        self.addCleanup(_recipe_index.clear)
+        recipes = [NS(**{**vars(self.recipe), "name": "other-" + str(i),
+                        "owner_link": BASE + "~owner",
+                        "self_link": BASE + "recipe-" + str(i),
+                        "base_git_repository_link": BASE + "base-" + str(i)})
+                   for i in range(10)]
+        self.lp.people = {"owner": NS(self_link=BASE + "~owner", recipes=recipes)}
+        self.lp.load.side_effect = lambda link: NS(self_link=link, code_import_link="")
+        with patch("launchpad_desktop.repository_links._RECIPE_LOOKUP_BASE_LIMIT", 3):
+            rows, complete, note = account_recipe_matches("owner", "owner/source", self.cancel)
+        self.assertEqual(rows, ())
+        self.assertFalse(complete)
+        self.assertIn("Teilprüfung", note)
+        self.assertEqual(self.lp.load.call_count, 3)
+        self.assertEqual(_recipe_index, {})
+
+    def test_elapsed_limit_stops_before_reading_recipe_page(self):
+        _recipe_index.clear()
+        self.addCleanup(_recipe_index.clear)
+        self.lp.people = {"owner": NS(self_link=BASE + "~owner", recipes=Mock())}
+        with patch("launchpad_desktop.repository_links.monotonic", side_effect=[0, 13]):
+            rows, complete, note = account_recipe_matches("owner", "owner/source", self.cancel)
+        self.assertEqual(rows, ())
+        self.assertFalse(complete)
+        self.assertIn("Teilprüfung", note)
+        self.lp.load.assert_not_called()
+        self.assertEqual(_recipe_index, {})

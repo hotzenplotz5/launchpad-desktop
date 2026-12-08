@@ -848,9 +848,9 @@ class MainWindow(QMainWindow):
     def update_page_buttons(self):
         busy = self.job is not None or self.pending is not None or self.pending_account is not None
         paged = self.detail_query is not None and (self.detail_offset > 0 or self.detail_has_next)
-        batch = self.job is not None and self.job.mode == "repository_compare_batch"
+        batch = self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch")
         if hasattr(self, "compare_page_button"):
-            visible = bool(self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"))
+            visible = bool(self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"))
             self.compare_page_button.setVisible(visible)
             self.compare_page_button.setText(tr("Vergleich abbrechen") if batch else tr("Offene Paketstände prüfen"))
             self.compare_page_button.setEnabled(visible and (batch or (not busy and bool(self.detail_rows))))
@@ -858,12 +858,12 @@ class MainWindow(QMainWindow):
         self.next_button.setVisible(paged)
         self.previous_button.setEnabled(not busy and paged and self.detail_offset > 0)
         self.next_button.setEnabled(not busy and paged and self.detail_has_next)
-        if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+        if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"):
             for i in range(self.sources.rowCount()):
                 button = self.sources.cellWidget(i, 1)
                 if isinstance(button, QPushButton) and button.objectName() == "inlinePackageRefresh":
                     ready = (batch and self.pending is None and i < len(self.detail_rows)
-                             and self.detail_rows[i].github_name in getattr(self.job, "completed_names", ()))
+                             and self.package_row_key(self.detail_rows[i]) in getattr(self.job, "completed_names", ()))
                     button.setEnabled(not busy or ready)
 
     def fit_ppa_list(self):
@@ -2217,42 +2217,47 @@ class MainWindow(QMainWindow):
                 QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             self.enqueue_detail("repository_delete", before)
 
+    def package_row_key(self, row):
+        return row.recipe_link if self.detail_query and self.detail_query[0] == "team_recipes" else row.github_name
+
     @Slot()
     def compare_repository_page(self):
-        if self.job is not None and self.job.mode == "repository_compare_batch":
+        if self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch"):
             self.job.cancelled.set()
             self.status.setText(tr("Vergleich wird abgebrochen …"))
             return
         if self.job is not None or self.pending is not None or not self.detail_query:
             return
         mode, owner = self.detail_query[:2]
-        if mode not in ("github_repositories", "github_private_repositories"):
+        if mode not in ("github_repositories", "github_private_repositories", "team_recipes"):
             return
         from .package_refresh import package_selection, package_status_stale
         selections = []
         for index, row in enumerate(self.detail_rows):
-            if not row.github_name or self.sources.isRowHidden(index):
+            key = self.package_row_key(row)
+            if not key or self.sources.isRowHidden(index):
                 continue
-            review = self.repo_inline_reviews.get(row.github_name)
+            review = self.repo_inline_reviews.get(key)
             source = (review.page.repository_link if review and review.page.repository_link else
                       read_association(self.settings, (self.active_account, owner, row.github_name)))
-            cached = self.repo_cached_statuses.get(row.github_name)
+            cached = self.repo_cached_statuses.get(key)
             if review and not package_status_stale(review.state, review.checked_at):
                 continue
             if not review and cached and not cached[2] and not package_status_stale(cached[0], cached[1]):
                 continue
-            selections.append(package_selection(row, source))
+            selections.append((owner, key) if mode == "team_recipes" else package_selection(row, source))
         if selections:
-            self.enqueue_detail("repository_compare_batch", tuple(selections[:PAGE_SIZE]))
+            self.enqueue_detail("team_compare_batch" if mode == "team_recipes" else "repository_compare_batch", tuple(selections[:PAGE_SIZE]))
         else:
             self.status.setText("Keine offenen Paketprüfungen. Einzelne Pakete können erneut geprüft werden.")
 
     def render_inline_package_button(self, index, row):
         from .package_refresh import COMPARISON_LABELS
-        review = self.repo_inline_reviews.get(row.github_name)
+        key = self.package_row_key(row)
+        review = self.repo_inline_reviews.get(key)
         button = QPushButton(tr("Vergleichen"), self.sources)
         button.setObjectName("inlinePackageRefresh")
-        cached = self.repo_cached_statuses.get(row.github_name)
+        cached = self.repo_cached_statuses.get(key)
         if review is None and cached:
             state, checked, stale = cached
             button.setText(tr("Zuletzt") + ": " + tr(COMPARISON_LABELS[state][1]))
@@ -2266,26 +2271,38 @@ class MainWindow(QMainWindow):
                                      "QPushButton:disabled { background-color: #777; }")
             elif review.state in ("package_current", "import_current"):
                 button.setStyleSheet("QPushButton { background-color: #666; color: white; }")
-            elif review.state == "unmapped" or (review.state == "unknown" and not review.page.rows and review.page.repository_link):
+            elif self.detail_query[0] != "team_recipes" and (review.state == "unmapped" or (review.state == "unknown" and not review.page.rows and review.page.repository_link)):
                 button.setText(tr("Paket einrichten"))
                 button.setStyleSheet("QPushButton { background-color: #2163b5; color: white; }")
                 button.setToolTip(tr("Vorhandene Ressourcen prüfen und fehlende Launchpad-Schritte einzeln einrichten.") + "\n" + review.page.summary)
         if review is not None and review.checked_at:
             button.setToolTip(button.toolTip() + "\nLetzte Prüfung (UTC): " + review.checked_at)
-        button.clicked.connect(lambda checked=False, name=row.github_name: self.inline_package_action(name))
+        button.clicked.connect(lambda checked=False, name=key: self.inline_package_action(name))
         self.sources.setCellWidget(index, 1, button)
 
     def inline_package_action(self, github):
-        ready = (self.job is not None and self.job.mode == "repository_compare_batch"
+        ready = (self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch")
                  and github in getattr(self.job, "completed_names", ()))
         if (self.job is not None and not ready) or self.pending is not None or not self.detail_query:
             return
         mode, owner = self.detail_query[:2]
-        if mode not in ("github_repositories", "github_private_repositories"):
+        if mode not in ("github_repositories", "github_private_repositories", "team_recipes"):
             return
-        if not any(r.github_name == github for r in self.detail_rows):
+        if not any(self.package_row_key(r) == github for r in self.detail_rows):
             return
         review = self.repo_inline_reviews.get(github)
+        if mode == "team_recipes":
+            if review and review.single and self.authenticated:
+                before = review.single.reviewed
+                if QMessageBox.question(self, "Teampaket aktualisieren", before.target + "\nGitHub-Branch: " + before.branch) == QMessageBox.StandardButton.Yes:
+                    self.repo_inline_reviews.pop(github, None)
+                    self.repo_cached_statuses.pop(github, None)
+                    self.enqueue_detail("package_refresh_write", (owner, before))
+            elif review and review.page.rows:
+                self.request_detail("team_package_status", (owner, github), 0)
+            else:
+                self.enqueue_detail("team_compare_inline", (owner, github))
+            return
         source = read_association(self.settings, (self.active_account, owner, github))
         if review and review.page.repository_link:
             source = review.page.repository_link
@@ -2322,7 +2339,7 @@ class MainWindow(QMainWindow):
         if mode in ("github_repositories", "github_private_repositories") and row.github_name:
             self.inline_package_action(row.github_name)
         elif mode == "team_recipes" and row.recipe_link:
-            self.request_detail("team_package_status", (target, row.recipe_link), 0)
+            self.inline_package_action(row.recipe_link)
         elif mode == "team_package_status":
             if isinstance(row, RefreshRow) and row.reviewed:
                 before = row.reviewed
@@ -3223,15 +3240,15 @@ class MainWindow(QMainWindow):
             self.status.setText(f"Vollständiger Log gespeichert: {data[0]} · {data[1]} Bytes")
             return
         if kind == "repository_compared_inline":
-            if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+            if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"):
                 if self.job is not None and self.job.cancelled.is_set():
                     return
                 self.repo_inline_reviews[data.github] = data
                 self.repo_cached_statuses.pop(data.github, None)
                 for index, row in enumerate(self.detail_rows):
-                    if row.github_name == data.github:
+                    if self.package_row_key(row) == data.github:
                         self.render_inline_package_button(index, row)
-            if self.job is not None and self.job.mode == "repository_compare_batch":
+            if self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch"):
                 self.job.completed_names = getattr(self.job, "completed_names", set()) | {data.github}
                 self.status.setText(f"{len(self.job.completed_names)}/{len(self.job.ppa)} · {data.github} · {data.page.summary}")
                 self.update_page_buttons()
@@ -3239,6 +3256,13 @@ class MainWindow(QMainWindow):
                 self.status.setText(data.page.summary)
             return
         if kind == "package_refresh_written":
+            if self.detail_query and self.detail_query[0] == "team_recipes":
+                key = self.job.ppa[1].recipe
+                self.repo_cached_statuses.pop(key, None)
+                self.repo_inline_reviews.pop(key, None)
+                for index, row in enumerate(self.detail_rows):
+                    if row.recipe_link == key:
+                        self.render_inline_package_button(index, row)
             if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
                 for index, row in enumerate(self.detail_rows):
                     if row.github_name == self.job.ppa.github:
@@ -3280,7 +3304,7 @@ class MainWindow(QMainWindow):
                 self.desktop.observe((self.active_account, self.detail_query, data.offset), data.rows)
             else:
                 self.desktop.tracker.reset()
-            if mode in ("github_repositories", "github_private_repositories"):
+            if mode in ("github_repositories", "github_private_repositories", "team_recipes"):
                 self.repo_inline_reviews.clear()
                 self.repo_cached_statuses = {name: (state, checked, stale) for name, state, checked, stale in data.package_statuses}
                 self.result_table.render(mode, (data.headers[0], "Launchpad-Paket", *data.headers[1:]),
@@ -3390,7 +3414,7 @@ class MainWindow(QMainWindow):
                          and self.pending is None and self.detail_query is None
                          and self.view_mode == "sources"
                          and self.table.item(self.table.currentRow(), 0) is not None)
-        if self.job is not None and self.job.mode == "repository_compare_batch" and self.job.cancelled.is_set() and self.pending is None:
+        if self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch") and self.job.cancelled.is_set() and self.pending is None:
             self.status.setText(tr("Vergleich abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
         self.job = None
         if self.closing:

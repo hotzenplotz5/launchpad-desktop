@@ -214,6 +214,15 @@ ApplicationWindow {
             Qt.callLater(resetScroll)
         }
     }
+    function openPackageDestination(index, revision, setup) {
+        // Navigation can synchronously destroy the originating list delegate.
+        const opened = setup ? remote.openPackageSetup(index, revision)
+                             : remote.openPackageTargets(index, revision)
+        if (opened) {
+            remoteSearch = ""
+            Qt.callLater(resetScroll)
+        }
+    }
     function actionTitle(action) {
         const labels = {
             package_refresh: tr("Refresh package", "Paket aktualisieren"),
@@ -1371,9 +1380,9 @@ ApplicationWindow {
                                         commandDialog.open()
                                     }
                                 } else if (row.packageHasTargets && (row.packageState === "choose" || row.packageState === "available" || row.packageState === "unknown" || row.packageState === "package_current")) {
-                                    if (remote.openPackageTargets(row.index, row.revision)) { root.remoteSearch = ""; root.resetScroll() }
+                                    root.openPackageDestination(row.index, row.revision, false)
                                 } else if (row.packageCanSetup) {
-                                    if (remote.openPackageSetup(row.index, row.revision)) { root.remoteSearch = ""; root.resetScroll() }
+                                    root.openPackageDestination(row.index, row.revision, true)
                                 } else {
                                     remote.comparePackage(row.index, row.revision, "")
                                 }

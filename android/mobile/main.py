@@ -18,6 +18,7 @@ from remote_views import RemoteViews
 from mobile_auth import MobileAuth, SessionStore
 from android_credentials import AndroidCredentialStore
 from mobile_updates import MobileUpdates, AndroidInstaller, read_build
+from launchpad_desktop import __version__
 from launchpad_desktop.auth import configure_credential_store
 from launchpad_desktop.cache import Cache
 
@@ -71,7 +72,7 @@ def main():
     build_label = commit[:12] + (" !" if payload == "mismatch" or not package_match else "")
     if native_version:
         build_label += " · " + native_version
-    app.setApplicationVersion(build_label)
+    app.setApplicationVersion(__version__)
     qInfo("LPD_AND_MOBILE_BUILD " + commit + " QML " + payload)
     qInfo("LPD_AND_MOBILE_PACKAGE " + (native_version or "host") + " " + ("match" if package_match else "mismatch"))
     https_context = None
@@ -114,6 +115,7 @@ def main():
     app.applicationStateChanged.connect(updates.applicationStateChanged)
     updates.applicationStateChanged(app.applicationState())
     engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("mobileProductVersion", __version__)
     engine.rootContext().setContextProperty("mobileBuildLabel", build_label)
     engine.rootContext().setContextProperty("workspace", workspace)
     engine.rootContext().setContextProperty("remote", remote)

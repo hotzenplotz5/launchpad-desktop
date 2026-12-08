@@ -340,6 +340,9 @@ def scenario():
             root.setProperty("page", 0)
             assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             assert not workspace.ownerContext["team"]
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].repository_scope == "own"
+            root.setProperty("page", 0)
             assert workspace.selectOwnerContext("Team", "", "example-lp-team", True)
             assert QMetaObject.invokeMethod(item("homePackageUpdates"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
@@ -349,6 +352,12 @@ def scenario():
             wait(lambda: not remote.busy and remote.rows[0]["packageState"] == "unknown")
             assert requests[-1].value == "team-recipe"
             assert not remote.rows[0]["packageCanSetup"]
+            request_count = len(requests)
+            root.setProperty("packageFilter", "available")
+            wait(lambda: item("resultCard_0") is None or not item("resultCard_0").isVisible())
+            root.setProperty("packageFilter", "unknown")
+            wait(lambda: item("resultCard_0") is not None and item("resultCard_0").isVisible())
+            assert len(requests) == request_count
             root.close()
         finally:
             second_release.set()

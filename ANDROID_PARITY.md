@@ -88,3 +88,8 @@ Maintainer explicitly requests that all platform versions be updated together. A
 ### Verifizierter Buildstand 0.1.68 (2026-12-07)
 
 Quellstand `d0f89bd12e0953a30dbceb9b77dcfc3fe825faa6`. Windows [#54](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317924) und Linux [#35](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897317947) PASS. Android [#41](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/47897318096) FAIL: Host und x86_64 PASS, ARM64 Gradle-Abhängigkeitsauflösung von Maven Central mit HTTP 429; Emulator übersprungen. Kein Nachweis einer Code-Regression aus diesem Fehler. Live-Abnahme der neuen Repository-Aktion weiterhin NOT_VERIFIED.
+
+
+### 0.1.85 – Paketorientierte Einstiege und Filter
+
+Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namensfilter ohne Netzwerkzugriff, überprüfte Ziel-PPA/Serie und vorhandene Publikationsversion, sichtbare Prüfzeit. Android behält Originalindex und Revision bei gefilterten Zeilen bei. Gemeinsame Statusklassifikation, QML-Regression ergänzt. Koordinierter Testbuild, praktische Bedienung und Live-Provider-Abnahme NOT_VERIFIED; Offline-Listenstart, Sortierung und vollständige Dashboard-Ressourcen noch offen.

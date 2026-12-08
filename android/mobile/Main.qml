@@ -195,16 +195,26 @@ ApplicationWindow {
         return labels[key] || key
     }
     property string remoteSearch: ""
+    property string packageFilter: "all"
+    readonly property var packageFilters: [
+        {key: "all", label: tr("All packages", "Alle Pakete")},
+        {key: "available", label: tr("Updates available", "Aktualisierbar")},
+        {key: "package_current", label: tr("Current", "Aktuell")},
+        {key: "building", label: tr("Build running / queued", "Build läuft / wartet")},
+        {key: "failed", label: tr("Build failed", "Build fehlgeschlagen")},
+        {key: "setup", label: tr("Setup / mapping outstanding", "Einrichtung / Zuordnung offen")},
+        {key: "unknown", label: tr("Unknown package status", "Paketstand unbekannt")}
+    ]
     property string logFeedbackText: ""
     function resetScroll() {
         mainScroll.positionViewAtBeginning()
     }
-    onPageChanged: Qt.callLater(root.resetScroll)
+    onPageChanged: { if (page !== 2) packageFilter = "all"; Qt.callLater(root.resetScroll) }
     property bool pullArmed: false
     property int page: 0
     property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
-    function backRemote() { root.remoteSearch = ""; if (!remote.back()) page = remoteReturnPage; else resetScroll() }
+    function backRemote() { root.remoteSearch = ""; root.packageFilter = "all"; if (!remote.back()) page = remoteReturnPage; else resetScroll() }
     function followResult(index, action, revision) {
         // follow() clears the current page synchronously. A virtualized
         // delegate may be destroyed before it returns; keep navigation and
@@ -415,7 +425,10 @@ ApplicationWindow {
             flickableDirection: Flickable.VerticalFlick
             ScrollBar.vertical: ScrollBar {}
             model: root.page === 2 && !remote.isLog
-                ? remote.rows.filter(r => JSON.stringify(r).toLowerCase().includes(root.remoteSearch.toLowerCase()))
+                ? remote.rows.filter(r => remote.isPackageList
+                    ? (root.packageFilter === "all" || r.packageCategory === root.packageFilter) &&
+                      r.heading.toLowerCase().includes(root.remoteSearch.trim().toLowerCase())
+                    : JSON.stringify(r).toLowerCase().includes(root.remoteSearch.toLowerCase()))
                 : []
             onVerticalOvershootChanged: {
                 if (dragging && root.page === 2)
@@ -795,17 +808,25 @@ ApplicationWindow {
                             text: root.tr("My packages", "Meine Pakete")
                             primaryAction: !workspace.ownerContext.team
                             enabled: workspace.account !== ""
-                            onClicked: workspace.selectOwnerContext(workspace.ownerContext.name, workspace.ownerContext.github, workspace.ownerContext.launchpad, false)
+                            onClicked: {
+                                if (workspace.selectOwnerContext(workspace.ownerContext.name, workspace.ownerContext.github, workspace.ownerContext.launchpad, false)) {
+                                    if (remote.openMyRepositories()) {
+                                        root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                                    } else { root.page = 3 }
+                                }
+                            }
                         }
                         ActionButton {
                             objectName: "teamOwnerContext"
-                            text: workspace.ownerContext.name || root.tr("Team packages", "Teampakete")
+                            text: (workspace.ownerContext.launchpad ? workspace.ownerContext.launchpad + " · " : "") + root.tr("Team packages", "Teampakete")
                             primaryAction: workspace.ownerContext.team
                             enabled: workspace.account !== ""
                             onClicked: {
-                                if (workspace.ownerContext.github || workspace.ownerContext.launchpad)
-                                    workspace.selectOwnerContext(workspace.ownerContext.name, workspace.ownerContext.github, workspace.ownerContext.launchpad, true)
-                                else if (remote.openAccount("teams")) {
+                                if (workspace.ownerContext.launchpad) {
+                                    if (workspace.selectOwnerContext(workspace.ownerContext.name, workspace.ownerContext.github, workspace.ownerContext.launchpad, true) && remote.openTeamPackages()) {
+                                        root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                                    }
+                                } else if (remote.openAccount("teams")) {
                                     root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
                                 }
                             }
@@ -1301,7 +1322,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "compareVisiblePackages"
-                        visible: remote.repositoryScope !== "" || mainScroll.model.some(row => row.teamPackage)
+                        visible: remote.isPackageList
                         enabled: !remote.busy && !remote.commandBusy &&
                                  mainScroll.model.some(row => row.packageCanCompare && row.packageNeedsCheck)
                         text: root.tr("Check outstanding packages", "Offene Paketstände prüfen")
@@ -1414,6 +1435,15 @@ ApplicationWindow {
                             }
                         }
                     }
+                    ComboBox {
+                        objectName: "packageStatusFilter"
+                        visible: remote.isPackageList
+                        Layout.fillWidth: true
+                        model: root.packageFilters
+                        textRole: "label"
+                        currentIndex: root.packageFilters.findIndex(item => item.key === root.packageFilter)
+                        onActivated: root.packageFilter = root.packageFilters[currentIndex].key
+                    }
                     TextField {
                         id: search
                         objectName: "localPageFilter"
@@ -1421,7 +1451,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         text: root.remoteSearch
                         onTextEdited: root.remoteSearch = text
-                        placeholderText: root.tr("Filter this page", "Diese Seite filtern")
+                        placeholderText: remote.isPackageList ? root.tr("Search package name", "Paketname suchen") : root.tr("Filter this page", "Diese Seite filtern")
                     }
                     Label {
                         visible: !remote.isLog && remote.loaded && mainScroll.count === 0
@@ -1618,6 +1648,10 @@ ApplicationWindow {
                     Secondary {
                         visible: resultCard.modelData.packageCached && !["checking", "queued"].includes(resultCard.modelData.packageState)
                         text: root.tr("Last known: ", "Zuletzt: ") + ({available: root.tr("Update available", "Aktualisierbar"), package_current: root.tr("Current", "Aktuell"), unmapped: root.tr("No confirmed mapping", "Keine bestätigte Zuordnung"), building: root.tr("Build pending", "Build läuft / wartet"), import_waiting: root.tr("Import pending", "Import ausstehend"), failed: root.tr("Build failed", "Build fehlgeschlagen"), import_current: root.tr("Import current; package unverified", "Import aktuell · Paket nicht bestätigt"), choose: root.tr("Select target", "Ziel auswählen")}[resultCard.modelData.packageState] || root.tr("Unknown", "Unbekannt"))
+                    }
+                    Secondary {
+                        visible: resultCard.modelData.packageTargets !== "" || resultCard.modelData.packageDailyPpa !== ""
+                        text: resultCard.modelData.packageTargets || (root.tr("Daily target: ", "Daily-Ziel: ") + resultCard.modelData.packageDailyPpa)
                     }
                     Secondary {
                         visible: resultCard.modelData.packageCheckedAt !== ""

@@ -22,6 +22,13 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.85
+
+- Direkter persönlicher und Team-Paketeinstieg; Desktop-eigene authentifizierte GitHub-Liste verwendet Owner-Scope, freigegebene Repositories bleiben separat erreichbar.
+- Lokale Paketstatus- und Namensfilter auf der geladenen Seite, keine zusätzlichen Provider-Abfragen. Import aktuell ohne Paketnachweis bleibt unbekannt.
+- Geprüfte PPA-/Serienziele und nachgewiesene Publikationsversion sowie Prüfzeit in den Paketlisten; Android zeigt bei Teamrezepten ersatzweise das bekannte Daily-Ziel.
+- Koordinierter Testbuild; praktische Geräte- und Live-Abnahme sowie weitere Dashboard-/Offline-Verbesserungen offen.
+
 ## 0.1.84
 
 - Dauerhafte öffentliche Team-Paketstatus-Beobachtungen mit Prüfzeit; getrennt von persönlichen GitHub-Paketständen.

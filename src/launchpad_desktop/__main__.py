@@ -321,14 +321,18 @@ class MainWindow(QMainWindow):
 
         # The daily tasks are visible independent of the technical navigation.
         task_bar = QHBoxLayout()
-        self.package_tasks_button = QPushButton(tr("Pakete aktualisieren / einrichten"))
+        self.package_tasks_button = QPushButton(tr("Meine Pakete"))
         self.package_tasks_button.setObjectName("dailyPackageTasks")
-        self.package_tasks_button.clicked.connect(self.open_package_tasks)
+        self.package_tasks_button.clicked.connect(self.open_personal_package_tasks)
+        self.team_packages_button = QPushButton(tr("Teampakete"))
+        self.team_packages_button.setObjectName("dailyTeamPackages")
+        self.team_packages_button.clicked.connect(self.open_team_package_tasks)
         self.package_tasks_button.setToolTip(tr("GitHub-Repository auswählen, vergleichen und ein Paket aktualisieren oder einrichten."))
         self.build_tasks_button = QPushButton(tr("Builds überwachen"))
         self.build_tasks_button.setObjectName("dailyBuildTasks")
         self.build_tasks_button.clicked.connect(self.open_build_tasks)
         task_bar.addWidget(self.package_tasks_button)
+        task_bar.addWidget(self.team_packages_button)
         task_bar.addWidget(self.build_tasks_button)
         self.compare_page_button = QPushButton(tr("Offene Paketstände prüfen"))
         self.compare_page_button.setObjectName("compareRepositoryPage")
@@ -439,6 +443,20 @@ class MainWindow(QMainWindow):
         self.git_search.setPlaceholderText(tr("Diese Seite durchsuchen"))
         self.git_search.textChanged.connect(self.filter_git_page)
         build_controls.addWidget(self.git_search, 1)
+        self.package_filter = QComboBox()
+        self.package_filter.setObjectName("packageStatusFilter")
+        for label, key in (("Alle Pakete", "all"), ("Aktualisierbar", "available"),
+                           ("Aktuell", "package_current"), ("Build läuft / wartet", "building"),
+                           ("Build fehlgeschlagen", "failed"), ("Einrichtung / Zuordnung offen", "setup"),
+                           ("Paketstand unbekannt", "unknown")):
+            self.package_filter.addItem(tr(label), key)
+        self.package_filter.currentIndexChanged.connect(self.filter_git_page)
+        self.package_filter.hide()
+        build_controls.addWidget(self.package_filter)
+        self.shared_repositories_button = QPushButton(tr("Freigegebene Repositories"))
+        self.shared_repositories_button.clicked.connect(self.open_shared_repositories)
+        self.shared_repositories_button.hide()
+        build_controls.addWidget(self.shared_repositories_button)
         self.git_project = QLineEdit(str(settings.value("git_project", "")))
         self.git_project.setPlaceholderText(tr("Launchpad-Projektname"))
         self.git_project.returnPressed.connect(self.open_git_project)
@@ -685,6 +703,7 @@ class MainWindow(QMainWindow):
     def show_owner_context(self):
         context = load_owner_workspace(self.settings, self.active_account)
         self.owner_context.setText(context.name if context.team else tr("Meine Projekte"))
+        self.team_packages_button.setText((context.launchpad + " · " if context.launchpad else "") + tr("Teampakete"))
 
     @Slot()
     def configure_owner_context(self):
@@ -729,6 +748,37 @@ class MainWindow(QMainWindow):
             self.set_view("dashboard")
             self.detail_title.setText(tr("Arbeitsbereich gewählt"))
             self.open_build_tasks()
+
+    @Slot()
+    def open_personal_package_tasks(self):
+        if self.write_in_progress():
+            return
+        if self.active_account:
+            context = load_owner_workspace(self.settings, self.active_account)
+            save_owner_workspace(self.settings, self.active_account, replace(context, team=False))
+            self.show_owner_context()
+        self.open_package_tasks()
+
+    @Slot()
+    def open_team_package_tasks(self):
+        if self.write_in_progress():
+            return
+        if not self.active_account:
+            self.open_settings()
+            return
+        context = load_owner_workspace(self.settings, self.active_account)
+        if not context.launchpad:
+            self.configure_owner_context()
+            return
+        save_owner_workspace(self.settings, self.active_account, replace(context, team=True))
+        self.show_owner_context()
+        self.open_package_tasks()
+
+    @Slot()
+    def open_shared_repositories(self):
+        actor = self.github_connection.owner()
+        if actor and self.github_connection.state.state == "connected":
+            self.request_detail("github_private_repositories", actor, 0, "shared")
 
     @Slot()
     def open_package_tasks(self):
@@ -1024,6 +1074,11 @@ class MainWindow(QMainWindow):
             self.git_scope.blockSignals(previous)
         for widget in (self.git_scope, self.git_load, self.git_search, self.git_path, self.git_create):
             widget.setVisible(git)
+        package_list = mode in ("github_repositories", "github_private_repositories", "team_recipes")
+        self.package_filter.setVisible(package_list)
+        self.git_search.setVisible(git or package_list)
+        self.git_search.setPlaceholderText(tr("Paketname suchen") if package_list else tr("Diese Seite durchsuchen"))
+        self.shared_repositories_button.setVisible(mode == "github_private_repositories")
         if actions or linked:
             for widget in (self.git_load, self.git_path, self.git_create):
                 widget.hide()
@@ -1116,7 +1171,7 @@ class MainWindow(QMainWindow):
             if index == 2 and context.launchpad:
                 self.request_detail("team_recipes", context.launchpad, 0)
                 return
-            if index == 0:
+            if index in (0, 3):
                 self.open_build_tasks()
                 return
         shortcut = single_navigation_resource(self.project_profiles.selected, index)
@@ -1164,6 +1219,7 @@ class MainWindow(QMainWindow):
         if query != self.detail_query:
             self.clear_details()
             self.git_search.clear()
+            self.package_filter.setCurrentIndex(0)
             self.detail_query = query
             self.detail_ppa = target if mode == "sources" else None
             self.detail_title.setText(tr("Lade neue Ansicht …"))
@@ -2130,10 +2186,28 @@ class MainWindow(QMainWindow):
                 self.set_view("github_repositories")
             self.enqueue_detail("github_disconnect", owner)
 
-    def filter_git_page(self):
+    def filter_git_page(self, *_):
+        if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"):
+            for index, row in enumerate(self.detail_rows):
+                self.filter_package_row(index, row)
+            return
         if self.navigation.currentRow() not in GIT_SCOPES:
             return
         self.result_table.filter_page(self.git_search.text(), [row.cells for row in self.detail_rows])
+
+    def filter_package_row(self, index, row):
+        from .package_refresh import package_list_matches
+        key = self.package_row_key(row)
+        review = self.repo_inline_reviews.get(key)
+        cached = self.repo_cached_statuses.get(key)
+        state = review.state if review else cached[0] if cached else "unchecked"
+        can_setup = bool(review and self.detail_query[0] != "team_recipes" and
+                         review.state == "unknown" and not review.page.rows and review.page.repository_link)
+        visible = package_list_matches(row.cells[0], state, self.package_filter.currentData(),
+                                       self.git_search.text(), can_setup)
+        self.sources.setRowHidden(index, not visible)
+        if not visible and self.sources.currentRow() == index:
+            self.result_table.clear_selection()
 
     @Slot()
     def open_git_project(self):
@@ -2326,6 +2400,17 @@ class MainWindow(QMainWindow):
             button.setToolTip(button.toolTip() + "\nLetzte Prüfung (UTC): " + review.checked_at)
         button.clicked.connect(lambda checked=False, name=key: self.inline_package_action(name))
         self.sources.setCellWidget(index, 1, button)
+        from .package_refresh import package_target_summary
+        summary = package_target_summary(review)
+        checked = review.checked_at if review else cached[1] if cached else ""
+        if cached and review is None and cached[2]:
+            checked += " · " + tr("erneut prüfen")
+        for column, value in ((self.sources.columnCount() - 2, summary),
+                              (self.sources.columnCount() - 1, checked)):
+            item = QTableWidgetItem(value)
+            item.setToolTip(value)
+            self.sources.setItem(index, column, item)
+        self.filter_package_row(index, row)
 
     def inline_package_action(self, github):
         ready = (self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch")
@@ -3371,8 +3456,8 @@ class MainWindow(QMainWindow):
             if mode in ("github_repositories", "github_private_repositories", "team_recipes"):
                 self.repo_inline_reviews.clear()
                 self.repo_cached_statuses = {name: (state, checked, stale) for name, state, checked, stale in data.package_statuses}
-                self.result_table.render(mode, (data.headers[0], "Launchpad-Paket", *data.headers[1:]),
-                                         [(r.cells[0], "", *r.cells[1:]) for r in data.rows],
+                self.result_table.render(mode, (data.headers[0], "Launchpad-Paket", *data.headers[1:], "Geprüfte Ziele / Version", "Letzte Prüfung (UTC)"),
+                                         [(r.cells[0], "", *r.cells[1:], "", "") for r in data.rows],
                                          [detail_identity(mode, r) for r in data.rows])
                 self.sources.setColumnWidth(1, max(180, self.sources.columnWidth(1)))
                 for index, row in enumerate(data.rows):

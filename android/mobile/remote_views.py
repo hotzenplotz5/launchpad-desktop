@@ -34,7 +34,7 @@ from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
                                                compare_repository, iter_repository_comparisons,
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
-                                               refresh_package_batch)
+                                               refresh_package_batch, package_list_category, package_target_summary)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -1178,6 +1178,10 @@ class RemoteViews(QObject):
         self.changed.emit()
         return True
 
+    @Property(bool, notify=changed)
+    def isPackageList(self):
+        return self._is_package_list()
+
     @Property("QVariantList", notify=changed)
     def rows(self):
         if not isinstance(self._page, DetailPage) or self._request is None:
@@ -1192,6 +1196,9 @@ class RemoteViews(QObject):
                  "steps": list(row.action_steps),
                  "packageState": self._package_state(row),
                  "packageEvidence": self._package_evidence(row),
+                 "packageCategory": package_list_category(self._package_state(row), self._package_can_setup(row)),
+                 "packageTargets": package_target_summary(self._package_reviews.get(self._package_key(row))),
+                 "packageDailyPpa": row.cells[1] if self._is_team_package_list() and len(row.cells) > 1 else "",
                  "packageCached": bool(self._cached_package(row) and self._package_key(row) not in self._package_reviews),
                  "packageCheckedAt": self._package_checked_at(row),
                  "packageNeedsCheck": self._package_needs_check(row),

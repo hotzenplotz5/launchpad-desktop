@@ -182,7 +182,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "github_branches":
             data = github_branches(target, offset, cancelled)
         elif mode == "github_private_repositories":
-            data = github_repositories(target, offset, cancelled, authenticated=True, include_shared=True)
+            data = github_repositories(target, offset, cancelled, authenticated=True, include_shared=source_name == "shared")
             from .package_refresh import with_cached_package_statuses
             data = with_cached_package_statuses(cache, account, data)
         elif mode == "github_private_branches":

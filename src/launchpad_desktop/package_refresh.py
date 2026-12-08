@@ -417,6 +417,33 @@ COMPARISON_LABELS = {
 }
 
 
+# Presentation categories are deliberately weaker than a publication claim.
+# Both clients use the same classification for their loaded-page filters.
+def package_list_category(state, can_setup=False):
+    if not state:
+        return ""
+    if can_setup or state == "unmapped":
+        return "setup"
+    if state in ("available", "package_current", "building", "failed"):
+        return state
+    return "unknown"
+
+
+def package_list_matches(name, state, category, query="", can_setup=False):
+    return (not query.strip() or query.strip().casefold() in name.casefold()) and (
+        category == "all" or package_list_category(state, can_setup) == category)
+
+
+def package_target_summary(review):
+    """Only show observed recipe targets and proven publication versions."""
+    if review is None:
+        return ""
+    return " | ".join(dict.fromkeys(
+        " · ".join(part for part in (t.archive, t.series, t.published_version) if part)
+        for row in review.page.rows if isinstance(row, RefreshRow) and row.reviewed
+        for t in (row.reviewed,)))
+
+
 def _read_receipt(cache, account, target):
     if cache is None or not target.github_sha:
         return None, ""

@@ -14,6 +14,20 @@ from launchpad_desktop.publication_chain import PublishedSourceEvidence
 
 
 class PackageRefreshTests(unittest.TestCase):
+    def test_package_list_filters_do_not_overstate_evidence(self):
+        from launchpad_desktop.package_refresh import package_list_category, package_list_matches
+        for state in ("unchecked", "unknown", "import_current", "import_waiting", "choose", "checking", "queued"):
+            self.assertEqual(package_list_category(state), "unknown")
+        for state in ("available", "package_current", "building", "failed"):
+            self.assertEqual(package_list_category(state), state)
+        self.assertEqual(package_list_category("unmapped"), "setup")
+        self.assertEqual(package_list_category("unknown", True), "setup")
+        self.assertEqual(package_list_category(""), "")
+        self.assertTrue(package_list_matches("owner/Plugin", "available", "available", " PLUGIN "))
+        self.assertFalse(package_list_matches("owner/Plugin", "import_current", "package_current"))
+        self.assertFalse(package_list_matches("owner/Plugin", "available", "all", "other"))
+        self.assertTrue(package_list_matches("owner/Plugin", "unchecked", "all"))
+
     def test_branch_from_recipe_not_repository_default(self):
         repo = SimpleNamespace(unique_name="~owner/project/+git/project", default_branch="refs/heads/main")
         base = "lp:" + repo.unique_name

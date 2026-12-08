@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.87
+
+- Direkte Einstiege in aktualisierbare und fehlgeschlagene Paketstände des aktiven Arbeitsbereichs; lokale Namenssortierung auf beiden Oberflächen.
+- Android-Sammelaktualisierung berücksichtigt die sichtbaren Paketfilter. Originalindex und Rezeptidentität bleiben erhalten.
+- QML-Regression prüft abgemeldeten und erneut verbundenen GitHub-Zugang getrennt. Desktop-Aktionsleiste bleibt kompakt.
+
 ## 0.1.86
 
 - Paketübersicht: lesbare PPA-/Seriennamen, direkte Rezept-Build-Historie für eindeutig bekannte Ziele; mehrere Ziele bleiben explizit auswählbar.

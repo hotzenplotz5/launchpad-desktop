@@ -997,3 +997,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.86: Paket-Build-Historie nutzt ausschließlich beobachtete Rezeptidentitäten (Teamzeile oder geprüfte Refresh-Ziele). Mehrdeutige Desktop-Ziele werden explizit gewählt; Mobile nutzt bei mehreren Zielen die bestehende Zielübersicht. Kurzbezeichnungen sind reine Darstellung; vollständige Zielidentitäten und Schreibbestätigung bleiben unverändert.
+
+
+0.1.87: Lokale Sortierung behält auf Desktop die geordnete DTO-Seite als Aktionsquelle, Android filtert/sortiert die Darstellung mit unveränderten Originalindizes und Revision. Mobile Batch-Dialog filtert geprüfte Zielidentitäten nach sichtbaren Paketzeilen. Keine neuen Netzwerkabfragen durch Filter oder Sortierung.

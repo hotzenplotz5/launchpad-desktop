@@ -340,8 +340,20 @@ def scenario():
             root.setProperty("page", 0)
             assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             assert not workspace.ownerContext["team"]
+            assert root.property("page") == 3  # GitHub was disconnected above.
+            auth._github = "example"
+            auth.identityChanged.emit()
+            auth.changed.emit()
+            root.setProperty("page", 0)
+            assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].repository_scope == "own"
+            before_sort = len(requests)
+            root.setProperty("packageSort", 1)
+            wait(lambda: item("mobileScroll").property("model").toVariant()[0]["heading"] == "example/second")
+            root.setProperty("packageSort", 2)
+            wait(lambda: item("mobileScroll").property("model").toVariant()[0]["heading"] == "example/source")
+            assert len(requests) == before_sort
             root.setProperty("page", 0)
             assert workspace.selectOwnerContext("Team", "", "example-lp-team", True)
             assert QMetaObject.invokeMethod(item("homePackageUpdates"), "clicked", Qt.ConnectionType.DirectConnection)
@@ -354,9 +366,9 @@ def scenario():
             assert not remote.rows[0]["packageCanSetup"]
             request_count = len(requests)
             root.setProperty("packageFilter", "available")
-            wait(lambda: item("resultCard_0") is None or not item("resultCard_0").isVisible())
+            wait(lambda: item("mobileScroll").property("count") == 0)
             root.setProperty("packageFilter", "unknown")
-            wait(lambda: item("resultCard_0") is not None and item("resultCard_0").isVisible())
+            wait(lambda: item("mobileScroll").property("count") == 1)
             assert len(requests) == request_count
             root.close()
         finally:

@@ -1039,7 +1039,8 @@ class RemoteViews(QObject):
 
     @Property("QVariantList", notify=changed)
     def packageBatchChoices(self):
-        return [{"index": i, "label": t.target + "\nGitHub: " + t.github + " · " + t.branch}
+        return [{"index": i, "packageKey": t.recipe if self._is_team_package_list() else t.github,
+                 "label": t.target + "\nGitHub: " + t.github + " · " + t.branch}
                 for i, t in enumerate(self._batch_package_targets())]
 
     @Slot("QVariantList", int, result=bool)
@@ -1200,6 +1201,7 @@ class RemoteViews(QObject):
                  "steps": list(row.action_steps),
                  "packageState": self._package_state(row),
                  "packageEvidence": self._package_evidence(row),
+                 "packageKey": self._package_key(row),
                  "packageCategory": package_list_category(self._package_state(row), self._package_can_setup(row)),
                  "packageTargets": package_target_summary(self._package_reviews.get(self._package_key(row))),
                  "packageDailyPpa": row.cells[1] if self._is_team_package_list() and len(row.cells) > 1 else "",

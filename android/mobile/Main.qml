@@ -196,6 +196,7 @@ ApplicationWindow {
     }
     property string remoteSearch: ""
     property string packageFilter: "all"
+    property int packageSort: 0
     readonly property var packageFilters: [
         {key: "all", label: tr("All packages", "Alle Pakete")},
         {key: "available", label: tr("Updates available", "Aktualisierbar")},
@@ -214,6 +215,20 @@ ApplicationWindow {
     property int page: 0
     property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
+    function openFilteredPackages(category) {
+        if (workspace.ownerContext.team ? remote.openTeamPackages() : remote.openContextRepositories()) {
+            remoteSearch = ""; remoteReturnPage = 0; page = 2; packageFilter = category
+        } else { page = 3 }
+    }
+    function filteredRemoteRows() {
+        let rows = remote.rows.filter(r => remote.isPackageList
+            ? (packageFilter === "all" || r.packageCategory === packageFilter) &&
+              r.heading.toLowerCase().includes(remoteSearch.trim().toLowerCase())
+            : JSON.stringify(r).toLowerCase().includes(remoteSearch.toLowerCase()))
+        if (remote.isPackageList && packageSort !== 0)
+            rows.sort((a, b) => (packageSort === 1 ? 1 : -1) * a.heading.toLowerCase().localeCompare(b.heading.toLowerCase()))
+        return rows
+    }
     function backRemote() { root.remoteSearch = ""; root.packageFilter = "all"; if (!remote.back()) page = remoteReturnPage; else resetScroll() }
     function followResult(index, action, revision) {
         // follow() clears the current page synchronously. A virtualized
@@ -425,10 +440,7 @@ ApplicationWindow {
             flickableDirection: Flickable.VerticalFlick
             ScrollBar.vertical: ScrollBar {}
             model: root.page === 2 && !remote.isLog
-                ? remote.rows.filter(r => remote.isPackageList
-                    ? (root.packageFilter === "all" || r.packageCategory === root.packageFilter) &&
-                      r.heading.toLowerCase().includes(root.remoteSearch.trim().toLowerCase())
-                    : JSON.stringify(r).toLowerCase().includes(root.remoteSearch.toLowerCase()))
+                ? root.filteredRemoteRows()
                 : []
             onVerticalOvershootChanged: {
                 if (dragging && root.page === 2)
@@ -902,6 +914,17 @@ ApplicationWindow {
                             } else { root.page = 3 }
                         }
                     }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ActionButton {
+                            text: root.tr("Updates available", "Aktualisierbar")
+                            onClicked: root.openFilteredPackages("available")
+                        }
+                        ActionButton {
+                            text: root.tr("Build failures", "Buildfehler")
+                            onClicked: root.openFilteredPackages("failed")
+                        }
+                    }
                     ActionButton {
                         objectName: "homePersonalLaunchpad"
                         text: root.tr("Launchpad repositories", "Launchpad-Repositories")
@@ -1333,11 +1356,12 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "updateSelectedPackages"
-                        visible: remote.packageBatchChoices.length > 0
+                        property var visibleChoices: remote.packageBatchChoices.filter(choice => mainScroll.model.some(row => row.packageKey === choice.packageKey))
+                        visible: visibleChoices.length > 0
                         enabled: !remote.busy && !remote.commandBusy
                         text: root.tr("Update selected packages", "Pakete gesammelt aktualisieren")
                         onClicked: {
-                            packageBatchDialog.choices = remote.packageBatchChoices
+                            packageBatchDialog.choices = visibleChoices
                             packageBatchDialog.revision = remote.revision
                             packageBatchDialog.selected = []
                             packageBatchDialog.open()
@@ -1443,6 +1467,14 @@ ApplicationWindow {
                         textRole: "label"
                         currentIndex: root.packageFilters.findIndex(item => item.key === root.packageFilter)
                         onActivated: root.packageFilter = root.packageFilters[currentIndex].key
+                    }
+                    ComboBox {
+                        objectName: "packageSort"
+                        visible: remote.isPackageList
+                        Layout.fillWidth: true
+                        model: [root.tr("Default order", "Standard"), root.tr("Name A–Z", "Name A–Z"), root.tr("Name Z–A", "Name Z–A")]
+                        currentIndex: root.packageSort
+                        onActivated: root.packageSort = currentIndex
                     }
                     TextField {
                         id: search

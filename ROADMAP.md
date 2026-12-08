@@ -1675,3 +1675,8 @@ Android: Teamrezepte als kompakte Paketliste, direkter Einzelvergleich und expli
 - 0.1.84 Windows 48100966741: Installer/Upgrade PASS, Regression FAIL (351 Tests, 2 Fixture-Fehler); Android 48100967194: Host, beide ABI und Emulator inklusive Keystore-Upgrade PASS.
 - 0.1.85 Windows 48104304862: Installer/Upgrade PASS, Regression FAIL (352 Tests, dieselben 2 Fixture-Fehler); neuer Paketfiltertest PASS. Workflow-Erfolg allein ist kein Regressionserfolg.
 - 0.1.86: Fixture-Korrektur, verständliche Zielnamen und direkter Rezept-Build-Drilldown auf Desktop/Mobile. Version synchron erhöht für koordinierte Builds. Paketassistent-Abnahme, vollständiges Dashboard, Sortierung, Offline-Listen und Live-/Geräteabnahme bleiben offen. Keine produktive Mutation.
+
+
+### 2026-12-08 – Dashboard 0.1.87
+
+0.1.85 Android 48104305225 Host FAIL (129 Tests, 1 Navigationstest nach absichtlicher GitHub-Abmeldung), ABI/Emulator durch Folgecommit abgebrochen. 0.1.87 prüft Abmeldung und erneute Verbindung getrennt, ergänzt lokale Namenssortierung, Status-Direkteinstiege und Filterbezug der mobilen Sammelauswahl. Geräte-/Live-Abnahme und vollständiger Offline-Listenstart offen. Keine produktive Mutation.

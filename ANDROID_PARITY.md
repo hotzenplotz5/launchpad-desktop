@@ -96,3 +96,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.86: direkte Rezept-Build-Historie für eindeutige Paketziele sowie lesbare PPA-/Seriennamen ergänzt. Geräteabnahme offen; 0.1.84 Host-/ABI-/Emulatornachweise siehe Roadmap.
+
+
+0.1.87: lokale Namenssortierung und direkte Status-Einstiege auf beiden Oberflächen, sichtbare Filter bei der mobilen Sammelauswahl berücksichtigt. Host-Navigationstest deckt fehlenden und wiederhergestellten GitHub-Zugang ab; aktuelle CI und Geräteabnahme offen.

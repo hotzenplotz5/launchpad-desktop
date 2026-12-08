@@ -135,6 +135,8 @@ class MainWindow(QMainWindow):
         self.github_log_dialog = None
         self.repo_inline_reviews = {}
         self.repo_cached_statuses = {}
+        self.package_page_headers = ()
+        self.package_page_rows = ()
         self.repo_mapping_candidate = None
         self.project_assistant_dialog = None
         self.setWindowTitle(f"Launchpad App {__version__}")
@@ -334,6 +336,12 @@ class MainWindow(QMainWindow):
         task_bar.addWidget(self.package_tasks_button)
         task_bar.addWidget(self.team_packages_button)
         task_bar.addWidget(self.build_tasks_button)
+        self.package_updates_shortcut = QPushButton(tr("Aktualisierbar"))
+        self.package_updates_shortcut.clicked.connect(lambda: self.open_filtered_package_tasks("available"))
+        task_bar.addWidget(self.package_updates_shortcut)
+        self.package_failed_shortcut = QPushButton(tr("Buildfehler"))
+        self.package_failed_shortcut.clicked.connect(lambda: self.open_filtered_package_tasks("failed"))
+        task_bar.addWidget(self.package_failed_shortcut)
         self.compare_page_button = QPushButton(tr("Offene Paketstände prüfen"))
         self.compare_page_button.setObjectName("compareRepositoryPage")
         self.compare_page_button.clicked.connect(self.compare_repository_page)
@@ -453,6 +461,13 @@ class MainWindow(QMainWindow):
         self.package_filter.currentIndexChanged.connect(self.filter_git_page)
         self.package_filter.hide()
         build_controls.addWidget(self.package_filter)
+        self.package_sort = QComboBox()
+        self.package_sort.setObjectName("packageSort")
+        for label, key in (("Standard", "provider"), ("Name A–Z", "asc"), ("Name Z–A", "desc")):
+            self.package_sort.addItem(tr(label), key)
+        self.package_sort.currentIndexChanged.connect(self.sort_package_page)
+        self.package_sort.hide()
+        build_controls.addWidget(self.package_sort)
         self.shared_repositories_button = QPushButton(tr("Freigegebene Repositories"))
         self.shared_repositories_button.clicked.connect(self.open_shared_repositories)
         self.shared_repositories_button.hide()
@@ -783,6 +798,13 @@ class MainWindow(QMainWindow):
         if actor and self.github_connection.state.state == "connected":
             self.request_detail("github_private_repositories", actor, 0, "shared")
 
+    def open_filtered_package_tasks(self, category):
+        if self.write_in_progress():
+            return
+        self.open_package_tasks()
+        if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"):
+            self.package_filter.setCurrentIndex(self.package_filter.findData(category))
+
     @Slot()
     def open_package_tasks(self):
         if self.write_in_progress():
@@ -884,6 +906,8 @@ class MainWindow(QMainWindow):
         self.dashboard_panel.clear()
         self.repo_inline_reviews.clear()
         self.repo_cached_statuses.clear()
+        self.package_page_headers = ()
+        self.package_page_rows = ()
         self.repo_mapping_candidate = None
         self.repo_mapping_save.setEnabled(False)
         self.detail_ppa = None
@@ -1079,6 +1103,7 @@ class MainWindow(QMainWindow):
             widget.setVisible(git)
         package_list = mode in ("github_repositories", "github_private_repositories", "team_recipes")
         self.package_filter.setVisible(package_list)
+        self.package_sort.setVisible(package_list)
         self.package_history_button.setVisible(package_list or mode in ("repository_refresh", "team_package_status"))
         self.git_search.setVisible(git or package_list)
         self.git_search.setPlaceholderText(tr("Paketname suchen") if package_list else tr("Diese Seite durchsuchen"))
@@ -1145,9 +1170,9 @@ class MainWindow(QMainWindow):
             "owned_projects": (self.git_open_project,),
             "personal_repositories": (self.git_details, self.repo_recipes),
             "git_repositories": (self.git_details, self.repo_recipes),
-            "github_repositories": (self.repo_package_refresh, self.repo_recipes, self.package_history_button),
-            "github_private_repositories": (self.repo_package_refresh, self.repo_recipes, self.package_history_button),
-            "repository_refresh": (self.repo_package_refresh, self.repo_recipe_back, self.package_history_button),
+            "github_repositories": (self.repo_recipes, self.package_history_button),
+            "github_private_repositories": (self.repo_recipes, self.package_history_button),
+            "repository_refresh": (self.repo_package_refresh, self.package_history_button),
             "team_recipes": (self.repo_package_refresh, self.package_history_button),
             "team_package_status": (self.repo_package_refresh, self.package_history_button),
             "repository_recipes": (self.repo_recipe_back, self.repo_recipe_chain),
@@ -2210,6 +2235,24 @@ class MainWindow(QMainWindow):
                 self.clear_details()
                 self.set_view("github_repositories")
             self.enqueue_detail("github_disconnect", owner)
+
+    def sort_package_page(self, *_):
+        if not self.detail_query or self.detail_query[0] not in ("github_repositories", "github_private_repositories", "team_recipes") or not self.package_page_headers:
+            return
+        mode = self.detail_query[0]
+        order = self.package_sort.currentData()
+        rows = self.package_page_rows
+        if order in ("asc", "desc"):
+            rows = tuple(sorted(rows, key=lambda row: row.cells[0].casefold(), reverse=order == "desc"))
+        self.detail_rows = rows
+        headers = self.package_page_headers
+        self.result_table.render(mode, (headers[0], "Launchpad-Paket", *headers[1:], "Geprüfte Ziele / Version", "Letzte Prüfung (UTC)"),
+                                 [(row.cells[0], "", *row.cells[1:], "", "") for row in rows],
+                                 [detail_identity(mode, row) for row in rows])
+        self.sources.setColumnWidth(1, max(180, self.sources.columnWidth(1)))
+        for index, row in enumerate(rows):
+            self.render_inline_package_button(index, row)
+        self.update_page_buttons()
 
     def filter_git_page(self, *_):
         if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"):
@@ -3481,12 +3524,9 @@ class MainWindow(QMainWindow):
             if mode in ("github_repositories", "github_private_repositories", "team_recipes"):
                 self.repo_inline_reviews.clear()
                 self.repo_cached_statuses = {name: (state, checked, stale) for name, state, checked, stale in data.package_statuses}
-                self.result_table.render(mode, (data.headers[0], "Launchpad-Paket", *data.headers[1:], "Geprüfte Ziele / Version", "Letzte Prüfung (UTC)"),
-                                         [(r.cells[0], "", *r.cells[1:], "", "") for r in data.rows],
-                                         [detail_identity(mode, r) for r in data.rows])
-                self.sources.setColumnWidth(1, max(180, self.sources.columnWidth(1)))
-                for index, row in enumerate(data.rows):
-                    self.render_inline_package_button(index, row)
+                self.package_page_headers = data.headers
+                self.package_page_rows = data.rows
+                self.sort_package_page()
             else:
                 self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
                                          [detail_identity(mode, r) for r in data.rows])

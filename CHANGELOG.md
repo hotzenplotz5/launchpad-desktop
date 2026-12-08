@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.83
+
+- Android: kompakte Team-Paketliste mit Einzel- und inkrementeller Sammelprüfung; Ergebnisse pro Rezept statt pro GitHub-Quelle.
+- Desktop: Teampakete direkt über Launchpad-Rezepte prüfen und ausgewählte bestätigte Ziele aktualisieren.
+- Fehler bei der Ermittlung der Ubuntu-Serie für Buildanforderungen korrigiert.
+
 ## 0.1.82
 
 - Android: direkte getrennte Einstiege für eigene GitHub-Pakete und Launchpad-Teampakete; Teamrezepte unabhängig von einer GitHub-Organisation öffnen.

@@ -8,6 +8,8 @@ Plattformübergreifende native Anwendung für die tägliche Paketentwicklung auf
 
 ### Aktuelle Prioritäten
 
+- Paketverwaltung zuerst: getrennte eigene GitHub-Pakete und Launchpad-Teampakete. Nächste Slices: 0.1.83 Teamstatusliste, danach gezielte Sammelaktualisierung/Cache, Dashboard-Bedienkomfort und Paketassistent-Abnahme. Versionszuordnung ist Planung, keine Abnahmebehauptung.
+
 - Gemeinsame Produktbezeichnung Launchpad App; sichtbare Namen vereinheitlichen, bestehende Installations-, Paket-, Update- und Credential-Identitäten erhalten. Repository und interne Modulnamen vorerst unverändert. Keine Änderung der AGENTS-Regeln.
 - GitHub-zu-Launchpad-Refresh: Inline-Vergleich vorhanden; vollständiger Publikationsnachweis, dauerhafte Fortsetzung und realer Pakettest offen.
 - Plattformabnahme: Windows und Linux Buildnachweise, Android ARM64 erneut verifizieren; reale Workflows, Daten-/Einstellungsübernahme und Geräteparität separat nachweisen.
@@ -1652,3 +1654,8 @@ Nach bestätigter GitHub-/Launchpad-Identität lädt RemoteViews automatisch je 
 ### 0.1.82 – Korrektur des fachlichen Ziels: getrennte Paketverwaltung
 
 Maintainer stellt klar: keine zusätzliche Mitgliedschaftsverwaltung als Hauptzweck. Eigene GitHub-Pakete und Launchpad-Teampakete (yaVDR) getrennt bearbeiten. Android: direkte Teampaket-Einstiege aus erkannten Launchpad-Teams, primäre Aktion im Teamkontext öffnet Teamrezepte ohne GitHub-Organisationszuordnung. Teamrezept-Paketprüfung verwendet den exakten Recipe-Owner und den tatsächlichen GitHub-Import; unsupported Quellen bleiben als Rezepte/Builds zugänglich. Expliziter Paketbau trennt persönliche OAuth-Identität von Team-PPA-Owner und prüft die exakte Zielarchive-Referenz erneut; keine produktive Mutation während Entwicklung. Regressionen für Owner/Actor und Request-Routing. Offen: kompakte Team-Paketstatusliste mit Sammelprüfung statt Einzel-Rezeptprüfung, Desktop-Parität, Nicht-GitHub-Quellen, vollständige Team-Verwaltungsfunktionen, Geräte-/LIVE-Abnahme. 0.1.81 Build #52 CI PASS, Bedienabnahme FAIL laut Maintainer; 0.1.82 CI NOT_VERIFIED.
+
+
+### 0.1.83 – Team-Paketstatus und inkrementelle Prüfung
+
+Android: Teamrezepte als kompakte Paketliste, direkter Einzelvergleich und expliziter Sammelvergleich der sichtbaren Seite. Vorhandener ReadJob/iter_repository_comparisons liefert jede abgeschlossene Prüfung sofort; Rezeptlink statt GitHub-Name als Ergebnisidentität verhindert Vermischung verschiedener Rezepte derselben Quelle. Vorhandene Bestätigung und getrennte OAuth-Akteur-/Team-Eigentümer-Logik für Einzelaktualisierungen. Keine automatische Vollprüfung oder Sammelmutation. Quellen ohne bestätigten GitHub-Import bleiben unbekannt, nicht unzugeordnet. Desktop: direkter Einstieg in Teamrezepte, ausgewähltes Rezept prüfen und bestätigtes Ziel einzeln aktualisieren. Fehler im 0.1.82-Buildpfad (series.rstrip mit ungültiger Signatur) korrigiert. Regressionen für Routing, Identität, QML und Team-Build-Aufruf ergänzt; CI/Runtime/LIVE NOT_VERIFIED. Offen: Desktop-Sammelprüfung, dauerhafter Teamstatuscache, tatsächliche Sammelaktualisierung, Nicht-GitHub-Quellen, vollständige Team-Verwaltung und reale Abnahme. Nächste Priorität 0.1.84: gezielte Sammelaktualisierung und Cache.

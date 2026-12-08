@@ -1420,6 +1420,12 @@ class RemoteViews(QObject):
         self._submit(Request("account", owner, view, lp_account=self.workspace.account))
         return True
 
+    @Slot(str, result=bool)
+    def openDetectedTeamPackages(self, owner):
+        if self.commandBusy or not self.selectMembership("launchpad", owner):
+            return False
+        return self.openTeamPackages()
+
     @Slot(result=bool)
     def openTeamPackages(self):
         context = self.workspace.ownerContext

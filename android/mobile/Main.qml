@@ -805,7 +805,9 @@ ApplicationWindow {
                             onClicked: {
                                 if (workspace.ownerContext.github || workspace.ownerContext.launchpad)
                                     workspace.selectOwnerContext(workspace.ownerContext.name, workspace.ownerContext.github, workspace.ownerContext.launchpad, true)
-                                else ownerEditor.open()
+                                else if (remote.openAccount("teams")) {
+                                    root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                                }
                             }
                         }
                     }
@@ -813,6 +815,19 @@ ApplicationWindow {
                         text: workspace.ownerContext.team
                               ? "GitHub: " + (workspace.ownerContext.github || "—") + " · Launchpad: " + (workspace.ownerContext.launchpad || "—")
                               : "Launchpad · " + workspace.account
+                    }
+                    Repeater {
+                        model: remote.membershipChoices.filter(item => item.provider === "launchpad")
+                        delegate: ActionButton {
+                            required property var modelData
+                            text: modelData.owner + " · " + root.tr("Team packages", "Teampakete")
+                            enabled: workspace.account !== "" && !remote.commandBusy
+                            onClicked: {
+                                if (remote.openDetectedTeamPackages(modelData.owner)) {
+                                    root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
+                                }
+                            }
+                        }
                     }
                     ComboBox {
                         objectName: "detectedMemberships"

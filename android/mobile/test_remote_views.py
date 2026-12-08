@@ -24,6 +24,18 @@ class PublicReadTests(unittest.TestCase):
             read_page(org, cancel)
             reader.assert_called_once_with("team", 0, cancel, organization_actor="alice")
 
+    def test_team_recipe_status_uses_team_owner_not_personal_actor(self):
+        cancel = Event()
+        row = DetailRow(("plugin",), recipe_link="team-recipe")
+        personal = Request("account", "alice", "recipes", lp_account="alice")
+        team = Request("account", "team", "recipes", lp_account="alice")
+        self.assertNotIn("team_package_status", child_requests(personal, row))
+        target = child_requests(team, row)["team_package_status"]
+        self.assertEqual(target.package_owner, "team")
+        with patch("remote_views.team_recipe_status") as reader:
+            read_page(target, cancel)
+            reader.assert_called_once_with("team", "team-recipe", cancel, cache=None)
+
     def test_owner_is_public_and_explicit(self):
         event = Event()
         with patch("remote_views.github_repositories") as reader:

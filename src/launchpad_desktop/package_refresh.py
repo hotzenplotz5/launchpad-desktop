@@ -439,9 +439,21 @@ def package_target_summary(review):
     if review is None:
         return ""
     return " | ".join(dict.fromkeys(
-        " · ".join(part for part in (t.archive, t.series, t.published_version) if part)
+        " · ".join(part for part in (t.archive.rstrip("/").rsplit("/", 1)[-1], t.series.rstrip("/").rsplit("/", 1)[-1], t.published_version) if part)
         for row in review.page.rows if isinstance(row, RefreshRow) and row.reviewed
         for t in (row.reviewed,)))
+
+
+def package_history_targets(row, review):
+    """Use exact observed recipe identities; never infer a failed build link."""
+    if row.recipe_link:
+        return ((row.recipe_link, row.cells[0] if row.cells else row.recipe_link),)
+    targets = {}
+    if review is not None:
+        for item in review.page.rows:
+            if isinstance(item, RefreshRow) and item.reviewed and item.reviewed.recipe:
+                targets[item.reviewed.recipe] = item.reviewed.name
+    return tuple(targets.items())
 
 
 def _read_receipt(cache, account, target):

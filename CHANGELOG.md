@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.86
+
+- Paketübersicht: lesbare PPA-/Seriennamen, direkte Rezept-Build-Historie für eindeutig bekannte Ziele; mehrere Ziele bleiben explizit auswählbar.
+- Desktop-Test-Fixtures für Arbeitsbereich und Rezeptidentität korrigiert; Windows-Regressionen in 0.1.84/85 waren trotz grünem Workflow fehlgeschlagen.
+- Koordinierter Korrekturbuild für Dashboard/Bedienkomfort; Assistenten-Meilenstein bleibt offen.
+
 ## 0.1.85
 
 - Direkter persönlicher und Team-Paketeinstieg; Desktop-eigene authentifizierte GitHub-Liste verwendet Owner-Scope, freigegebene Repositories bleiben separat erreichbar.

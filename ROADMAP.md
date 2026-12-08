@@ -1668,3 +1668,10 @@ Android: Teamrezepte als kompakte Paketliste, direkter Einzelvergleich und expli
 ### 0.1.85 – Paketorientierte Einstiege und lokale Filter (IN_PROGRESS)
 
 0.1.84 Windows 48100966741: Installer/Upgrade 0.1.79 -> 0.1.84, Neustart und Profilmarker PASS laut Joblog 147599869481; Android 48100967194 Host 7+128 Tests PASS (147599871642), ARM64 APK 100055 PASS (147599870843). Linux und Android x86_64/Emulator waren bei erster Prüfung noch nicht vollständig abgeschlossen. Desktop und Android: direkte persönliche/Team-Einstiege, lokale Namens- und Statusfilter auf der geladenen Seite, geprüfte Ziele/Versionen/Prüfzeit. Desktop persönliche GitHub-Repositories verwenden Owner-Scope; freigegebene Repositories separat erreichbar. Filter ändern weder Provider-Anfragen noch überprüfte Schreibziele; unbekannte bzw. nicht nachgewiesene Publikationen bleiben getrennt von aktuellen Paketen. Regressionen ergänzt; 0.1.85 CI, Geräte-/LIVE-Abnahme, vollständige Teamressourcen, Sortierung, direkte Buildlog-Wege und Offline-Listenstart noch offen. Keine produktive Mutation.
+
+
+### 2026-12-08 – Dashboard-Korrektur 0.1.86
+
+- 0.1.84 Windows 48100966741: Installer/Upgrade PASS, Regression FAIL (351 Tests, 2 Fixture-Fehler); Android 48100967194: Host, beide ABI und Emulator inklusive Keystore-Upgrade PASS.
+- 0.1.85 Windows 48104304862: Installer/Upgrade PASS, Regression FAIL (352 Tests, dieselben 2 Fixture-Fehler); neuer Paketfiltertest PASS. Workflow-Erfolg allein ist kein Regressionserfolg.
+- 0.1.86: Fixture-Korrektur, verständliche Zielnamen und direkter Rezept-Build-Drilldown auf Desktop/Mobile. Version synchron erhöht für koordinierte Builds. Paketassistent-Abnahme, vollständiges Dashboard, Sortierung, Offline-Listen und Live-/Geräteabnahme bleiben offen. Keine produktive Mutation.

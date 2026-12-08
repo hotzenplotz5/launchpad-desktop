@@ -1614,7 +1614,7 @@ ApplicationWindow {
                                      (!remote.busy || (resultCard.modelData.packageReadyDuringBatch &&
                                       (resultCard.modelData.packageCanSetup ||
                                        (resultCard.modelData.packageHasTargets &&
-                                        ["choose", "available", "unknown", "package_current"].includes(resultCard.modelData.packageState)))))
+                                        ["choose", "available", "unknown", "package_current", "failed", "building"].includes(resultCard.modelData.packageState)))))
                             onClicked: {
                                 const row = resultCard.modelData
                                 if (row.packageState === "available" && row.packageCanUpdate) {
@@ -1627,7 +1627,7 @@ ApplicationWindow {
                                         commandDialog.initialDescription = ""
                                         commandDialog.open()
                                     }
-                                } else if (row.packageHasTargets && (row.packageState === "choose" || row.packageState === "available" || row.packageState === "unknown" || row.packageState === "package_current")) {
+                                } else if (row.packageHasTargets && (row.packageState === "choose" || row.packageState === "available" || row.packageState === "unknown" || row.packageState === "package_current" || row.packageState === "failed" || row.packageState === "building")) {
                                     root.openPackageDestination(row.index, row.revision, false)
                                 } else if (row.packageCanSetup) {
                                     root.openPackageDestination(row.index, row.revision, true)
@@ -1656,6 +1656,13 @@ ApplicationWindow {
                     Secondary {
                         visible: resultCard.modelData.packageCheckedAt !== ""
                         text: root.tr("Checked (UTC): ", "Geprüft (UTC): ") + resultCard.modelData.packageCheckedAt.replace("T", " ").replace("+00:00", "") + (resultCard.modelData.packageCached && resultCard.modelData.packageNeedsCheck ? root.tr(" · refresh needed", " · erneut prüfen") : "")
+                    }
+                    ActionButton {
+                        objectName: "packageHistory_" + resultCard.modelData.index
+                        visible: resultCard.packageListRow && resultCard.modelData.actions.includes("recipe_builds")
+                        text: root.tr("Build history", "Build-Historie")
+                        enabled: !remote.busy && !remote.commandBusy
+                        onClicked: root.followResult(resultCard.modelData.index, "recipe_builds", resultCard.modelData.revision)
                     }
                     ActionButton {
                         objectName: "packageDetails_" + resultCard.modelData.index

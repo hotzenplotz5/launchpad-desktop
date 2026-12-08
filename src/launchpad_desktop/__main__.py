@@ -470,6 +470,9 @@ class MainWindow(QMainWindow):
         history_button = QPushButton(tr("Rezept-Builds anzeigen"))
         history_button.clicked.connect(self.open_recipe_builds)
         row_actions.addWidget(history_button)
+        self.package_history_button = QPushButton(tr("Build-Historie"))
+        self.package_history_button.clicked.connect(self.open_package_build_history)
+        row_actions.addWidget(self.package_history_button)
         project_button = QPushButton(tr("Projektkette"))
         project_button.clicked.connect(self.open_project_overview)
         row_actions.addWidget(project_button)
@@ -1076,6 +1079,7 @@ class MainWindow(QMainWindow):
             widget.setVisible(git)
         package_list = mode in ("github_repositories", "github_private_repositories", "team_recipes")
         self.package_filter.setVisible(package_list)
+        self.package_history_button.setVisible(package_list or mode in ("repository_refresh", "team_package_status"))
         self.git_search.setVisible(git or package_list)
         self.git_search.setPlaceholderText(tr("Paketname suchen") if package_list else tr("Diese Seite durchsuchen"))
         self.shared_repositories_button.setVisible(mode == "github_private_repositories")
@@ -1141,11 +1145,11 @@ class MainWindow(QMainWindow):
             "owned_projects": (self.git_open_project,),
             "personal_repositories": (self.git_details, self.repo_recipes),
             "git_repositories": (self.git_details, self.repo_recipes),
-            "github_repositories": (self.repo_package_refresh, self.repo_recipes),
-            "github_private_repositories": (self.repo_package_refresh, self.repo_recipes),
-            "repository_refresh": (self.repo_package_refresh, self.repo_recipe_back),
-            "team_recipes": (self.repo_package_refresh,),
-            "team_package_status": (self.repo_package_refresh,),
+            "github_repositories": (self.repo_package_refresh, self.repo_recipes, self.package_history_button),
+            "github_private_repositories": (self.repo_package_refresh, self.repo_recipes, self.package_history_button),
+            "repository_refresh": (self.repo_package_refresh, self.repo_recipe_back, self.package_history_button),
+            "team_recipes": (self.repo_package_refresh, self.package_history_button),
+            "team_package_status": (self.repo_package_refresh, self.package_history_button),
             "repository_recipes": (self.repo_recipe_back, self.repo_recipe_chain),
             "repository_recipe_project": (self.repo_recipe_back, self.repo_recipe_refresh),
         }.get(mode, ())
@@ -1340,6 +1344,27 @@ class MainWindow(QMainWindow):
     def refresh_project_overview(self):
         if self.detail_query and self.detail_query[0] == "project_overview":
             self.request_detail("project_overview", self.detail_query[1], 0)
+
+    @Slot()
+    def open_package_build_history(self):
+        from .package_refresh import package_history_targets
+        row = self.selected_detail()
+        if row is None:
+            self.status.setText(tr("Bitte ein Paket auswählen."))
+            return
+        targets = package_history_targets(row, self.repo_inline_reviews.get(self.package_row_key(row)))
+        if not targets:
+            self.status.setText(tr("Zuerst Paket prüfen oder ein Rezept auswählen."))
+            return
+        if len(targets) == 1:
+            link = targets[0][0]
+        else:
+            labels = [f"{i + 1}. {name}" for i, (_, name) in enumerate(targets)]
+            label, ok = QInputDialog.getItem(self, tr("Build-Historie"), tr("Rezept auswählen"), labels, 0, False)
+            if not ok:
+                return
+            link = targets[labels.index(label)][0]
+        self.request_detail("recipe_builds", link, 0)
 
     @Slot()
     def open_recipe_builds(self):

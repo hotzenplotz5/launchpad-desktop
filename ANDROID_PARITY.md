@@ -93,3 +93,6 @@ Quellstand `d0f89bd12e0953a30dbceb9b77dcfc3fe825faa6`. Windows [#54](https://git
 ### 0.1.85 – Paketorientierte Einstiege und Filter
 
 Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namensfilter ohne Netzwerkzugriff, überprüfte Ziel-PPA/Serie und vorhandene Publikationsversion, sichtbare Prüfzeit. Android behält Originalindex und Revision bei gefilterten Zeilen bei. Gemeinsame Statusklassifikation, QML-Regression ergänzt. Koordinierter Testbuild, praktische Bedienung und Live-Provider-Abnahme NOT_VERIFIED; Offline-Listenstart, Sortierung und vollständige Dashboard-Ressourcen noch offen.
+
+
+0.1.86: direkte Rezept-Build-Historie für eindeutige Paketziele sowie lesbare PPA-/Seriennamen ergänzt. Geräteabnahme offen; 0.1.84 Host-/ABI-/Emulatornachweise siehe Roadmap.

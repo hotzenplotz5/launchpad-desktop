@@ -994,3 +994,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.85: package list presentation categories derive from existing comparison state, not from a new cache or provider query. Unknown and import-only evidence cannot be promoted to package_current. Loaded-page filters preserve original row identity and revision; desktop uses row visibility, Android retains original result indices. Personal authenticated desktop repositories use GitHub owner affiliation by default; the explicit shared repository entry uses the existing broader affiliation. Verified target summaries use existing RefreshRow evidence only. No new remote endpoint, credentials, or write policy.
+
+
+0.1.86: Paket-Build-Historie nutzt ausschließlich beobachtete Rezeptidentitäten (Teamzeile oder geprüfte Refresh-Ziele). Mehrdeutige Desktop-Ziele werden explizit gewählt; Mobile nutzt bei mehreren Zielen die bestehende Zielübersicht. Kurzbezeichnungen sind reine Darstellung; vollständige Zielidentitäten und Schreibbestätigung bleiben unverändert.

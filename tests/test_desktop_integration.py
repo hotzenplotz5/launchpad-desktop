@@ -59,6 +59,7 @@ class DesktopTests(TestCase):
                                  detail_rows=[row], repo_inline_reviews={github: review},
                                  settings=None, active_account="lp",
                                  open_project_assistant=Mock(), enqueue_detail=Mock())
+        window.package_row_key = lambda row: MainWindow.package_row_key(window, row)
         with patch("launchpad_desktop.__main__.read_association", return_value=""):
             MainWindow.inline_package_action(window, github)
         window.open_project_assistant.assert_called_once_with(github=github, package_setup=True, repository_link="")
@@ -69,7 +70,7 @@ class DesktopTests(TestCase):
         from types import SimpleNamespace
         from unittest.mock import Mock
         from launchpad_desktop.__main__ import MainWindow
-        window = SimpleNamespace(write_in_progress=lambda: False, active_account="lp",
+        window = SimpleNamespace(write_in_progress=lambda: False, active_account="lp", settings=None,
                                  github_connection=SimpleNamespace(owner=lambda: "alice",
                                      state=SimpleNamespace(state="connected")),
                                  github_owner=SimpleNamespace(text=lambda: "other"),
@@ -80,3 +81,16 @@ class DesktopTests(TestCase):
         window.github_connection.state.state = "disconnected"
         MainWindow.open_package_tasks(window)
         window.request_detail.assert_called_once_with("github_repositories", "other", 0)
+
+
+    def test_team_package_history_uses_exact_recipe(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.__main__ import MainWindow
+        from launchpad_desktop.launchpad import DetailRow
+        row = DetailRow(("plugin",), recipe_link="https://api.launchpad.net/devel/~team/+recipe/plugin")
+        window = SimpleNamespace(selected_detail=lambda: row, repo_inline_reviews={},
+                                 detail_query=("team_recipes", "team"), request_detail=Mock())
+        window.package_row_key = lambda row: MainWindow.package_row_key(window, row)
+        MainWindow.open_package_build_history(window)
+        window.request_detail.assert_called_once_with("recipe_builds", row.recipe_link, 0)

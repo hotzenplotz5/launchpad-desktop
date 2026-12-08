@@ -28,6 +28,22 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertFalse(package_list_matches("owner/Plugin", "available", "all", "other"))
         self.assertTrue(package_list_matches("owner/Plugin", "unchecked", "all"))
 
+    def test_package_summary_and_history_keep_proven_targets(self):
+        from launchpad_desktop.package_refresh import package_target_summary, package_history_targets
+        recipe = "https://api.launchpad.net/devel/~team/+recipe/plugin"
+        target = RefreshTarget("other/plugin", "repo", recipe, "plugin", "text", "import",
+                               "main", "a", "a", "https://api.launchpad.net/devel/~team/+archive/ubuntu/stable",
+                               "https://api.launchpad.net/devel/ubuntu/noble", "failed",
+                               published_version="1.2")
+        item = RefreshRow(("plugin",), reviewed=target)
+        review = SimpleNamespace(page=DetailPage("test", (), (item, item), 0, False))
+        row = DetailRow(("other/plugin",), github_name="other/plugin")
+        self.assertEqual(package_target_summary(review), "stable · noble · 1.2")
+        self.assertEqual(package_history_targets(row, review), ((recipe, "plugin"),))
+        self.assertEqual(package_history_targets(row, None), ())
+        self.assertEqual(package_history_targets(DetailRow(("team plugin",), recipe_link=recipe), None),
+                         ((recipe, "team plugin"),))
+
     def test_branch_from_recipe_not_repository_default(self):
         repo = SimpleNamespace(unique_name="~owner/project/+git/project", default_branch="refs/heads/main")
         base = "lp:" + repo.unique_name

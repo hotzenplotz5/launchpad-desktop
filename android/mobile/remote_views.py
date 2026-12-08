@@ -34,7 +34,7 @@ from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
                                                compare_repository, iter_repository_comparisons,
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
-                                               refresh_package_batch, package_list_category, package_target_summary)
+                                               refresh_package_batch, package_list_category, package_target_summary, package_history_targets)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -884,6 +884,10 @@ class RemoteViews(QObject):
 
     def _row_actions(self, row):
         actions = child_requests(self._request, row)
+        if self._is_repository_list() and self._request.repository_scope not in ("organization", "team_public"):
+            targets = package_history_targets(row, self._package_reviews.get(self._package_key(row)))
+            if len(targets) == 1:
+                actions["recipe_builds"] = Request("recipe", targets[0][0], "recipe_builds")
         lp_actor, github_actor = self._actors()
         if not lp_actor or lp_actor != self._request.lp_account or (self._request.kind == "ppa" and self._request.value.split("/", 1)[0] != lp_actor):
             actions.pop("remove_source", None)

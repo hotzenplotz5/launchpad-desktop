@@ -1610,3 +1610,7 @@ IMPLEMENTED, Abnahme ausstehend: Desktop (Windows/Linux) zeigt dauerhaft direkte
 ### 0.1.76 – Einheitliche Versionsanzeige (LPD.8 / LPD.AND)
 
 Android zeigt die gemeinsame Produktversion aus launchpad_desktop.__version__ im Fenstertitel, in der Kopfzeile und in der installierten Versionsanzeige. Commit und Android-versionCode bleiben in der Diagnose bzw. Updateansicht erhalten; kein Eingriff in APK-Identität, Signatur oder Updateauswahl. QML-Regression ergänzt. 0.1.75: Mobile-Workflow 48019787834 erfolgreich; Windows 48019787997 und Linux 48019787593 erfolgreich (Workflowstatus). Neue Anzeige in 0.1.76 noch nicht runtime-verifiziert. Lokale Qt-/Launchpadlib-Abhängigkeiten fehlen, Git-DNS blockiert.
+
+### LPD.8.0e / LPD.AND – GitHub- und Projektauswahl (0.1.77)
+
+Android-Paketliste startet mit eigenen Repositories (GitHub affiliation=owner, einschließlich eigener Forks). Auswahl direkt über der Liste: eigene, alle freigegebenen oder gespeichertes lokales Projekt mit hinterlegten GitHub-Repositories. Projektmitgliedschaft wird anhand exakter Repository-Namen bzw. owner/* innerhalb der bestehenden paginierten zugänglichen Liste gefiltert; weitere Seiten können weitere Treffer enthalten. Kein unbeschränkter Scan, keine Änderung des globalen Projektkontexts, der PPA-Ziele oder Schreibrechte. Kürzerer Listentitel, Seitensuchfilter und Paketaktionen erhalten. Adapter- und QML-Regressionen ergänzt; lokale PySide6/launchpadlib fehlen und GitHub-DNS blockiert. CI/Runtime noch offen.

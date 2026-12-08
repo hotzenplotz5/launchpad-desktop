@@ -31,7 +31,7 @@ from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
-                                               compare_repository)
+                                               compare_repository, iter_repository_comparisons)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -61,6 +61,7 @@ class Request:
     repository_scope: str = "shared"
     repository_refs: tuple[str, ...] = ()
     repository_profile_name: str = ""
+    package_batch: tuple[tuple[str, str], ...] = ()
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -554,9 +555,18 @@ class ReadJob(QThread):
         self.request = request
         self.reader = reader
         self.cancelled = Event()
+        self.batch_done = 0
 
     def run(self):
         try:
+            if self.request.package_batch:
+                def compare(selection):
+                    source, github = selection
+                    return self.reader(replace(self.request, view="package_compare_inline", value=github,
+                                               refresh_repository=source, package_batch=()), self.cancelled)
+                for result in iter_repository_comparisons(self.request.package_batch, self.cancelled, compare):
+                    self.completed.emit(self, result, "")
+                return
             page = self.reader(self.request, self.cancelled)
             if not self.cancelled.is_set():
                 self.completed.emit(self, page, "")
@@ -640,8 +650,18 @@ class RemoteViews(QObject):
         if self._request is None or self._job is None:
             return ""
         job = self._job
+        if job.request.package_batch:
+            batch = job.request.package_batch
+            return batch[job.batch_done][1] if job.batch_done < len(batch) else ""
         if job.request.view == "package_compare_inline":
             return job.request.value
+        return ""
+
+    @Property(str, notify=changed)
+    def packageProgress(self):
+        job = self._job
+        if job is not None and job.request.package_batch and self._request is not None:
+            return f"{job.batch_done}/{len(job.request.package_batch)}"
         return ""
 
     @Property(bool, notify=changed)
@@ -785,6 +805,13 @@ class RemoteViews(QObject):
         if not self._is_repository_list() or not row.github_name:
             return ""
         review = self._package_reviews.get(row.github_name)
+        job = self._job
+        if job is not None and job.request.package_batch and getattr(job, "inline_context", None) == (self._request, self._revision) and not job.cancelled.is_set():
+            remaining = job.request.package_batch[job.batch_done:]
+            if remaining and remaining[0][1] == row.github_name:
+                return "checking"
+            if any(name == row.github_name for _, name in remaining):
+                return "queued"
         return review.state if review else "unchecked"
 
     def _package_can_update(self, row):
@@ -808,6 +835,39 @@ class RemoteViews(QObject):
         review = self._package_reviews.get(row.github_name)
         return bool(self._is_repository_list() and review and review.page.rows)
 
+    @Slot("QVariantList", int, result=bool)
+    def comparePackages(self, indices, revision):
+        if (self.busy or self.commandBusy or revision != self._revision
+                or not self._is_repository_list() or not self._request.lp_account):
+            return False
+        selections = []
+        for index in dict.fromkeys(indices):
+            if type(index) is not int:
+                continue
+            row = self._command_row(index)
+            if row is None or not row.github_name:
+                continue
+            previous = self._package_reviews.get(row.github_name)
+            selections.append((previous.page.repository_link if previous else "", row.github_name))
+        selections = tuple(dict.fromkeys(selections))[:PAGE_SIZE]
+        if not selections:
+            return False
+        request = Request("github", "", "package_compare_batch",
+                          lp_account=self._request.lp_account, github_account=self._request.github_account,
+                          package_batch=selections)
+        self._start_inline_read(request)
+        return True
+
+    def _start_inline_read(self, request):
+        self._command_message = ""
+        self._error = ""
+        self._job = ReadJob(request, self.reader, self)
+        self._job.inline_context = (self._request, self._revision)
+        self._job.completed.connect(self._receive)
+        self._job.finished.connect(self._finished)
+        self._job.start()
+        self.changed.emit()
+
     @Slot(int, int, str, result=bool)
     def comparePackage(self, index, revision, source=""):
         if (self.busy or self.commandBusy or revision != self._revision
@@ -821,14 +881,7 @@ class RemoteViews(QObject):
         target = Request("github", row.github_name, "package_compare_inline",
                          lp_account=self._request.lp_account, github_account=self._request.github_account,
                          refresh_repository=source.strip() or (previous.page.repository_link if previous else ""))
-        self._command_message = ""
-        self._error = ""
-        self._job = ReadJob(target, self.reader, self)
-        self._job.inline_context = (self._request, self._revision)
-        self._job.completed.connect(self._receive)
-        self._job.finished.connect(self._finished)
-        self._job.start()
-        self.changed.emit()
+        self._start_inline_read(target)
         return True
 
     def _package_can_setup(self, row):
@@ -1252,6 +1305,8 @@ class RemoteViews(QObject):
                     job.inline_context == (self._request, self._revision)):
                 if page is not None:
                     self._package_reviews[page.github] = page
+                    if job.request.package_batch:
+                        job.batch_done += 1
                 self._error = error
                 self.changed.emit()
             return

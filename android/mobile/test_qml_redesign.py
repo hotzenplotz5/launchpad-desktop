@@ -51,7 +51,7 @@ class MobileQmlRedesignTests(unittest.TestCase):
 
 
 def scenario():
-    from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QSettings, Qt, QUrl
+    from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QSettings, Qt, QUrl
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
     # Register Qt Quick wrapper types before creating the QML window.
@@ -115,7 +115,7 @@ def scenario():
         settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
         workspace = Workspace(settings, Path(directory) / "logos")
         assert workspace.openWorkspace("example")
-        assert workspace.addProject("Example", "", "", "example/test-ppa")
+        assert workspace.addProject("Example", "example/source", "", "example/test-ppa")
         auth = MobileAuth(workspace, SessionStore())
         remote = RemoteViews(workspace, reader=read, auth=auth)
         monitor = BuildMonitor(workspace, settings)
@@ -206,6 +206,20 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert root.property("page") == 2 and root.property("remoteReturnPage") == 0
             assert requests[-1].view == "repositories"
+            assert requests[-1].repository_scope == "own"
+            selector = item("repositoryScopeSelector")
+            assert selector is not None and selector.isVisible()
+            assert selector.property("count") == 3
+            assert selector.property("currentIndex") == 0
+            selector.setProperty("currentIndex", 1)
+            assert QMetaObject.invokeMethod(selector, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].repository_scope == "shared"
+            selector.setProperty("currentIndex", 2)
+            assert QMetaObject.invokeMethod(selector, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 2))
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].repository_refs == ("example/source",)
+            assert remote.repositoryScope.startswith("project:")
             root.setProperty("remoteSearch", "source")
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").isVisible())
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
@@ -264,7 +278,7 @@ def scenario():
             assert remote.dashboardMetrics == []
             wait(lambda: item("mobileScroll").property("count") == 50)
             assert [r.view for r in requests] == [
-                "repositories", "package_compare_inline", "inspect", "archives",
+                "repositories", "repositories", "repositories", "package_compare_inline", "inspect", "archives",
                 "archives", "dashboard", "archives",
             ]
             root.close()

@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.89
+
+- Android: echte zuletzt bearbeitete öffentliche GitHub-Repositories und eigene Launchpad-Rezeptnamen als kompakter Auszug auf dem Startbildschirm. Ein begrenzter Lesevorgang pro verifizierter Identität, keine Paketvergleiche oder automatischen Vollscans. Keine privaten Vorschaudaten.
+- Android-Host 0.1.88: alle 130 Tests bestanden; QML-Start erfolgreich.
+
 ## 0.1.88
 
 - Android: persönliche GitHub- und Launchpad-Ressourcen direkt vom Startbildschirm, unabhängig vom aktiven Team. Teamverwaltung unter Konten, erkannte Teams weiterhin als getrennte Einstiege.

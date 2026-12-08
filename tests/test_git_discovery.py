@@ -108,6 +108,16 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(params["affiliation"], ["owner,collaborator,organization_member"])
         self.assertEqual([row.github_name for row in result.rows], ["test/private", "other/shared"])
 
+    def test_recent_public_repository_preview_uses_one_bounded_request(self):
+        with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response([repository()])) as network:
+            page = github_repositories("test", 0, Event(), recent=True)
+        network.assert_called_once()
+        query = parse_qs(urlsplit(network.call_args.args[0].full_url).query)
+        self.assertEqual(query["sort"], ["pushed"])
+        self.assertEqual(query["direction"], ["desc"])
+        self.assertIsNone(network.call_args.args[0].get_header("Authorization"))
+        self.assertEqual(page.rows[0].github_name, "test/example")
+
     def test_exact_repository_bypasses_pagination_and_keeps_owner(self):
         with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response(repository("test/vdr-suite"))) as network:
             page = github_repositories("test", 0, Event(), exact_name="vdr-suite")

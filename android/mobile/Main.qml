@@ -899,6 +899,57 @@ ApplicationWindow {
                     Secondary {
                         text: mobileAuth.githubAccount ? "GitHub · " + mobileAuth.githubAccount : root.tr("Connect GitHub in Accounts", "GitHub unter Konten verbinden")
                     }
+                    Repeater {
+                        model: remote.personalResources
+                        delegate: ColumnLayout {
+                            id: personalPreview
+                            required property var modelData
+                            objectName: "personalPreview_" + modelData.provider
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Secondary {
+                                text: personalPreview.modelData.provider === "github"
+                                      ? root.tr("Recently updated public repositories", "Zuletzt bearbeitete öffentliche Repositories")
+                                      : root.tr("Own Launchpad recipes (preview)", "Eigene Launchpad-Rezepte (Auszug)")
+                            }
+                            Secondary {
+                                visible: personalPreview.modelData.busy && !personalPreview.modelData.loaded
+                                text: root.tr("Loading…", "Wird geladen…")
+                            }
+                            Secondary {
+                                visible: !!personalPreview.modelData.error
+                                color: root.dangerColor
+                                text: remote.displayError(personalPreview.modelData.error, root.german)
+                            }
+                            Repeater {
+                                model: personalPreview.modelData.names
+                                delegate: ActionButton {
+                                    required property string modelData
+                                    text: modelData
+                                    enabled: !remote.commandBusy
+                                    onClicked: {
+                                        const c = workspace.ownerContext
+                                        const opened = personalPreview.modelData.provider === "github"
+                                            ? remote.openExactRepository(modelData)
+                                            : workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openAccount("recipes")
+                                        if (opened) {
+                                            root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                        }
+                                    }
+                                }
+                            }
+                            Secondary {
+                                visible: personalPreview.modelData.loaded && personalPreview.modelData.names.length === 0
+                                text: root.tr("No entries returned.", "Keine Einträge zurückgegeben.")
+                            }
+                        }
+                    }
+                    ActionButton {
+                        visible: remote.personalResources.some(p => p.error)
+                        enabled: !remote.personalResources.some(p => p.busy)
+                        text: root.tr("Retry personal resources", "Eigene Ressourcen erneut laden")
+                        onClicked: remote.refreshPersonalResources()
+                    }
                     ActionButton {
                         objectName: "homePublicGithub"
                         text: root.tr("My public GitHub repositories", "Meine öffentlichen GitHub-Repositories")

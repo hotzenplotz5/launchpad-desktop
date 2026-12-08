@@ -1003,3 +1003,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.88: explicit public-owner repository list and exact personal repository lookup use existing GitHub REST reader and DetailPage DTO; exact lookup validates owner and repository identity, may retry anonymously on authenticated 404 only, no automatic scans or persisted private data. Existing package comparison and confirmation routes remain unchanged.
+
+
+0.1.89: mobile account discovery reuses existing bounded read jobs and cancellation/identity checks for separate public repository and personal recipe previews; no membership inference, no private preview cache, no writes, no automatic package comparison. GitHub REST API 2022-11-28 public repository collection uses documented sort=pushed and direction=desc. Preview is a subset, never a package publication claim.

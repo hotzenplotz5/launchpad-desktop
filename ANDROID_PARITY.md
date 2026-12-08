@@ -102,3 +102,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.88: Android personal resource links independent of team, explicit public repository scope and exact repository entry; desktop equivalent lookup. Team administration moved to Accounts. Real device verification pending; see roadmap for 0.1.87 CI failure details.
+
+
+0.1.89: Android personal resource preview added; actual public repo and recipe names, four each, no fake totals; desktop explicit list paths equivalent, automatic preview still pending. 0.1.88 Android host 130 tests PASS (147660447737). Device acceptance pending.

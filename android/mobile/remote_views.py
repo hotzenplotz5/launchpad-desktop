@@ -347,6 +347,8 @@ def read_page(request, cancelled, cache=None):
             page = github_repositories(value, 0, cancelled, authenticated=bool(request.github_account),
                                        exact_name=request.repository_refs[0])
             return with_cached_package_statuses(cache, request.lp_account, page)
+        if request.repository_scope == "recent_public":
+            return github_repositories(value, offset, cancelled, recent=True)
         if request.repository_scope == "public":
             return with_cached_package_statuses(cache, request.lp_account, github_repositories(value, offset, cancelled))
         if request.repository_scope == "organization":
@@ -395,6 +397,8 @@ def read_page(request, cancelled, cache=None):
         if view == "team_packages":
             page = list_public_recipes(value, offset, cancelled)
             return with_cached_team_statuses(cache, value, replace(page, title=value + " · Teampakete"))
+        if view == "personal_preview":
+            return list_public_recipes(value, offset, cancelled)
         if view == "memberships":
             return launchpad_teams(value, offset, cancelled, authenticated=True)
         if view == "multi_dashboard":
@@ -684,7 +688,7 @@ class RemoteViews(QObject):
         self._export = None
         self._export_status = self._export_detail = ""
         workspace.changed.connect(self.clear)
-        self._membership_accounts = {"github": "", "launchpad": ""}
+        self._membership_accounts = {"github": "", "launchpad": "", "github_preview": "", "launchpad_preview": ""}
         self._membership_pages = {}
         self._membership_errors = {}
         self._membership_jobs = {}
@@ -696,7 +700,7 @@ class RemoteViews(QObject):
     @Slot()
     def _sync_memberships(self):
         lp, gh = self._actors()
-        for provider, account in (("github", gh), ("launchpad", lp)):
+        for provider, account in (("github", gh), ("launchpad", lp), ("github_preview", gh), ("launchpad_preview", lp)):
             if self._membership_accounts[provider] == account:
                 continue
             self._membership_accounts[provider] = account
@@ -710,8 +714,14 @@ class RemoteViews(QObject):
         self.membershipChanged.emit()
 
     def _start_membership(self, provider, account):
-        request = (Request("github_owner", account, "organizations", github_account=account)
-                   if provider == "github" else Request("account", account, "memberships", lp_account=account))
+        if provider == "github_preview":
+            request = Request("github_owner", account, "repositories", repository_scope="recent_public")
+        elif provider == "launchpad_preview":
+            request = Request("account", account, "personal_preview", lp_account=account)
+        elif provider == "github":
+            request = Request("github_owner", account, "organizations", github_account=account)
+        else:
+            request = Request("account", account, "memberships", lp_account=account)
         job = ReadJob(request, self.reader, self)
         job.membership_provider = provider
         self._membership_jobs[provider] = job
@@ -743,19 +753,46 @@ class RemoteViews(QObject):
     @Slot()
     def refreshMemberships(self):
         for provider, account in self._membership_accounts.items():
-            if account and provider not in self._membership_jobs:
+            if provider in ("github", "launchpad") and account and provider not in self._membership_jobs:
                 self._start_membership(provider, account)
         self.membershipChanged.emit()
 
     @Property(bool, notify=membershipChanged)
     def membershipBusy(self):
-        return bool(self._membership_jobs)
+        return any(provider in self._membership_jobs for provider in ("github", "launchpad"))
+
+    @Slot()
+    def refreshPersonalResources(self):
+        for provider in ("github_preview", "launchpad_preview"):
+            account = self._membership_accounts[provider]
+            if account and provider not in self._membership_jobs:
+                self._start_membership(provider, account)
+        self.membershipChanged.emit()
+
+    @Property("QVariantList", notify=membershipChanged)
+    def personalResources(self):
+        result = []
+        for provider, kind in (("github_preview", "github"), ("launchpad_preview", "launchpad")):
+            account = self._membership_accounts[provider]
+            if not account:
+                continue
+            if kind == "launchpad" and account.casefold() != self.workspace.account.casefold():
+                continue
+            page = self._membership_pages.get(provider)
+            names = []
+            if page is not None:
+                names = [row.github_name if kind == "github" else row.cells[0]
+                         for row in page.rows if (row.github_name if kind == "github" else row.recipe_link and row.cells)]
+            result.append({"provider": kind, "names": names[:4], "busy": provider in self._membership_jobs,
+                           "loaded": page is not None, "more": bool(page and (page.has_next or len(names) > 4)),
+                           "error": self._membership_errors.get(provider, "")})
+        return result
 
     @Property("QVariantList", notify=membershipChanged)
     def membershipChoices(self):
         return [{"provider": provider, "owner": row.project_name,
                  "label": ("GitHub" if provider == "github" else "Launchpad") + " · " + row.project_name}
-                for provider, page in self._membership_pages.items()
+                for provider, page in self._membership_pages.items() if provider in ("github", "launchpad")
                 for row in page.rows if row.project_name]
 
     @Property("QVariantList", notify=membershipChanged)
@@ -765,7 +802,7 @@ class RemoteViews(QObject):
                  "error": self._membership_errors.get(provider, ""),
                  "note": self._membership_pages[provider].summary if provider in self._membership_pages else "",
                  "more": self._membership_pages[provider].has_next if provider in self._membership_pages else False}
-                for provider, account in self._membership_accounts.items() if account]
+                for provider, account in self._membership_accounts.items() if account and provider in ("github", "launchpad")]
 
     @Slot(str, str, result=bool)
     def selectMembership(self, provider, owner):

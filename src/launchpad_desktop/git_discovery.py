@@ -157,7 +157,7 @@ def _github_page(path, offset, cancelled, extra=None, token=None):
     return values, next_page
 
 
-def github_repositories(owner, offset, cancelled, authenticated=False, include_shared=False, organization_actor=None, exact_name=""):
+def github_repositories(owner, offset, cancelled, authenticated=False, include_shared=False, organization_actor=None, exact_name="", recent=False):
     if exact_name:
         name = exact_name.strip()
         if "/" in name:
@@ -190,8 +190,8 @@ def github_repositories(owner, offset, cancelled, authenticated=False, include_s
                                         "sort": "full_name", "direction": "asc"}, token)
     else:
         values, has_next = _github_page("/users/" + quote(owner, safe="") + "/repos",
-                                        offset, cancelled, {"type": "owner", "sort": "full_name",
-                                                            "direction": "asc"})
+                                        offset, cancelled, {"type": "owner", "sort": "pushed" if recent else "full_name",
+                                                            "direction": "desc" if recent else "asc"})
     rows = []
     for value in values:
         _check(cancelled)

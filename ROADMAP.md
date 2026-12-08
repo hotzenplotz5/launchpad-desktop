@@ -1685,3 +1685,8 @@ Android: Teamrezepte als kompakte Paketliste, direkter Einzelvergleich und expli
 ### 0.1.88 – Sichtbarkeit eigener Ressourcen
 
 Maintainer-Gerätebericht 0.1.84: eigene Suite-Pakete und GitHub-Repositories fehlen im Team-Dashboard. Direkte persönliche Ressourcen und öffentliche GitHub-Liste, exakter Repository-Abruf unabhängig von Pagination, Teamverwaltung unter Konten. Keine hartkodierten Repositorynamen oder Teamzuordnungen. 0.1.87 Windows 48107032271 und Linux 48107032424 je 354 Tests PASS; Android 48107032320 Host FAIL (QML-Modell bereits list), x86_64 PASS, ARM64 FAIL (Maven Central HTTP 429), Emulator SKIP. Aktuelle CI und echte Konten-/Geräteabnahme offen.
+
+
+### 0.1.89 – Persönliche Ressourcen sichtbar
+
+0.1.88 Android Host 147660447737: 130 Regressionstests PASS und QML-Smoke PASS. Android-Start zeigt jetzt echte öffentliche, nach Push sortierte eigene GitHub-Repositories und eigene Launchpad-Rezeptnamen (je maximal vier sichtbare Einträge) unabhängig vom ausgewählten Team; zwei begrenzte Lesevorgänge nach verifizierter Identität, erneuter Abruf nur explizit oder bei Identitätswechsel. Keine Paketstatusberechnung. Desktop besitzt dieselben expliziten Listen und exakten Abruf; automatische Startseitenvorschau dort noch offen. Reale Geräteabnahme und vollständiges Dashboard weiterhin offen.

@@ -79,8 +79,14 @@ def scenario():
         if request.view in ("organizations", "memberships"):
             owner = "example-team" if request.view == "organizations" else "example-lp-team"
             return DetailPage("Memberships", ("Team",), (DetailRow((owner,), project_name=owner),), 0, False)
+        if request.repository_scope == "recent_public":
+            return DetailPage("Recent", ("Repository",), (DetailRow(("example/vdr-suite",), github_name="example/vdr-suite"),), 0, False)
+        if request.view == "personal_preview":
+            return DetailPage("Own recipes", ("Recipe",), (DetailRow(("suite-package",), recipe_link="own-recipe"),), 0, False)
         requests.append(request)
         if request.view == "repositories":
+            if request.repository_scope == "exact":
+                return DetailPage("Exact", ("Repository",), (DetailRow(("example/vdr-suite",), github_name="example/vdr-suite"),), 0, False)
             rows = (DetailRow(("example/source", "test"), github_name="example/source"),)
             if not request.repository_scope.startswith("project:"):
                 rows += (DetailRow(("example/second", "test"), github_name="example/second"),)
@@ -218,6 +224,7 @@ def scenario():
                 assert "#34" in item("mobileUpdateFeedback").property("text")
             root.setProperty("page", 0)
             wait(lambda: any(c["owner"] == "example-team" for c in remote.membershipChoices))
+            wait(lambda: any(p["provider"] == "github" and p["names"] == ["example/vdr-suite"] for p in remote.personalResources))
             wait(lambda: item("homePackageUpdates").isVisible())
             assert QMetaObject.invokeMethod(item("homePackageUpdates"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
@@ -324,6 +331,7 @@ def scenario():
             auth.changed.emit()
             root.setProperty("page", 0)
             wait(lambda: any(c["owner"] == "example-lp-team" for c in remote.membershipChoices))
+            wait(lambda: any(p["provider"] == "launchpad" and p["names"] == ["suite-package"] for p in remote.personalResources))
             root.setProperty("page", 3)
             combo = item("detectedMemberships")
             wait(lambda: combo is not None and combo.isVisible() and combo.property("count") >= 2)
@@ -357,6 +365,9 @@ def scenario():
             wait(lambda: item("mobileScroll").property("model")[0]["heading"] == "example/source")
             assert len(requests) == before_sort
             root.setProperty("page", 0)
+            assert remote.openExactRepository("example/vdr-suite")
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].repository_scope == "exact" and remote.rows[0]["heading"] == "example/vdr-suite"
             assert workspace.selectOwnerContext("Team", "", "example-lp-team", True)
             assert QMetaObject.invokeMethod(item("homePackageUpdates"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)

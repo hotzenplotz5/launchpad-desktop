@@ -1301,7 +1301,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "compareVisiblePackages"
-                        visible: remote.repositoryScope !== ""
+                        visible: remote.repositoryScope !== "" || mainScroll.model.some(row => row.teamPackage)
                         enabled: !remote.busy && !remote.commandBusy &&
                                  mainScroll.model.some(row => row.packageCanCompare && row.packageNeedsCheck)
                         text: root.tr("Check outstanding packages", "Offene Paketstände prüfen")
@@ -1317,7 +1317,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         visible: remote.packageProgress !== ""
-                        text: root.tr("Repositories checked: ", "Repositories geprüft: ") + remote.packageProgress
+                        text: root.tr("Packages checked: ", "Pakete geprüft: ") + remote.packageProgress
                     }
                     Secondary {
                         visible: remote.busy
@@ -1563,7 +1563,7 @@ ApplicationWindow {
                                 case "import_waiting": return root.tr("Check requested import", "Import erneut prüfen")
                                 case "failed": return root.tr("Build failed", "Build fehlgeschlagen")
                                 case "choose": return root.tr("Select target", "Ziel auswählen")
-                                case "unmapped": return root.tr("Assign Launchpad", "Launchpad zuordnen")
+                                case "unmapped": return resultCard.modelData.teamPackage ? root.tr("Status unknown", "Status unbekannt") : root.tr("Assign Launchpad", "Launchpad zuordnen")
                                 case "unknown": return root.tr("Status unknown", "Status unbekannt")
                                 default: return root.tr("Compare", "Vergleichen")
                                 }
@@ -1618,7 +1618,7 @@ ApplicationWindow {
                         onClicked: resultCard.packageDetails = !resultCard.packageDetails
                     }
                     ActionButton {
-                        visible: resultCard.packageDetails && (resultCard.modelData.packageCanSetup || (resultCard.modelData.packageState === "unknown" && !resultCard.modelData.packageHasTargets))
+                        visible: !resultCard.modelData.teamPackage && resultCard.packageDetails && (resultCard.modelData.packageCanSetup || (resultCard.modelData.packageState === "unknown" && !resultCard.modelData.packageHasTargets))
                         text: root.tr("Choose existing Launchpad import", "Vorhandenen Launchpad-Import zuordnen")
                         enabled: !remote.busy && !remote.commandBusy
                         onClicked: {

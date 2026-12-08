@@ -93,6 +93,13 @@ def scenario():
         if request.kind == "assistant":
             return DetailPage("Test assistant", ("Field", "Value"),
                               (DetailRow(("GitHub", request.plan.full_name)),), 0, False)
+        if request.view == "team_packages":
+            assert request.value == "example-lp-team"
+            return DetailPage("Team packages", ("Recipe",), (DetailRow(("plugin",), recipe_link="team-recipe"),), 0, False)
+        if request.view == "team_compare_inline":
+            from launchpad_desktop.package_refresh import RepositoryComparison
+            assert request.package_owner == "example-lp-team" and request.lp_account == "example"
+            return RepositoryComparison(request.value, DetailPage("Status", (), (), 0, False, "Unknown"), "unknown")
         if request.view == "archives":
             return DetailPage("Test archives", ("PPA", "Name"),
                               (DetailRow(("test-ppa", "Test archive")),) + tuple(
@@ -319,8 +326,10 @@ def scenario():
             wait(lambda: any(c["owner"] == "example-lp-team" for c in remote.membershipChoices))
             combo = item("detectedMemberships")
             wait(lambda: combo is not None and combo.isVisible() and combo.property("count") >= 2)
-            combo.setProperty("currentIndex", 1)
-            assert QMetaObject.invokeMethod(combo, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
+            # Do not assume asynchronous provider completion order.
+            idx = next(i+1 for i,c in enumerate(remote.membershipChoices) if c["provider"] == "launchpad")
+            combo.setProperty("currentIndex", idx)
+            assert QMetaObject.invokeMethod(combo, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, idx))
             assert workspace.ownerContext["launchpad"] == "example-lp-team"
             assert workspace.account == "example"
             assert QMetaObject.invokeMethod(item("homeBuildTasks"), "clicked", Qt.ConnectionType.DirectConnection)
@@ -331,6 +340,15 @@ def scenario():
             root.setProperty("page", 0)
             assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             assert not workspace.ownerContext["team"]
+            assert workspace.selectOwnerContext("Team", "", "example-lp-team", True)
+            assert QMetaObject.invokeMethod(item("homePackageUpdates"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            wait(lambda: item("compareVisiblePackages").isVisible())
+            assert remote.rows[0]["teamPackage"] and remote.rows[0]["packageState"] == "unchecked"
+            assert QMetaObject.invokeMethod(item("compareVisiblePackages"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: not remote.busy and remote.rows[0]["packageState"] == "unknown")
+            assert requests[-1].value == "team-recipe"
+            assert not remote.rows[0]["packageCanSetup"]
             root.close()
         finally:
             second_release.set()

@@ -589,6 +589,15 @@ def team_recipe_status(owner, recipe_link, cancelled, cache=None):
     return refresh_page(owner, (repository, github), cancelled, recipe_link, cache=cache)
 
 
+def compare_team_recipe(owner, recipe_link, cancelled, cache=None):
+    """Use the recipe identity for the list result, never the source GitHub name."""
+    page = team_recipe_status(owner, recipe_link, cancelled, cache=cache)
+    _check(cancelled)
+    result = comparison_from_page(recipe_link, page)
+    return replace(result, state="unknown" if result.state == "unmapped" else result.state,
+                   checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+
+
 def advance_refresh(account, before, cancelled, cache=None, owner=None):
     """Explicit target action: observe import before requesting one build."""
     owner = owner or account

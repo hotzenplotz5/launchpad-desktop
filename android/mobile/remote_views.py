@@ -33,7 +33,7 @@ from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
                                                compare_repository, iter_repository_comparisons,
-                                               package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status)
+                                               package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -385,6 +385,9 @@ def read_page(request, cancelled, cache=None):
                           (DeleteRow((before.name, before.warning), reviewed=before),), 0, False,
                           "" if before.allowed else "Deletion unavailable / Löschen nicht möglich")
     if kind == "account":
+        if view == "team_packages":
+            page = list_public_recipes(value, offset, cancelled)
+            return replace(page, title=value + " · Teampakete")
         if view == "memberships":
             return launchpad_teams(value, offset, cancelled, authenticated=True)
         if view == "multi_dashboard":
@@ -399,6 +402,8 @@ def read_page(request, cancelled, cache=None):
         if view in readers:
             return readers[view](value, offset, cancelled)
     if kind == "recipe":
+        if view == "team_compare_inline":
+            return compare_team_recipe(request.package_owner, value, cancelled, cache=cache)
         if view == "team_package_status":
             return team_recipe_status(request.package_owner, value, cancelled, cache=cache)
         if view == "recipe_builds":
@@ -485,7 +490,7 @@ def child_requests(request, row):
         return {v: Request("ppa", value, v, source=row.source) for v in (("source_builds", "source_binaries", "copy_review", "remove_source") if row.source.status == "Published" else ("source_builds", "source_binaries"))}
     if row.recipe_link:
         actions = {v: Request("recipe", row.recipe_link, v) for v in ("recipe_details", "recipe_builds", "project_overview")}
-        if kind == "account" and view == "recipes" and request.lp_account and value != request.lp_account:
+        if kind == "account" and view in ("recipes", "team_packages") and request.lp_account and value != request.lp_account:
             actions = {"team_package_status": Request("recipe", row.recipe_link, "team_package_status", package_owner=value), **actions}
         return actions
     if row.project_name:
@@ -592,7 +597,8 @@ class ReadJob(QThread):
             if self.request.package_batch:
                 def compare(selection):
                     source, github = selection[:2]
-                    return self.reader(replace(self.request, view="package_compare_inline", value=github,
+                    view = "team_compare_inline" if self.request.package_owner else "package_compare_inline"
+                    return self.reader(replace(self.request, view=view, value=github,
                                                refresh_repository=source, package_batch=(),
                                                package_push=selection[2] if len(selection) == 3 else None), self.cancelled)
                 for result in iter_repository_comparisons(self.request.package_batch, self.cancelled, compare):
@@ -778,7 +784,7 @@ class RemoteViews(QObject):
         if job.request.package_batch:
             batch = job.request.package_batch
             return batch[job.batch_done][1] if job.batch_done < len(batch) else ""
-        if job.request.view == "package_compare_inline":
+        if job.request.view in ("package_compare_inline", "team_compare_inline"):
             return job.request.value
         return ""
 
@@ -875,8 +881,8 @@ class RemoteViews(QObject):
             return CreateRow(("New repository",))
         if isinstance(self._page, DetailPage) and 0 <= index < len(self._page.rows):
             row = self._page.rows[index]
-            if action == "package_refresh" and self._is_repository_list():
-                review = self._package_reviews.get(row.github_name)
+            if action == "package_refresh" and self._is_package_list():
+                review = self._package_reviews.get(self._package_key(row))
                 return review.single if review else None
             return row
         return None
@@ -926,25 +932,35 @@ class RemoteViews(QObject):
         return bool(self._request and self._request.kind == "github_owner" and
                     self._request.view == "repositories")
 
+    def _is_team_package_list(self):
+        return bool(self._request and self._request.kind == "account" and
+                    self._request.view == "team_packages" and self._request.package_owner == self._request.value)
+
+    def _is_package_list(self):
+        return self._is_repository_list() or self._is_team_package_list()
+
+    def _package_key(self, row):
+        return row.recipe_link if self._is_team_package_list() else row.github_name
+
     def _batch_result_ready(self, index):
         job = self._job
         if (job is None or not job.request.package_batch or job.cancelled.is_set()
                 or getattr(job, "inline_context", None) != (self._request, self._revision)):
             return False
         row = self._command_row(index)
-        return bool(row and row.github_name in self._package_reviews and
-                    any(selection[1] == row.github_name for selection in job.request.package_batch[:job.batch_done]))
+        return bool(row and self._package_key(row) in self._package_reviews and
+                    any(selection[1] == self._package_key(row) for selection in job.request.package_batch[:job.batch_done]))
 
     def _package_state(self, row):
-        if not self._is_repository_list() or not row.github_name or self._request.repository_scope in ("organization", "team_public"):
+        if not self._is_package_list() or not self._package_key(row) or self._request.repository_scope in ("organization", "team_public"):
             return ""
-        review = self._package_reviews.get(row.github_name)
+        review = self._package_reviews.get(self._package_key(row))
         job = self._job
         if job is not None and job.request.package_batch and getattr(job, "inline_context", None) == (self._request, self._revision) and not job.cancelled.is_set():
             remaining = job.request.package_batch[job.batch_done:]
-            if remaining and remaining[0][1] == row.github_name:
+            if remaining and remaining[0][1] == self._package_key(row):
                 return "checking"
-            if any(selection[1] == row.github_name for selection in remaining):
+            if any(selection[1] == self._package_key(row) for selection in remaining):
                 return "queued"
         cached = self._cached_package(row)
         return review.state if review else cached[0] if cached else "unchecked"
@@ -953,29 +969,29 @@ class RemoteViews(QObject):
         if not self._is_repository_list() or not isinstance(self._page, DetailPage):
             return None
         return next(((state, checked, stale) for name, state, checked, stale in self._page.package_statuses
-                     if name == row.github_name), None)
+                     if name == self._package_key(row)), None)
 
     def _package_needs_check(self, row):
-        if not self._is_repository_list() or not row.github_name:
+        if not self._is_package_list() or not self._package_key(row):
             return False
-        review = self._package_reviews.get(row.github_name)
+        review = self._package_reviews.get(self._package_key(row))
         if review:
             return package_status_stale(review.state, review.checked_at)
         cached = self._cached_package(row)
         return not cached or cached[2] or package_status_stale(cached[0], cached[1])
 
     def _package_checked_at(self, row):
-        review = self._package_reviews.get(row.github_name)
+        review = self._package_reviews.get(self._package_key(row))
         cached = self._cached_package(row)
         return review.checked_at if review else cached[1] if cached else ""
 
     def _package_can_update(self, row):
-        review = self._package_reviews.get(row.github_name)
-        return bool(self._is_repository_list() and self._request.lp_account
+        review = self._package_reviews.get(self._package_key(row))
+        return bool(self._is_package_list() and self._request.lp_account
                     and self._actors()[0] == self._request.lp_account and review and review.single)
 
     def _package_evidence(self, row):
-        review = self._package_reviews.get(row.github_name)
+        review = self._package_reviews.get(self._package_key(row))
         if not review:
             return ""
         targets = [r.reviewed for r in review.page.rows if isinstance(r, RefreshRow) and r.reviewed]
@@ -987,29 +1003,30 @@ class RemoteViews(QObject):
         return "GitHub: " + (t.github_sha[:12] or "—") + " · Launchpad: " + (t.imported_sha[:12] or "—") + " · Build: " + (t.built_sha[:12] or "—") + (" · PPA: " + t.published_version if t.published_version else "")
 
     def _package_has_targets(self, row):
-        review = self._package_reviews.get(row.github_name)
-        return bool(self._is_repository_list() and review and review.page.rows)
+        review = self._package_reviews.get(self._package_key(row))
+        return bool(self._is_package_list() and review and review.page.rows)
 
     @Slot("QVariantList", int, result=bool)
     def comparePackages(self, indices, revision):
         if (self.busy or self.commandBusy or revision != self._revision
-                or not self._is_repository_list() or not self._request.lp_account):
+                or not self._is_package_list() or not self._request.lp_account):
             return False
         selections = []
         for index in dict.fromkeys(indices):
             if type(index) is not int:
                 continue
             row = self._command_row(index)
-            if row is None or not row.github_name:
+            if row is None or not self._package_key(row):
                 continue
-            previous = self._package_reviews.get(row.github_name)
-            selections.append(package_selection(row, previous.page.repository_link if previous else ""))
+            previous = self._package_reviews.get(self._package_key(row))
+            selections.append((row.cells[0], row.recipe_link) if self._is_team_package_list() else
+                              package_selection(row, previous.page.repository_link if previous else ""))
         selections = tuple(dict.fromkeys(selections))[:PAGE_SIZE]
         if not selections:
             return False
-        request = Request("github", "", "package_compare_batch",
+        request = Request("recipe" if self._is_team_package_list() else "github", "", "package_compare_batch",
                           lp_account=self._request.lp_account, github_account=self._request.github_account,
-                          package_batch=selections)
+                          package_owner=self._request.package_owner, package_batch=selections)
         self._start_inline_read(request)
         return True
 
@@ -1026,14 +1043,18 @@ class RemoteViews(QObject):
     @Slot(int, int, str, result=bool)
     def comparePackage(self, index, revision, source=""):
         if (self.busy or self.commandBusy or revision != self._revision
-                or not self._is_repository_list() or not self._request.lp_account):
+                or not self._is_package_list() or not self._request.lp_account):
             return False
         row = self._command_row(index)
-        if row is None or not row.github_name:
+        if row is None or not self._package_key(row):
             return False
-        previous = self._package_reviews.get(row.github_name)
-        self._package_reviews.pop(row.github_name, None)
-        target = Request("github", row.github_name, "package_compare_inline",
+        previous = self._package_reviews.get(self._package_key(row))
+        self._package_reviews.pop(self._package_key(row), None)
+        if self._is_team_package_list():
+            self._start_inline_read(Request("recipe", row.recipe_link, "team_compare_inline",
+                                           lp_account=self._request.lp_account, package_owner=self._request.package_owner))
+            return True
+        target = Request("github", self._package_key(row), "package_compare_inline",
                          lp_account=self._request.lp_account, github_account=self._request.github_account,
                          refresh_repository=source.strip() or (previous.page.repository_link if previous else ""),
                          package_push=package_selection(row)[2] if len(package_selection(row)) == 3 else None)
@@ -1041,24 +1062,24 @@ class RemoteViews(QObject):
         return True
 
     def _package_can_setup(self, row):
-        review = self._package_reviews.get(row.github_name)
+        review = self._package_reviews.get(self._package_key(row))
         return bool(self._is_repository_list() and self._request.lp_account and review
                     and (review.state == "unmapped" or
                          (review.state == "unknown" and not review.page.rows and review.page.repository_link)))
 
     @Slot(int, int, result=bool)
     def openPackageSetup(self, index, revision):
-        if (self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision or not self._is_repository_list():
+        if (self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision or not self._is_package_list():
             return False
         row = self._command_row(index)
         if row is None or not self._package_can_setup(row):
             return False
-        owner, repository = row.github_name.split("/", 1)
+        owner, repository = self._package_key(row).split("/", 1)
         name = re.sub(r"[^a-z0-9.+-]", "-", repository.lower()).strip(".+-")
         if not name:
             return False
         project = import_name = name
-        link = self._package_reviews[row.github_name].page.repository_link
+        link = self._package_reviews[self._package_key(row)].page.repository_link
         prefix = f"https://api.launchpad.net/devel/~{self._request.lp_account}/"
         if link.startswith(prefix) and "/+git/" in link[len(prefix):]:
             project, import_name = link[len(prefix):].split("/+git/", 1)
@@ -1071,18 +1092,22 @@ class RemoteViews(QObject):
     @Slot(int, int, result=bool)
     def openPackageTargets(self, index, revision):
         if ((self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision
-                or not self._is_repository_list()):
+                or not self._is_package_list()):
             return False
         row = self._command_row(index)
-        review = self._package_reviews.get(row.github_name) if row else None
+        review = self._package_reviews.get(self._package_key(row)) if row else None
         if not review or not review.page.rows:
             return False
         if self.busy:
             self.cancelRead()
         self._history.append(self._request)
-        target = Request("github", row.github_name, "package_refresh",
-                         lp_account=self._request.lp_account, github_account=self._request.github_account,
-                         refresh_repository=review.page.repository_link)
+        if self._is_team_package_list():
+            target = Request("recipe", row.recipe_link, "team_package_status",
+                             lp_account=self._request.lp_account, package_owner=self._request.package_owner)
+        else:
+            target = Request("github", row.github_name, "package_refresh",
+                             lp_account=self._request.lp_account, github_account=self._request.github_account,
+                             refresh_repository=review.page.repository_link)
         self._revision += 1
         self._request = target
         self._page = review.page
@@ -1104,15 +1129,16 @@ class RemoteViews(QObject):
                  "steps": list(row.action_steps),
                  "packageState": self._package_state(row),
                  "packageEvidence": self._package_evidence(row),
-                 "packageCached": bool(self._cached_package(row) and row.github_name not in self._package_reviews),
+                 "packageCached": bool(self._cached_package(row) and self._package_key(row) not in self._package_reviews),
                  "packageCheckedAt": self._package_checked_at(row),
                  "packageNeedsCheck": self._package_needs_check(row),
                  "packageCanUpdate": self._package_can_update(row),
                  "packageHasTargets": self._package_has_targets(row),
                  "packageCanSetup": self._package_can_setup(row),
-                 "packageCanCompare": bool(self._is_repository_list() and self._request.lp_account and self._request.repository_scope not in ("organization", "team_public")),
+                 "packageCanCompare": bool(self._is_package_list() and self._package_key(row) and self._request.lp_account and self._request.repository_scope not in ("organization", "team_public")),
+                 "teamPackage": self._is_team_package_list(),
                  "packageReadyDuringBatch": self._batch_result_ready(index),
-                 "actions": [a for a in self._row_actions(row) if not (a == "package_refresh" and self._is_repository_list())],
+                 "actions": [a for a in self._row_actions(row) if not (a in ("package_refresh", "team_package_status") and self._is_package_list())],
                  "writeActions": command_options(self._request, row, *self._actors()),
                  "index": index, "revision": self._revision}
                 for index, row in enumerate(self._page.rows)]
@@ -1326,7 +1352,7 @@ class RemoteViews(QObject):
             # User confirmed this completed result. Stop remaining reads;
             # the existing write adapter independently revalidates the target.
             self.cancelRead()
-            self._package_reviews.pop(row.github_name, None)
+            self._package_reviews.pop(self._package_key(row), None)
         self._command_message = ""
         self._command = CommandJob(self._request, row, action, actor, ref, inputs, self, self.cache)
         self._command.completed.connect(self._command_received)
@@ -1344,8 +1370,8 @@ class RemoteViews(QObject):
         actor = command_actor(job.command, job.row, lp_actor, github_actor)
         self._command_message = message if actor == job.actor else ""
         if self._request == job.request and actor == job.actor:
-            if job.command == "package_refresh" and self._is_repository_list():
-                self._package_reviews.pop(job.row.github_name, None)
+            if job.command == "package_refresh" and self._is_package_list():
+                self._package_reviews.pop(self._package_key(job.row), None)
                 if isinstance(self._page, DetailPage):
                     self._page = replace(self._page, package_statuses=tuple(item for item in self._page.package_statuses if item[0] != job.row.github_name))
             elif not self.busy:
@@ -1431,7 +1457,10 @@ class RemoteViews(QObject):
         context = self.workspace.ownerContext
         if not context["team"] or not context["launchpad"] or self.commandBusy:
             return False
-        return self.openContextAccount("recipes")
+        self._history.clear()
+        self._submit(Request("account", context["launchpad"], "team_packages",
+                             lp_account=self.workspace.account, package_owner=context["launchpad"]))
+        return True
 
     @Slot(result=bool)
     def openContextRepositories(self):

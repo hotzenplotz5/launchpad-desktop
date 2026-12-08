@@ -36,6 +36,19 @@ class PublicReadTests(unittest.TestCase):
             read_page(target, cancel)
             reader.assert_called_once_with("team", "team-recipe", cancel, cache=None)
 
+    def test_team_package_list_and_comparison_keep_recipe_identity(self):
+        cancel = Event()
+        team = Request("account", "team", "team_packages", lp_account="alice", package_owner="team")
+        page = DetailPage("Recipes", ("Recipe",), (DetailRow(("plugin",), recipe_link="team-recipe"),), 0, False)
+        with patch("remote_views.list_public_recipes", return_value=page) as reader:
+            result = read_page(team, cancel)
+            reader.assert_called_once_with("team", 0, cancel)
+            self.assertEqual(result.rows, page.rows)
+        with patch("remote_views.compare_team_recipe") as reader:
+            read_page(Request("recipe", "team-recipe", "team_compare_inline",
+                              lp_account="alice", package_owner="team"), cancel)
+            reader.assert_called_once_with("team", "team-recipe", cancel, cache=None)
+
     def test_owner_is_public_and_explicit(self):
         event = Event()
         with patch("remote_views.github_repositories") as reader:

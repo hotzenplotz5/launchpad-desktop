@@ -2242,7 +2242,7 @@ class MainWindow(QMainWindow):
         dialog = QDialog(self)
         dialog.setWindowTitle("Pakete gesammelt aktualisieren")
         layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel("Ziele einzeln auswählen · Import/Build wird je Ziel erneut geprüft."))
+        layout.addWidget(QLabel("Ziele einzeln auswählen (bis zu 50) · Import/Build wird je Ziel erneut geprüft."))
         choices = QListWidget()
         for target in targets:
             item = QListWidgetItem(target.target + "\nGitHub: " + target.github + " · " + target.branch)
@@ -2253,8 +2253,8 @@ class MainWindow(QMainWindow):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         send = buttons.addButton("Ausgewählte aktualisieren", QDialogButtonBox.ButtonRole.AcceptRole)
         send.setEnabled(False)
-        choices.itemChanged.connect(lambda _: send.setEnabled(any(
-            choices.item(i).checkState() == Qt.CheckState.Checked for i in range(choices.count()))))
+        choices.itemChanged.connect(lambda _: send.setEnabled(0 < sum(
+            choices.item(i).checkState() == Qt.CheckState.Checked for i in range(choices.count())) <= PAGE_SIZE))
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)

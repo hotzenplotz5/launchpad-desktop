@@ -1310,6 +1310,18 @@ ApplicationWindow {
                             mainScroll.model.filter(row => row.packageCanCompare && row.packageNeedsCheck).map(row => row.index),
                             remote.revision)
                     }
+                    ActionButton {
+                        objectName: "updateSelectedPackages"
+                        visible: remote.packageBatchChoices.length > 0
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.tr("Update selected packages", "Pakete gesammelt aktualisieren")
+                        onClicked: {
+                            packageBatchDialog.choices = remote.packageBatchChoices
+                            packageBatchDialog.revision = remote.revision
+                            packageBatchDialog.selected = []
+                            packageBatchDialog.open()
+                        }
+                    }
                     ProgressBar {
                         Layout.fillWidth: true
                         indeterminate: remote.busy
@@ -1898,6 +1910,55 @@ ApplicationWindow {
                             serverFilter.close()
                         }
                     }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: packageBatchDialog
+        property var choices: []
+        property var selected: []
+        property int revision: -1
+        title: root.tr("Update selected packages", "Pakete gesammelt aktualisieren")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 32, 500)
+        standardButtons: Dialog.Cancel
+        contentItem: ColumnLayout {
+            Secondary {
+                text: root.tr("Select exact targets (up to 50). Each target is checked again.", "Konkrete Ziele auswählen (bis zu 50). Jedes Ziel wird erneut geprüft.")
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(root.height * 0.48, 380)
+                clip: true
+                Column {
+                    width: parent.width
+                    Repeater {
+                        model: packageBatchDialog.choices
+                        delegate: CheckBox {
+                            required property var modelData
+                            width: parent.width
+                            text: modelData.label
+                            checked: packageBatchDialog.selected.includes(modelData.index)
+                            onToggled: {
+                                const i = modelData.index
+                                let values = packageBatchDialog.selected.filter(v => v !== i)
+                                if (checked && values.length < 50) values.push(i)
+                                packageBatchDialog.selected = values
+                            }
+                        }
+                    }
+                }
+            }
+            ActionButton {
+                text: root.tr("Submit selected targets", "Ausgewählte aktualisieren") + " (" + packageBatchDialog.selected.length + ")"
+                primaryAction: true
+                enabled: packageBatchDialog.selected.length > 0
+                onClicked: {
+                    if (remote.runPackageBatch(packageBatchDialog.selected, packageBatchDialog.revision))
+                        packageBatchDialog.close()
                 }
             }
         }

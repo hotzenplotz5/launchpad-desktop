@@ -91,3 +91,26 @@ class RepositoryCommands(unittest.TestCase):
         self.assertIs(view._page, page)
         self.assertIs(view._command, write)
         view.changed.emit.assert_called_once()
+
+    def test_batch_selection_uses_reviewed_team_targets_only(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.launchpad import DetailPage
+        from launchpad_desktop.package_refresh import RefreshRow, RefreshTarget, RepositoryComparison
+        from remote_views import RemoteViews
+        target = RefreshTarget("alice/repo", "repo", "recipe", "plugin", "text", "import",
+                               "main", "a", "a", "archive", "series", "build_available")
+        row = DetailRow(("plugin",), recipe_link="recipe")
+        page = DetailPage("Team", ("Recipe",), (row,), 0, False)
+        review = RepositoryComparison("recipe", DetailPage("Status", (), (RefreshRow(("plugin",), reviewed=target),), 0, False), "available")
+        request = Request("account", "team", "team_packages", lp_account="alice", package_owner="team")
+        view = SimpleNamespace(busy=False, commandBusy=False, _request=request, _revision=5,
+                               _is_package_list=lambda: True, _is_team_package_list=lambda: True,
+                               _actors=lambda: ("alice", "alice"), _page=page,
+                               _package_key=lambda r: r.recipe_link, _package_reviews={"recipe": review})
+        view._batch_package_targets = lambda: RemoteViews._batch_package_targets(view)
+        self.assertEqual(view._batch_package_targets(), (target,))
+        self.assertFalse(RemoteViews.runPackageBatch(view, [0], 4))
+        self.assertFalse(RemoteViews.runPackageBatch(view, [1], 5))
+        view._actors = lambda: ("other", "alice")
+        self.assertEqual(view._batch_package_targets(), ())

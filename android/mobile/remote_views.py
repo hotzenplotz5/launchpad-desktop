@@ -33,7 +33,8 @@ from launchpad_desktop.repository_links import repository_recipes
 from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
                                                compare_repository, iter_repository_comparisons,
-                                               package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses)
+                                               package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
+                                               refresh_package_batch)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -636,6 +637,22 @@ class CommandJob(QThread):
             self.completed.emit(self, "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__, False)
 
 
+class PackageBatchJob(QThread):
+    completed = Signal(object, object)
+
+    def __init__(self, request, actor, owner, targets, cache, parent):
+        super().__init__(parent)
+        self.request, self.actor, self.owner = request, actor, owner
+        self.targets, self.cache = targets, cache
+
+    def run(self):
+        try:
+            result = refresh_package_batch(self.actor, self.owner, self.targets, Event(), cache=self.cache)
+        except Exception as exc:
+            result = tuple((target, "Auftrag nicht bestätigt · " + type(exc).__name__) for target in self.targets)
+        self.completed.emit(self, result)
+
+
 class RemoteViews(QObject):
     changed = Signal()
     membershipChanged = Signal()
@@ -1005,6 +1022,52 @@ class RemoteViews(QObject):
     def _package_has_targets(self, row):
         review = self._package_reviews.get(self._package_key(row))
         return bool(self._is_package_list() and review and review.page.rows)
+
+    def _batch_package_targets(self):
+        if (self.busy or self.commandBusy or not self._is_package_list() or
+                not self._request.lp_account or self._actors()[0] != self._request.lp_account or
+                not isinstance(self._page, DetailPage)):
+            return ()
+        return tuple(dict.fromkeys(target.reviewed
+            for row in self._page.rows
+            for review in (self._package_reviews.get(self._package_key(row)),) if review
+            for target in review.actionable))
+
+    @Property("QVariantList", notify=changed)
+    def packageBatchChoices(self):
+        return [{"index": i, "label": t.target + "\nGitHub: " + t.github + " · " + t.branch}
+                for i, t in enumerate(self._batch_package_targets())]
+
+    @Slot("QVariantList", int, result=bool)
+    def runPackageBatch(self, indices, revision):
+        targets = self._batch_package_targets()
+        if revision != self._revision or not indices or len(indices) > PAGE_SIZE or any(
+                type(i) is not int or not 0 <= i < len(targets) for i in indices):
+            return False
+        selected = tuple(targets[i] for i in dict.fromkeys(indices))
+        actor = self._actors()[0]
+        owner = self._request.package_owner if self._is_team_package_list() else actor
+        self._command_message = ""
+        self._command = PackageBatchJob(self._request, actor, owner, selected, self.cache, self)
+        self._command.completed.connect(self._package_batch_received)
+        self._command.finished.connect(self._command_finished)
+        self._command.start()
+        self.changed.emit()
+        return True
+
+    @Slot(object, object)
+    def _package_batch_received(self, job, results):
+        if job is not self._command or self._actors()[0] != job.actor or self._request != job.request:
+            return
+        team = self._is_team_package_list()
+        keys = {target.recipe if team else target.github for target, _ in results}
+        for key in keys:
+            self._package_reviews.pop(key, None)
+        if isinstance(self._page, DetailPage):
+            self._page = replace(self._page, package_statuses=tuple(item for item in self._page.package_statuses
+                                                                  if item[0] not in keys))
+        self._command_message = "\n\n".join(target.target + "\n" + message for target, message in results)
+        self.changed.emit()
 
     @Slot("QVariantList", int, result=bool)
     def comparePackages(self, indices, revision):

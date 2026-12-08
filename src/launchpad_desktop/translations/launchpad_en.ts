@@ -426,5 +426,9 @@
 <message><source>Vorhandenes GitHub-Repository zuerst bestätigen; es wird nicht neu erstellt.</source><translation>Verify the existing GitHub repository first; it will not be recreated.</translation></message>
 <message><source>GitHub-Repository erneut prüfen</source><translation>Check GitHub repository again</translation></message>
 <message><source>Ein vorhandenes Projekt kann unverändert übernommen werden. Dazu seinen Launchpad-Namen eintragen und den Status prüfen.</source><translation>Use an existing project unchanged by entering its Launchpad name and checking the status.</translation></message>
+<message><source>Sichtbare Repositories vergleichen</source><translation>Compare visible repositories</translation></message>
+<message><source>Vergleich abbrechen</source><translation>Cancel comparison</translation></message>
+<message><source>Vergleich wird abgebrochen …</source><translation>Cancelling comparison …</translation></message>
+<message><source>Vergleich abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar.</source><translation>Comparison cancelled. Completed results remain visible.</translation></message>
 </context>
 </TS>

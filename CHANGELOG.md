@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.91
+
+- Android Tablet: adaptive Seitenleiste, Smartphone: Start/Pakete/Builds/Konten, lokale gezeichnete Vektoricons und dezente Statuschips.
+- Persönliche Launchpad-PPAs ausdrücklich unabhängig vom Team; jedes Team besitzt eigene Paket-, PPA- und Prüfaktionen. Keine automatischen Schreiboperationen.
+- 0.1.90 Android-Host 130/130 und Linux 358/358 Tests erfolgreich; Folgeversion erneut zu prüfen.
+
 ## 0.1.90
 
 - Erste Umsetzung der vom Maintainer ausgewählten Dashboard-Mockups: eigenständige native Desktop-Startseite mit kompakten Tabellen und echten Statusauszügen, mobile Startseite mit Provider-Einstiegen, Statuskacheln und kompakten anklickbaren Vorschauzeilen, zweispaltig auf breiten Geräten.

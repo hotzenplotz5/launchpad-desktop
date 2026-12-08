@@ -1695,3 +1695,8 @@ Maintainer-Gerätebericht 0.1.84: eigene Suite-Pakete und GitHub-Repositories fe
 ### 0.1.90 – Freigegebene Mockup-Umsetzung (IN_PROGRESS)
 
 Maintainer-Entscheidung: Desktop Bild 1, Android Smartphone/Tablet Bild 2. Native Startseite mit echten, klar bezeichneten Auszügen und Statuskacheln; mobile kompakte Repository-/Rezeptzeilen statt großer Buttons, getrennte Teams, weitere Verwaltung eingeklappt. Desktop separate Startseite mit Tabellen und direkter Navigation. Gemeinsame Präsentationsklassifikation; veraltete/ungeprüfte Stände nicht als aktuell zählen. Filterwechsel setzt Status zurück, Prüfung bleibt unabhängig vom sichtbaren Filter; Schreibbestätigung unverändert. Rest: exakte optische Abnahme inklusive Tablet-Navigationsleiste, vollständige Team-/Paketstatusübersichten, aktuelle CI und Geräte-/Live-Abnahme. Keine produktive Mutation.
+
+
+### 0.1.91 – Tablet und eindeutige Arbeitsbereiche
+
+0.1.90 Linux Job 147715478876: 358 Tests PASS, Credential Store PASS; Android Host 147715479862: 7+130 Tests PASS, inklusive QML-Navigation und Filterfalle. 0.1.91 native adaptive Tablet-Seitenleiste, lokale Vektoricons, eindeutige persönliche und Team-PPA-/Prüfaktionen; neue Layout- und Teamrouting-Regressionen. Vollständige optische und Geräteabnahme bleibt offen. Keine externen Icon-Downloads.

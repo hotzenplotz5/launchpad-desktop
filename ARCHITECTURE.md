@@ -1009,3 +1009,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.90: read-only package_overview presentation module uses existing bounded DetailPage reads and persisted package observations. A repository/recipe entry is not a publication; stale evidence is excluded from confirmed counters. Desktop PackageHome uses existing worker, navigation and reviewed write flows. Mobile reuses existing asynchronous preview jobs; no new cache, external icon dependency or API endpoint. Bulk checking uses the loaded page independent of status filtering; write choices still honor visible selection and reviewed targets.
+
+
+0.1.91: responsive QML shell keeps one result viewport, switching bottom navigation to a side rail on tablet widths. Team resource actions validate an observed membership or configured team and route through existing account/recipe reads. Original vector glyphs are rendered locally. Failed desktop preview refresh marks retained observations stale.

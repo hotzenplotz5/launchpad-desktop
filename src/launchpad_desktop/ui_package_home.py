@@ -65,7 +65,7 @@ class PackageHome(QWidget):
         layout.addWidget(self.note)
         self.tables = {}
         for kind, title, glyph, action in (
-                ("github", "GitHub-Repositories · Meine Pakete", 7, window.open_personal_package_tasks),
+                ("github", "GitHub-Repositories · Öffentlicher Auszug", 7, window.open_personal_package_tasks),
                 ("recipes", "Launchpad-Rezepte · Meine Pakete", 2, window.open_home_recipes),
                 ("team", "Teampakete", 1, window.open_team_package_tasks)):
             card = QFrame()
@@ -120,7 +120,7 @@ class PackageHome(QWidget):
             key = group["kind"]
             previous = self.groups.get(key)
             if group["error"] and previous and previous["owner"] == group["owner"]:
-                group = dict(previous, error=group["error"])
+                group = dict(previous, error=group["error"], entries=[dict(e, stale=True) if "state" in e else e for e in previous["entries"]])
             self.groups[key] = group
         entries = [e for kind in ("github", "recipes") for e in self.groups.get(kind, {}).get("entries", [])]
         counts = overview_counts(entries)

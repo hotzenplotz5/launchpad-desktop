@@ -169,12 +169,20 @@ def scenario():
                 scroll = item("mobileScroll")
                 bottom = item("mobileBottomBar")
                 assert all(x is not None for x in (shell, top, scroll, bottom))
-                assert top.parentItem() == scroll.parentItem() == bottom.parentItem() == shell
-                assert top.height() > 0 and scroll.height() > 0 and bottom.height() > 0
-                assert top.y() >= 0
-                assert top.y() + top.height() <= scroll.y() + 1
-                assert scroll.y() + scroll.height() <= bottom.y() + 1
-                assert bottom.y() + bottom.height() <= shell.height() + 1
+                body = item("mobileBody")
+                rail = item("tabletNavigation")
+                assert top.parentItem() == body.parentItem() == bottom.parentItem() == shell
+                assert scroll.parentItem() == rail.parentItem() == body
+                assert top.height() > 0 and scroll.height() > 0
+                assert top.y() >= 0 and top.y() + top.height() <= body.y() + 1
+                if root.property("tabletLayout"):
+                    assert rail.isVisible() and not bottom.isVisible()
+                    assert rail.width() > 0 and scroll.x() >= rail.width() - 1
+                    assert body.y() + body.height() <= shell.height() + 1
+                else:
+                    assert not rail.isVisible() and bottom.isVisible() and bottom.height() > 0
+                    assert body.y() + body.height() <= bottom.y() + 1
+                    assert bottom.y() + bottom.height() <= shell.height() + 1
 
             wait(lambda: item("mobileScroll").height() > 0)
             assert_shell_geometry()
@@ -347,7 +355,7 @@ def scenario():
             assert workspace.ownerContext["launchpad"] == "example-lp-team"
             assert workspace.account == "example"
             root.setProperty("page", 0)
-            assert QMetaObject.invokeMethod(item("homeBuildTasks"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert QMetaObject.invokeMethod(item("teamBuilds_example-lp-team"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].value == "example-lp-team"
             assert requests[-1].lp_account == "example"
@@ -374,7 +382,7 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].repository_scope == "exact" and remote.rows[0]["heading"] == "example/vdr-suite"
             assert workspace.selectOwnerContext("Team", "", "example-lp-team", True)
-            assert QMetaObject.invokeMethod(item("homePackageUpdates"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert QMetaObject.invokeMethod(item("teamPackages_example-lp-team"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             wait(lambda: item("compareVisiblePackages").isVisible())
             assert remote.rows[0]["teamPackage"] and remote.rows[0]["packageState"] == "unchecked"

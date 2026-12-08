@@ -108,3 +108,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.90: approved desktop/mobile mockup direction first implemented: compact rows, provider entrances, real observed status summary, team separation and collapsible tools; wide mobile layout uses two columns. Desktop and mobile package checks independent of status filter. Full visual match, tablet side navigation and real device verification remain pending.
+
+
+0.1.91: mobile native side rail at tablet widths, bottom nav on phones; original local vector icons and explicit personal/team package and PPA entrances. 0.1.90 host and Linux tests PASS; new tablet geometry and team action regressions pending. Physical device acceptance open.

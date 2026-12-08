@@ -11,6 +11,7 @@ ApplicationWindow {
     visible: true
     title: "Launchpad App " + mobileProductVersion
     property bool german: workspace.language === "de"
+    readonly property bool tabletLayout: width >= 760
     Material.theme: workspace.theme === "dark" ? Material.Dark : workspace.theme === "light" ? Material.Light : Material.System
     // Shared presentation tokens; provider state remains in the existing controllers.
     readonly property bool darkMode: workspace.theme === "dark" ||
@@ -105,66 +106,99 @@ ApplicationWindow {
             Secondary { text: metric.caption }
         }
     }
+    // Original local vector glyphs, independent of platform fonts and trademarks.
+    component OverviewGlyph: Canvas {
+        property string kind: "package"
+        property color strokeColor: root.accent
+        Layout.preferredWidth: 24
+        Layout.preferredHeight: 24
+        onKindChanged: requestPaint()
+        onStrokeColorChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            const c = getContext("2d")
+            c.clearRect(0, 0, width, height)
+            c.save()
+            c.scale(width / 24, height / 24)
+            c.strokeStyle = strokeColor
+            c.lineWidth = 1.8
+            c.lineCap = "round"
+            c.lineJoin = "round"
+            c.beginPath()
+            switch (kind) {
+            case "home":
+                c.moveTo(3, 11); c.lineTo(12, 3); c.lineTo(21, 11)
+                c.moveTo(5, 10); c.lineTo(5, 21); c.lineTo(10, 21); c.lineTo(10, 15)
+                c.lineTo(14, 15); c.lineTo(14, 21); c.lineTo(19, 21); c.lineTo(19, 10)
+                break
+            case "git":
+                c.moveTo(6, 8); c.lineTo(6, 16); c.moveTo(6, 12); c.lineTo(13, 12)
+                c.quadraticCurveTo(18, 12, 18, 7)
+                c.moveTo(9, 5); c.arc(6, 5, 3, 0, Math.PI * 2)
+                c.moveTo(9, 19); c.arc(6, 19, 3, 0, Math.PI * 2)
+                c.moveTo(21, 4); c.arc(18, 4, 3, 0, Math.PI * 2)
+                break
+            case "build":
+                c.arc(12, 12, 9, 0, Math.PI * 2)
+                c.moveTo(10, 8); c.lineTo(16, 12); c.lineTo(10, 16); c.closePath()
+                break
+            case "account":
+                c.arc(12, 7, 4, 0, Math.PI * 2)
+                c.moveTo(4, 21); c.quadraticCurveTo(4, 13, 12, 13); c.quadraticCurveTo(20, 13, 20, 21)
+                break
+            case "team":
+                c.arc(12, 6, 3, 0, Math.PI * 2)
+                c.moveTo(6, 20); c.quadraticCurveTo(6, 12, 12, 12); c.quadraticCurveTo(18, 12, 18, 20)
+                c.moveTo(5, 5); c.arc(4, 7, 2.2, -1.1, 1.2)
+                c.moveTo(19, 5); c.arc(20, 7, 2.2, 1.9, 4.3)
+                c.moveTo(2, 17); c.quadraticCurveTo(2, 12, 6, 12)
+                c.moveTo(22, 17); c.quadraticCurveTo(22, 12, 18, 12)
+                break
+            default:
+                c.moveTo(3, 8); c.lineTo(12, 3); c.lineTo(21, 8); c.lineTo(21, 17)
+                c.lineTo(12, 22); c.lineTo(3, 17); c.closePath()
+                c.moveTo(3, 8); c.lineTo(12, 13); c.lineTo(21, 8)
+                c.moveTo(12, 13); c.lineTo(12, 22)
+            }
+            c.stroke()
+            c.restore()
+        }
+    }
     component NavItem: Button {
         id: nav
-        property int glyph: 0
+        property string glyph: "home"
         property bool active: false
+        property bool railMode: false
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        Layout.preferredHeight: 56
+        Layout.preferredHeight: railMode ? 46 : 56
         Layout.minimumWidth: 0
-        padding: 3
+        padding: 5
         Accessible.name: text
         background: Rectangle {
-            radius: 12
-            color: nav.active ? root.subtleColor : "transparent"
+            radius: 10
+            color: nav.active ? (root.darkMode ? "#253f60" : "#dfedff") : "transparent"
         }
         contentItem: Item {
-            ColumnLayout {
+            GridLayout {
                 anchors.centerIn: parent
                 width: parent.width
-                spacing: 3
-                Canvas {
+                columns: nav.railMode ? 2 : 1
+                rowSpacing: 2
+                columnSpacing: 9
+                OverviewGlyph {
+                    kind: nav.glyph
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 23
-                    Layout.preferredHeight: 23
-                    property color strokeColor: nav.active ? root.accent : root.muted
-                    onStrokeColorChanged: requestPaint()
-                    onPaint: {
-                        const c = getContext("2d")
-                        c.clearRect(0, 0, width, height)
-                        c.strokeStyle = strokeColor
-                        c.lineWidth = 1.8
-                        c.lineCap = "round"
-                        c.lineJoin = "round"
-                        c.beginPath()
-                        if (nav.glyph === 0) {
-                            c.rect(3,3,7,7); c.rect(13,3,7,7)
-                            c.rect(3,13,7,7); c.rect(13,13,7,7)
-                        } else if (nav.glyph === 1) {
-                            c.moveTo(2,7); c.lineTo(9,7); c.lineTo(11,10)
-                            c.lineTo(21,10); c.lineTo(21,20); c.lineTo(2,20)
-                            c.closePath(); c.moveTo(2,7); c.lineTo(2,4); c.lineTo(10,4)
-                        } else if (nav.glyph === 2) {
-                            c.moveTo(3,8); c.lineTo(11.5,3); c.lineTo(20,8)
-                            c.lineTo(20,17); c.lineTo(11.5,21); c.lineTo(3,17); c.closePath()
-                            c.moveTo(3,8); c.lineTo(11.5,12); c.lineTo(20,8)
-                            c.moveTo(11.5,12); c.lineTo(11.5,21)
-                        } else {
-                            c.arc(11.5,7,4,0,Math.PI*2)
-                            c.moveTo(3,21); c.quadraticCurveTo(3,13,11.5,13)
-                            c.quadraticCurveTo(20,13,20,21)
-                        }
-                        c.stroke()
-                    }
+                    strokeColor: nav.active ? root.accent : root.muted
                 }
                 Label {
                     text: nav.text
-                    font.pixelSize: 11
+                    font.pixelSize: nav.railMode ? 13 : 11
                     font.weight: nav.active ? Font.DemiBold : Font.Normal
                     color: nav.active ? root.accent : root.muted
                     Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
+                    horizontalAlignment: nav.railMode ? Text.AlignLeft : Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
                 }
@@ -224,6 +258,41 @@ ApplicationWindow {
             remoteSearch = ""; packageFilter = "all"; remoteReturnPage = 0; page = 2
             checkAfterOpen = check
         } else { page = 3 }
+    }
+    function openTeamArea(owner, view, check) {
+        if (remote.openTeamResource(owner, view)) {
+            remoteSearch = ""; packageFilter = "all"; remoteReturnPage = view === "archives" ? 4 : 0; page = 2
+            checkAfterOpen = check
+        }
+    }
+    function teamChoices() {
+        let teams = remote.membershipChoices.filter(item => item.provider === "launchpad")
+        let configured = workspace.ownerContext.launchpad
+        if (configured && !teams.some(item => item.owner === configured))
+            teams.push({owner: configured, provider: "launchpad"})
+        return teams
+    }
+    function navigateMain(key) {
+        if (key === "packages") {
+            if (workspace.ownerContext.team && workspace.ownerContext.launchpad)
+                openTeamArea(workspace.ownerContext.launchpad, "team_packages", false)
+            else openPersonalPackages(false)
+        } else {
+            remote.clear()
+            page = key === "home" ? 0 : key === "builds" ? 4 : 3
+        }
+    }
+    function mainNavigationActive(key) {
+        if (key === "packages") return page === 2 && remote.isPackageList
+        if (key === "home") return page === 0 || (page === 2 && remoteReturnPage === 0 && !remote.isPackageList)
+        if (key === "builds") return page === 4 || (page === 2 && remoteReturnPage === 4 && !remote.isPackageList)
+        return page === 3
+    }
+    function mainNavigation() {
+        return [{key: "home", glyph: "home", label: tr("Home", "Start")},
+                {key: "packages", glyph: "package", label: tr("Packages", "Pakete")},
+                {key: "builds", glyph: "build", label: tr("Builds", "Builds")},
+                {key: "accounts", glyph: "account", label: tr("Accounts", "Konten")}]
     }
     function checkOutstanding() {
         const ids = remote.rows.filter(r => r.packageCanCompare && r.packageNeedsCheck).map(r => r.index)
@@ -389,6 +458,11 @@ ApplicationWindow {
                     Accessible.name: root.tr("Back", "Zurück")
                     onClicked: root.backRemote()
                 }
+                OverviewGlyph {
+                    kind: "package"
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
+                }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 0
@@ -465,6 +539,38 @@ ApplicationWindow {
 
         // A single scrolling viewport for every page. Only the result cards
         // are list delegates; the form/header and log viewer remain ordinary items.
+        RowLayout {
+            id: mobileBody
+            objectName: "mobileBody"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            spacing: 0
+            Rectangle {
+                objectName: "tabletNavigation"
+                visible: root.tabletLayout
+                Layout.preferredWidth: 156
+                Layout.fillHeight: true
+                color: root.surfaceColor
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: root.outline }
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 5
+                    Repeater {
+                        model: root.mainNavigation()
+                        delegate: NavItem {
+                            required property var modelData
+                            railMode: true
+                            glyph: modelData.glyph
+                            text: modelData.label
+                            active: root.mainNavigationActive(modelData.key)
+                            onClicked: root.navigateMain(modelData.key)
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+            }
         ListView {
             id: mainScroll
             objectName: "mobileScroll"
@@ -914,9 +1020,10 @@ ApplicationWindow {
                         }
                         ActionButton {
                             objectName: "homeBuildTasks"
-                            text: "Launchpad\n" + root.tr("PPAs / builds", "PPAs / Builds")
+                            text: "Launchpad\n" + root.tr("My PPAs / builds", "Eigene PPAs / Builds")
                             onClicked: {
-                                if (remote.openContextAccount("archives")) {
+                                const c = workspace.ownerContext
+                                if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, false) && remote.openAccount("archives")) {
                                     root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
                                 } else root.page = 3
                             }
@@ -952,7 +1059,7 @@ ApplicationWindow {
                     }
                     GridLayout {
                         Layout.fillWidth: true
-                        columns: root.width >= 700 ? 2 : 1
+                        columns: mainScroll.width >= 680 ? 2 : 1
                         columnSpacing: 10
                         rowSpacing: 8
                         Repeater {
@@ -970,7 +1077,7 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             font.weight: Font.DemiBold
                                             color: root.ink
-                                            text: personalPreview.modelData.provider === "github" ? "GitHub · " + mobileAuth.githubAccount : root.tr("Launchpad recipes", "Launchpad-Rezepte")
+                                            text: personalPreview.modelData.provider === "github" ? root.tr("Public GitHub preview", "Öffentlicher GitHub-Auszug") : root.tr("Launchpad recipes", "Launchpad-Rezepte")
                                             elide: Text.ElideRight
                                         }
                                         ToolButton {
@@ -999,10 +1106,9 @@ ApplicationWindow {
                                             background: Rectangle { radius: 8; color: entryButton.down ? root.subtleColor : root.surfaceColor; border.color: root.outline }
                                             contentItem: RowLayout {
                                                 spacing: 6
-                                                Label {
-                                                    text: personalPreview.modelData.provider === "github" ? "◇" : "▣"
-                                                    color: root.accent
-                                                    font.pixelSize: 22
+                                                OverviewGlyph {
+                                                    kind: personalPreview.modelData.provider === "github" ? "git" : "package"
+                                                    strokeColor: personalPreview.modelData.provider === "github" ? root.ink : root.warningColor
                                                 }
                                                 ColumnLayout {
                                                     Layout.fillWidth: true
@@ -1021,13 +1127,22 @@ ApplicationWindow {
                                                 ColumnLayout {
                                                     Layout.preferredWidth: 112
                                                     spacing: 2
-                                                    Label {
+                                                    Rectangle {
                                                         Layout.fillWidth: true
-                                                        text: root.statusText(entryButton.modelData.state) + (entryButton.modelData.stale ? " · *" : "")
-                                                        color: root.statusColor(entryButton.modelData.stale ? "unknown" : entryButton.modelData.state)
-                                                        font.pixelSize: 12
-                                                        font.weight: Font.DemiBold
-                                                        wrapMode: Text.Wrap
+                                                        implicitHeight: stateLabel.implicitHeight + 8
+                                                        radius: 10
+                                                        color: Qt.rgba(stateLabel.color.r, stateLabel.color.g, stateLabel.color.b, 0.10)
+                                                        Label {
+                                                            id: stateLabel
+                                                            anchors.fill: parent
+                                                            anchors.margins: 4
+                                                            text: root.statusText(entryButton.modelData.state) + (entryButton.modelData.stale ? " · *" : "")
+                                                            color: root.statusColor(entryButton.modelData.stale ? "unknown" : entryButton.modelData.state)
+                                                            font.pixelSize: 11
+                                                            font.weight: Font.DemiBold
+                                                            horizontalAlignment: Text.AlignHCenter
+                                                            wrapMode: Text.Wrap
+                                                        }
                                                     }
                                                     Secondary {
                                                         visible: entryButton.modelData.checked !== ""
@@ -1053,28 +1168,43 @@ ApplicationWindow {
                     SectionTitle { text: root.tr("Team packages", "Teampakete") }
                     GridLayout {
                         Layout.fillWidth: true
-                        columns: root.width >= 700 ? 2 : 1
+                        columns: mainScroll.width >= 680 ? 2 : 1
                         Repeater {
-                            model: remote.membershipChoices.filter(item => item.provider === "launchpad")
-                            delegate: ActionButton {
+                            model: root.teamChoices()
+                            delegate: Panel {
+                                id: teamCard
                                 required property var modelData
-                                objectName: "teamPackages_" + modelData.owner
-                                text: modelData.owner + "  ›"
-                                onClicked: {
-                                    if (remote.openDetectedTeamPackages(modelData.owner)) {
-                                        root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                padding: 8
+                                contentItem: ColumnLayout {
+                                    spacing: 3
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        OverviewGlyph { kind: "team" }
+                                        Label {
+                                            text: teamCard.modelData.owner
+                                            Layout.fillWidth: true
+                                            font.weight: Font.DemiBold
+                                            color: root.ink
+                                            textFormat: Text.PlainText
+                                        }
+                                        ToolButton {
+                                            objectName: "teamPackages_" + teamCard.modelData.owner
+                                            text: root.tr("Packages ›", "Pakete ›")
+                                            onClicked: root.openTeamArea(teamCard.modelData.owner, "team_packages", false)
+                                        }
                                     }
-                                }
-                            }
-                        }
-                        ActionButton {
-                            objectName: "teamOwnerContext"
-                            visible: !!workspace.ownerContext.launchpad && !remote.membershipChoices.some(item => item.provider === "launchpad" && item.owner === workspace.ownerContext.launchpad)
-                            text: workspace.ownerContext.launchpad + "  ›"
-                            onClicked: {
-                                const c = workspace.ownerContext
-                                if (workspace.selectOwnerContext(c.name, c.github, c.launchpad, true) && remote.openTeamPackages()) {
-                                    root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        ActionButton {
+                                            objectName: "teamBuilds_" + teamCard.modelData.owner
+                                            text: "PPAs"
+                                            onClicked: root.openTeamArea(teamCard.modelData.owner, "archives", false)
+                                        }
+                                        ActionButton {
+                                            text: root.tr("Check", "Prüfen")
+                                            onClicked: root.openTeamArea(teamCard.modelData.owner, "team_packages", true)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1083,16 +1213,12 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         ActionButton {
                             objectName: "homePackageUpdates"
-                            primaryAction: true
-                            text: root.tr("Open package list", "Paketliste öffnen")
-                            onClicked: {
-                                if (workspace.ownerContext.team && workspace.ownerContext.launchpad) {
-                                    if (remote.openTeamPackages()) { root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2 }
-                                } else root.openPersonalPackages(false)
-                            }
+                            text: root.tr("My packages", "Meine Pakete")
+                            onClicked: root.openPersonalPackages(false)
                         }
                         ActionButton {
-                            text: root.tr("Check all", "Alle prüfen")
+                            primaryAction: true
+                            text: root.tr("Check mine", "Meine prüfen")
                             enabled: !!mobileAuth.githubAccount && !remote.commandBusy
                             onClicked: root.openPersonalPackages(true)
                         }
@@ -1105,6 +1231,10 @@ ApplicationWindow {
                     ColumnLayout {
                         visible: root.showHomeTools
                         Layout.fillWidth: true
+                        ActionButton {
+                            text: root.tr("Local projects", "Lokale Projekte")
+                            onClicked: root.page = 1
+                        }
                         ActionButton {
                             text: root.tr("Reload overview", "Übersicht neu laden")
                             onClicked: { remote.refreshPersonalResources(); remote.refreshMemberships() }
@@ -2027,9 +2157,12 @@ ApplicationWindow {
             }
         }
 
+        }
+
         Rectangle {
             id: bottomBar
             objectName: "mobileBottomBar"
+            visible: !root.tabletLayout
             color: root.surfaceColor
             Layout.fillWidth: true
             Layout.preferredHeight: Math.max(64, navRow.implicitHeight + 8)
@@ -2039,29 +2172,15 @@ ApplicationWindow {
                 anchors.fill: parent
                 anchors.margins: 4
                 spacing: 2
-                NavItem {
-                    glyph: 0
-                    text: root.tr("Home", "Start")
-                    active: root.page === 0 || (root.page === 2 && root.remoteReturnPage === 0)
-                    onClicked: { remote.clear(); root.page = 0 }
-                }
-                NavItem {
-                    glyph: 1
-                    text: root.tr("Project", "Projekt")
-                    active: root.page === 1 || (root.page === 2 && root.remoteReturnPage === 1)
-                    onClicked: { remote.clear(); root.page = 1 }
-                }
-                NavItem {
-                    glyph: 2
-                    text: "Launchpad"
-                    active: root.page === 4 || (root.page === 2 && root.remoteReturnPage === 4)
-                    onClicked: { remote.clear(); root.page = 4 }
-                }
-                NavItem {
-                    glyph: 3
-                    text: root.tr("Accounts", "Konten")
-                    active: root.page === 3 || (root.page === 2 && root.remoteReturnPage === 3)
-                    onClicked: { remote.clear(); root.page = 3 }
+                Repeater {
+                    model: root.mainNavigation()
+                    delegate: NavItem {
+                        required property var modelData
+                        glyph: modelData.glyph
+                        text: modelData.label
+                        active: root.mainNavigationActive(modelData.key)
+                        onClicked: root.navigateMain(modelData.key)
+                    }
                 }
             }
         }

@@ -1592,6 +1592,18 @@ class RemoteViews(QObject):
         self._submit(Request("account", owner, view, lp_account=self.workspace.account))
         return True
 
+    @Slot(str, str, result=bool)
+    def openTeamResource(self, owner, view):
+        if self.commandBusy or view not in ("team_packages", "archives", "personal_repositories"):
+            return False
+        context = self.workspace.ownerContext
+        if owner and context["launchpad"] == owner:
+            if not self.workspace.selectOwnerContext(context["name"], context["github"], owner, True):
+                return False
+        elif not self.selectMembership("launchpad", owner):
+            return False
+        return self.openTeamPackages() if view == "team_packages" else self.openContextAccount(view)
+
     @Slot(str, result=bool)
     def openDetectedTeamPackages(self, owner):
         if self.commandBusy or not self.selectMembership("launchpad", owner):

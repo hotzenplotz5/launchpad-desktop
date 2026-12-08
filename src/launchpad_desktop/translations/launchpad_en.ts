@@ -418,5 +418,13 @@
 <message><source>Reaktivierung bestätigt: </source><translation>Unarchiving confirmed: </translation></message>
 <message><source>Projektressourcen …</source><translation>Project resources …</translation></message>
 <message><source>Explizit verknüpfte Ressourcen des aktiven Projekts öffnen.</source><translation>Open explicitly linked resources of the active project.</translation></message>
+<message><source>Pakete aktualisieren / einrichten</source><translation>Update / set up packages</translation></message>
+<message><source>Builds überwachen</source><translation>Monitor builds</translation></message>
+<message><source>Paket einrichten</source><translation>Set up package</translation></message>
+<message><source>GitHub-Repository auswählen, vergleichen und ein Paket aktualisieren oder einrichten.</source><translation>Select a GitHub repository, compare it and update or set up a package.</translation></message>
+<message><source>Vorhandene Ressourcen prüfen und fehlende Launchpad-Schritte einzeln einrichten.</source><translation>Inspect existing resources and set up missing Launchpad steps individually.</translation></message>
+<message><source>Vorhandenes GitHub-Repository zuerst bestätigen; es wird nicht neu erstellt.</source><translation>Verify the existing GitHub repository first; it will not be recreated.</translation></message>
+<message><source>GitHub-Repository erneut prüfen</source><translation>Check GitHub repository again</translation></message>
+<message><source>Ein vorhandenes Projekt kann unverändert übernommen werden. Dazu seinen Launchpad-Namen eintragen und den Status prüfen.</source><translation>Use an existing project unchanged by entering its Launchpad name and checking the status.</translation></message>
 </context>
 </TS>

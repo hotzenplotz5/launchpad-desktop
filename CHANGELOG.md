@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.76
+
+- Android zeigt in der Kopfzeile und im Fenstertitel dieselbe Produktversion wie Windows/Linux. Commit und technische Buildnummer bleiben für Diagnose und Updateprüfung erhalten.
+
 ## 0.1.75
 
 - Android: stabiler Wechsel vom Paketvergleich zum Einrichtungsassistenten und zur Zielauswahl, auch aus gefilterten Repository-Listen. Suchzustand wird im zentralen Fenster zurückgesetzt.

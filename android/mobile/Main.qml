@@ -223,6 +223,23 @@ ApplicationWindow {
             Qt.callLater(resetScroll)
         }
     }
+    function repositoryScopeOptions() {
+        const choices = [
+            {key: "own", label: tr("My repositories", "Meine Repositories")},
+            {key: "shared", label: tr("All accessible repositories", "Alle freigegebenen Repositories")}
+        ]
+        for (const project of workspace.projects) {
+            if (project.repositoryCount > 0)
+                choices.push({key: "project:" + project.id, label: project.name})
+        }
+        return choices
+    }
+    function chooseRepositoryScope(scope) {
+        if (scope !== remote.repositoryScope && remote.openRepositoryScope(scope)) {
+            remoteSearch = ""
+            Qt.callLater(resetScroll)
+        }
+    }
     function actionTitle(action) {
         const labels = {
             package_refresh: tr("Refresh package", "Paket aktualisieren"),
@@ -647,7 +664,7 @@ ApplicationWindow {
                             ActionButton {
                                 visible: mobileAuth.githubAccount !== ""
                                 text: root.tr("My accessible repositories", "Meine freigegebenen Repositories")
-                                onClicked: { if (remote.openMyRepositories()) { root.remoteSearch = ""; root.remoteReturnPage = 3; root.page = 2 } }
+                                onClicked: { if (remote.openRepositoryScope("shared")) { root.remoteSearch = ""; root.remoteReturnPage = 3; root.page = 2 } }
                             }
                             ActionButton {
                                 visible: mobileAuth.githubStoredAccount !== ""
@@ -1099,14 +1116,33 @@ ApplicationWindow {
                     visible: root.page === 2
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    SectionTitle { text: remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
+                    SectionTitle { text: remote.repositoryScope !== "" ? root.tr("Repositories", "Repositories") : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
+                    ColumnLayout {
+                        visible: remote.repositoryScope !== ""
+                        Layout.fillWidth: true
+                        Secondary { text: root.tr("Show repositories from", "Repositories anzeigen aus") }
+                        ComboBox {
+                            objectName: "repositoryScopeSelector"
+                            Layout.fillWidth: true
+                            textRole: "label"
+                            valueRole: "key"
+                            model: root.repositoryScopeOptions()
+                            currentIndex: indexOfValue(remote.repositoryScope)
+                            enabled: !remote.busy && !remote.commandBusy
+                            onActivated: root.chooseRepositoryScope(currentValue)
+                        }
+                        Secondary {
+                            visible: remote.repositoryScope.startsWith("project:") && (remote.hasNext || remote.offset > 0)
+                            text: root.tr("Project results are filtered per page. Check further pages for more matches.", "Projektfilter je Seite. Weitere Treffer können auf weiteren Seiten liegen.")
+                        }
+                    }
                     Secondary {
                         text: remote.authenticated ? root.tr("Signed-in GitHub", "Angemeldetes GitHub")
                               : root.tr("Public data", "Öffentliche Daten")
                         Layout.fillWidth: true
                     }
                     Secondary {
-                        visible: remote.summary !== "" && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
+                        visible: remote.summary !== "" && remote.repositoryScope === "" && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
                         text: remote.displaySummary(remote.summary, root.german)
                         textFormat: Text.PlainText
                         Layout.fillWidth: true

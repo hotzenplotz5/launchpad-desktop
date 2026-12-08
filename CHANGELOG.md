@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.75
+
+- Android: stabiler Wechsel vom Paketvergleich zum Einrichtungsassistenten und zur Zielauswahl, auch aus gefilterten Repository-Listen. Suchzustand wird im zentralen Fenster zurückgesetzt.
+- Regression prüft die vollständige Navigation; gemeinsamer Testbuild für alle Plattformen. Geräte- und Live-Paketabnahme stehen aus.
+
 ## 0.1.74
 
 - Direkte Einstiege für Paketaktualisierung und Builds unter Windows/Linux; Android-Startseite mit Paketaufgaben, Projektassistent und PPA-/Build-Auswahl.

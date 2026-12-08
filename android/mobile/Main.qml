@@ -580,12 +580,14 @@ ApplicationWindow {
                                 {view: "project_assistant", label: root.tr("Project assistant", "Projektassistent")}]
                         delegate: ActionButton {
                             required property var modelData
+                            visible: !workspace.ownerContext.team || ["archives", "recipes", "personal_repositories"].includes(modelData.view)
+                            enabled: workspace.account !== ""
                             Layout.preferredWidth: 1
                             Layout.preferredHeight: 56
                             text: modelData.label
-                            enabled: workspace.account !== ""
                             onClicked: {
-                                if (remote.openAccount(modelData.view)) {
+                                const scoped = ["archives", "recipes", "personal_repositories"].includes(modelData.view)
+                                if (scoped ? remote.openContextAccount(modelData.view) : remote.openAccount(modelData.view)) {
                                     root.remoteSearch = ""; root.remoteReturnPage = 4; root.page = 2
                                 }
                             }
@@ -780,29 +782,62 @@ ApplicationWindow {
                     Layout.margins: 16
                     spacing: 12
                     SectionTitle { text: root.tr("Overview", "Übersicht") }
-                    SectionTitle { text: root.tr("Personal workspace", "Meine Projekte") }
-                    Secondary { text: workspace.account !== "" ? "Launchpad · " + workspace.account : root.tr("Choose your account", "Konto auswählen") }
+                    SectionTitle { text: root.tr("Workspace", "Arbeitsbereich") }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ActionButton {
+                            objectName: "personalOwnerContext"
+                            text: root.tr("My projects", "Meine Projekte")
+                            primaryAction: !workspace.ownerContext.team
+                            enabled: workspace.account !== ""
+                            onClicked: workspace.selectOwnerContext(workspace.ownerContext.name, workspace.ownerContext.github, workspace.ownerContext.launchpad, false)
+                        }
+                        ActionButton {
+                            objectName: "teamOwnerContext"
+                            text: workspace.ownerContext.name || root.tr("Team", "Team")
+                            primaryAction: workspace.ownerContext.team
+                            enabled: workspace.account !== ""
+                            onClicked: {
+                                if (workspace.ownerContext.github || workspace.ownerContext.launchpad)
+                                    workspace.selectOwnerContext(workspace.ownerContext.name, workspace.ownerContext.github, workspace.ownerContext.launchpad, true)
+                                else ownerEditor.open()
+                            }
+                        }
+                    }
+                    Secondary {
+                        text: workspace.ownerContext.team
+                              ? "GitHub: " + (workspace.ownerContext.github || "—") + " · Launchpad: " + (workspace.ownerContext.launchpad || "—")
+                              : "Launchpad · " + workspace.account
+                    }
+                    ActionButton {
+                        text: root.tr("Configure team", "Team konfigurieren")
+                        enabled: workspace.account !== ""
+                        onClicked: ownerEditor.open()
+                    }
                     ActionButton {
                         objectName: "homePackageUpdates"
-                        text: root.tr("Update / set up packages", "Pakete aktualisieren / einrichten")
+                        text: workspace.ownerContext.team ? root.tr("GitHub repositories", "GitHub-Repositories") : root.tr("Update / set up packages", "Pakete aktualisieren / einrichten")
                         primaryAction: true
+                        enabled: !workspace.ownerContext.team || workspace.ownerContext.github !== ""
                         onClicked: {
-                            if (remote.openMyRepositories()) {
+                            if (remote.openContextRepositories()) {
                                 root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
                             } else { root.page = 3 }
                         }
                     }
                     ActionButton {
                         objectName: "homePersonalLaunchpad"
-                        text: root.tr("My Launchpad repositories", "Meine Launchpad-Repositories")
+                        text: root.tr("Launchpad repositories", "Launchpad-Repositories")
+                        enabled: !workspace.ownerContext.team || workspace.ownerContext.launchpad !== ""
                         onClicked: {
-                            if (remote.openAccount("personal_repositories")) {
+                            if (remote.openContextAccount("personal_repositories")) {
                                 root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
                             } else { root.page = 3 }
                         }
                     }
                     ActionButton {
                         objectName: "homeProjectAssistant"
+                        visible: !workspace.ownerContext.team
                         text: root.tr("New project", "Projekt neu")
                         onClicked: {
                             if (remote.openAccount("project_assistant")) {
@@ -812,9 +847,10 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "homeBuildTasks"
+                        enabled: !workspace.ownerContext.team || workspace.ownerContext.launchpad !== ""
                         text: root.tr("Monitor builds / select PPAs", "Builds überwachen / PPAs wählen")
                         onClicked: {
-                            if (remote.openAccount("archives")) {
+                            if (remote.openContextAccount("archives")) {
                                 root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
                             } else { root.page = 3 }
                         }
@@ -894,7 +930,7 @@ ApplicationWindow {
                                     text: root.tr("Browse PPAs", "PPAs öffnen")
                                     enabled: workspace.account !== ""
                                     onClicked: {
-                                        if (remote.openAccount("archives")) {
+                                        if (remote.openContextAccount("archives")) {
                                             root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
                                         }
                                     }
@@ -2092,6 +2128,36 @@ ApplicationWindow {
             wrapMode: Text.Wrap
         }
         onAccepted: remote.runCommand(rowIndex, "delete_repo", revision, fullName, "confirmed")
+    }
+
+    Dialog {
+        id: ownerEditor
+        title: root.tr("Team workspace", "Team-Arbeitsbereich")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 500)
+        standardButtons: Dialog.Cancel
+        onOpened: {
+            ownerName.text = workspace.ownerContext.name || ""
+            ownerGithub.text = workspace.ownerContext.github || ""
+            ownerLaunchpad.text = workspace.ownerContext.launchpad || ""
+        }
+        contentItem: ColumnLayout {
+            Secondary { text: root.tr("Enter the actual organization and team names. They need not be identical.", "Tatsächliche GitHub-Organisation und Launchpad-Team eintragen. Die Namen dürfen unterschiedlich sein.") }
+            TextField { id: ownerName; Layout.fillWidth: true; placeholderText: root.tr("Workspace name", "Arbeitsbereichsname") }
+            TextField { id: ownerGithub; Layout.fillWidth: true; placeholderText: root.tr("GitHub organization", "GitHub-Organisation") }
+            TextField { id: ownerLaunchpad; Layout.fillWidth: true; placeholderText: root.tr("Launchpad team", "Launchpad-Team") }
+            Secondary { visible: workspace.error !== ""; text: root.tr("Check the team names.", "Teamnamen prüfen."); color: root.dangerColor }
+            ActionButton {
+                text: root.tr("Save and select", "Speichern und auswählen")
+                primaryAction: true
+                enabled: ownerGithub.text.trim() !== "" || ownerLaunchpad.text.trim() !== ""
+                onClicked: {
+                    if (workspace.selectOwnerContext(ownerName.text, ownerGithub.text, ownerLaunchpad.text, true))
+                        ownerEditor.close()
+                }
+            }
+        }
     }
 
     Dialog {

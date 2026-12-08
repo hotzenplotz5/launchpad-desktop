@@ -56,3 +56,18 @@ class ProjectProfilesTests(TestCase):
         self.assertEqual(single_navigation_resource(p, 0), ("ppa", "other/ppa"))
         self.assertIsNone(single_navigation_resource(p, 1))
         self.assertIsNone(single_navigation_resource(profile("multi", ["owner/a", "owner/b"]), 7))
+
+
+    def test_owner_workspace_separates_provider_names_and_remembers_team(self):
+        from launchpad_desktop.project_profiles import owner_workspace, load_owner_workspace, save_owner_workspace
+        settings = Settings()
+        team = owner_workspace("Team", "GitHub-Team", "lp-team", True)
+        save_owner_workspace(settings, "alice", team)
+        self.assertEqual(load_owner_workspace(settings, "ALICE"), team)
+        self.assertFalse(load_owner_workspace(settings, "other").team)
+        personal = owner_workspace(team.name, team.github, team.launchpad, False)
+        save_owner_workspace(settings, "alice", personal)
+        self.assertEqual(load_owner_workspace(settings, "alice"), personal)
+        self.assertEqual(personal.github, "github-team")
+        with self.assertRaises(ValueError):
+            owner_workspace("invalid", "https://example.test", "", True)

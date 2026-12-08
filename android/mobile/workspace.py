@@ -9,7 +9,7 @@ from PySide6.QtGui import QImageReader
 
 from launchpad_desktop.project_profiles import (
     LP, load_profiles, move_profile, profile, resource_entries, save_profiles,
-    save_selection, selected_profile,
+    save_selection, selected_profile, load_owner_workspace, save_owner_workspace, owner_workspace,
 )
 
 
@@ -108,6 +108,25 @@ class Workspace(QObject):
         if not out.commit():
             raise ValueError("logo storage failed")
         return str(target)
+
+    @Property("QVariantMap", notify=changed)
+    def ownerContext(self):
+        value = load_owner_workspace(self.settings, self._account)
+        return {"name": value.name, "github": value.github, "launchpad": value.launchpad, "team": value.team}
+
+    @Slot(str, str, str, bool, result=bool)
+    def selectOwnerContext(self, name, github, launchpad, team):
+        if not self._account:
+            return False
+        try:
+            value = owner_workspace(name, github, launchpad, team)
+        except ValueError:
+            self._set_error("invalid_project")
+            return False
+        save_owner_workspace(self.settings, self._account, value)
+        self._set_error("")
+        self.changed.emit()
+        return True
 
     @Property(str, notify=changed)
     def account(self):

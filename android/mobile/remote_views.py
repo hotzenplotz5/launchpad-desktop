@@ -341,6 +341,8 @@ def read_page(request, cancelled, cache=None):
     if kind == "github_owner" and view == "repositories":
         if request.repository_scope == "organization":
             return github_repositories(value, offset, cancelled, organization_actor=request.github_account)
+        if request.repository_scope == "team_public":
+            return github_repositories(value, offset, cancelled)
         if request.github_account and value.casefold() == request.github_account.casefold():
             page = github_repositories(value, offset, cancelled, authenticated=True,
                                        include_shared=request.repository_scope != "own")
@@ -452,7 +454,7 @@ def child_requests(request, row):
                 "team_archives": Request("account", row.project_name, "archives"),
                 "team_recipes": Request("account", row.project_name, "recipes")}
     if kind == "github_owner" and view == "repositories" and row.github_name:
-        return {**({"package_refresh": Request("github", row.github_name, "package_refresh")} if request.lp_account and request.repository_scope != "organization" else {}),
+        return {**({"package_refresh": Request("github", row.github_name, "package_refresh")} if request.lp_account and request.repository_scope not in ("organization", "team_public") else {}),
                 "branches": Request("github", row.github_name, "branches"),
                 "workflows": Request("github", row.github_name, "workflows"),
                 **({"delete_preview": Request("github", row.github_name, "delete_preview")} if request.github_account and request.github_account.casefold() == request.value.casefold() else {})}
@@ -830,7 +832,7 @@ class RemoteViews(QObject):
                     any(selection[1] == row.github_name for selection in job.request.package_batch[:job.batch_done]))
 
     def _package_state(self, row):
-        if not self._is_repository_list() or not row.github_name or self._request.repository_scope == "organization":
+        if not self._is_repository_list() or not row.github_name or self._request.repository_scope in ("organization", "team_public"):
             return ""
         review = self._package_reviews.get(row.github_name)
         job = self._job
@@ -1004,7 +1006,7 @@ class RemoteViews(QObject):
                  "packageCanUpdate": self._package_can_update(row),
                  "packageHasTargets": self._package_has_targets(row),
                  "packageCanSetup": self._package_can_setup(row),
-                 "packageCanCompare": bool(self._is_repository_list() and self._request.lp_account and self._request.repository_scope != "organization"),
+                 "packageCanCompare": bool(self._is_repository_list() and self._request.lp_account and self._request.repository_scope not in ("organization", "team_public")),
                  "packageReadyDuringBatch": self._batch_result_ready(index),
                  "actions": [a for a in self._row_actions(row) if not (a == "package_refresh" and self._is_repository_list())],
                  "writeActions": command_options(self._request, row, *self._actors()),
@@ -1299,6 +1301,34 @@ class RemoteViews(QObject):
         self._history.clear()
         account = self.auth.githubAccount if self.auth and kind.startswith("github") else ""
         self._submit(Request(kind, value, view, github_account=account, lp_account=self.workspace.account))
+        return True
+
+    @Slot(str, result=bool)
+    def openContextAccount(self, view):
+        if view not in ("archives", "recipes", "personal_repositories"):
+            return False
+        from launchpad_desktop.project_profiles import load_owner_workspace
+        context = load_owner_workspace(self.workspace.settings, self.workspace.account)
+        owner = context.launchpad if context.team else self.workspace.account
+        if not owner or self.commandBusy:
+            return False
+        self._history.clear()
+        self._submit(Request("account", owner, view, lp_account=self.workspace.account))
+        return True
+
+    @Slot(result=bool)
+    def openContextRepositories(self):
+        from launchpad_desktop.project_profiles import load_owner_workspace
+        context = load_owner_workspace(self.workspace.settings, self.workspace.account)
+        if not context.team:
+            return self.openMyRepositories()
+        if not context.github or self.commandBusy:
+            return False
+        actor = self.auth.githubAccount if self.auth else ""
+        self._history.clear()
+        self._submit(Request("github_owner", context.github, "repositories",
+                             github_account=actor, lp_account=self.workspace.account,
+                             repository_scope="organization" if actor else "team_public"))
         return True
 
     @Slot(str, result=bool)

@@ -93,3 +93,41 @@ def single_navigation_resource(selected, index):
     kinds = {0: ("ppa",), 6: ("project",), 7: ("github", "github_owner")}.get(index, ())
     matches = [(kind, value) for _, kind, value in resource_entries(selected) if kind in kinds]
     return matches[0] if len(matches) == 1 else None
+
+
+# Independent provider identities. Selecting a team never changes the login.
+OWNER_KEY = "owner_workspace/v1/"
+
+
+@dataclass(frozen=True)
+class OwnerWorkspace:
+    name: str = ""
+    github: str = ""
+    launchpad: str = ""
+    team: bool = False
+
+
+def owner_workspace(name="", github="", launchpad="", team=False):
+    name, github, launchpad = name.strip(), github.strip().lower(), launchpad.strip().lower()
+    if github and not re.fullmatch(r"[a-z0-9][a-z0-9-]*", github):
+        raise ValueError("Invalid GitHub organization")
+    if launchpad and not re.fullmatch(LP, launchpad):
+        raise ValueError("Invalid Launchpad team")
+    if team and not (github or launchpad):
+        raise ValueError("Choose at least one team identity")
+    return OwnerWorkspace(name or github or launchpad, github, launchpad, bool(team))
+
+
+def load_owner_workspace(settings, account):
+    if not account:
+        return OwnerWorkspace()
+    try:
+        value = json.loads(settings.value(OWNER_KEY + account.casefold(), "{}", type=str))
+        return owner_workspace(**value)
+    except (ValueError, TypeError, AttributeError):
+        return OwnerWorkspace()
+
+
+def save_owner_workspace(settings, account, value):
+    if account:
+        settings.setValue(OWNER_KEY + account.casefold(), json.dumps(asdict(value), ensure_ascii=False))

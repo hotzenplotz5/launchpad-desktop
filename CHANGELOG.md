@@ -22,6 +22,13 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.84
+
+- Dauerhafte öffentliche Team-Paketstatus-Beobachtungen mit Prüfzeit; getrennt von persönlichen GitHub-Paketständen.
+- Desktop: inkrementelle Team-Paketprüfung direkt in der Liste.
+- Android und Desktop: konkrete geprüfte Paketziele für Sammelaktualisierung auswählen; Einzelresultate und unbestätigte Aufträge anzeigen.
+- Android-Regressionsfixture aus 0.1.83 korrigiert.
+
 ## 0.1.83
 
 - Android: kompakte Team-Paketliste mit Einzel- und inkrementeller Sammelprüfung; Ergebnisse pro Rezept statt pro GitHub-Quelle.

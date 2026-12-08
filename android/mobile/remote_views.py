@@ -58,6 +58,9 @@ class Request:
     refresh_repository: str = ""
     refresh_recipe: str = ""
     package_setup: bool = False
+    repository_scope: str = "shared"
+    repository_refs: tuple[str, ...] = ()
+    repository_profile_name: str = ""
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -331,7 +334,16 @@ def read_page(request, cancelled, cache=None):
         return admin
     if kind == "github_owner" and view == "repositories":
         if request.github_account and value.casefold() == request.github_account.casefold():
-            return github_repositories(value, offset, cancelled, authenticated=True, include_shared=True)
+            page = github_repositories(value, offset, cancelled, authenticated=True,
+                                       include_shared=request.repository_scope != "own")
+            if request.repository_scope.startswith("project:"):
+                refs = {ref.casefold() for ref in request.repository_refs}
+                rows = tuple(row for row in page.rows if row.github_name and
+                             (row.github_name.casefold() in refs or
+                              row.github_name.split("/", 1)[0].casefold() + "/*" in refs))
+                return replace(page, rows=rows, title=request.repository_profile_name + " · GitHub",
+                               summary="Projektfilter auf freigegebenen Repositories dieser Seite. Weitere Treffer können auf weiteren Seiten liegen." if page.has_next or offset else "")
+            return page
         return github_repositories(value, offset, cancelled)
     if kind == "github" and view == "package_compare_inline":
         return compare_repository(request.lp_account, (request.refresh_repository, value), cancelled, cache=cache)
@@ -1156,13 +1168,34 @@ class RemoteViews(QObject):
         self._submit(Request("account", self.workspace.account, view, lp_account=self.workspace.account))
         return True
 
+    @Property(str, notify=changed)
+    def repositoryScope(self):
+        r = self._request
+        return r.repository_scope if self._is_repository_list() and r.github_account and r.github_account.casefold() == r.value.casefold() else ""
+
     @Slot(result=bool)
     def openMyRepositories(self):
-        if not self.auth or not self.auth.githubAccount:
+        return self.openRepositoryScope("own")
+
+    @Slot(str, result=bool)
+    def openRepositoryScope(self, scope):
+        if not self.auth or not self.auth.githubAccount or self.commandBusy:
             return False
-        self._history.clear()
         account = self.auth.githubAccount
-        self._submit(Request("github_owner", account, "repositories", github_account=account, lp_account=self.workspace.account))
+        refs = ()
+        name = ""
+        if scope.startswith("project:"):
+            profile = self.workspace.repository_profile(scope.removeprefix("project:"))
+            if profile is None or not profile.repositories:
+                return False
+            refs, name = profile.repositories, profile.name
+        elif scope not in ("own", "shared"):
+            return False
+        if not self.repositoryScope:
+            self._history.clear()
+        self._submit(Request("github_owner", account, "repositories", github_account=account,
+                             lp_account=self.workspace.account, repository_scope=scope,
+                             repository_refs=refs, repository_profile_name=name))
         return True
 
     def _submit(self, request, preserve=False):

@@ -73,3 +73,20 @@ class RepositoryCommands(unittest.TestCase):
         self.assertEqual(target.plan.project, "suiteosd")
         self.assertTrue(target.package_setup)
         self.assertEqual(view._history, [req])
+
+
+    def test_cancel_read_preserves_page_and_never_touches_write(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from remote_views import RemoteViews
+        page = object()
+        write = object()
+        job = SimpleNamespace(cancelled=Event())
+        view = SimpleNamespace(_job=job, _pending=object(), _page=page,
+                               _command=write, changed=Mock())
+        RemoteViews.cancelRead(view)
+        self.assertTrue(job.cancelled.is_set())
+        self.assertIsNone(view._pending)
+        self.assertIs(view._page, page)
+        self.assertIs(view._command, write)
+        view.changed.emit.assert_called_once()

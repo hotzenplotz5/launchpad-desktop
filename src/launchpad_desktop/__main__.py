@@ -1756,9 +1756,21 @@ class MainWindow(QMainWindow):
             self.open_builds()
 
     def load_deferred_archives(self):
+        if self.account_job_active(("archives",)) and getattr(self.job, "source_name", "") == "deferred":
+            # The current account inventory is already running. A new PPA
+            # navigation supersedes a queued detail, not the inventory itself.
+            if self.pending is not None or self.detail_query is not None:
+                self.pending = None
+                self.clear_details()
+            self.status.setText(tr("Aktualisiere öffentliche PPA-Daten …"))
+            return True
         if not self.active_account or self.deferred_archives != self.active_account:
             return False
-        self.deferred_archives = None
+        if (self.pending is not None and self.pending[1] == self.active_account
+                and self.pending[4:6] == ("archives", "deferred")):
+            return True
+        # A queued view can be replaced before dispatch. Retain the deferred
+        # account marker until the worker actually takes the inventory request.
         self.clear_details()
         self.enqueue_detail("archives", None, source_name="deferred")
         return True
@@ -3867,6 +3879,9 @@ class MainWindow(QMainWindow):
             request, self.pending_account = self.pending_account, None
             return request
         request, self.pending = self.pending, None
+        if (request is not None and request[4:6] == ("archives", "deferred")
+                and request[1] == self.deferred_archives):
+            self.deferred_archives = None
         return request
 
     def start_pending(self):

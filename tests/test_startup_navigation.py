@@ -36,7 +36,7 @@ class StartupNavigationTests(unittest.TestCase):
                 return
             generation, account, target, offset, mode, _, _ = request
             window.job = SimpleNamespace(generation=generation, account=account,
-                                         mode=mode, cancelled=Event())
+                                         mode=mode, source_name=request[5], cancelled=Event())
             self.started.append((mode, target, offset))
 
         self.patcher = patch.object(MainWindow, "start_pending", start)
@@ -310,3 +310,41 @@ class StartupNavigationTests(unittest.TestCase):
         window.navigate(1)
         self.assertEqual(self.started[-1], ("archives", None, 0))
         self.assertIsNone(window.deferred_archives)
+
+    def test_deferred_inventory_survives_replaced_pending_view(self):
+        window = self.window
+        window.job.mode = "resume"
+        window.deferred_archives = "example"
+        window.navigate(1)
+        self.assertEqual(window.pending[4:6], ("archives", "deferred"))
+        self.assertEqual(window.deferred_archives, "example")
+        generation = window.generation
+        window.navigate(3)
+        self.assertEqual(window.generation, generation)
+        window.navigate(2)
+        self.assertEqual(window.pending[4], "recipes")
+        self.assertEqual(window.deferred_archives, "example")
+        window.on_finished(window.job.generation)
+        self.assertEqual(self.started[-1], ("recipes", None, 0))
+        window.on_finished(window.job.generation)
+        window.navigate(1)
+        self.assertEqual(self.started[-1], ("archives", None, 0))
+        self.assertIsNone(window.deferred_archives)
+
+    def test_running_deferred_inventory_reused_by_ppa_navigation(self):
+        window = self.window
+        window.job = None
+        window.pending = None
+        window.deferred_archives = "example"
+        window.navigate(1)
+        inventory = window.job
+        self.assertEqual(inventory.source_name, "deferred")
+        window.navigate(2)
+        self.assertEqual(window.pending[4], "recipes")
+        window.navigate(3)
+        self.assertIs(window.job, inventory)
+        self.assertFalse(inventory.cancelled.is_set())
+        self.assertIsNone(window.pending)
+        self.assertIsNone(window.detail_query)
+        self.assertEqual(window.view_mode, "builds")
+        self.assertEqual(self.started.count(("archives", None, 0)), 2)

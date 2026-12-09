@@ -1926,3 +1926,7 @@ Windows 0.1.140, Run 48294929854, Head 054f4ce: 416/417 Regressionen; Start/Upgr
 ### 0.1.142 – Windows-Workflow-Parserfehler (IMPLEMENTED)
 
 Windows 0.1.141 Run 48302347102, Head 416fc33: 417/417 Regressionen, Installation, Upgrade 0.1.139 → 0.1.141, Neustart und Profilerhalt PASS; Ready-Marker 16283727605 vorhanden. Abschließender Bericht FAIL durch PowerShell-Parserfehler (==). Updater verlangt weiterhin erfolgreichen Workflow-Abschluss. Fehlerbedingung jetzt als nativer Actions-if eines separaten Abschlussschritts, kein Shell-Vergleich; Bericht und Freigabe unverändert. Neue CI und Geräteupdate offen.
+
+### 0.1.143 – Bedarfsgesteuerte PPA-Liste bei Ansichtswechsel (IMPLEMENTED)
+
+0.1.142 Windows 48305892722, Linux 48305892987, Android 48305892784 PASS; Windows-Ready-Artefakt 16286585564 vorhanden, Geräteupdate nicht bestätigt. Bei Navigation während des Start-Resume kann ein vorgemerkter PPA-Abruf durch einen Detailauftrag ersetzt werden; der Deferred-Marker wird erst beim tatsächlichen Dispatch verbraucht. Gleicher vorgemerkter oder laufender Abruf wird wiederverwendet, letzter PPA-Ansichtswunsch berücksichtigt. Zwei fokussierte Qt-Navigationsregressionen ergänzt; keine neue API oder Parallelabfrage. Neue CI und reale Laufzeit offen.

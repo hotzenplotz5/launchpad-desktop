@@ -3244,6 +3244,12 @@ class MainWindow(QMainWindow):
         editor.setReadOnly(not self.authenticated)
         layout.addWidget(QLabel("Rezepttext"))
         layout.addWidget(editor, 1)
+        if getattr(details, "component_notes", ()):
+            layout.addWidget(QLabel(tr("Rezeptprüfung · geladener Stand, keine Build-Garantie")))
+            findings = QPlainTextEdit("\n".join(details.component_notes))
+            findings.setReadOnly(True)
+            findings.setMaximumHeight(125)
+            layout.addWidget(findings)
         notice = QLabel("Ziel und Rezepttext werden separat gespeichert. Bereits veröffentlichte Pakete bleiben unverändert.")
         notice.setWordWrap(True)
         layout.addWidget(notice)

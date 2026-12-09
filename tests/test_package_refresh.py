@@ -532,3 +532,37 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual(states(replace(target, imported_sha="b"))[0]["relation"], "different")
         self.assertEqual(states(replace(target, imported_sha=""))[0]["relation"], "unknown")
         self.assertEqual(states(target)[0]["built"], "")
+
+
+class RecipeComponentNotesTests(unittest.TestCase):
+    def test_explicit_and_default_launchpad_refs_are_read_once(self):
+        from threading import Event
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.package_refresh import recipe_component_notes
+        repo = Mock(default_branch="refs/heads/main")
+        repo.getRefByPath.return_value = object()
+        lp = SimpleNamespace(git_repositories=Mock())
+        lp.git_repositories.getByPath.return_value = repo
+        text = ("# git-build-recipe format 0.4 deb-version {revtime}\n"
+                "lp:core main\nmerge packaging lp:~alice/core/+git/packaging debian\n"
+                "nest nested lp:~alice/core/+git/packaging vendor debian\n"
+                "nest-part default lp:~alice/core/+git/packaging debian\n")
+        notes = recipe_component_notes(lp, text, Event())
+        self.assertIn("refs/heads/debian vorhanden.", notes[1])
+        self.assertIn("refs/heads/main vorhanden.", notes[3])
+        self.assertEqual(lp.git_repositories.getByPath.call_count, 1)
+        self.assertEqual(repo.getRefByPath.call_count, 2)
+
+    def test_external_and_unresolved_revisions_do_not_trigger_requests(self):
+        from threading import Event
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.package_refresh import recipe_component_notes
+        lp = SimpleNamespace(git_repositories=Mock())
+        notes = recipe_component_notes(lp, "lp:core\nmerge external https://example.org/repo main\n"
+                                      "merge pinned lp:other revtime:2355\nrun something\n", Event())
+        self.assertIn("nicht als Launchpad", notes[1])
+        self.assertIn("nicht automatisch auflösbar", notes[2])
+        self.assertIn("Ausführung wird nicht geprüft", notes[3])
+        lp.git_repositories.getByPath.assert_not_called()

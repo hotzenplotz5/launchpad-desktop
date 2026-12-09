@@ -152,6 +152,109 @@ def recipe_branch(text, repo):
     return branch
 
 
+def recipe_component_notes(lp, text, cancelled):
+    """Bounded advisory check of observed recipe text; never execute a recipe.
+
+    Format 0.4 syntax:
+    https://ubuntu.com/docs/launchpad/user/explanation/packaging/packaging/
+    Only Launchpad-hosted Git references can be read by this adapter.
+    """
+    from time import monotonic
+    from urllib.parse import urlsplit
+
+    lines = [(number, line.strip()) for number, line in enumerate(text.splitlines(), 1) if line.strip()]
+    if not lines:
+        return ("Rezepttext leer.",)
+    header = re.fullmatch(r"#\s*git-build-recipe\s+format\s+0\.4\s+deb-version\s+(\S+)", lines[0][1])
+    notes = ["Versionsmuster vorhanden; Auswertung nicht geprüft." if header else
+             "Format-/Versionskopf nicht als bekanntes Format 0.4 bestätigt."]
+    body = [(n, line) for n, line in lines if not line.startswith("#")]
+    if not body:
+        return tuple(notes + ["Basisrepository nicht im Text gefunden."])
+
+    def source_path(source):
+        if source.startswith("lp:"):
+            path = source[3:]
+        else:
+            url = urlsplit(source)
+            if url.scheme not in ("https", "git") or url.netloc != "git.launchpad.net" or url.query or url.fragment:
+                return ""
+            path = url.path.lstrip("/")
+        return path if re.fullmatch(r"[A-Za-z0-9~+._/-]+", path) and ".." not in path else ""
+
+    deadline = monotonic() + 8
+    refs, repos = {}, {}
+    for number, line in body[1:]:
+        _check(cancelled)
+        fields = line.split()
+        command = fields[0]
+        label = f"Zeile {number} · {command}"
+        if len(notes) >= 24:
+            notes.append("Weitere Rezeptzeilen nicht geprüft (Anzeigelimit).")
+            break
+        if command == "run":
+            notes.append(label + ": Ausführung wird nicht geprüft.")
+            continue
+        limits = {"merge": (3, 4), "nest": (4, 5), "nest-part": (4, 6)}
+        if command not in limits:
+            notes.append(label + ": Anweisung nicht unterstützt; Prüfung offen.")
+            continue
+        minimum, maximum = limits[command]
+        if not minimum <= len(fields) <= maximum or any("'" in f or '"' in f for f in fields):
+            notes.append(label + ": Aufbau nicht bestätigt; Rezepttext prüfen.")
+            continue
+        label += " " + fields[1]
+        path = source_path(fields[2])
+        if not path:
+            notes.append(label + ": Quelle nicht als Launchpad-Git-Pfad bestätigt.")
+            continue
+        revision = fields[-1] if len(fields) == maximum else ""
+        if revision.startswith("tag:"):
+            ref = "refs/tags/" + revision[4:]
+        elif revision.startswith(("refs/heads/", "refs/tags/")):
+            ref = revision
+        elif revision and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", revision) and not re.fullmatch(r"[0-9a-fA-F]{7,40}", revision):
+            ref = "refs/heads/" + revision
+        else:
+            ref = ""
+        if revision and (not ref or ".." in ref):
+            notes.append(label + ": Revisionsausdruck nicht automatisch auflösbar: " + revision)
+            continue
+        key = (path, revision)
+        if key not in refs:
+            if len(refs) >= 6 or monotonic() >= deadline:
+                notes.append(label + ": Prüfung begrenzt; Ref nicht bestätigt.")
+                continue
+            try:
+                if path not in repos:
+                    repos[path] = lp.git_repositories.getByPath(path=path)
+                _check(cancelled)
+                repo = repos[path]
+                if not repo:
+                    refs[key] = "Repository nicht gefunden."
+                else:
+                    actual = ref or str(repo.default_branch or "")
+                    if not actual.startswith(("refs/heads/", "refs/tags/")):
+                        refs[key] = "Default-Ref nicht bestätigt."
+                    elif monotonic() >= deadline:
+                        refs[key] = "Prüfzeit begrenzt; Ref nicht bestätigt."
+                    else:
+                        value = repo.getRefByPath(path=actual)
+                        _check(cancelled)
+                        refs[key] = (actual + " vorhanden." if value is not None else
+                                     actual + " nicht gefunden; Revisionsausdruck prüfen.")
+            except Cancelled:
+                raise
+            except Exception as exc:
+                _check(cancelled)
+                status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+                refs[key] = "Ref nicht bestätigt: " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__)
+        notes.append(label + ": " + refs[key])
+    if len(body) == 1:
+        notes.append("Keine zusätzlichen Rezeptanweisungen.")
+    return tuple(notes)
+
+
 def _repo_aliases(repo):
     name = str(repo.unique_name).removeprefix("lp:")
     aliases = {"lp:" + name, "https://git.launchpad.net/" + name,

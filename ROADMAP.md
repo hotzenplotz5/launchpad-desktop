@@ -1874,3 +1874,7 @@ Tatsächlicher Fehlerlog → Kontext (Quelle, PPA, Serie, Architektur), Fehlerst
 ### 0.1.129 – Soll-Prefill und Ubuntu-Zielkorrektur (IMPLEMENTED)
 
 Eindeutige explizite Soll-Vorgaben als Assistentenvorschlag; PPA und Serien nur aus geladenen Optionen. Beobachtete Soll-Abweichung am Rezept auch bei abweichendem Ziel anklickbar. Daily-/Serieneditor aus Rezepteditor; gezielter Readback nach Änderungen. Setup-Versuch invalidiert vorhandenen Discovery-Cache. Mehrdeutige Soll-Rezepte, zusätzliche Rezept-Refs, dauerhafter Publikationsverlauf und Android-Parität bleiben offen. CI und Live-Abnahme offen.
+
+### 0.1.130 – Begrenzter Rezeptkomponentencheck (IMPLEMENTED)
+
+Gezielt beim Laden des vorhandenen Rezepteditors Format-/Versionskopf und zusätzliche Launchpad-Git-Refs für merge/nest/nest-part prüfen. Keine Ausführung, keine externen Requests, keine neue Prüfung in jedem Dashboard-Scan. Komplexe Revisionen und Netzwerkfehler bleiben offen; vollständige Versionsauswertung und tatsächliche Build-Provenienz nicht behauptet. CI/Live-Abnahme offen.

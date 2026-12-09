@@ -302,6 +302,7 @@ class RecipeDetails:
     daily: bool
     text: str
     targets: tuple[RecipeTarget, ...]
+    component_notes: tuple[str, ...] = ()
 
 
 class RecipeChanged(Exception):
@@ -332,10 +333,12 @@ def read_recipe_details(account, link, cancelled):
         targets.append(RecipeTarget(archive.name, _text(archive.self_link)))
     if cancelled.is_set():
         raise Cancelled()
+    from .package_refresh import recipe_component_notes
+    text = _text(recipe.recipe_text)
+    notes = recipe_component_notes(lp, text, cancelled)
     return RecipeDetails(_text(recipe.name), _text(recipe.self_link),
                          _text(recipe.daily_build_archive_link), bool(recipe.build_daily),
-                         _text(recipe.recipe_text),
-                         tuple(sorted(targets, key=lambda a: a.name.casefold())))
+                         text, tuple(sorted(targets, key=lambda a: a.name.casefold())), notes)
 
 
 def set_recipe_target(account, request, cancelled, session_factory=None):

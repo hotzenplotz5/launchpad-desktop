@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.130
+
+- Rezepteditor zeigt beim gezielten Laden einen begrenzten lesenden Komponentencheck: Format-/Versionskopf, merge, nest, nest-part, bekannte Launchpad-Repository-/Branch-/Tag-Refs. Wiederholte Refs werden nicht erneut gelesen.
+- Externe Quellen, komplexe Revisionsausdrücke, Ausführung, unbekannte Anweisungen und Netzwerkfehler bleiben ausdrücklich unbestätigt. Keine Build-Garantie, kein Ausführen des Rezepttexts, keine neue Dashboard-Inventarprüfung.
+- Regressionen ergänzt; CI und Live-Abnahme offen.
+
 ## 0.1.129
 
 - Paketassistent übernimmt eindeutige explizite Soll-Rezeptnamen, PPA (exakte API-Identität), Ubuntu-Serien und Branch als Vorschlag; mehrdeutige Rezepte/PPAs werden nicht vorausgewählt. Bestehende Remote-Ziele und Entwürfe haben Vorrang bei der Zielauswahl.

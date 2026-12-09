@@ -156,6 +156,9 @@ class PackageHome(QWidget):
         self.project_refresh = QPushButton(tr("Paketstände prüfen"))
         self.project_refresh.clicked.connect(self.window.refresh_selected_project)
         heading.addWidget(self.project_refresh)
+        self.project_update = QPushButton(tr("Pakete aktualisieren"))
+        self.project_update.clicked.connect(self.window.open_project_package_batch)
+        heading.addWidget(self.project_update)
         column.addLayout(heading)
         self.project_note = QLabel()
         self.project_note.setWordWrap(True)
@@ -232,6 +235,7 @@ class PackageHome(QWidget):
         self.project_refresh.setVisible(bool(project and project.repositories))
         has_sources = bool(project and any(not ref.endswith("/*") for ref in project.repositories))
         self.project_policy.setVisible(has_sources)
+        self.project_update.setVisible(has_sources)
         self.package_heading.setVisible(has_sources)
         self.project_table.setVisible(has_sources)
         if not project:
@@ -289,7 +293,9 @@ class PackageHome(QWidget):
             self.window.add_project_sources(self.project, choices)
 
     def receive_project_review(self, name, reviews, done, total):
-        self.project_reviews[name.casefold()] = reviews
+        from .package_overview import merge_project_reviews
+        key = name.casefold()
+        self.project_reviews[key] = merge_project_reviews(self.project_reviews.get(key, ()), reviews)
         self.project_note.setText(f"{done}/{total} · " + tr("GitHub-Quellen auf Launchpad-Pakete geprüft"))
         self.render_project_packages()
 
@@ -376,7 +382,7 @@ class PackageHome(QWidget):
 
     def render_project_packages(self):
         from .package_overview import (project_package_rows, project_package_groups, project_package_counts,
-                                       project_recipe_check, project_archive_label, project_correction_action)
+                                       project_recipe_check, project_archive_label, project_correction_action, project_actionable_targets)
         entries = project_package_rows(self.project.repositories if self.project else (), self.project_reviews)
         from .project_profiles import load_package_expectations
         from .package_overview import project_policy_results, archive_policy_name
@@ -389,6 +395,9 @@ class PackageHome(QWidget):
             str(sum(s == "offen" for _, s, _ in failures)) + " offen" +
             "".join("\n" + r.repository + " · " + " / ".join(v for v in (r.recipe, r.ppa, r.series) if v) +
                     ": " + d for r, _, d in failures))
+        count = len(project_actionable_targets(self.project.repositories if self.project else (), self.project_reviews))
+        self.project_update.setText(tr("Pakete aktualisieren") + f" ({count})")
+        self.project_update.setEnabled(bool(count))
         groups = project_package_groups(entries)
         recipes, ppas = project_package_counts(entries)
         if self.project and hasattr(self.window, "project_profiles"):

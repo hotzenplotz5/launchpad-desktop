@@ -253,3 +253,48 @@ class ProjectCorrectionActionTests(unittest.TestCase):
         self.assertEqual(action("unknown", "recipe", "Import-Ref offen"), "recheck")
         self.assertEqual(action("failed", "recipe", "Basis / Ziel bestätigt"), "")
         self.assertEqual(action("package_current", "recipe", "Basis / Ziel bestätigt"), "")
+
+
+class ProjectReadbackTests(unittest.TestCase):
+    def test_scoped_readback_uses_known_recipe_without_inventory(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.application import fetch_detail
+        from launchpad_desktop.package_overview import project_known_recipe_index
+        from launchpad_desktop.package_refresh import RepositoryComparison
+        hint = DetailRow(("daily",), recipe_link="recipe")
+        old = RepositoryComparison("recipe", DetailPage("Test", (), (), 0, False),
+                                   "unknown", recipe_hint=hint)
+        index = project_known_recipe_index(("alice/core",), {"alice/core": (old,)})
+        self.assertIsNone(project_known_recipe_index(("alice/other",), {"alice/core": (old,)}))
+        events = []
+        with patch("launchpad_desktop.repository_links.project_recipe_inventory") as inventory, \
+             patch("launchpad_desktop.package_refresh.compare_team_recipe", return_value=old) as compare:
+            fetch_detail("home_project", "alice", ("p", ("alice/core",), index), 0, "", "",
+                         Event(), lambda kind, data: events.append((kind, data)))
+        inventory.assert_not_called()
+        compare.assert_called_once()
+        results = [data for kind, data in events if kind == "home_project_review"]
+        self.assertEqual(len(results[0][2]), 1)
+        self.assertFalse(results[0][2][0].discovery_complete)
+
+    def test_incomplete_inventory_preserves_old_target_as_nonactionable(self):
+        from launchpad_desktop.package_overview import (merge_project_reviews,
+            project_package_rows, project_actionable_targets)
+        from launchpad_desktop.package_refresh import RepositoryComparison, RefreshTarget, RefreshRow
+        hint = DetailRow(("daily",), recipe_link="recipe")
+        target = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                               "head", "head", "archive", "noble", "build_available",
+                               published_version="1.0", recipe_check="base_target_confirmed")
+        old = RepositoryComparison("recipe", DetailPage("Test", (), (RefreshRow((), reviewed=target),),
+              0, False), "available", recipe_hint=hint, discovery_complete=True)
+        unknown = RepositoryComparison("alice/core", DetailPage("Test", (), (), 0, False, "Timeout"), "unknown")
+        refs = ("alice/core",)
+        self.assertEqual(project_actionable_targets(refs, {"alice/core": (old,)}), (target,))
+        merged = merge_project_reviews((old,), (unknown,))
+        rows = project_package_rows(refs, {"alice/core": merged})
+        retained = next(r for r in rows if r[7] == "recipe")
+        self.assertEqual(retained[4], "unknown")
+        self.assertEqual(retained[5].published_version, "1.0")
+        self.assertEqual(retained[5].recipe_check, "stale")
+        self.assertEqual(project_actionable_targets(refs, {"alice/core": merged}), ())

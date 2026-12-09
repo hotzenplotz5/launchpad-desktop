@@ -1104,3 +1104,6 @@ The existing project_profiles store remains the single owner of explicit project
 
 
 0.1.126: project_correction_action is a pure projection of existing dashboard evidence. PackageHome delegates to the existing assistant, recipe editor and home_project worker. Dashboard assistant entry takes the exact selected repository rather than hidden detail-table state. Post-action readback is scoped to the current project identity and affected GitHub source; the existing account inventory reader remains in use. No new provider or mutation owner.
+
+
+0.1.127: home_project optionally receives an in-memory index of previously observed recipe identities for a scoped readback only, with discovery completeness false. merge_project_reviews preserves previous targets on incomplete reads as stale, nonactionable observations. Project batch selection delegates to the existing refresh_package_batch owner and readback reuses the same project worker. No new persistence, API or remote mutation path.

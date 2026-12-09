@@ -201,7 +201,7 @@ def home_recipe_observation(group, review):
     return dict(group, entries=entries, counts=dict(overview_counts(entries), partial=group["more"]))
 
 
-def project_repository_reviews(account, github, cancelled, cache=None, *, discovery=None, progress=None):
+def project_repository_reviews(account, github, cancelled, cache=None, *, discovery=None, progress=None, known_only=False):
     """Reuse exact verified recipe mappings, checking each observed recipe independently."""
     from .application import error_summary
     from dataclasses import replace
@@ -254,13 +254,62 @@ def project_repository_reviews(account, github, cancelled, cache=None, *, discov
             except Exception as exc:
                 from .package_refresh import package_read_error
                 reviews.append(unknown("Paketprüfung: " + package_read_error(exc), hints[key]))
-        if not complete or len(keys) > PAGE_SIZE:
+        if (not complete and not known_only) or len(keys) > PAGE_SIZE:
             reviews.append(unknown(note + " · Weitere Rezeptziele nicht vollständig geprüft."))
         return tuple(replace(review, discovery_complete=complete and len(keys) <= PAGE_SIZE) for review in reviews)
     except Cancelled:
         raise
     except Exception as exc:
         return (unknown(error_summary(exc)),)
+
+
+def project_known_recipe_index(refs, observations):
+    """Reuse exact observed recipe identities only for a scoped readback."""
+    index = {}
+    for github in refs:
+        hints = {r.recipe_hint.recipe_link: r.recipe_hint
+                 for r in observations.get(github.casefold(), ())
+                 if r.recipe_hint and r.recipe_hint.recipe_link}
+        if not hints:
+            return None
+        index[github.casefold()] = tuple(hints.values())
+    return index
+
+
+def merge_project_reviews(previous, fresh):
+    """Keep earlier recipe targets on incomplete reads, never as actionable."""
+    from dataclasses import replace
+    from .package_refresh import RefreshRow
+    def key(review):
+        return review.recipe_hint.recipe_link if review.recipe_hint else ""
+    def stale(review, reason):
+        rows = tuple(replace(row, reviewed=replace(row.reviewed, state="unknown",
+                     recipe_check="stale", build_history="", evidence="Letzter Stand (veraltet): "
+                     + row.reviewed.evidence + "\n" + reason))
+                     if isinstance(row, RefreshRow) and row.reviewed else row
+                     for row in review.page.rows)
+        return replace(review, state="unknown", discovery_complete=False,
+                       page=replace(review.page, rows=rows, summary=reason))
+    old = {key(r): r for r in previous if key(r)}
+    result = []
+    for review in fresh:
+        prior = old.pop(key(review), None)
+        if prior and review.state == "unknown" and not any(
+                isinstance(row, RefreshRow) and row.reviewed for row in review.page.rows):
+            result.append(stale(prior, review.page.summary))
+        else:
+            result.append(review)
+    if not fresh or not all(r.discovery_complete for r in fresh):
+        reason = "Rezeptbestand nicht erneut vollständig bestätigt."
+        for review in old.values():
+            result.append(stale(review, reason))
+    return tuple(result)
+
+
+def project_actionable_targets(repositories, observations):
+    from .package_refresh import ACTIONABLE
+    return tuple(dict.fromkeys(row[5] for row in project_package_rows(repositories, observations)
+                               if row[5] and row[5].state in ACTIONABLE))
 
 
 def project_package_rows(repositories, observations):
@@ -322,6 +371,7 @@ def project_recipe_check(row):
             "github_ref_unverified": "GitHub-Ref offen",
             "launchpad_ref_unverified": "Import-Ref offen",
             "target_unverified": "Zielprüfung offen",
+            "stale": "Letzter Stand · veraltet",
         }.get(target.recipe_check, "Nicht bestätigt")
     return "Nicht bestätigt" if row[7] else "—"
 

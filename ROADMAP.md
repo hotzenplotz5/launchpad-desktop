@@ -1860,3 +1860,8 @@ Maintainer-Ziel: Alle ausgewählten Projektquellen und deren Paketierungsziele k
 ### 0.1.126 – Direkte Korrektureinstiege (IMPLEMENTED)
 
 Bestätigte Zuordnungslücke → bestehender Paketassistent mit exakter Dashboard-Quelle; Teilprüfung → erneute Prüfung; beobachteter Rezeptfehler/Soll-Abweichung → bestehender Rezepteditor. Build-Log-Einstieg bleibt erhalten. Nach Schreibversuch gezielter erneuter Vergleich der betroffenen GitHub-Quelle; Kontoinventar wird weiterhin einmal gelesen. Keine neuen Remote-Schreibpfade. Regression für Aktionsauswahl ergänzt; CI/Windows-Runtime/Live-Abnahme offen. Weitere Rezeptbestandteile, gezieltere Inventarvermeidung, Sammelaktualisierung und Android-Parität offen.
+
+
+### 0.1.127 – Projekt-Sammelaktualisierung und gezielter Readback (IMPLEMENTED)
+
+Sammelaktion aus vorhandenen bestätigten Zielständen mit bestehender Mehrfachauswahl/Batch-Owner; nach Einzel- oder Sammelschreibversuch bekannte Rezeptidentitäten gezielt erneut lesen, bei Neueinrichtung weiter Kontoinventar verwenden. Teilinventar bewahrt vorherige Rezeptziele explizit veraltet ohne alte Schreibfreigabe. Regressionen für Known-Index und Veraltet-Merge ergänzt. Windows/Linux/Android CI und Live-Abnahme offen. 0.1.124 Android ARM64 Job 148197166303: Maven Central HTTP 429 bei Gradle-Abhängigkeiten; x86-64/Host erfolgreich. Keine neue CI-Sperre und keine ungeprüfte Mirror-Umstellung.

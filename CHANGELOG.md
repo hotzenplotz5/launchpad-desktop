@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.127
+
+- Projekt-Dashboard: vorhandene Sammelaktualisierung direkt erreichbar, bestätigte aktualisierbare Ziele auswählen (bis zu 50 pro Auftrag, vorhandenes Limit), Einzelresultate und anschließende Prüfung nur betroffener Quellen.
+- Gezielter Readback bereits beobachteter Rezeptziele ohne erneuten Kontoinventarscan; keine Aussage über neue/unbekannte Zuordnungen. Nach Einrichtung eines Pakets bleibt die vollständige Zuordnungssuche nötig.
+- Bei unvollständiger Inventar- oder Rezeptabfrage bleiben vorher beobachtete Ziele als veraltet sichtbar, ohne alte Aktualisierungsfreigabe. Regressionen ergänzt; CI/Live-Gerät offen.
+
 ## 0.1.126
 
 - Dashboard: bestätigte Zuordnungslücken öffnen den vorhandenen Paketassistenten direkt mit der ausgewählten GitHub-Identität, ohne vorherige Repository-Ansicht. Unvollständige Prüfungen bieten erneute Prüfung statt Einrichtung; bewusst paketfreie Quellen bleiben unverändert.

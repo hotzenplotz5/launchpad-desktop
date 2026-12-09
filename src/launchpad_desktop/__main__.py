@@ -874,7 +874,7 @@ class MainWindow(QMainWindow):
         if not refs:
             return
         request = (project.id, refs)
-        if self.job is not None and self.job.mode == "home_project" and self.job.ppa == request and not self.job.cancelled.is_set():
+        if self.job is not None and self.job.mode == "home_project" and (self.job.ppa == request or (cancel_if_running and self.job.ppa[0] == project.id)) and not self.job.cancelled.is_set():
             if cancel_if_running:
                 self.job.cancelled.set()
             return
@@ -884,13 +884,40 @@ class MainWindow(QMainWindow):
         self.enqueue_detail("home_project", request)
 
     def refresh_project_repository(self, github):
+        self.refresh_project_sources((github,))
+
+    def refresh_project_sources(self, githubs, *, known=False):
         project = self.project_profiles.selected
         if (self.view_mode != "home" or not self.active_account or not project
-                or github not in project.repositories or self.write_in_progress()):
+                or self.write_in_progress()):
+            return
+        refs = tuple(r for r in project.repositories if r in githubs and not r.endswith("/*"))
+        if not refs:
             return
         self.home_pending = False
-        self.home_panel.project_note.setText(tr("Paketstand wird erneut geprüft …") + " · " + github)
-        self.enqueue_detail("home_project", (project.id, (github,)))
+        self.home_panel.project_note.setText(tr("Paketstand wird erneut geprüft …") + " · " + ", ".join(refs))
+        self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
+        request = (project.id, refs)
+        if known:
+            from .package_overview import project_known_recipe_index
+            index = project_known_recipe_index(refs, self.home_panel.project_reviews)
+            if index is not None:
+                request += (index,)
+        self.enqueue_detail("home_project", request)
+
+    def open_project_package_batch(self):
+        if self.view_mode != "home" or self.write_in_progress():
+            return
+        if not self.authenticated:
+            self.status.setText(tr("Bitte zuerst bei Launchpad anmelden."))
+            return
+        project = self.project_profiles.selected
+        if not project:
+            return
+        from .package_overview import project_actionable_targets
+        targets = project_actionable_targets(project.repositories, self.home_panel.project_reviews)
+        if targets:
+            self.show_package_batch_dialog(self.active_account, targets, select_all=True)
 
     def open_project_correction(self, github, recipe_link, action):
         project = self.project_profiles.selected
@@ -2494,7 +2521,7 @@ class MainWindow(QMainWindow):
                 if self.job is None and self.pending is None:
                     self.refresh_project_repository(github)
                 else:
-                    self.project_correction_readback = (dashboard_identity, github)
+                    self.project_correction_readback = (dashboard_identity, (github,), False)
             if package_setup and not dashboard:
                 self.repo_inline_reviews.pop(github, None)
                 if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
@@ -2743,6 +2770,9 @@ class MainWindow(QMainWindow):
         if not targets:
             self.status.setText("Zuerst Paketstände prüfen.")
             return
+        self.show_package_batch_dialog(owner, targets)
+
+    def show_package_batch_dialog(self, owner, targets, *, select_all=False):
         dialog = QDialog(self)
         dialog.setWindowTitle("Pakete gesammelt aktualisieren")
         layout = QVBoxLayout(dialog)
@@ -2751,12 +2781,12 @@ class MainWindow(QMainWindow):
         for target in targets:
             item = QListWidgetItem(target.target + "\nGitHub: " + target.github + " · " + target.branch)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Unchecked)
+            item.setCheckState(Qt.CheckState.Checked if select_all and len(targets) <= PAGE_SIZE else Qt.CheckState.Unchecked)
             choices.addItem(item)
         layout.addWidget(choices)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         send = buttons.addButton("Ausgewählte aktualisieren", QDialogButtonBox.ButtonRole.AcceptRole)
-        send.setEnabled(False)
+        send.setEnabled(select_all and 0 < len(targets) <= PAGE_SIZE)
         choices.itemChanged.connect(lambda _: send.setEnabled(0 < sum(
             choices.item(i).checkState() == Qt.CheckState.Checked for i in range(choices.count())) <= PAGE_SIZE))
         buttons.accepted.connect(dialog.accept)
@@ -3855,7 +3885,7 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
-            if self.view_mode == "home" and self.job is not None and self.job.mode in ("home_project", "package_refresh_write"):
+            if self.view_mode == "home" and self.job is not None and self.job.mode in ("home_project", "package_refresh_write", "package_refresh_batch_write"):
                 self.home_panel.project_note.setText(str(data))
                 self.status.setText(str(data))
                 return
@@ -3941,6 +3971,16 @@ class MainWindow(QMainWindow):
                 self.update_page_buttons()
             else:
                 self.status.setText(data.page.summary)
+            return
+        if kind == "package_refresh_batch_written" and self.view_mode == "home":
+            message = f"{len(data)} Einzelaufträge bearbeitet · Status erneut prüfen."
+            self.home_panel.project_note.setText(message)
+            self.status.setText(message)
+            dialog = QMessageBox(self)
+            dialog.setWindowTitle("Sammelaktualisierung")
+            dialog.setText(message)
+            dialog.setDetailedText("\n\n".join(target.target + "\n" + result for target, result in data))
+            dialog.exec()
             return
         if kind == "package_refresh_batch_written":
             team = self.detail_query and self.detail_query[0] == "team_recipes"
@@ -4134,18 +4174,20 @@ class MainWindow(QMainWindow):
     def on_finished(self, generation):
         if self.job is not None and self.view_mode == "home" and not self.job.cancelled.is_set():
             mode = self.job.mode
-            github = ""
+            githubs = ()
             if mode == "package_refresh_write" and isinstance(self.job.ppa, tuple):
-                github = self.job.ppa[1].github
+                githubs = (self.job.ppa[1].github,)
+            elif mode == "package_refresh_batch_write":
+                githubs = tuple(dict.fromkeys(t.github for t in self.job.ppa[1]))
             elif mode in ("recipe_save", "recipe_text"):
                 link = self.job.ppa[0]
                 from .package_overview import project_package_rows
                 project = self.project_profiles.selected
                 if project:
-                    github = next((row[0] for row in project_package_rows(
-                        project.repositories, self.home_panel.project_reviews) if row[7] == link), "")
-            if github:
-                self.project_correction_readback = (self.home_panel.project_identity, github)
+                    githubs = tuple(dict.fromkeys(row[0] for row in project_package_rows(
+                        project.repositories, self.home_panel.project_reviews) if row[7] == link))
+            if githubs:
+                self.project_correction_readback = (self.home_panel.project_identity, githubs, True)
         assistant = (self.project_assistant_dialog if self.job is not None
                      and self.job.mode.startswith("project_assistant_") else None)
         if self.job is not None and self.job.mode == "updates_download":
@@ -4185,10 +4227,10 @@ class MainWindow(QMainWindow):
             self.update_page_buttons()
             if self.job is None and self.pending is None:
                 if getattr(self, "project_correction_readback", None) is not None:
-                    identity, github = self.project_correction_readback
+                    identity, githubs, known = self.project_correction_readback
                     self.project_correction_readback = None
                     if self.view_mode == "home" and self.home_panel.project_identity == identity:
-                        self.refresh_project_repository(github)
+                        self.refresh_project_sources(githubs, known=known)
                 if self.job is None and self.home_pending and self.view_mode == "home":
                     self.load_home_preview()
                 elif self.job is None and self.home_check_pending:

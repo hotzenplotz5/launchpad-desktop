@@ -100,3 +100,17 @@ class ProjectRepositoryReadTests(TestCase):
             page = repository_inventory("alice", Event(), authenticated=True)
         self.assertEqual([r.github_name for r in page.rows], ["alice/one", "alice/two"])
         self.assertFalse(page.has_next)
+
+    def test_confirmed_mapping_requires_reviewed_target(self):
+        from types import SimpleNamespace
+        from launchpad_desktop.repository_preferences import remember_review_association, read_association
+        settings = Settings()
+        link = "https://api.launchpad.net/devel/~alice/+git/core"
+        identity = ("alice", "alice", "alice/core")
+        review = SimpleNamespace(page=SimpleNamespace(repository_link=link, rows=()))
+        self.assertFalse(remember_review_association(settings, identity, review))
+        target = SimpleNamespace(repository=link, github="alice/core", import_link="verified")
+        review.page.rows = (SimpleNamespace(reviewed=target),)
+        self.assertTrue(remember_review_association(settings, identity, review))
+        self.assertEqual(read_association(settings, identity), link)
+        self.assertEqual(read_association(settings, ("bob", "alice", "alice/core")), "")

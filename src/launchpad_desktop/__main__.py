@@ -1506,6 +1506,8 @@ class MainWindow(QMainWindow):
         mode, target, source_name, build_state = self.detail_query
         self.request_detail(mode, target, max(0, self.detail_offset + direction * PAGE_SIZE),
                             source_name, build_state)
+        if source_name.startswith("project:"):
+            self.home_check_pending = True
 
     @Slot()
     def open_builds(self):
@@ -2416,6 +2418,21 @@ class MainWindow(QMainWindow):
         for index, row in enumerate(rows):
             self.render_inline_package_button(index, row)
         self.update_page_buttons()
+        self.update_project_package_summary()
+
+    def update_project_package_summary(self):
+        if not self.detail_query or not self.detail_query[2].startswith("project:"):
+            return
+        from .package_refresh import package_status_stale
+        counts = dict(package_current=0, available=0, failed=0, building=0, unknown=0, unmapped=0)
+        for row in self.detail_rows:
+            key = self.package_row_key(row)
+            review = self.repo_inline_reviews.get(key)
+            cached = self.repo_cached_statuses.get(key)
+            state = review.state if review else cached[0] if cached and not cached[2] and not package_status_stale(cached[0], cached[1]) else "unknown"
+            counts[state if state in counts else "unknown"] += 1
+        name = json.loads(self.detail_query[2].removeprefix("project:"))[0]
+        self.page_heading.setText(f"{name} · {len(self.detail_rows)} Repositories | ✓ {counts['package_current']} aktuell · ↑ {counts['available']} Updates · ✗ {counts['failed']} Fehler · {counts['building']} Builds · {counts['unknown']} unbestätigt · {counts['unmapped']} ohne Zuordnung")
 
     def filter_git_page(self, *_):
         if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"):
@@ -2613,6 +2630,9 @@ class MainWindow(QMainWindow):
         if review is None and cached:
             state, checked, stale = cached
             button.setText(tr("Zuletzt") + ": " + tr(COMPARISON_LABELS[state][1]))
+            if state == "package_current" and not stale:
+                button.setText("✓ " + tr("Aktuell") + " · " + tr("Zuletzt"))
+                button.setStyleSheet("QPushButton { background-color: #218648; color: white; }")
             button.setToolTip("Letzte Prüfung (UTC): " + checked + "\nGespeicherter Stand; Klick prüft erneut.")
         if review is not None:
             button.setText(tr(COMPARISON_LABELS[review.state][1]))
@@ -2621,8 +2641,14 @@ class MainWindow(QMainWindow):
                 button.setText(tr("Aktualisieren"))
                 button.setStyleSheet("QPushButton { background-color: #218648; color: white; }"
                                      "QPushButton:disabled { background-color: #777; }")
-            elif review.state in ("package_current", "import_current"):
+            elif review.state == "package_current":
+                button.setText("✓ " + tr("Aktuell"))
+                button.setStyleSheet("QPushButton { background-color: #218648; color: white; }")
+            elif review.state == "import_current":
                 button.setStyleSheet("QPushButton { background-color: #666; color: white; }")
+            elif review.state == "failed":
+                button.setText("✗ " + tr("Build fehlgeschlagen"))
+                button.setStyleSheet("QPushButton { background-color: #a82f36; color: white; }")
             elif self.detail_query[0] != "team_recipes" and (review.state == "unmapped" or (review.state == "unknown" and not review.page.rows and review.page.repository_link)):
                 button.setText(tr("Paket einrichten"))
                 button.setStyleSheet("QPushButton { background-color: #2163b5; color: white; }")
@@ -3661,6 +3687,7 @@ class MainWindow(QMainWindow):
                 for index, row in enumerate(self.detail_rows):
                     if self.package_row_key(row) == data.github:
                         self.render_inline_package_button(index, row)
+                self.update_project_package_summary()
             if self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch"):
                 self.job.completed_names = getattr(self.job, "completed_names", set()) | {data.github}
                 self.status.setText(f"{len(self.job.completed_names)}/{len(self.job.ppa)} · {data.github} · {data.page.summary}")

@@ -146,7 +146,7 @@ class ProjectProfilesPanel(QWidget):
     def edit_profile(self, existing):
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Projekt bearbeiten") if existing else tr("Projekt hinzufügen"))
-        dialog.resize(600, 450)
+        dialog.resize(700, 600)
         form = QFormLayout(dialog)
         name = QLineEdit(existing.name if existing else "")
         repositories = QPlainTextEdit("\n".join(existing.repositories) if existing else "")

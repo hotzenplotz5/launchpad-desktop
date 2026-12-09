@@ -394,6 +394,10 @@ ApplicationWindow {
         return choices
     }
     function chooseRepositoryScope(scope) {
+        if (scope !== remote.repositoryScope && scope.startsWith("project:")) {
+            if (workspace.selectProject(scope.slice(8))) root.openProjectPackages(scope.slice(8))
+            return
+        }
         if (scope !== remote.repositoryScope && remote.openRepositoryScope(scope)) {
             remoteSearch = ""; packageFilter = "all"; checkAfterOpen = 0
             Qt.callLater(resetScroll)
@@ -1832,7 +1836,7 @@ ApplicationWindow {
                         }
                         Secondary {
                             visible: remote.repositoryScope.startsWith("project:") && (remote.hasNext || remote.offset > 0)
-                            text: root.tr("Project results are filtered per page. Check further pages for more matches.", "Projektfilter je Seite. Weitere Treffer können auf weiteren Seiten liegen.")
+                            text: root.tr("Additional project pages may contain more repositories.", "Weitere Projektseiten können zusätzliche Repositories enthalten.")
                         }
                     }
                     Secondary {
@@ -1875,6 +1879,23 @@ ApplicationWindow {
                         visible: remote.dashboardMetrics.length > 0
                         text: (remote.multiDashboard ? root.tr("Selected PPA group only · ", "Nur diese PPA-Gruppe · ") :
                                root.tr("Launchpad binary build counters · ", "Launchpad-Binär-Buildzähler · ")) + remote.dashboardObservedAt
+                    }
+                    GridLayout {
+                        visible: remote.repositoryScope.startsWith("project:")
+                        Layout.fillWidth: true
+                        columns: 2
+                        Repeater {
+                            model: [{key: "package_current", label: root.tr("Current", "Aktuell")},
+                                    {key: "available", label: root.tr("Updates", "Updates")},
+                                    {key: "failed", label: root.tr("Build errors", "Buildfehler")},
+                                    {key: "unknown", label: root.tr("Unverified", "Unbestätigt")}]
+                            delegate: Metric {
+                                required property var modelData
+                                value: String(root.pageStatusCount(modelData.key))
+                                caption: modelData.label + ((remote.hasNext || remote.offset > 0) ? root.tr(" · page", " · Seite") : "")
+                                valueColor: root.statusColor(modelData.key)
+                            }
+                        }
                     }
                     RowLayout {
                         visible: remote.repositoryScope.startsWith("project:")
@@ -2457,12 +2478,12 @@ ApplicationWindow {
                     ActionButton {
                         text: root.tr("Previous", "Zurückblättern")
                         enabled: remote.offset > 0 && !remote.busy
-                        onClicked: { remote.turnPage(-1); Qt.callLater(root.resetScroll) }
+                        onClicked: { if (remote.repositoryScope.startsWith("project:")) root.checkAfterOpen = 2; remote.turnPage(-1); Qt.callLater(root.resetScroll) }
                     }
                     ActionButton {
                         text: root.tr("Next", "Weiterblättern")
                         enabled: remote.hasNext && !remote.busy
-                        onClicked: { remote.turnPage(1); Qt.callLater(root.resetScroll) }
+                        onClicked: { if (remote.repositoryScope.startsWith("project:")) root.checkAfterOpen = 2; remote.turnPage(1); Qt.callLater(root.resetScroll) }
                     }
                 }
             }

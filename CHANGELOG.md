@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.111
+
+- Projektseiten: Statuszähler aus den tatsächlich geladenen Repository-Ergebnissen, erneute automatische Prüfung beim Blättern, synchronisierte Projektwahl. Desktop zeigt bestätigte aktuelle Pakete grün und Buildfehler rot; Importgleichheit bleibt separat.
+- APK-Packliste enthält repository_preferences; Modul wird beim mobilen Start importiert.
+- Keine Behauptung realer Paketstände oder bestandener Geräteabnahme.
+
 ## 0.1.110
 
 - Projektwahl auf Android vor den kontoweiten Übersichten. Projektpaketliste bietet direkten Einstieg in Bearbeiten und Projektressourcen.

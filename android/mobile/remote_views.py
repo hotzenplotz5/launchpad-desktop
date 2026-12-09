@@ -31,6 +31,7 @@ from launchpad_desktop.launchpad import WriteUnconfirmed
 from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
+from launchpad_desktop.repository_preferences import read_association, remember_review_association
 # Import at startup so an omitted APK module cannot silently blank the dashboard.
 from launchpad_desktop.package_overview import overview_entries, overview_page_counts, merge_recipe_preview, read_recipe_inventory
 from launchpad_desktop.project_overview import project_overview
@@ -1317,12 +1318,12 @@ class RemoteViews(QObject):
         request = self._request
         if (not self.workspace.autoPackageCheck or revision != self._revision
                 or self.busy or self.commandBusy or not self._is_package_list()
-                or request is None or not request.lp_account or request.offset != 0
+                or request is None or not request.lp_account or (request.offset != 0 and not request.repository_scope.startswith("project:"))
                 or request.repository_scope in ("organization", "team_public")
                 or not isinstance(self._page, DetailPage)):
             return False
         scope = (request.lp_account, request.kind, request.value,
-                 request.package_owner, request.repository_scope)
+                 request.package_owner, request.repository_scope, request.offset, request.repository_refs)
         now = monotonic()
         # A failed/cancelled batch must not trigger another on every navigation.
         self._initial_package_checks = {key: when for key, when in self._initial_package_checks.items()
@@ -1344,7 +1345,6 @@ class RemoteViews(QObject):
         return False
 
     def _saved_repository_association(self, row):
-        from launchpad_desktop.repository_preferences import read_association
         request = self._request
         if not request or not request.lp_account or not request.github_account or not row.github_clone_url:
             return ""
@@ -2060,7 +2060,6 @@ class RemoteViews(QObject):
         self._package_reviews[key] = review
         if self._is_repository_list() and self._request.github_account and isinstance(self._page, DetailPage) and any(
                 row.github_name == key and row.github_clone_url for row in self._page.rows):
-            from launchpad_desktop.repository_preferences import remember_review_association
             remember_review_association(self.workspace.settings, (self._request.lp_account, self._request.github_account, key), review)
         if review.checked_at and isinstance(self._page, DetailPage):
             statuses = tuple(s for s in self._page.package_statuses if s[0] != key)

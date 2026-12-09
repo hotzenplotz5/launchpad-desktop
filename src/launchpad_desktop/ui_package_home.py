@@ -324,7 +324,12 @@ class PackageHome(QWidget):
         left.addWidget(self.setup_sources)
         left.addWidget(self.setup_branch)
         right = QVBoxLayout()
-        right.addWidget(QLabel("Launchpad · " + tr("Ziel-PPA")))
+        target_heading = QHBoxLayout()
+        target_heading.addWidget(QLabel("Launchpad · " + tr("Ziel-PPA")), 1)
+        load_targets = QPushButton(tr("PPAs laden"))
+        load_targets.clicked.connect(lambda: self.window.load_setup_targets())
+        target_heading.addWidget(load_targets)
+        right.addLayout(target_heading)
         self.setup_targets = SetupTargetList(self.setup_sources, self.submit_setup)
         self.setup_targets.setMaximumHeight(105)
         right.addWidget(self.setup_targets)
@@ -488,13 +493,15 @@ class PackageHome(QWidget):
         account = getattr(self.window, "active_account", None)
         if account:
             names = set()
+            observed = set()
             if self.setup_archive_account == account:
-                names.update(a.name for a in self.setup_archives)
+                observed.update(a.name for a in self.setup_archives)
+                names.update(observed)
             if self.project:
                 names.update(value.split("/", 1)[1] for value in self.project.ppas
                              if value.split("/", 1)[0].casefold() == account.casefold())
             for name in sorted(names):
-                item = QListWidgetItem("~" + account + "/" + name)
+                item = QListWidgetItem("~" + account + "/" + name + ("" if name in observed else " · " + tr("Profilziel")) )
                 item.setData(Qt.ItemDataRole.UserRole,
                              "https://api.launchpad.net/devel/~" + account + "/+archive/ubuntu/" + name)
                 self.setup_targets.addItem(item)

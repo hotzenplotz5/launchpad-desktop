@@ -251,3 +251,47 @@ class Cache:
         before = self.load_package_setup(account, job_id)
         if before is not None:
             self.update_package_setup(account, job_id, before, dict(before, cancelled=True))
+
+
+    @staticmethod
+    def _setup_step_identity(plan, step):
+        primary = plan["project"]
+        if step == "project":
+            return ("project", primary["project"].casefold())
+        if step in ("import", "packaging_import"):
+            source = plan.get("packaging_project") if step == "packaging_import" else primary
+            return ("import", source["project"].casefold(), source["import_name"].casefold()) if source else None
+        if step == "recipe":
+            return ("recipe", primary["recipe_name"].casefold())
+        if step.startswith("build:"):
+            return ("build", primary["recipe_name"].casefold(), plan["recipe"]["target"], step[6:])
+        return None
+
+    def claim_package_setup_step(self, account, job_id, before, step):
+        """Atomically reserve a remote write across all jobs of this account."""
+        identity = self._setup_step_identity(before["plan"], step)
+        if identity is None or step in before["steps"]:
+            return None
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            rows = conn.execute("SELECT job_id, payload FROM package_setup_v1 "
+                                "WHERE account = ? AND api_version = ?",
+                                (account.casefold(), API_VERSION)).fetchall()
+            current = next((payload for key, payload in rows if key == job_id), None)
+            if current != self._setup_json(before):
+                raise ValueError("Paketierungsauftrag wurde zwischenzeitlich geändert; erneut lesen.")
+            for key, payload in rows:
+                if key == job_id:
+                    continue
+                other = json.loads(payload)
+                for other_step, receipt in other["steps"].items():
+                    unresolved = receipt["state"] == "unconfirmed" or (
+                        identity[0] == "build" and receipt["state"] == "accepted")
+                    if unresolved and self._setup_step_identity(other["plan"], other_step) == identity:
+                        # Even a cancelled job can have an accepted/uncertain POST.
+                        # Remote observation, not a second plan, resolves this.
+                        return None
+            desired = dict(before, steps=dict(before["steps"], **{step: {"state": "unconfirmed", "link": ""}}))
+            conn.execute("UPDATE package_setup_v1 SET payload = ? WHERE account = ? AND api_version = ? AND job_id = ?",
+                         (self._setup_json(desired), account.casefold(), API_VERSION, job_id))
+            return desired

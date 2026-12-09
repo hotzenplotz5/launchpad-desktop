@@ -199,7 +199,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                                             start_package_setup, run_package_setup, poll_package_setups,
                                             package_setup_jobs, PackageSetupProgress)
             action = mode.removeprefix("project_assistant_setup_")
-            if action == "options":
+            if action == "targets":
+                data = list_public_archives(account, cancelled)
+            elif action == "options":
                 data = package_setup_choices(account, target, cancelled)
             elif action == "review":
                 data = review_package_setup(account, *target[:9], cancelled,

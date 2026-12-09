@@ -3733,7 +3733,7 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def poll_setup_jobs(self, force=False):
-        if (self.closing or not self.active_account or self.job is not None
+        if (self.closing or not self.active_account or self.cache is None or self.job is not None
                 or self.pending is not None or self.pending_account is not None):
             return
         dialog = self.project_assistant_dialog
@@ -3746,6 +3746,10 @@ class MainWindow(QMainWindow):
         # The existing serialized worker is the only execution owner.
         self.enqueue_detail("project_assistant_setup_tick",
                             (bool(self.authenticated), self.home_panel.setup_interval.currentData()))
+
+    def load_setup_targets(self):
+        if self.active_account and not self.write_in_progress():
+            self.enqueue_detail("project_assistant_setup_targets", None)
 
     def setup_job_action(self, action, job_id):
         if not self.active_account or self.write_in_progress():
@@ -4030,7 +4034,10 @@ class MainWindow(QMainWindow):
             dialog = self.project_assistant_dialog
             if self.job.account != self.active_account:
                 return
-            if kind == "package_setup_options" and dialog is not None:
+            if kind == "package_setup_targets":
+                self.home_panel.set_setup_archives(self.active_account, data)
+                self.status.setText(tr("Ziel-PPAs geladen."))
+            elif kind == "package_setup_options" and dialog is not None:
                 dialog.show_choices(data)
             elif kind == "package_setup_review" and dialog is not None:
                 dialog.show_review(data)
@@ -4060,7 +4067,7 @@ class MainWindow(QMainWindow):
                     self.status.setText(tr("Paketierungsaufträge aktualisiert."))
             elif kind == "source_error":
                 self.status.setText(str(data))
-                if dialog is not None:
+                if dialog is not None and hasattr(dialog, "show_error"):
                     dialog.show_error(str(data))
             return
         if self.job is not None and self.job.mode.startswith("project_assistant_"):

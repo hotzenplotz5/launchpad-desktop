@@ -359,3 +359,28 @@ class ProjectAssistantTests(TestCase):
             legacy["source"].pop(key)
         self.assertEqual(setup.job_id, sha256(json.dumps(legacy, sort_keys=True).encode()).hexdigest())
         self.assertEqual(PackageSetupPlan.from_payload(legacy), setup)
+
+
+    def test_setup_claim_prevents_duplicate_uncertain_write_across_plans(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from dataclasses import asdict, replace
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.project_assistant import PackagingSource, PackageSetupPlan
+        source = PackagingSource("owner/repo", "main", "a"*40, "repo", "1.0", ())
+        recipe = CreateRecipe("package", recipe_template("lp", self.plan, "main"), BASE+"ppa",
+                              RecipeSettings("", False, (BASE+"ubuntu/noble",)))
+        setup = PackageSetupPlan("lp", self.plan, source, ("Title","Summary",""),
+                                 "", "", "", recipe, "ppa", ((BASE+"ubuntu/noble","noble"),), True)
+        second = replace(setup, source=replace(source, head="b"*40))
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory)/"cache.sqlite")
+            for plan in (setup, second):
+                cache.create_package_setup("lp", plan.job_id, asdict(plan))
+            original = cache.load_package_setup("lp", setup.job_id)
+            claimed = cache.claim_package_setup_step("lp", setup.job_id, original, "build:noble")
+            self.assertIsNotNone(claimed)
+            cache.cancel_package_setup("lp", setup.job_id)
+            other = cache.load_package_setup("lp", second.job_id)
+            self.assertIsNone(cache.claim_package_setup_step("lp", second.job_id, other, "build:noble"))
+            self.assertIsNotNone(cache.claim_package_setup_step("lp", second.job_id, other, "recipe"))

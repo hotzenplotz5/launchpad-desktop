@@ -665,12 +665,16 @@ class CommandJob(QThread):
         super().__init__(parent)
         self.request, self.row, self.command, self.actor = request, row, command, actor
         self.ref, self.inputs, self.cache = ref, inputs, cache
+        self.cancelled = Event()
 
     def run(self):
         try:
             result = execute_command(self.request, self.row, self.command, self.actor,
-                                     self.ref, self.inputs, Event(), self.cache)
-            self.completed.emit(self, result, True)
+                                     self.ref, self.inputs, self.cancelled, self.cache)
+            if not self.cancelled.is_set():
+                self.completed.emit(self, result, True)
+        except Cancelled:
+            pass
         except WriteUnconfirmed:
             self.completed.emit(self, "WriteUnconfirmed — refresh / Aktualisieren; do not resend automatically.", False)
         except Exception as exc:
@@ -768,7 +772,7 @@ class RemoteViews(QObject):
 
     @Slot(object, object, str)
     def _setup_poll_received(self, job, jobs, error):
-        if job is not self._command or job.request.lp_account != self.workspace.account:
+        if job is not self._command or job.cancelled.is_set() or job.request.lp_account != self.workspace.account:
             return
         if error:
             self._command_message = error
@@ -1812,6 +1816,8 @@ class RemoteViews(QObject):
                 return False
         row = self._command_row(index, action)
         if action == "assistant_setup_review":
+            if self._request.lp_account != self.workspace.account:
+                return False
             try:
                 plan, payload = automatic_setup_inputs(row, inputs)
             except (ValueError, TypeError):
@@ -1911,6 +1917,9 @@ class RemoteViews(QObject):
         self._command_message = ""
         if hasattr(self, "_setup_jobs_known"):
             self._setup_jobs_known = False
+            command = self._command
+            if isinstance(command, ReadJob) or (isinstance(command, CommandJob) and command.command.startswith("assistant_setup_")):
+                command.cancelled.set()
         self._request = self._pending = self._page = None
         self._package_reviews.clear()
         self._package_errors.clear()

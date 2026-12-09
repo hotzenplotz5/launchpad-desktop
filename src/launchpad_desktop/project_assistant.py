@@ -296,6 +296,17 @@ class PackageSetupValidation(ValueError):
     """A local, user-correctable packaging-plan diagnostic."""
 
 
+def _setup_public_repo(plan, cancelled):
+    try:
+        return _public_repo(plan, cancelled)
+    except HTTPError as exc:
+        if exc.code == 404:
+            raise PackageSetupValidation("GitHub-Quelle öffentlich nicht erreichbar (HTTP 404). Private Repositories können nicht anonym importiert werden.") from exc
+        raise
+    except ValueError as exc:
+        raise PackageSetupValidation("Öffentliche GitHub-Identität nicht bestätigt. Private Quellen werden nicht automatisch importiert.") from exc
+
+
 @dataclass(frozen=True)
 class PackagingSource:
     github: str
@@ -320,7 +331,7 @@ def inspect_packaging_source(plan, branch, cancelled, *, packaging_plan=None, pa
     A positive result is packaging evidence, not proof that a build succeeds.
     """
     _validate(plan)
-    data = _public_repo(plan, cancelled)
+    data = _setup_public_repo(plan, cancelled)
     branch = branch or _text(data.get("default_branch"))
     if not branch or any(c.isspace() for c in branch):
         raise PackageSetupValidation("GitHub-Quellbranch fehlt oder ist ungültig.")
@@ -334,7 +345,7 @@ def inspect_packaging_source(plan, branch, cancelled, *, packaging_plan=None, pa
     if packaging_plan is not None or packaging_branch:
         provider = packaging_plan or plan
         _validate(provider)
-        metadata = _public_repo(provider, cancelled) if provider.full_name.casefold() != plan.full_name.casefold() else data
+        metadata = _setup_public_repo(provider, cancelled) if provider.full_name.casefold() != plan.full_name.casefold() else data
         packaging_branch = packaging_branch or _text(metadata.get("default_branch"))
         if not packaging_branch or any(ch.isspace() for ch in packaging_branch):
             raise PackageSetupValidation("Packaging-Branch fehlt oder ist ungültig.")
@@ -514,7 +525,7 @@ def review_package_setup(account, plan, branch, version, project_payload,
                                        packaging_branch=packaging_branch)
               if packaging_plan is not None or packaging_branch else inspect_packaging_source(plan, branch, cancelled))
     if not source.ready:
-        raise PackageSetupValidation("\n".join(source.issues))
+        raise PackageSetupValidation("\n".join(source.issues) + "\nBitte Packaging-Branch/-Repository auswählen oder debian/ in GitHub ergänzen; es wurde nichts verändert.")
     lp = public_session()
     person = lp.people[account]
     options = _options(lp, account, cancelled)
@@ -590,20 +601,25 @@ def advance_package_setup(account, job_id, cache, cancelled):
     plan = setup.project
 
     def snapshot(state, message):
-        return PackageSetupProgress(job_id, state, message, tuple(
-            (key, value["state"], value.get("link", "")) for key, value in record["steps"].items()))
+        return _setup_progress(record, job_id, state, message)
 
     def remember(step, state, link=""):
         nonlocal record
+        if record["steps"].get(step) == {"state": state, "link": link}:
+            return
         desired = dict(record, steps=dict(record["steps"], **{step: {"state": state, "link": link}}))
         cache.update_package_setup(account, job_id, record, desired)
         record = desired
 
     def can_write(step):
+        nonlocal record
         _check(cancelled)
         if step in record["steps"]:
             return False
-        remember(step, "unconfirmed")
+        claimed = cache.claim_package_setup_step(account, job_id, record, step)
+        if claimed is None:
+            return False
+        record = claimed
         return True
 
     if record.get("cancelled"):
@@ -613,7 +629,7 @@ def advance_package_setup(account, job_id, cache, cancelled):
 
     # The reviewed source commit is evidence for the selected packaging. A
     # changed branch must be reviewed again rather than silently approved.
-    _public_repo(plan, cancelled)
+    _setup_public_repo(plan, cancelled)
     response, _ = _github_get(_repo_path(plan.full_name) + "/branches/" +
                               quote(setup.source.branch, safe=""), cancelled)
     if (response.get("name") != setup.source.branch or
@@ -623,7 +639,7 @@ def advance_package_setup(account, job_id, cache, cancelled):
     packaging_source = None
     if setup.source.packaging_github:
         packaging_plan = setup.packaging_project or plan
-        _public_repo(packaging_plan, cancelled)
+        _setup_public_repo(packaging_plan, cancelled)
         ref, _ = _github_get(_repo_path(packaging_plan.full_name) + "/branches/" +
                              quote(setup.source.packaging_branch, safe=""), cancelled)
         if (ref.get("name") != setup.source.packaging_branch or
@@ -782,7 +798,7 @@ def package_setup_choices(account, plan, cancelled, offset=0):
     """Only the chosen repository and current Launchpad account."""
     from .git_discovery import github_branches
     _validate(plan)
-    data = _public_repo(plan, cancelled)
+    data = _setup_public_repo(plan, cancelled)
     page = github_branches(plan.full_name, offset, cancelled)
     default = _text(data.get("default_branch"))
     return PackageSetupChoices(default, tuple(row.cells[0] for row in page.rows),
@@ -826,8 +842,19 @@ class PackageSetupJob:
 
 
 def _setup_progress(record, job_id, state, message):
+    setup = PackageSetupPlan.from_payload(record["plan"])
+    expected = ["project", "import", "import_ref"]
+    if setup.packaging_project:
+        expected += ["packaging_import", "packaging_import_ref"]
+    elif setup.source.packaging_github:
+        expected.append("packaging_ref")
+    expected.append("recipe")
+    if setup.first_build:
+        expected += ["build:" + name for _, name in setup.series_names]
+    steps = record["steps"]
     return PackageSetupProgress(job_id, state, message, tuple(
-        (key, value["state"], value.get("link", "")) for key, value in record["steps"].items()))
+        (key, steps.get(key, {}).get("state", "pending"), steps.get(key, {}).get("link", ""))
+        for key in expected))
 
 
 def package_setup_jobs(account, cache):

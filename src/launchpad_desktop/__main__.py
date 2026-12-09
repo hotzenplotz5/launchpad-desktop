@@ -728,6 +728,8 @@ class MainWindow(QMainWindow):
         self.project_profiles = ProjectProfilesPanel(settings, self.open_profile_resource, self)
         self.project_profiles.selection_changed.connect(self.sync_project_context)
         self.project_profiles.project_opened.connect(self.open_project_packages)
+        self.project_profiles.sources_requested.connect(self.open_project_picker)
+        self.project_profiles.inventory_changed.connect(self.home_panel.receive_project_choices)
         self.project_profiles.repository_choices = self.project_repository_choices
         self.project_profiles.request_repository_choices = self.load_project_repository_choices
         self.project_inventory = None
@@ -790,8 +792,8 @@ class MainWindow(QMainWindow):
         self.content_stack.setCurrentWidget(self.home_panel)
         self.home_identity_changed()
         if not self.active_account:
-            self.home_panel.begin(None)
-            self.home_panel.note.setText(tr("Konten in den Einstellungen verbinden."))
+            self.home_panel.show_project(None, None)
+            self.home_panel.project_note.setText(tr("Konten in den Einstellungen verbinden."))
             return
         self.home_pending = True
         if self.job is None and self.pending is None and self.pending_account is None:
@@ -813,10 +815,83 @@ class MainWindow(QMainWindow):
 
     def load_home_preview(self):
         self.home_pending = False
-        scope = self.home_preview_scope()
-        self.home_panel.begin(scope)
-        mode = "" if scope in self.home_auto_checked else "auto_check"
-        self.enqueue_detail("home_preview", scope[1:], source_name=mode)
+        project = self.project_profiles.selected
+        self.show_home_project(project, pick_empty=False)
+
+    def show_home_project(self, project, pick_empty=True):
+        if self.write_in_progress():
+            return
+        scope = self.home_preview_scope() if self.active_account else None
+        identity = (scope, project.id, project.repositories) if project else None
+        self.home_panel.show_project(project, identity)
+        if not project:
+            return
+        if not project.repositories:
+            if pick_empty:
+                self.open_project_picker(project)
+            return
+        if any(ref.endswith("/*") for ref in project.repositories):
+            self.home_panel.project_note.setText(tr("Einzelne GitHub-Repositories für die automatische Paketprüfung hinzufügen."))
+            return
+        self.refresh_selected_project()
+
+    def open_project_picker(self, project, reload=False):
+        if not project or self.write_in_progress():
+            return
+        if self.view_mode != "home":
+            self.open_home()
+        if self.project_profiles.selected != project:
+            self.project_profiles.select(project)
+        identity = (self.home_preview_scope(), project.id, project.repositories)
+        self.home_panel.show_project(project, identity)
+        self.home_pending = False
+        owner = self.github_connection.owner()
+        connected = bool(owner and self.github_connection.state.state == "connected")
+        self.home_panel.begin_project_picker(owner if connected else "")
+        if not connected:
+            return
+        if not reload and self.project_inventory and self.project_inventory[0] == (owner, True):
+            self.home_panel.receive_project_choices(self.project_inventory[1], self.project_inventory[2], "")
+            return
+        self.load_project_repository_choices()
+
+    def add_project_sources(self, project, choices):
+        if self.project_profiles.selected != project or self.write_in_progress():
+            return
+        from .project_profiles import profile
+        updated = profile(project.name, (*project.repositories, *choices), project.projects,
+                          project.ppas, project.icon, project.id, project.recipes)
+        self.project_profiles.store([updated if p.id == updated.id else p
+                                     for p in self.project_profiles.profiles], updated)
+        self.show_home_project(updated)
+
+    def refresh_selected_project(self):
+        project = self.project_profiles.selected
+        if not project or not project.repositories or self.write_in_progress():
+            return
+        if self.job is not None and self.job.mode == "home_project" and self.job.ppa[0] == project.id:
+            self.job.cancelled.set()
+            return
+        refs = tuple(r for r in project.repositories if not r.endswith("/*"))
+        if not refs:
+            return
+        self.home_pending = False
+        self.home_panel.project_note.setText(tr("Launchpad-Pakete werden gesucht und geprüft …"))
+        self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
+        self.enqueue_detail("home_project", (project.id, refs))
+
+    def open_project_package_target(self, github, target, state):
+        if self.write_in_progress() or not self.active_account:
+            return
+        if target is None:
+            self.open_home_repository(github)
+        elif state == "available" and self.authenticated:
+            if QMessageBox.question(self, tr("Paket aktualisieren"), target.target + "\nGitHub-Branch: " + target.branch,
+                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                    QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+                self.enqueue_detail("package_refresh_write", (self.active_account, target))
+        else:
+            self.open_home_recipe(self.active_account, target.recipe)
 
     @Slot()
     def load_full_home_inventory(self):
@@ -3144,6 +3219,9 @@ class MainWindow(QMainWindow):
     def open_project_packages(self, selected):
         if not selected or not self.active_account or self.write_in_progress():
             return
+        if self.view_mode == "home":
+            self.show_home_project(selected)
+            return
         if selected.recipes:
             self.open_project_recipes(selected)
             return
@@ -3709,10 +3787,12 @@ class MainWindow(QMainWindow):
         if kind == "project_repository_inventory":
             if self.job is not None and self.job.ppa == self.project_repository_identity():
                 choices = tuple(row.github_name for row in data.rows if row.github_name)
-                self.project_inventory = (self.job.ppa, choices)
+                self.project_inventory = (self.job.ppa, choices, data.has_next)
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode == "home_project":
+                self.home_panel.project_note.setText(str(data))
             if self.job is not None and self.job.mode == "project_launchpad_inventory":
                 self.project_profiles.launchpad_inventory_changed.emit([], [], True, str(data))
             if self.job is not None and self.job.mode == "project_repository_inventory":
@@ -3814,6 +3894,8 @@ class MainWindow(QMainWindow):
             self.update_page_buttons()
             return
         if kind == "package_refresh_written":
+            if self.view_mode == "home":
+                self.home_pending = True
             if self.detail_query and self.detail_query[0] == "team_recipes":
                 key = self.job.ppa[1].recipe
                 self.repo_cached_statuses.pop(key, None)
@@ -3840,6 +3922,12 @@ class MainWindow(QMainWindow):
         if kind == "log":
             self.show_log(*data)
             self.status.setText("Build-Log geladen.")
+            return
+        if kind == "home_project_review":
+            if self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set():
+                identity, name, reviews, done, total = data
+                if self.project_profiles.selected and self.project_profiles.selected.id == identity:
+                    self.home_panel.receive_project_review(name, reviews, done, total)
             return
         if kind == "home_check_progress":
             if self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set():
@@ -3983,6 +4071,10 @@ class MainWindow(QMainWindow):
                          and self.table.item(self.table.currentRow(), 0) is not None)
         if self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch") and self.job.cancelled.is_set() and self.pending is None:
             self.status.setText(tr("Vergleich abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
+        if self.job is not None and self.job.mode == "home_project":
+            self.home_panel.project_refresh.setText(tr("Paketstände prüfen"))
+            if self.job.cancelled.is_set() and self.view_mode == "home":
+                self.home_panel.project_note.setText(tr("Prüfung abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
         if self.job is not None and self.job.mode == "home_preview":
             if not self.job.cancelled.is_set() and self.view_mode == "home":
                 self.home_auto_checked.add((self.job.account, *self.job.ppa))

@@ -3,13 +3,14 @@ from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QToolButton,
                                QScrollArea, QComboBox, QDialog, QFormLayout, QLineEdit,
-                               QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle, QListWidget, QListWidgetItem)
+                               QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle, QListWidget, QListWidgetItem, QInputDialog)
 from .i18n import tr
 from .project_profiles import load_profiles, save_profiles, profile, selected_profile, save_selection, move_profile, resource_entries
 
 class ProjectProfilesPanel(QWidget):
     selection_changed = Signal(object)
     project_opened = Signal(object)
+    sources_requested = Signal(object)
     inventory_changed = Signal(object, bool, str)
     launchpad_inventory_changed = Signal(object, object, bool, str)
 
@@ -34,7 +35,7 @@ class ProjectProfilesPanel(QWidget):
         self.right.setToolTip(tr("Projekt nach rechts verschieben"))
         self.left.setAccessibleName(self.left.toolTip())
         self.right.setAccessibleName(self.right.toolTip())
-        for button, callback in ((self.add, lambda: self.edit_profile(None)),
+        for button, callback in ((self.add, self.create_project),
                                  (self.edit, lambda: self.edit_profile(self.selected)),
                                  (self.remove, self.remove_profile),
                                  (self.left, lambda: self.move(-1)),
@@ -47,7 +48,7 @@ class ProjectProfilesPanel(QWidget):
         layout.addWidget(self.empty_hint)
         scroll = self.project_scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setMaximumHeight(144)
+        scroll.setMaximumHeight(180)
         self.tiles = QWidget()
         self.tile_layout = QHBoxLayout(self.tiles)
         self.tile_layout.setContentsMargins(0, 0, 0, 0)
@@ -70,6 +71,18 @@ class ProjectProfilesPanel(QWidget):
         layout.addWidget(self.resource_row)
         self.resources.currentIndexChanged.connect(self.update_buttons)
         self.render()
+
+    def create_project(self):
+        if not self.home_mode:
+            self.edit_profile(None)
+            return
+        if not self.account:
+            return
+        name, accepted = QInputDialog.getText(self, tr("Neues Projekt"), tr("Projektname"))
+        if accepted and name.strip():
+            value = profile(name)
+            self.store([*self.profiles, value], value)
+            self.project_opened.emit(value)
 
     def set_home_mode(self, enabled):
         self.home_mode = enabled
@@ -109,7 +122,15 @@ class ProjectProfilesPanel(QWidget):
             button.setCheckable(True)
             button.setChecked(self.selected == value)
             button.clicked.connect(lambda checked=False, p=value: self.open_project(p))
-            self.tile_layout.addWidget(button)
+            tile = QWidget()
+            tile_row = QVBoxLayout(tile)
+            tile_row.setContentsMargins(2, 2, 2, 2)
+            tile_row.addWidget(button)
+            add_source = QPushButton("+ GitHub")
+            add_source.setToolTip(tr("GitHub-Repositories hinzufügen"))
+            add_source.clicked.connect(lambda checked=False, p=value: self.sources_requested.emit(p))
+            tile_row.addWidget(add_source)
+            self.tile_layout.addWidget(tile)
         self.tile_layout.addStretch(1)
         self.add.setEnabled(bool(self.account))
         self.edit.setEnabled(self.selected is not None)

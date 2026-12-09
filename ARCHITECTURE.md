@@ -1086,3 +1086,6 @@ The existing project_profiles store remains the single owner of explicit project
 
 
 0.1.118: PackageHome reuses the existing home_preview worker and compare_team_recipe for a bounded automatic read of the loaded own recipe page. Incremental results update the same home model; no navigation or new source of truth. Explicit project profiles remain independent of account-level recipe inventory. No automatic remote mutations.
+
+
+0.1.119: PackageHome is project-first; ProjectProfilesPanel creates a named local profile and exposes inline source selection from the verified GitHub inventory. A project-scoped read-only worker reuses account_recipe_matches and compare_team_recipe, isolates errors per observed recipe and renders individual targets from RefreshTarget, not inferred names or mocked counts. Direct update action delegates to the existing verified write owner; account-level administration stays in the existing navigation. No new persistent data store.

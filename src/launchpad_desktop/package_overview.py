@@ -199,3 +199,70 @@ def home_recipe_observation(group, review):
         else:
             entries.append(entry)
     return dict(group, entries=entries, counts=dict(overview_counts(entries), partial=group["more"]))
+
+
+def project_repository_reviews(account, github, cancelled, cache=None):
+    """Reuse exact verified recipe mappings, checking each observed recipe independently."""
+    from .application import error_summary
+    from .launchpad import Cancelled, DetailPage, PAGE_SIZE
+    from .repository_links import account_recipe_matches
+    from .package_refresh import compare_repository, compare_team_recipe, RepositoryComparison, RefreshRow
+
+    def unknown(message):
+        return RepositoryComparison(github, DetailPage(github, (), (), 0, False, message), "unknown")
+
+    try:
+        matches, complete, note = account_recipe_matches(account, github, cancelled)
+        if cancelled.is_set():
+            raise Cancelled()
+        if not matches:
+            return (compare_repository(account, ("", github), cancelled, cache=cache),)
+        reviews = []
+        keys = tuple(dict.fromkeys(r.recipe_link for r in matches if r.recipe_link))
+        for key in keys[:PAGE_SIZE]:
+            if cancelled.is_set():
+                raise Cancelled()
+            try:
+                result = compare_team_recipe(account, key, cancelled, cache=cache)
+                if any(row.reviewed.github.casefold() != github.casefold() for row in result.page.rows
+                       if isinstance(row, RefreshRow) and row.reviewed):
+                    reviews.append(unknown("Rezeptzuordnung hat sich geändert."))
+                else:
+                    reviews.append(result)
+            except Cancelled:
+                raise
+            except Exception as exc:
+                reviews.append(unknown(key.rsplit("/", 1)[-1] + ": " + error_summary(exc)))
+        if not complete or len(keys) > PAGE_SIZE:
+            reviews.append(unknown(note + " · Weitere Rezeptziele nicht vollständig geprüft."))
+        return tuple(reviews)
+    except Cancelled:
+        raise
+    except Exception as exc:
+        return (unknown(error_summary(exc)),)
+
+
+def project_package_rows(repositories, observations):
+    """One row per observed build target; unknown and absent mappings remain explicit."""
+    from .package_refresh import RefreshRow, ACTIONABLE
+    rows = []
+    for repo in repositories:
+        reviews = observations.get(repo.casefold())
+        if reviews is None:
+            rows.append((repo, "—", "—", "—", "unchecked", None, ""))
+            continue
+        seen = set()
+        for review in reviews:
+            targets = [row.reviewed for row in review.page.rows if isinstance(row, RefreshRow) and row.reviewed]
+            if not targets:
+                rows.append((repo, "—", "—", "—", review.state, None, review.page.summary))
+            for t in targets:
+                key = (t.recipe, t.archive, t.series)
+                if key in seen:
+                    continue
+                seen.add(key)
+                state = "available" if t.state in ACTIONABLE else t.state
+                rows.append((repo, t.name + (" · " + t.publication_version_label if t.publication_version_label else ""),
+                             t.archive.rstrip("/").rsplit("/", 1)[-1], t.series.rstrip("/").rsplit("/", 1)[-1],
+                             state, t, t.evidence))
+    return rows

@@ -109,6 +109,16 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             if not cancelled.is_set():
                 publish("project_repository_inventory", page)
             return
+        if mode == "home_project":
+            from .package_overview import project_repository_reviews
+            identity, refs = target
+            for index, github in enumerate(refs, 1):
+                if cancelled.is_set():
+                    return
+                reviews = project_repository_reviews(account, github, cancelled, cache)
+                if not cancelled.is_set():
+                    publish("home_project_review", (identity, github, reviews, index, len(refs)))
+            return
         if mode == "home_preview":
             from .package_overview import read_overview, home_recipe_checks, home_recipe_observation
             from .package_refresh import compare_team_recipe, iter_repository_comparisons

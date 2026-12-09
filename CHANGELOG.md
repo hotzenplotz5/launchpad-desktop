@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.119
+
+- Desktop-Dashboard gemäß handschriftlichem Maintainer-Entwurf: ausschließlich Projektkacheln und gewähltes Projekt. Name-only-Anlage; GitHub-Quellen direkt darunter aus angemeldetem Konto per Checkbox hinzufügen.
+- Automatische Rezeptzuordnung für ausgewählte Quellen, unabhängige Prüfung nachgewiesener Rezepte, individuelle anklickbare Paketziele. Bestehende geprüfte Schreibaktion wird wiederverwendet.
+- Kontoweite Vorschautabellen sind aus dem normalen Startbereich entfernt; Fachansichten über Navigation erhalten. Mobile Portierung und Geräteabnahme offen.
+
 ## 0.1.118
 
 - Desktop-Startseite: leere Projektfläche und Ressourcenleiste entfernt; kompakter Projekt-Einstieg, keine leere Teamtabelle. Alle geladenen Einträge statt Vierer-Vorschau, besser lesbare Tabellen.

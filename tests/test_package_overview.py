@@ -100,3 +100,20 @@ class HomeRecipeChecksTests(unittest.TestCase):
         self.assertEqual(result["entries"][0]["state"], "package_current")
         self.assertEqual(result["counts"]["package_current"], 1)
         self.assertEqual(group["entries"][0]["state"], "unchecked")
+
+
+class ProjectDashboardTests(unittest.TestCase):
+    def test_only_selected_sources_and_independent_recipe_checks(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.package_overview import project_repository_reviews, project_package_rows
+        from launchpad_desktop.package_refresh import RepositoryComparison
+        matches = (DetailRow(("one",), recipe_link="one"), DetailRow(("two",), recipe_link="two"))
+        review = RepositoryComparison("one", DetailPage("One", (), (), 0, False), "unknown")
+        with patch("launchpad_desktop.repository_links.account_recipe_matches", return_value=(matches, True, "")), \
+             patch("launchpad_desktop.package_refresh.compare_team_recipe", return_value=review) as check:
+            results = project_repository_reviews("alice", "alice/core", Event())
+        self.assertEqual([call.args[1] for call in check.call_args_list], ["one", "two"])
+        rows = project_package_rows(("alice/core", "alice/other"), {"alice/core": results})
+        self.assertEqual([r[0] for r in rows], ["alice/core", "alice/core", "alice/other"])
+        self.assertEqual(rows[-1][4], "unchecked")

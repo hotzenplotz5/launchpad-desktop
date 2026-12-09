@@ -141,3 +141,34 @@ class LayoutWidgetTests(TestCase):
             finally:
                 window.close()
                 apply_theme("system")
+
+
+    def test_project_dashboard_empty_and_source_picker(self):
+        from unittest.mock import patch
+        from launchpad_desktop.__main__ import MainWindow
+        from launchpad_desktop.project_profiles import profile
+        with TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+            window = MainWindow(None, settings)
+            try:
+                window.active_account = "alice"
+                window.project_profiles.set_account("alice")
+                project = profile("Trading")
+                window.project_profiles.store([project], project)
+                with patch.object(window, "open_project_picker") as picker:
+                    window.show_home_project(project)
+                    picker.assert_called_once_with(project)
+                home = window.home_panel
+                self.assertTrue(home.legacy.isHidden())
+                self.assertTrue(home.project_table.isHidden())
+                home.begin_project_picker("alice")
+                home.receive_project_choices(("alice/core", "alice/other"), False, "")
+                home.picker_list.item(0).setCheckState(Qt.CheckState.Checked)
+                self.assertTrue(home.picker_save.isEnabled())
+                with patch.object(window, "refresh_selected_project") as refresh:
+                    home.save_project_choices()
+                    refresh.assert_called_once()
+                self.assertEqual(window.project_profiles.selected.repositories, ("alice/core",))
+                self.assertEqual(home.project_table.rowCount(), 1)
+            finally:
+                window.close()

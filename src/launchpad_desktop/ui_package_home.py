@@ -2,7 +2,8 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QBrush, QPalette
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
-                               QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication)
+                               QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication,
+                               QListWidget, QListWidgetItem, QLineEdit)
 from .i18n import tr
 from .package_overview import overview_counts
 from .package_refresh import COMPARISON_LABELS
@@ -16,8 +17,12 @@ class PackageHome(QWidget):
         self.setObjectName("packageHome")
         self.dark = False
         self.header_icons = []
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(16, 16, 16, 16)
+        outer.setSpacing(12)
+        self.legacy = QWidget()
+        layout = QVBoxLayout(self.legacy)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
         top = QHBoxLayout()
         heading = QLabel(tr("Meine Entwicklungsprojekte"))
@@ -121,9 +126,184 @@ class PackageHome(QWidget):
         self.team_bar = QHBoxLayout()
         layout.addLayout(self.team_bar)
         layout.addStretch()
+        outer.addWidget(self.legacy)
+        self.legacy.hide()
+        self.build_project_workspace(outer)
         self.scope = None
         self.groups = {}
         self.apply_appearance(QApplication.instance().palette().color(QPalette.ColorRole.Window).lightness() < 128)
+
+    def build_project_workspace(self, outer):
+        self.project = None
+        self.project_identity = None
+        self.project_reviews = {}
+        self.workspace = QWidget()
+        column = QVBoxLayout(self.workspace)
+        column.setContentsMargins(0, 0, 0, 0)
+        heading = QHBoxLayout()
+        self.project_title = QLabel(tr("Projekt auswählen"))
+        font = self.project_title.font()
+        font.setPointSize(20)
+        font.setBold(True)
+        self.project_title.setFont(font)
+        heading.addWidget(self.project_title, 1)
+        self.project_add = QPushButton(tr("+ GitHub-Repositories"))
+        self.project_add.clicked.connect(lambda: self.window.open_project_picker(self.project))
+        heading.addWidget(self.project_add)
+        self.project_refresh = QPushButton(tr("Paketstände prüfen"))
+        self.project_refresh.clicked.connect(self.window.refresh_selected_project)
+        heading.addWidget(self.project_refresh)
+        column.addLayout(heading)
+        self.project_note = QLabel()
+        self.project_note.setWordWrap(True)
+        self.project_note.setTextFormat(Qt.TextFormat.PlainText)
+        column.addWidget(self.project_note)
+        self.picker = QWidget()
+        picker_layout = QVBoxLayout(self.picker)
+        picker_layout.setContentsMargins(0, 0, 0, 0)
+        self.picker_owner = QLabel()
+        picker_layout.addWidget(self.picker_owner)
+        self.picker_search = QLineEdit()
+        self.picker_search.setPlaceholderText(tr("GitHub-Repositories suchen"))
+        picker_layout.addWidget(self.picker_search)
+        self.picker_list = QListWidget()
+        self.picker_list.setMinimumHeight(140)
+        self.picker_list.setMaximumHeight(260)
+        picker_layout.addWidget(self.picker_list)
+        self.picker_message = QLabel()
+        self.picker_message.setTextFormat(Qt.TextFormat.PlainText)
+        self.picker_message.setWordWrap(True)
+        picker_layout.addWidget(self.picker_message)
+        actions = QHBoxLayout()
+        retry = QPushButton(tr("Repository-Liste neu laden"))
+        retry.clicked.connect(lambda: self.window.open_project_picker(self.project, reload=True))
+        actions.addWidget(retry)
+        actions.addStretch()
+        close = QPushButton(tr("Schließen"))
+        close.clicked.connect(self.picker.hide)
+        actions.addWidget(close)
+        self.picker_save = QPushButton(tr("Ausgewählte hinzufügen"))
+        self.picker_save.setObjectName("overviewPrimary")
+        self.picker_save.clicked.connect(self.save_project_choices)
+        actions.addWidget(self.picker_save)
+        picker_layout.addLayout(actions)
+        self.picker_search.textChanged.connect(self.filter_project_choices)
+        self.picker_list.itemChanged.connect(self.update_picker_save)
+        column.addWidget(self.picker)
+        self.picker.hide()
+        self.package_heading = QLabel(tr("Launchpad-Pakete"))
+        font = self.package_heading.font()
+        font.setPointSize(15)
+        font.setBold(True)
+        self.package_heading.setFont(font)
+        column.addWidget(self.package_heading)
+        self.project_table = QTableWidget(0, 5)
+        self.project_table.setHorizontalHeaderLabels([tr("GitHub-Repository"), tr("Paket / Rezept"),
+                                                       tr("PPA"), tr("Ubuntu"), tr("Status")])
+        self.project_table.verticalHeader().hide()
+        self.project_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.project_table.setAlternatingRowColors(True)
+        self.project_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.project_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        for index in (2, 3, 4):
+            self.project_table.horizontalHeader().setSectionResizeMode(index, QHeaderView.ResizeMode.ResizeToContents)
+        column.addWidget(self.project_table, 1)
+        outer.addWidget(self.workspace, 1)
+        self.show_project(None, None)
+
+    def show_project(self, project, identity):
+        changed = identity != self.project_identity
+        self.project = project
+        self.project_identity = identity
+        if changed:
+            self.project_reviews.clear()
+            self.picker.hide()
+        self.project_title.setText(project.name if project else tr("Projekt auswählen"))
+        self.project_add.setVisible(project is not None)
+        self.project_refresh.setVisible(bool(project and project.repositories))
+        has_sources = bool(project and project.repositories)
+        self.package_heading.setVisible(has_sources)
+        self.project_table.setVisible(has_sources)
+        if not project:
+            self.project_note.setText(tr("Wähle oben eine Projektkachel oder lege ein neues Projekt an."))
+        elif not has_sources:
+            self.project_note.setText(tr("Noch keine GitHub-Quellen hinzugefügt."))
+        else:
+            self.project_note.setText(tr("Launchpad-Pakete zu den ausgewählten GitHub-Quellen"))
+        self.render_project_packages()
+
+    def begin_project_picker(self, owner):
+        self.picker_owner.setText("GitHub · " + owner if owner else tr("GitHub-Konto verbinden"))
+        self.picker_list.clear()
+        self.picker_message.setText(tr("GitHub-Repositories werden geladen …") if owner else tr("Bitte GitHub in den Einstellungen verbinden."))
+        self.picker_save.setEnabled(False)
+        self.picker.show()
+
+    def receive_project_choices(self, choices, partial, error):
+        if self.picker.isHidden() or self.project is None:
+            return
+        existing = {v.casefold() for v in self.project.repositories}
+        checked = {self.picker_list.item(i).text().casefold() for i in range(self.picker_list.count())
+                   if self.picker_list.item(i).checkState() == Qt.CheckState.Checked}
+        self.picker_list.blockSignals(True)
+        self.picker_list.clear()
+        for repo in choices:
+            item = QListWidgetItem(repo)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if repo.casefold() in existing | checked else Qt.CheckState.Unchecked)
+            if repo.casefold() in existing:
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+            self.picker_list.addItem(item)
+        self.picker_list.blockSignals(False)
+        self.picker_message.setText(error or (tr("Weitere Repositories möglich; geladene Einträge sind auswählbar.") if partial else tr("Repositories auswählen und hinzufügen.")))
+        self.filter_project_choices(self.picker_search.text())
+        self.update_picker_save()
+
+    def filter_project_choices(self, query):
+        for i in range(self.picker_list.count()):
+            item = self.picker_list.item(i)
+            item.setHidden(query.casefold() not in item.text().casefold())
+
+    def selected_project_choices(self):
+        return tuple(self.picker_list.item(i).text() for i in range(self.picker_list.count())
+                     if self.picker_list.item(i).checkState() == Qt.CheckState.Checked
+                     and self.picker_list.item(i).flags() & Qt.ItemFlag.ItemIsEnabled)
+
+    def update_picker_save(self, *_):
+        self.picker_save.setEnabled(bool(self.selected_project_choices()))
+
+    def save_project_choices(self):
+        choices = self.selected_project_choices()
+        if self.project and choices:
+            self.picker.hide()
+            self.window.add_project_sources(self.project, choices)
+
+    def receive_project_review(self, name, reviews, done, total):
+        self.project_reviews[name.casefold()] = reviews
+        self.project_note.setText(f"{done}/{total} · " + tr("GitHub-Quellen auf Launchpad-Pakete geprüft"))
+        self.render_project_packages()
+
+    def render_project_packages(self):
+        from .package_overview import project_package_rows
+        entries = project_package_rows(self.project.repositories if self.project else (), self.project_reviews)
+        self.project_table.setRowCount(len(entries))
+        for index, (repo, name, archive, series, state, target, note) in enumerate(entries):
+            for col, value in enumerate((repo, name, archive, series)):
+                item = QTableWidgetItem(value)
+                item.setToolTip(note)
+                self.project_table.setItem(index, col, item)
+            label = {"package_current": "✓ Aktuell", "available": "↑ Aktualisieren",
+                     "failed": "✗ Buildfehler", "building": "Build läuft",
+                     "unmapped": "Keine Zuordnung bestätigt", "unchecked": "Noch nicht geprüft"}.get(state,
+                     COMPARISON_LABELS.get(state, ("", "Paketstand unbekannt"))[1])
+            button = QPushButton(tr(label))
+            color = status_color(state, self.dark)
+            if color:
+                button.setStyleSheet("QPushButton { font-weight: bold; color: " + color + "; }")
+            button.setToolTip(note)
+            button.clicked.connect(lambda _, r=repo, t=target, s=state: self.window.open_project_package_target(r, t, s))
+            self.project_table.setCellWidget(index, 4, button)
+            self.project_table.setRowHeight(index, max(40, button.sizeHint().height() + 4))
 
     def apply_appearance(self, dark):
         self.dark = dark
@@ -154,6 +334,7 @@ class PackageHome(QWidget):
         primary_palette = QPalette(palette)
         primary_palette.setColor(r.Text, QColor("#ffffff"))
         self.check_button.setIcon(navigation_icon("M20 7A9 9 0 1 0 21 15 M20 3V8H15", primary_palette))
+        self.render_project_packages()
         for _, table in self.tables.values():
             for i in range(table.rowCount()):
                 item = table.item(i, 3)

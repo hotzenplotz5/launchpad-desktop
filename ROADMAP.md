@@ -1822,3 +1822,7 @@ Maintainer-Screenshot 0.1.108: schwarze Überschriften auf dunklem Grund, weiße
 ### 0.1.118 – Desktop-Einstieg nach Gerätefeedback
 
 Screenshot 0.1.117: leere Projektfläche, unnötige Ressourcenleiste, Vierer-Vorschau, keine automatische Paketprüfung im Home. Kompakter Projektbereich, vollständige geladene erste Seiten, leere Teamkarte ausgeblendet. Bounded read-only Home-Vergleich (8 eigene Rezepte pro Einstieg, einmal je Sitzung/Kontext; bestehender Adapter und Worker, inkrementelle Ergebnisse). Kein zusätzlicher Provider- oder Schreibpfad. Weitere Seiten über vorhandene Listen. Tests für Auswahl/Ergebnismerge ergänzt; CI und Windows-Geräteabnahme offen. Projektweite Statusaggregate, persistente Zielserien und Mockup-Abgleich noch offen.
+
+### 0.1.119 – Handschriftlicher Dashboard-Vertrag
+
+Maintainer-Skizze: Projektkacheln (VDR-Suite, yaVDR, KI-Trading nur Beispiele), Name-only-Projekt, GitHub-Checkboxliste aus tatsächlich verbundenem Benutzer, Hinzufügen, automatische Paketzuordnung und anklickbare individuelle Zustände. Desktop-Einstieg umgestellt; bestehender Projektprofil-Store bleibt, keine manuelle Recipe-/PPA-Eingabe im primären Pfad. Geprüfte Recipe-Zuordnungen werden einzeln verglichen, Teilnachweise und fehlende Zuordnung sichtbar, keine automatische Schreiboperation. Mobile Anpassung, Live-End-to-End-/Geräteabnahme und CI offen. AGENTS.md unverändert (3360b3ceb081b5d41baea858e7211017d14bf9bd).

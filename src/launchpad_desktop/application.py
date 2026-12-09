@@ -191,6 +191,27 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode in ("repository_delete_preview", "repository_delete"):
             from .repository_delete import preview_repository, delete_repository
             data = (preview_repository if mode == "repository_delete_preview" else delete_repository)(account, target, cancelled)
+        elif mode.startswith("project_assistant_setup_"):
+            from .project_assistant import (package_setup_choices, review_package_setup,
+                                            confirm_package_setup, advance_package_setup,
+                                            PackageSetupProgress)
+            action = mode.removeprefix("project_assistant_setup_")
+            if action == "options":
+                data = package_setup_choices(account, target, cancelled)
+            elif action == "review":
+                data = review_package_setup(account, *target, cancelled)
+            elif action == "confirm":
+                data = confirm_package_setup(account, target, cache, cancelled)
+            elif action == "advance":
+                data = advance_package_setup(account, target, cache, cancelled)
+            elif action == "cancel":
+                cache.cancel_package_setup(account, target)
+                data = PackageSetupProgress(target, "cancelled", "Paketierungsauftrag angehalten.", ())
+            else:
+                raise ValueError("Unknown package setup operation")
+            if not cancelled.is_set():
+                publish("package_setup_" + action, data)
+            return
         elif mode == "project_assistant_inspect":
             from .project_assistant import inspect_project
             data = inspect_project(account, target, cancelled)

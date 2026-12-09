@@ -192,3 +192,41 @@ class ProjectAssistantDialogTests(TestCase):
         d.busy(False)
         d.next_button.click()
         self.assertEqual([command[0] for command in self.commands], ["inspect", "inspect"])
+
+
+    def test_automatic_setup_drop_target_and_single_confirmation(self):
+        from launchpad_desktop.project_assistant_dialog import PackageSetupDialog
+        from launchpad_desktop.project_assistant import PackageSetupChoices, PackageSetupPlan, PackagingSource, ProjectPlan
+        from launchpad_desktop.recipe_admin import RecipeOptions, RecipeSettings, CreateRecipe
+        from launchpad_desktop.launchpad import RecipeTarget
+        from PySide6.QtCore import Qt
+        base = "https://api.launchpad.net/devel/"
+        target = base + "~lp/+archive/ubuntu/ppa"
+        series = base + "ubuntu/noble"
+        commands = []
+        d = PackageSetupDialog("lp", "owner/repo", lambda *args: commands.append(args), target=target,
+                               branch="release", preferred_series=("noble",))
+        self.addCleanup(d.close)
+        d.load()
+        self.assertEqual(commands[-1][0], "options")
+        d.show_choices(PackageSetupChoices("main", ("main", "release"), False,
+                       RecipeOptions((RecipeTarget("ppa", target),), (RecipeTarget("noble", series),))))
+        d.busy(False)
+        self.assertEqual(d.target.currentData(), target)
+        self.assertEqual(d.branch.currentText(), "release")
+        self.assertEqual(d.series.item(0).checkState(), Qt.CheckState.Checked)
+        d.review()
+        self.assertEqual(commands[-1][0], "review")
+        self.assertEqual(commands[-1][1][5:7], (target, (series,)))
+        p = ProjectPlan("owner", "repo", "repo", "repo", "repo")
+        setup = PackageSetupPlan("lp", p, PackagingSource("owner/repo", "release", "a"*40, "repo", "1", ()),
+                                 ("repo", "repo", ""), "", "", "",
+                                 CreateRecipe("repo", "recipe text", target, RecipeSettings("", False, (series,))),
+                                 "ppa", ((series, "noble"),), False)
+        d.show_review(setup)
+        d.busy(False)
+        self.assertEqual(len(commands), 2)
+        d.confirm()
+        self.assertEqual(commands[-1], ("confirm", setup))
+        d.confirm()
+        self.assertEqual(len(commands), 3)

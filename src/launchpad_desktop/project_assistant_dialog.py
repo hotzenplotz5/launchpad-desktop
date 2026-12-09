@@ -515,3 +515,208 @@ class ProjectAssistantDialog(QDialog):
         self.resume_button.hide()
         self.show_page(0)
         self.send("inspect", advance=True)
+
+
+
+class PackageSetupDialog(QDialog):
+    """Compact automatic mode of the same project assistant, using its worker."""
+    def __init__(self, account, github, submit, parent=None, *, target="", branch="",
+                 project="", recipe="", preferred_series=(), preferred_archive=""):
+        super().__init__(parent)
+        self.account, self.github, self.submit = account, github, submit
+        self.preferred_target, self.preferred_series = target, tuple(preferred_series)
+        self.preferred_archive = preferred_archive
+        self.preferred_branch = branch
+        self.reviewed = None
+        self.running = False
+        self.recheck = False
+        self.job_id = ""
+        self.setWindowTitle(tr("Zu Launchpad hinzufügen"))
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        self.resize(690, 590)
+        layout = QVBoxLayout(self)
+        source = QLabel("GitHub · " + github + "\nLaunchpad · ~" + account)
+        source.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(source)
+        self.form_widget = QWidget()
+        form = QFormLayout(self.form_widget)
+        suggestion = ProjectAssistantDialog.suggest_name(github.split("/", 1)[1])
+        self.project = QLineEdit(project or suggestion)
+        self.branch = QComboBox()
+        self.branch.setEditable(True)
+        self.branch.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.branch.setEditText(branch)
+        self.recipe_name = QLineEdit(recipe or suggestion)
+        self.import_name = QLineEdit(suggestion)
+        self.version = QLineEdit("{debupstream}-0~{revtime}")
+        self.description = QLineEdit()
+        self.target = QComboBox()
+        self.series = QListWidget()
+        self.series.setMaximumHeight(115)
+        self.daily = QCheckBox(tr("Daily-Builds aktivieren"))
+        self.first_build = QCheckBox(tr("Erste Builds für alle gewählten Serien anfordern"))
+        for label, field in (("Quellbranch / Ref", self.branch), ("Launchpad-Projekt", self.project),
+                             ("Ziel-PPA", self.target), ("Ubuntu-Serien", self.series),
+                             ("Rezeptname", self.recipe_name)):
+            form.addRow(tr(label), field)
+        form.addRow(self.daily)
+        form.addRow(self.first_build)
+        self.advanced = QCheckBox(tr("Erweiterte Einstellungen"))
+        form.addRow(self.advanced)
+        self.advanced_fields = QWidget()
+        extra = QFormLayout(self.advanced_fields)
+        extra.setContentsMargins(0, 0, 0, 0)
+        for label, field in (("Import-Name", self.import_name), ("Versionsmuster", self.version),
+                             ("Beschreibung", self.description)):
+            extra.addRow(tr(label), field)
+        self.advanced_fields.hide()
+        self.advanced.toggled.connect(self.advanced_fields.setVisible)
+        form.addRow(self.advanced_fields)
+        layout.addWidget(self.form_widget)
+        self.preview = QTextBrowser()
+        self.preview.setOpenExternalLinks(True)
+        self.preview.hide()
+        layout.addWidget(self.preview, 1)
+        self.status = QLabel(tr("GitHub-Branches, PPAs und Ubuntu-Serien werden geladen …"))
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        actions = QHBoxLayout()
+        self.reload = QPushButton(tr("Optionen laden"))
+        self.reload.clicked.connect(self.load)
+        self.review_button = QPushButton(tr("Paketierungsplan prüfen"))
+        self.review_button.clicked.connect(self.review)
+        self.confirm_button = QPushButton(tr("Paketierung bestätigen und starten"))
+        self.confirm_button.clicked.connect(self.confirm)
+        self.confirm_button.hide()
+        self.edit_button = QPushButton(tr("Zurück"))
+        self.edit_button.clicked.connect(self.edit)
+        self.edit_button.hide()
+        self.check_button = QPushButton(tr("Auftrag erneut prüfen"))
+        self.check_button.clicked.connect(lambda: self.request("advance", self.job_id))
+        self.check_button.hide()
+        self.cancel_button = QPushButton(tr("Auftrag anhalten"))
+        self.cancel_button.clicked.connect(lambda: self.request("cancel", self.job_id))
+        self.cancel_button.hide()
+        for button in (self.reload, self.edit_button, self.review_button, self.confirm_button,
+                       self.check_button, self.cancel_button):
+            actions.addWidget(button)
+        layout.addLayout(actions)
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(self.reject)
+        layout.addWidget(close)
+        self.review_button.setEnabled(False)
+
+    def plan(self):
+        owner, repository = self.github.split("/", 1)
+        return ProjectPlan(owner, repository, self.project.text().strip(),
+                           self.import_name.text().strip(), self.recipe_name.text().strip())
+
+    def request(self, mode, payload):
+        if self.running:
+            return
+        self.busy(True)
+        self.status.setText(tr("Auftrag läuft …") if mode in ("confirm", "advance", "cancel")
+                            else tr("Abfrage läuft …"))
+        self.submit(mode, payload)
+
+    def load(self):
+        self.request("options", self.plan())
+
+    def review(self):
+        selected = tuple(self.series.item(i).data(Qt.ItemDataRole.UserRole)
+                         for i in range(self.series.count())
+                         if self.series.item(i).checkState() == Qt.CheckState.Checked)
+        if not self.target.currentData() or not selected:
+            self.status.setText(tr("Bitte Ziel-PPA und Ubuntu-Serien auswählen."))
+            return
+        p = self.plan()
+        self.request("review", (p, self.branch.currentText().strip(), self.version.text().strip(),
+                     (p.project, p.repository, self.description.text()), self.description.text(),
+                     self.target.currentData(), selected, self.daily.isChecked(), self.first_build.isChecked()))
+
+    def show_choices(self, choices):
+        old = self.branch.currentText().strip() or self.preferred_branch or choices.default_branch
+        self.branch.clear()
+        self.branch.addItems(list(dict.fromkeys((choices.default_branch, *choices.branches))))
+        self.branch.setEditText(old)
+        self.target.clear()
+        self.target.addItem(tr("Bitte auswählen"), "")
+        from .package_overview import archive_policy_name
+        for archive in choices.options.archives:
+            self.target.addItem(archive.name, archive.link)
+            if archive.link == self.preferred_target or (not self.preferred_target
+                    and archive_policy_name(archive.link) == self.preferred_archive):
+                self.target.setCurrentIndex(self.target.count() - 1)
+        self.series.clear()
+        for series in choices.options.series:
+            item = QListWidgetItem(series.name)
+            item.setData(Qt.ItemDataRole.UserRole, series.link)
+            item.setCheckState(Qt.CheckState.Checked if series.name in self.preferred_series
+                               or series.link in self.preferred_series else Qt.CheckState.Unchecked)
+            self.series.addItem(item)
+        self.review_button.setEnabled(bool(choices.options.archives and choices.options.series))
+        note = tr("Weitere Branches können über ihren exakten Namen eingegeben werden.") if choices.has_more else ""
+        if self.preferred_target and self.target.currentData() != self.preferred_target:
+            note += "\n" + tr("Drop-Ziel nicht verfügbar; bitte eine andere PPA ausdrücklich auswählen.")
+        self.status.setText(note.strip() or tr("Quelle und Ziel konfigurieren."))
+
+    def show_review(self, setup):
+        from .project_assistant import package_setup_summary
+        self.reviewed = setup
+        self.form_widget.hide()
+        self.preview.setPlainText(package_setup_summary(setup))
+        self.preview.show()
+        self.reload.hide()
+        self.review_button.hide()
+        self.edit_button.show()
+        self.confirm_button.show()
+        self.status.setText(tr("Noch keine Änderungen in Launchpad. Bitte den konkreten Plan bestätigen."))
+
+    def edit(self):
+        self.reviewed = None
+        self.form_widget.show()
+        self.preview.hide()
+        self.reload.show()
+        self.review_button.show()
+        self.edit_button.hide()
+        self.confirm_button.hide()
+
+    def confirm(self):
+        if self.reviewed is not None and not self.job_id:
+            self.job_id = self.reviewed.job_id
+            self.confirm_button.hide()
+            self.edit_button.hide()
+            self.request("confirm", self.reviewed)
+
+    def show_progress(self, progress):
+        self.job_id = progress.job_id
+        self.form_widget.hide()
+        self.reload.hide()
+        self.review_button.hide()
+        self.confirm_button.hide()
+        self.edit_button.hide()
+        self.preview.setHtml("".join("<p>" + escape(step + " · " + state) +
+            ("<br><a href=\"" + escape(link, quote=True) + "\">" + escape(link) + "</a>" if link else "") +
+            "</p>" for step, state, link in progress.steps))
+        self.preview.show()
+        self.status.setText(progress.message)
+        active = progress.state not in ("complete", "cancelled")
+        self.check_button.setVisible(active)
+        self.cancel_button.setVisible(active)
+
+    def show_error(self, message):
+        self.status.setText(message)
+        if self.job_id:
+            self.check_button.show()
+            self.cancel_button.show()
+
+    def busy(self, value):
+        self.running = value
+        self.form_widget.setEnabled(not value)
+        for button in (self.reload, self.edit_button, self.confirm_button, self.check_button, self.cancel_button):
+            button.setEnabled(not value)
+        self.review_button.setEnabled(not value and self.target.count() > 1 and self.series.count() > 0)
+
+    def after_request(self):
+        pass

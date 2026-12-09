@@ -2,8 +2,9 @@
 from time import monotonic
 from collections import deque
 import re
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QBrush, QPalette
+import json
+from PySide6.QtCore import Qt, QTimer, QMimeData
+from PySide6.QtGui import QColor, QBrush, QPalette, QDrag
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication,
                                QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox, QProgressBar, QPlainTextEdit)
@@ -11,6 +12,66 @@ from .i18n import tr
 from .package_overview import overview_counts
 from .package_refresh import COMPARISON_LABELS
 from .ui_appearance import navigation_icon, NAV_GLYPHS, status_color
+
+
+SETUP_MIME = "application/x-launchpad-desktop-github-source"
+
+
+class SetupSourceList(QListWidget):
+    def __init__(self, branch):
+        super().__init__()
+        self.branch = branch
+        self.setDragEnabled(True)
+
+    def startDrag(self, supported_actions):
+        item = self.currentItem()
+        if item is None:
+            return
+        mime = QMimeData()
+        mime.setData(SETUP_MIME, json.dumps([item.text(), self.branch.text().strip()]).encode())
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        drag.exec(Qt.DropAction.CopyAction)
+
+
+class SetupTargetList(QListWidget):
+    def __init__(self, source, submit):
+        super().__init__()
+        self.source, self.submit = source, submit
+        self.setAcceptDrops(True)
+        self.viewport().setAcceptDrops(True)
+        self.setDropIndicatorShown(True)
+
+    def dragEnterEvent(self, event):
+        if event.source() is self.source and event.mimeData().hasFormat(SETUP_MIME):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        item = self.itemAt(event.position().toPoint())
+        if event.source() is self.source and event.mimeData().hasFormat(SETUP_MIME) and item is not None:
+            self.setCurrentItem(item)
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):
+        item = self.itemAt(event.position().toPoint())
+        if event.source() is not self.source or item is None or not event.mimeData().hasFormat(SETUP_MIME):
+            event.ignore()
+            return
+        try:
+            github, branch = json.loads(bytes(event.mimeData().data(SETUP_MIME)))
+        except (ValueError, TypeError):
+            event.ignore()
+            return
+        if not any(self.source.item(i).text() == github for i in range(self.source.count())):
+            event.ignore()
+            return
+        event.setDropAction(Qt.DropAction.CopyAction)
+        event.accept()
+        self.submit(github, item.data(Qt.ItemDataRole.UserRole) or "", branch)
 
 
 class PackageHome(QWidget):
@@ -249,6 +310,30 @@ class PackageHome(QWidget):
         self.picker_list.itemChanged.connect(self.update_picker_save)
         column.addWidget(self.picker)
         self.picker.hide()
+        self.setup_archives = ()
+        self.setup_archive_account = ""
+        self.setup_panel = QWidget()
+        setup_row = QHBoxLayout(self.setup_panel)
+        setup_row.setContentsMargins(0, 0, 0, 0)
+        left = QVBoxLayout()
+        left.addWidget(QLabel("GitHub"))
+        self.setup_branch = QLineEdit()
+        self.setup_branch.setPlaceholderText(tr("Quellbranch (leer = Standardbranch)"))
+        self.setup_sources = SetupSourceList(self.setup_branch)
+        self.setup_sources.setMaximumHeight(105)
+        left.addWidget(self.setup_sources)
+        left.addWidget(self.setup_branch)
+        right = QVBoxLayout()
+        right.addWidget(QLabel("Launchpad · " + tr("Ziel-PPA")))
+        self.setup_targets = SetupTargetList(self.setup_sources, self.submit_setup)
+        self.setup_targets.setMaximumHeight(105)
+        right.addWidget(self.setup_targets)
+        self.setup_add = QPushButton(tr("Zu Launchpad hinzufügen"))
+        self.setup_add.clicked.connect(self.setup_selected)
+        right.addWidget(self.setup_add)
+        setup_row.addLayout(left, 1)
+        setup_row.addLayout(right, 1)
+        column.addWidget(self.setup_panel)
         self.package_heading = QLabel(tr("Launchpad-Pakete"))
         font = self.package_heading.font()
         font.setPointSize(15)
@@ -296,6 +381,8 @@ class PackageHome(QWidget):
         self.project_monitor_note.setVisible(has_sources)
         self.package_heading.setVisible(has_sources)
         self.project_table.setVisible(has_sources)
+        self.setup_panel.setVisible(has_sources)
+        self.render_setup_choices()
         if not project:
             self.project_note.setText(tr("Wähle oben eine Projektkachel oder lege ein neues Projekt an."))
         elif not has_sources:
@@ -303,6 +390,56 @@ class PackageHome(QWidget):
         elif changed:
             self.project_note.setText(tr("Launchpad-Pakete zu den ausgewählten GitHub-Quellen"))
         self.render_project_packages()
+
+    def set_setup_archives(self, account, archives):
+        self.setup_archive_account = account
+        self.setup_archives = tuple(archives)
+        self.render_setup_choices()
+
+    def render_setup_choices(self):
+        previous = self.setup_sources.currentItem()
+        name = previous.text() if previous else ""
+        self.setup_sources.clear()
+        if self.project:
+            self.setup_sources.addItems([ref for ref in self.project.repositories if not ref.endswith("/*")])
+        matches = self.setup_sources.findItems(name, Qt.MatchFlag.MatchExactly)
+        if matches:
+            self.setup_sources.setCurrentItem(matches[0])
+        elif self.setup_sources.count():
+            self.setup_sources.setCurrentRow(0)
+        previous = self.setup_targets.currentItem()
+        target = previous.data(Qt.ItemDataRole.UserRole) if previous else ""
+        self.setup_targets.clear()
+        item = QListWidgetItem(tr("Hier ablegen · Ziel auswählen"))
+        item.setData(Qt.ItemDataRole.UserRole, "")
+        self.setup_targets.addItem(item)
+        account = getattr(self.window, "active_account", None)
+        if account:
+            names = set()
+            if self.setup_archive_account == account:
+                names.update(a.name for a in self.setup_archives)
+            if self.project:
+                names.update(value.split("/", 1)[1] for value in self.project.ppas
+                             if value.split("/", 1)[0].casefold() == account.casefold())
+            for name in sorted(names):
+                item = QListWidgetItem("~" + account + "/" + name)
+                item.setData(Qt.ItemDataRole.UserRole,
+                             "https://api.launchpad.net/devel/~" + account + "/+archive/ubuntu/" + name)
+                self.setup_targets.addItem(item)
+        self.setup_targets.setCurrentRow(0)
+        for i in range(self.setup_targets.count()):
+            if self.setup_targets.item(i).data(Qt.ItemDataRole.UserRole) == target:
+                self.setup_targets.setCurrentRow(i)
+                break
+
+    def submit_setup(self, github, target, branch):
+        self.window.open_dashboard_package_setup(github, target, branch)
+
+    def setup_selected(self):
+        item, target = self.setup_sources.currentItem(), self.setup_targets.currentItem()
+        if item is not None:
+            self.submit_setup(item.text(), target.data(Qt.ItemDataRole.UserRole) if target else "",
+                              self.setup_branch.text().strip())
 
     def begin_project_picker(self, owner):
         self.picker_owner.setText("GitHub · " + owner if owner else tr("GitHub-Konto verbinden"))

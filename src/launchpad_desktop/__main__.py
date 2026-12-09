@@ -1822,7 +1822,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -2730,6 +2730,51 @@ class MainWindow(QMainWindow):
         dialog.open()
         if package_setup or (repository and project and import_name and recipe_name):
             dialog.send("inspect", advance=True)
+
+    def open_dashboard_package_setup(self, github, target="", branch=""):
+        if self.write_in_progress() or not self.active_account:
+            return
+        if self.project_assistant_dialog is not None:
+            self.project_assistant_dialog.raise_()
+            return
+        selected = self.project_profiles.selected
+        if (self.view_mode != "home" or selected is None or github not in selected.repositories
+                or github.endswith("/*")):
+            return
+        from .project_assistant_dialog import PackageSetupDialog
+        from .project_profiles import load_package_expectations
+        from .package_overview import project_assistant_defaults
+        recipe, archive, series, preferred_branch = project_assistant_defaults(
+            load_package_expectations(self.settings, self.active_account, selected), github)
+        account = self.active_account
+        identity = self.home_panel.project_identity
+        attempted = False
+        def submit(action, payload):
+            nonlocal attempted
+            if self.active_account != account or self.home_panel.project_identity != identity:
+                dialog.show_error(tr("Konto oder Projekt wurde gewechselt."))
+                dialog.busy(False)
+                return
+            if action in ("confirm", "advance"):
+                attempted = True
+            self.enqueue_detail("project_assistant_setup_" + action, payload)
+        dialog = PackageSetupDialog(account, github, submit, self, target=target,
+                                    branch=branch or preferred_branch,
+                                    project=selected.projects[0] if len(selected.projects) == 1 else "",
+                                    recipe=recipe, preferred_series=series, preferred_archive=archive)
+        self.project_assistant_dialog = dialog
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        def closed():
+            if self.project_assistant_dialog is dialog:
+                self.project_assistant_dialog = None
+            if attempted and self.active_account == account and self.home_panel.project_identity == identity:
+                self.project_correction_readback = (identity, (github,), False)
+                if self.job is None and self.pending is None:
+                    self.project_correction_readback = None
+                    self.refresh_project_repository(github)
+        dialog.finished.connect(closed)
+        dialog.open()
+        dialog.load()
 
     @Slot()
     def new_github_repository(self):
@@ -3943,6 +3988,23 @@ class MainWindow(QMainWindow):
                 return
         elif generation != self.generation and not background_archive:
             return
+        if self.job is not None and self.job.mode.startswith("project_assistant_setup_"):
+            dialog = self.project_assistant_dialog
+            if self.job.account != self.active_account:
+                return
+            if kind == "package_setup_options" and dialog is not None:
+                dialog.show_choices(data)
+            elif kind == "package_setup_review" and dialog is not None:
+                dialog.show_review(data)
+            elif kind in ("package_setup_confirm", "package_setup_advance", "package_setup_cancel"):
+                self.status.setText(data.message)
+                if dialog is not None:
+                    dialog.show_progress(data)
+            elif kind == "source_error":
+                self.status.setText(str(data))
+                if dialog is not None:
+                    dialog.show_error(str(data))
+            return
         if self.job is not None and self.job.mode.startswith("project_assistant_"):
             dialog = self.project_assistant_dialog
             if kind == "project_assistant_status":
@@ -4494,6 +4556,7 @@ class MainWindow(QMainWindow):
                     self.home_panel.set_project_phase("Prüfauftrag: " + str(data))
             return
         self.data_stamp = data.fetched_at
+        self.home_panel.set_setup_archives(self.active_account, data.archives)
         previous_ppa = self.table.item(self.table.currentRow(), 0)
         previous_name = previous_ppa.text() if previous_ppa is not None else None
         self.table.clearSelection()

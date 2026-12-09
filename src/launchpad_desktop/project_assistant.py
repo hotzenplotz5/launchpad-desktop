@@ -662,3 +662,44 @@ def advance_package_setup(account, job_id, cache, cancelled):
     cache.update_package_setup(account, job_id, record, desired)
     record = desired
     return snapshot("complete", "Rezept und Zielkonfiguration bestätigt; Build und Veröffentlichung separat prüfen.")
+
+
+@dataclass(frozen=True)
+class PackageSetupChoices:
+    default_branch: str
+    branches: tuple[str, ...]
+    has_more: bool
+    options: object
+
+
+def package_setup_choices(account, plan, cancelled, offset=0):
+    """Only the chosen repository and current Launchpad account."""
+    from .git_discovery import github_branches
+    _validate(plan)
+    data = _public_repo(plan, cancelled)
+    page = github_branches(plan.full_name, offset, cancelled)
+    default = _text(data.get("default_branch"))
+    return PackageSetupChoices(default, tuple(row.cells[0] for row in page.rows),
+                               page.has_next, _options(public_session(), account, cancelled))
+
+
+def package_setup_summary(setup):
+    """Shared, exact pre-confirmation presentation; no provider calls."""
+    p, s = setup.project, setup.source
+    return "\n".join((
+        "GitHub: " + s.github + " · " + s.branch + " @ " + s.head,
+        "Debian: " + s.package + " (" + s.version + ")",
+        "Launchpad: ~" + setup.account,
+        "Projekt: " + p.project + (" · übernehmen: " + setup.project_link if setup.project_link
+                                   else " · erstellen: " + " / ".join(setup.project_payload)),
+        "Git-Import: " + p.path(setup.account) + (" · übernehmen: " + setup.import_link
+                                                  if setup.import_link else " · erstellen, Quelle: " + p.clone_url),
+        "Rezept: " + p.recipe_name + (" · übernehmen: " + setup.recipe_link if setup.recipe_link else " · erstellen"),
+        "Ziel-PPA: " + setup.recipe.target,
+        "Ubuntu: " + ", ".join(name for _, name in setup.series_names),
+        "Daily: " + ("Ja" if setup.recipe.settings.daily else "Nein"),
+        "Erste Builds: " + ("Ja, pro Serie (Release)" if setup.first_build else "Nein"),
+        "Beschreibung: " + setup.recipe.settings.description,
+        setup.recipe.text,
+        "Keine GitHub-Änderungen. Keine Löschungen. Build-Erfolg und Veröffentlichung separat prüfen.",
+    ))

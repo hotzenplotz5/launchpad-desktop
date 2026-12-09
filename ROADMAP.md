@@ -1740,3 +1740,8 @@ Maintainer fordert ausdrücklich einen Button „GitHub-Repositories · hotzenpl
 ### 0.1.99 – Sichtbare Paketstände und persönlicher Rezeptbereich
 
 Gerätescreenshots 0.1.98 bestätigen GitHub-Owner-Navigation, jedoch fehlende Statuszeilen, leeren persönlichen Paketbereich und irreführende Team-Ladeanzeigen. CI 0.1.98 Android 48153927820 (alle vier Jobs), Linux 48153926502 und Windows 48153926478 success; keine funktionale Geräteabnahme. Android Statuszeile unabhängig vom Aktionsbutton, konkrete Vergleichsfehler inline, persönliche öffentliche Rezepte über Workspace-Account unabhängig vom OAuth-Status. Expliziter Prüf-/Reload-Einstieg vor Teams. Keine automatischen Vollscans, keine produktiven Schreibtests. Neue CI/Live- und Mockup-Abnahme offen. AGENTS.md unverändert (3360b3ceb081b5d41baea858e7211017d14bf9bd).
+
+
+### 0.1.100 – Android-Payload und kompaktere Paketdarstellung
+
+0.1.99 Gerätefeedback: leere Dashboard-Zeilen, HTTP 504 beim Vergleich, zu große Karten. Konkrete Ursache für fehlende Dashboard-Bindings: android/build_apk.sh kopierte package_overview.py nicht in das APK-Staging, obwohl remote_views.py es verwendete. Datei ergänzt, statischer Import und diagnostischer Nachweis im finalen APK. 0.1.99 alle Workflows success (Android 48232616281, Linux 48232616314, Windows 48232616271). Wiedergefundene originale Mockups: kompakte Einstiegskacheln, vier Statuszeilen, kleine Repositoryzeilen mit Icon und Zustand; erste Layoutkorrektur, keine vollständige optische Abnahme. Live-LP aus Entwicklungsumgebung nicht erreichbar, HTTP-504-Ursache ungeklärt; keine produktive Mutation. CI und Geräteabnahme offen.

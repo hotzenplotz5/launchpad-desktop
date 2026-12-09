@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.100
+
+- Android: fehlendes Paketmodul package_overview.py in die APK-Packliste aufgenommen. Die bisherige APK konnte deshalb persönliche Zusammenfassungen und Team-/Rezeptvorschauen nicht auswerten, obwohl Host-Tests bestanden. Direkter Import beim Start und zusätzlicher diagnostischer APK-Inhaltsnachweis.
+- Android: zwei kompakte Einstiegskacheln, Übersicht aller vier Statusgruppen, kleinere Repository-Zeilen und sichtbare Statusinformationen vor den Aktionen. Paketprüfung benennt GitHub-Quellstand, Launchpad-Import und PPA-Build ausdrücklich.
+
 ## 0.1.99
 
 - Android: Paketstatus als eigenständige sichtbare Zeile, einschließlich ungeprüft, veraltet/aktualisierbar, aktueller Stand und Fehlergrund. Vergleichsfehler am betroffenen Repository statt ausschließlich im Kopfbereich.

@@ -30,6 +30,8 @@ from launchpad_desktop.launchpad import WriteUnconfirmed
 from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes
+# Import at startup so an omitted APK module cannot silently blank the dashboard.
+from launchpad_desktop.package_overview import overview_entries, overview_page_counts, merge_recipe_preview, read_recipe_inventory
 from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
                                                compare_repository, iter_repository_comparisons,
@@ -404,7 +406,6 @@ def read_page(request, cancelled, cache=None):
         if view in ("personal_preview", "team_preview"):
             return with_cached_team_statuses(cache, value, list_public_recipes(value, offset, cancelled))
         if view == "personal_inventory":
-            from launchpad_desktop.package_overview import read_recipe_inventory
             return read_recipe_inventory(value, cache, cancelled)
         if view == "memberships":
             return launchpad_teams(value, offset, cancelled, authenticated=True)
@@ -804,7 +805,6 @@ class RemoteViews(QObject):
 
     @Property("QVariantList", notify=membershipChanged)
     def teamResources(self):
-        from launchpad_desktop.package_overview import overview_entries
         actor = self.workspace.account
         if not actor or actor != self._actors()[0]:
             return []
@@ -859,7 +859,6 @@ class RemoteViews(QObject):
             if page is not None:
                 names = [row.github_name if kind == "github" else row.cells[0]
                          for row in page.rows if (row.github_name if kind == "github" else row.recipe_link and row.cells)]
-            from launchpad_desktop.package_overview import overview_entries
             if kind == "github" and page is not None and getattr(self, "_preview_account", "") != self.workspace.account:
                 page = replace(page, package_statuses=())
             entries = overview_entries(page, kind)
@@ -879,7 +878,6 @@ class RemoteViews(QObject):
 
     @Property("QVariantMap", notify=membershipChanged)
     def personalSummary(self):
-        from launchpad_desktop.package_overview import overview_page_counts
         resources = [p for p in self.personalResources if p["provider"] == "launchpad"]
         page = self._membership_pages.get("launchpad_preview") if resources else None
         return dict(overview_page_counts(page, "recipes", stale=any(p["error"] for p in resources)),
@@ -1915,7 +1913,6 @@ class RemoteViews(QObject):
                         and request.lp_account == self._actors()[0]):
                     key = (request.lp_account, request.package_owner)
                     if request.lp_account == request.package_owner:
-                        from launchpad_desktop.package_overview import merge_recipe_preview
                         self._membership_pages["launchpad_preview"] = merge_recipe_preview(
                             self._membership_pages.get("launchpad_preview"), page)
                         self._membership_errors.pop("launchpad_preview", None)

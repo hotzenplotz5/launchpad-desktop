@@ -135,3 +135,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.99: Android device feedback on 0.1.98: owner entry works; missing explicit package statuses and empty personal dashboard corrected in source. CI and real device verification pending.
+
+
+0.1.100: fixed missing package_overview.py in Android staging, compacted dashboard and package rows. Native APK payload check, device and live Launchpad comparison pending.

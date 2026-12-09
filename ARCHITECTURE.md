@@ -1036,3 +1036,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.99: mobile list status and action are independent; comparison exceptions produce a non-actionable row-specific unknown result. Personal public recipe preview derives from the personal workspace account; membership discovery and writes retain verified identities. No new provider API or automatic repository fan-out.
+
+
+0.1.100: Android explicit module staging includes package_overview. Import it at controller startup rather than silently failing inside a QML property getter; final private.tar diagnostic checks payload source bytes. No new provider API or CI approval gate.

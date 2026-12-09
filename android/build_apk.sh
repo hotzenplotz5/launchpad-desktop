@@ -6,7 +6,7 @@ arch="${2:?wheel architecture}"
 abi="${3:?APK ABI}"
 case "$variant" in
   probe) app=LaunchpadMobileEvaluation; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery"; files=(main.py Main.qml verified_https.py) ;;
-  mobile) app=LaunchpadMobile; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery github_actions recipe_admin operations auth build_management publication_chain repository_links project_overview package_refresh ppa_admin ppa_build_config actions_commands repository_delete cache copy_workflow project_assistant build_notices ui_state multi_dashboard updates update_download application"; files=(main.py Main.qml workspace.py remote_views.py mobile_auth.py android_credentials.py admin_forms.py build_monitor.py mobile_updates.py monitor_journal.py background_monitor.py mobile_text.py) ;;
+  mobile) app=LaunchpadMobile; modules="__init__ project_profiles dashboard_metrics launchpad git_discovery github_actions recipe_admin operations auth build_management publication_chain repository_links project_overview package_refresh package_overview ppa_admin ppa_build_config actions_commands repository_delete cache copy_workflow project_assistant build_notices ui_state multi_dashboard updates update_download application"; files=(main.py Main.qml workspace.py remote_views.py mobile_auth.py android_credentials.py admin_forms.py build_monitor.py mobile_updates.py monitor_journal.py background_monitor.py mobile_text.py) ;;
   *) exit 2 ;;
 esac
 case "$arch/$abi" in aarch64/arm64-v8a|x86_64/x86_64) ;; *) exit 2 ;; esac
@@ -91,6 +91,11 @@ try:
                 return payload.extractfile(matches[0]).read()
             packaged = json.loads(read("build-info.json"))
             digest = hashlib.sha256(read("Main.qml")).hexdigest()
+            overview = read("package_overview.py")
+            if overview != (stage / "launchpad_desktop/package_overview.py").read_bytes():
+                print("::warning::Mobile APK package_overview.py MISMATCH")
+            else:
+                print("Mobile APK package_overview.py MATCH")
     if packaged != expected or digest != expected["qml_sha256"]:
         print("::warning::Mobile APK payload identity MISMATCH")
     else:

@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.122
+
+- Optionale lokale Soll-Konfiguration pro Projekt: erwartete Rezept-/PPA-/Ubuntu-Ziele und Branch, bewusst paketfreie GitHub-Quellen. Gefundene bestätigte Ziele können explizit als Vorlage übernommen werden.
+- Soll-Ist-Abweichungen unabhängig vom Buildstatus, unvollständige Suche bleibt offen. Keine automatische Änderung an Launchpad. Desktop umgesetzt; Android und Geräteabnahme offen.
+
 ## 0.1.121
 
 - Desktop-Projektübersicht nach exakten PPA-Identitäten gruppiert; gefundene Rezept-/PPA-Zähler statt manueller Zuordnungszahlen. Automatische Suche berücksichtigt auch weitere Basisimporte innerhalb des bestehenden begrenzten Rezeptindexes.

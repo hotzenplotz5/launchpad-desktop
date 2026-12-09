@@ -220,7 +220,7 @@ def project_repository_reviews(account, github, cancelled, cache=None):
             result = compare_repository(account, ("", github), cancelled, cache=cache)
             if not complete and result.state == "unmapped":
                 return (unknown(note + " · Paketzuordnung nicht vollständig geprüft."),)
-            return (result,)
+            return (replace(result, discovery_complete=complete),)
         reviews = []
         hints = {r.recipe_link: r for r in matches if r.recipe_link}
         keys = tuple(hints)
@@ -243,7 +243,7 @@ def project_repository_reviews(account, github, cancelled, cache=None):
                 reviews.append(unknown("Paketprüfung: " + package_read_error(exc), hints[key]))
         if not complete or len(keys) > PAGE_SIZE:
             reviews.append(unknown(note + " · Weitere Rezeptziele nicht vollständig geprüft."))
-        return tuple(reviews)
+        return tuple(replace(review, discovery_complete=complete and len(keys) <= PAGE_SIZE) for review in reviews)
     except Cancelled:
         raise
     except Exception as exc:
@@ -316,3 +316,73 @@ def project_archive_label(archive):
     if archive == "—":
         return "Ohne bestätigtes PPA"
     return archive.split("/+archive/ubuntu/", 1)[-1] + " · " + archive.split("/~", 1)[-1].split("/", 1)[0] if "/+archive/ubuntu/" in archive else archive
+
+
+def archive_policy_name(link):
+    prefix = "https://api.launchpad.net/devel/~"
+    if link.startswith(prefix):
+        parts = link[len(prefix):].split("/")
+        if len(parts) == 4 and parts[1:3] == ["+archive", "ubuntu"]:
+            return parts[0] + "/" + parts[3]
+    return ""
+
+
+def observed_package_expectations(rows):
+    """Offer verified observed targets as an explicit user-confirmed starting point."""
+    from .project_profiles import PackageExpectation
+    result = []
+    for row in rows:
+        t = row[5]
+        if t and t.recipe_check == "base_target_confirmed" and archive_policy_name(t.archive):
+            rule = PackageExpectation(row[0], "package", t.name, archive_policy_name(t.archive), row[3], t.branch)
+            if rule not in result:
+                result.append(rule)
+    return tuple(result)
+
+
+def project_policy_results(rules, observations):
+    """Separate desired topology from build currency; absence needs complete discovery."""
+    from .package_refresh import RefreshRow
+    results = []
+    for rule in rules:
+        reviews = observations.get(rule.repository.casefold(), ())
+        complete = bool(reviews) and all(r.discovery_complete for r in reviews)
+        targets = [row.reviewed for review in reviews for row in review.page.rows
+                   if isinstance(row, RefreshRow) and row.reviewed]
+        hints = [review.recipe_hint for review in reviews if review.recipe_hint]
+        if rule.mode == "github_only":
+            if targets or hints or any(r.page.rows for r in reviews):
+                state, detail = "abweichung", "Launchpad-Rezept gefunden, obwohl nur GitHub erwartet."
+            elif complete and all(r.state == "unmapped" for r in reviews):
+                state, detail = "ok", "Nur GitHub vorgesehen."
+            else:
+                state, detail = "offen", "Paketfreiheit nicht vollständig bestätigt."
+        else:
+            matching = [t for t in targets if t.name == rule.recipe]
+            hinted = [h for h in hints if h.cells and h.cells[0] == rule.recipe]
+            exact = [t for t in matching if archive_policy_name(t.archive) == rule.ppa
+                     and t.series.rstrip("/").rsplit("/", 1)[-1] == rule.series]
+            if exact:
+                if any(t.recipe_check == "base_target_confirmed" and (not rule.branch or t.branch == rule.branch) for t in exact):
+                    state, detail = "ok", "Erwartetes Basis-/Paketierungsziel bestätigt."
+                elif rule.branch and all(t.branch and t.branch != rule.branch for t in exact):
+                    state, detail = "abweichung", "Branch erwartet: " + rule.branch + "; gefunden: " + ", ".join(sorted({t.branch for t in exact}))
+                else:
+                    state, detail = "offen", "Basis/Branch nicht vollständig bestätigt."
+            elif matching:
+                # A partially reviewed recipe may hide other series. Do not
+                # infer absence of a target from a failed read.
+                if complete and all(t.recipe_check == "base_target_confirmed" for t in matching) and not any(
+                        r.recipe_hint and r.recipe_hint.cells and r.recipe_hint.cells[0] == rule.recipe and
+                        not any(isinstance(row, RefreshRow) and row.reviewed for row in r.page.rows) for r in reviews):
+                    state, detail = "abweichung", "Erwartetes PPA/Ubuntu-Ziel nicht gefunden."
+                else:
+                    state, detail = "offen", "PPA/Ubuntu-Ziel nicht vollständig geprüft."
+            elif hinted:
+                state, detail = "offen", "Rezept gefunden; Ziel oder Basis nicht bestätigt."
+            elif complete and not any(r.state in ("unknown", "choose", "recipe_error") and not r.recipe_hint for r in reviews):
+                state, detail = "abweichung", "Erwartetes Rezept nicht im zugeordneten Kontobestand gefunden."
+            else:
+                state, detail = "offen", "Rezeptbestand nicht vollständig bestätigt."
+        results.append((rule, state, detail))
+    return tuple(results)

@@ -124,3 +124,18 @@ class ProjectRepositoryReadTests(TestCase):
         self.assertEqual(load_profiles(settings, "bob"), ())
         with self.assertRaises(ValueError):
             profile("VDR", recipes=["https://other.invalid/~alice/+recipe/core"])
+
+
+class PackageExpectationTests(TestCase):
+    def test_local_policy_roundtrip_and_scope(self):
+        from launchpad_desktop.project_profiles import PackageExpectation, save_package_expectations, load_package_expectations
+        settings = Settings()
+        project = profile("Test", ["alice/core", "alice/tv"])
+        rules = (PackageExpectation("alice/core", "package", "core-daily", "alice/daily", "noble", "main"),
+                 PackageExpectation("alice/tv", "github_only"))
+        self.assertEqual(save_package_expectations(settings, "alice", project, rules), rules)
+        self.assertEqual(load_package_expectations(settings, "ALICE", project), rules)
+        self.assertEqual(load_package_expectations(settings, "bob", project), ())
+        self.assertEqual(load_package_expectations(settings, "alice", profile("Other", project.repositories)), ())
+        with self.assertRaises(ValueError):
+            save_package_expectations(settings, "alice", project, (*rules, PackageExpectation("alice/core", "github_only")))

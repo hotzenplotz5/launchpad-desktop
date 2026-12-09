@@ -460,6 +460,7 @@ class RepositoryComparison:
     state: str
     checked_at: str = ""
     recipe_hint: DetailRow | None = None
+    discovery_complete: bool = False
 
     @property
     def actionable(self):

@@ -1832,3 +1832,7 @@ Maintainer-Skizze: Projektkacheln (VDR-Suite, yaVDR, KI-Trading nur Beispiele), 
 ### 0.1.121 – Kontrollzentrum für die Paketierungskette
 
 Maintainer-Gerätefeedback: 0.1.120 Windows-Projektworkflow funktioniert, 9/9 GitHub-Quellen geprüft, 6 Ziele aktuell; weitere Rezepte teilweise unbekannt. PPA-Gruppierung nach kanonischem Archiv, beobachtete Rezeptidentität auch bei Lesefehlern, Zähler tatsächlich gefundener Ziele, Basis-/Zielprüfung getrennt vom Buildstatus, fehlende/fehlgeschlagene Builds differenziert. Volle begrenzte Rezeptindex-Suche statt Abbruch nach Namenshinweisen. 0.1.120 Windows 48265856817: 381 Tests und Update-Marker PASS; Linux PASS; Android ARM64/Host PASS, x86-64 Maven HTTP 429. Keine Aussage über die gewünschte Soll-Konfiguration oder bewusst paketfreie Repositories ohne Nutzerfestlegung. 0.1.121 CI/Live-Gerät offen; Android-Anpassung weiterhin offen.
+
+### 0.1.122 – Soll-Ist-Konfiguration
+
+Optionale projekt-/kontobezogene lokale Erwartungen im vorhandenen QSettings, ohne bestehende Projektprofile zu ändern. Name, kanonisches PPA owner/name, Serie und optional Basisbranch bzw. nur GitHub. Explizite Übernahme bestätigter Ist-Ziele als Vorlage. UI meldet Soll-Abweichungen getrennt vom Buildstatus, unvollständiger Index/Lesefehler bleiben offen. Keine Remote-Mutation oder neue Freigabesperre. AGENTS unverändert, Desktop-CI/Geräteabnahme und Android-Parität offen. Zusätzliche Rezeptquellen und vollständige syntaktische Rezeptvalidierung nicht Bestandteil dieses Slices.

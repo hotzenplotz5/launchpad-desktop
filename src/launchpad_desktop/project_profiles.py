@@ -133,3 +133,72 @@ def load_owner_workspace(settings, account):
 def save_owner_workspace(settings, account, value):
     if account:
         settings.setValue(OWNER_KEY + account.casefold(), json.dumps(asdict(value), ensure_ascii=False))
+
+
+# Optional local intent, separate from discovered Launchpad identities.
+POLICY_KEY = "project_package_policy/v1/"
+
+@dataclass(frozen=True)
+class PackageExpectation:
+    repository: str
+    mode: str = "package"
+    recipe: str = ""
+    ppa: str = ""
+    series: str = ""
+    branch: str = ""
+
+
+def package_expectations(values, project):
+    members = {v.casefold(): v for v in project.repositories if not v.endswith("/*")}
+    result = []
+    for value in values:
+        repo = members.get(value.repository.strip().casefold())
+        if not repo:
+            raise ValueError("Repository ist nicht Teil dieses Projekts.")
+        mode = value.mode
+        recipe, ppa, series, branch = (v.strip() for v in (value.recipe, value.ppa, value.series, value.branch))
+        if mode not in ("package", "github_only"):
+            raise ValueError("Unbekannte Paketierungsart.")
+        if mode == "github_only":
+            recipe = ppa = series = branch = ""
+        else:
+            if not recipe or not re.fullmatch(LP, recipe):
+                raise ValueError("Bitte einen erwarteten Launchpad-Rezeptnamen angeben.")
+            if not re.fullmatch(LP + "/" + LP, ppa):
+                raise ValueError("PPA bitte als Eigentümer/Name angeben.")
+            if not re.fullmatch(LP, series):
+                raise ValueError("Bitte eine Ubuntu-Zielserie pro Zeile angeben.")
+            if branch and (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch) or ".." in branch or branch.startswith("refs/")):
+                raise ValueError("Ungültiger Branchname.")
+        rule = PackageExpectation(repo, mode, recipe, ppa, series, branch)
+        if rule not in result:
+            result.append(rule)
+    for rule in result:
+        same = [v for v in result if v.repository == rule.repository and v != rule]
+        if rule.mode == "github_only" and same:
+            raise ValueError("Nur GitHub und erwartete Pakete widersprechen sich.")
+        if rule.mode == "package" and any(v.mode == "package" and
+                (v.recipe, v.ppa, v.series) == (rule.recipe, rule.ppa, rule.series) for v in same):
+            raise ValueError("Widersprüchliche Branch-Erwartung für dasselbe Ziel.")
+    return tuple(result)
+
+
+def load_package_expectations(settings, account, project):
+    if not account or not project:
+        return ()
+    try:
+        values = json.loads(settings.value(POLICY_KEY + account.casefold() + "/" + project.id, "[]", type=str))
+        members = {r.casefold() for r in project.repositories}
+        return package_expectations([PackageExpectation(**v) for v in values
+                                     if v["repository"].casefold() in members], project)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return ()
+
+
+def save_package_expectations(settings, account, project, values):
+    if not account or not project:
+        raise ValueError("Projekt und Launchpad-Konto erforderlich.")
+    rules = package_expectations(values, project)
+    settings.setValue(POLICY_KEY + account.casefold() + "/" + project.id,
+                      json.dumps([asdict(v) for v in rules], ensure_ascii=False))
+    return rules

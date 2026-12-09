@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QBrush, QPalette
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication,
-                               QListWidget, QListWidgetItem, QLineEdit)
+                               QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox)
 from .i18n import tr
 from .package_overview import overview_counts
 from .package_refresh import COMPARISON_LABELS
@@ -150,6 +150,9 @@ class PackageHome(QWidget):
         self.project_add = QPushButton(tr("+ GitHub-Repositories"))
         self.project_add.clicked.connect(lambda: self.window.open_project_picker(self.project))
         heading.addWidget(self.project_add)
+        self.project_policy = QPushButton(tr("Soll-Konfiguration"))
+        self.project_policy.clicked.connect(self.edit_project_policy)
+        heading.addWidget(self.project_policy)
         self.project_refresh = QPushButton(tr("Paketstände prüfen"))
         self.project_refresh.clicked.connect(self.window.refresh_selected_project)
         heading.addWidget(self.project_refresh)
@@ -158,6 +161,12 @@ class PackageHome(QWidget):
         self.project_note.setWordWrap(True)
         self.project_note.setTextFormat(Qt.TextFormat.PlainText)
         column.addWidget(self.project_note)
+        self.policy_summary = QLabel()
+        self.policy_summary.setTextFormat(Qt.TextFormat.PlainText)
+        self.policy_summary.setWordWrap(True)
+        self.policy_summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        column.addWidget(self.policy_summary)
+        self.policy_summary.hide()
         self.picker = QWidget()
         picker_layout = QVBoxLayout(self.picker)
         picker_layout.setContentsMargins(0, 0, 0, 0)
@@ -222,6 +231,7 @@ class PackageHome(QWidget):
         self.project_add.setVisible(project is not None)
         self.project_refresh.setVisible(bool(project and project.repositories))
         has_sources = bool(project and any(not ref.endswith("/*") for ref in project.repositories))
+        self.project_policy.setVisible(has_sources)
         self.package_heading.setVisible(has_sources)
         self.project_table.setVisible(has_sources)
         if not project:
@@ -283,10 +293,102 @@ class PackageHome(QWidget):
         self.project_note.setText(f"{done}/{total} · " + tr("GitHub-Quellen auf Launchpad-Pakete geprüft"))
         self.render_project_packages()
 
+    def edit_project_policy(self):
+        from .project_profiles import PackageExpectation, load_package_expectations, save_package_expectations
+        from .package_overview import project_package_rows, observed_package_expectations
+        project, account = self.project, self.window.active_account
+        if not project or not account:
+            return
+        members = tuple(r for r in project.repositories if not r.endswith("/*"))
+        if not members:
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Soll-Konfiguration") + " · " + project.name)
+        dialog.resize(1050, 480)
+        layout = QVBoxLayout(dialog)
+        hint = QLabel(tr("Optional: erwartete Ziele festlegen oder gefundene Ziele übernehmen. Nur GitHub = kein Paket vorgesehen. Eine Zeile pro Ubuntu-Ziel. Keine Änderung auf Launchpad."))
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        table = QTableWidget(0, 6)
+        table.setHorizontalHeaderLabels([tr("Repository"), tr("Erwartung"), tr("Rezept"), "PPA (owner/name)", "Ubuntu", "Branch"])
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        table.verticalHeader().hide()
+        layout.addWidget(table)
+
+        def append(rule):
+            index = table.rowCount()
+            table.insertRow(index)
+            repo = QComboBox()
+            repo.addItems(members)
+            repo.setCurrentText(rule.repository)
+            table.setCellWidget(index, 0, repo)
+            mode = QComboBox()
+            mode.addItem(tr("Paket erwartet"), "package")
+            mode.addItem(tr("Nur GitHub"), "github_only")
+            mode.setCurrentIndex(mode.findData(rule.mode))
+            table.setCellWidget(index, 1, mode)
+            for col, value in enumerate((rule.recipe, rule.ppa, rule.series, rule.branch), 2):
+                table.setItem(index, col, QTableWidgetItem(value))
+
+        def values():
+            return [PackageExpectation(table.cellWidget(i, 0).currentText(),
+                      table.cellWidget(i, 1).currentData(),
+                      *(table.item(i, col).text() for col in range(2, 6)))
+                    for i in range(table.rowCount())]
+
+        for rule in load_package_expectations(self.window.settings, account, project):
+            append(rule)
+        controls = QHBoxLayout()
+        add = QPushButton(tr("+ Erwartung"))
+        add.clicked.connect(lambda: append(PackageExpectation(members[0])))
+        controls.addWidget(add)
+        adopt = QPushButton(tr("Gefundene Ziele übernehmen"))
+        def adopt_observed():
+            observed = observed_package_expectations(project_package_rows(project.repositories, self.project_reviews))
+            existing = values()
+            for rule in observed:
+                if not any(r.repository == rule.repository and (r.mode == "github_only" or
+                           (r.recipe, r.ppa, r.series) == (rule.recipe, rule.ppa, rule.series)) for r in existing):
+                    append(rule)
+        adopt.clicked.connect(adopt_observed)
+        controls.addWidget(adopt)
+        remove = QPushButton(tr("Zeile entfernen"))
+        remove.clicked.connect(lambda: table.removeRow(table.currentRow()) if table.currentRow() >= 0 else None)
+        controls.addWidget(remove)
+        controls.addStretch()
+        layout.addLayout(controls)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        def save():
+            if self.window.active_account != account or self.project != project:
+                QMessageBox.warning(dialog, tr("Soll-Konfiguration"), tr("Projektkontext hat sich geändert."))
+                return
+            try:
+                save_package_expectations(self.window.settings, account, project, values())
+            except ValueError as exc:
+                QMessageBox.warning(dialog, tr("Soll-Konfiguration"), str(exc))
+                return
+            dialog.accept()
+            self.render_project_packages()
+        buttons.accepted.connect(save)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.exec()
+
     def render_project_packages(self):
         from .package_overview import (project_package_rows, project_package_groups, project_package_counts,
                                        project_recipe_check, project_archive_label)
         entries = project_package_rows(self.project.repositories if self.project else (), self.project_reviews)
+        from .project_profiles import load_package_expectations
+        from .package_overview import project_policy_results, archive_policy_name
+        rules = load_package_expectations(self.window.settings, getattr(self.window, "active_account", None), self.project)
+        audit = project_policy_results(rules, self.project_reviews)
+        self.policy_summary.setVisible(bool(audit))
+        failures = [(rule, state, detail) for rule, state, detail in audit if state != "ok"]
+        self.policy_summary.setText("Soll-Ist · " + str(len(audit) - len(failures)) + " bestätigt · " +
+            str(sum(s == "abweichung" for _, s, _ in failures)) + " Abweichungen · " +
+            str(sum(s == "offen" for _, s, _ in failures)) + " offen" +
+            "".join("\n" + r.repository + " · " + " / ".join(v for v in (r.recipe, r.ppa, r.series) if v) +
+                    ": " + d for r, _, d in failures))
         groups = project_package_groups(entries)
         recipes, ppas = project_package_counts(entries)
         if self.project and hasattr(self.window, "project_profiles"):
@@ -313,6 +415,16 @@ class PackageHome(QWidget):
                 shown_repo = repo if previous != (repo, recipe_link) else ""
                 previous = (repo, recipe_link)
                 diagnostic = project_recipe_check(row)
+                relevant = [(rule, state, detail) for rule, state, detail in audit if rule.repository.casefold() == repo.casefold() and
+                            (rule.mode == "github_only" or (target and rule.recipe == target.name and rule.ppa == archive_policy_name(target.archive) and rule.series == series))]
+                if relevant:
+                    if any(s == "abweichung" for _, s, _ in relevant):
+                        diagnostic = "Soll-Abweichung"
+                    elif all(s == "ok" for _, s, _ in relevant):
+                        diagnostic = "Soll bestätigt" if target else "Nur GitHub vorgesehen"
+                        if not target and state == "unmapped":
+                            state = "github_only"
+                    note += "\n" + "\n".join(d for _, _, d in relevant)
                 for col, value in enumerate((shown_repo, name, series, tr(diagnostic))):
                     item = QTableWidgetItem(value)
                     item.setToolTip(repo + "\n" + note)
@@ -321,7 +433,7 @@ class PackageHome(QWidget):
                          "failed": "✗ Buildfehler", "building": "Build läuft",
                          "not_built": "Noch nicht gebaut", "no_success": "Kein erfolgreicher Build",
                          "recipe_error": "Rezept prüfen", "unknown": "Prüfung unbestätigt",
-                         "unmapped": "Keine Zuordnung bestätigt", "unchecked": "Noch nicht geprüft"}.get(state,
+                         "github_only": "Nur GitHub", "unmapped": "Keine Zuordnung bestätigt", "unchecked": "Noch nicht geprüft"}.get(state,
                          COMPARISON_LABELS.get(state, ("", "Paketstand unbekannt"))[1])
                 action_state = state
                 if state in ("not_built", "no_success") and target and target.state in ("import_available", "build_available"):

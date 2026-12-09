@@ -159,3 +159,24 @@ class ProjectDashboardTests(unittest.TestCase):
         rows = project_package_rows(("alice/core",), {"alice/core": (review,)})
         self.assertEqual([r[4] for r in rows], ["failed", "not_built"])
         self.assertEqual(project_package_counts(rows), (1, 1))
+
+
+    def test_policy_does_not_infer_missing_recipe_from_timeout(self):
+        from dataclasses import replace
+        from launchpad_desktop.project_profiles import PackageExpectation
+        from launchpad_desktop.package_refresh import RepositoryComparison, RefreshTarget, RefreshRow
+        from launchpad_desktop.package_overview import project_policy_results, observed_package_expectations, project_package_rows
+        rule = PackageExpectation("alice/core", "package", "core-daily", "alice/daily", "noble", "main")
+        unknown = RepositoryComparison("alice/core", DetailPage("Test", (), (), 0, False), "unknown")
+        self.assertEqual(project_policy_results((rule,), {"alice/core": (unknown,)})[0][1], "offen")
+        absent = replace(unknown, state="unmapped", discovery_complete=True)
+        self.assertEqual(project_policy_results((rule,), {"alice/core": (absent,)})[0][1], "abweichung")
+        t = RefreshTarget("alice/core", "repo", "recipe", "core-daily", "", "import", "dev",
+                          "head", "head", "https://api.launchpad.net/devel/~alice/+archive/ubuntu/daily",
+                          "noble", "package_current", recipe_check="base_target_confirmed")
+        review = replace(absent, page=DetailPage("Test", (), (RefreshRow((), reviewed=t),), 0, False))
+        observations = {"alice/core": (review,)}
+        self.assertEqual(project_policy_results((rule,), observations)[0][1], "abweichung")
+        self.assertEqual(project_policy_results((replace(rule, branch="dev"),), observations)[0][1], "ok")
+        self.assertEqual(observed_package_expectations(project_package_rows(("alice/core",), observations)), (replace(rule, branch="dev"),))
+        self.assertEqual(project_policy_results((PackageExpectation("alice/core", "github_only"),), observations)[0][1], "abweichung")

@@ -704,6 +704,7 @@ class RemoteViews(QObject):
         self._team_preview_errors = {}
         if auth is not None:
             auth.identityChanged.connect(self._sync_memberships)
+        workspace.changed.connect(self._sync_memberships)
         self._sync_memberships()
 
     @Slot()
@@ -715,7 +716,10 @@ class RemoteViews(QObject):
             old = self._membership_jobs.pop("team_preview", None)
             if old:
                 old.cancelled.set()
-        for provider, account in (("github", gh), ("launchpad", lp), ("github_preview", gh), ("launchpad_preview", lp)):
+        # Personal public recipe reads do not depend on OAuth restoration.
+        # Team membership discovery still requires a verified identity.
+        for provider, account in (("github", gh), ("launchpad", lp), ("github_preview", gh),
+                                  ("launchpad_preview", self.workspace.account)):
             if self._membership_accounts[provider] == account:
                 continue
             self._membership_accounts[provider] = account
@@ -846,7 +850,7 @@ class RemoteViews(QObject):
         result = []
         for provider, kind in (("github_preview", "github"), ("launchpad_preview", "launchpad")):
             account = self._membership_accounts[provider]
-            if not account:
+            if not account and kind == "github":
                 continue
             if kind == "launchpad" and account.casefold() != self.workspace.account.casefold():
                 continue
@@ -861,7 +865,7 @@ class RemoteViews(QObject):
             entries = overview_entries(page, kind)
             if self._membership_errors.get(provider):
                 entries = [dict(entry, stale=True) for entry in entries]
-            result.append({"provider": kind, "names": names[:4], "entries": entries, "busy": provider in self._membership_jobs,
+            result.append({"provider": kind, "owner": account, "names": names[:4], "entries": entries, "busy": provider in self._membership_jobs,
                            "loaded": page is not None, "more": bool(page and (page.has_next or len(names) > 4)),
                            "error": self._membership_errors.get(provider, "")})
         return result
@@ -1892,6 +1896,14 @@ class RemoteViews(QObject):
                     self._remember_overview_review(page)
                     if job.request.package_batch:
                         job.batch_done += 1
+                if page is None and error and job.request.view in ("package_compare_inline", "team_compare_inline"):
+                    # Failed comparisons belong to the requested row, not just
+                    # the off-screen global header. Do not retain an actionable review.
+                    from launchpad_desktop.package_refresh import RepositoryComparison
+                    key = job.request.value
+                    self._package_reviews[key] = RepositoryComparison(key,
+                        DetailPage("Paketstatus", (), (), 0, False, "Paketvergleich fehlgeschlagen: " + error),
+                        "unknown")
                 self._error = error
                 self.changed.emit()
             return

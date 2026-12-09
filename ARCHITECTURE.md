@@ -1033,3 +1033,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.98: dashboard GitHub action routes directly to existing public owner repository collection with original pagination, independent of Launchpad team context and GitHub token scope. Authenticated scope selection remains available for private repositories; no new API or write route. Account label derives from verified/stored GitHub identity or personal workspace fallback.
+
+
+0.1.99: mobile list status and action are independent; comparison exceptions produce a non-actionable row-specific unknown result. Personal public recipe preview derives from the personal workspace account; membership discovery and writes retain verified identities. No new provider API or automatic repository fan-out.

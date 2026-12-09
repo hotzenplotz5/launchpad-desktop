@@ -309,10 +309,13 @@ ApplicationWindow {
     }
     function statusText(state) {
         const labels = {
-            package_current: tr("Current", "Aktuell"), available: tr("Update", "Aktualisierung"),
+            package_current: tr("Current", "Aktuell"), available: tr("Outdated · update available", "Veraltet · aktualisierbar"),
             failed: tr("Build error", "Buildfehler"), building: tr("Building", "Build läuft"),
-            unchecked: tr("Unchecked", "Ungeprüft"), unmapped: tr("Setup", "Einrichten"),
-            import_current: tr("Import current", "Import aktuell")
+            unchecked: tr("Unchecked", "Noch nicht geprüft"), unmapped: tr("No confirmed package", "Kein Paket zugeordnet"),
+            import_current: tr("Import current · package unverified", "Import aktuell · Paket unbestätigt"),
+            import_waiting: tr("Import pending", "Import ausstehend"),
+            choose: tr("Select recipe / target", "Rezept / Ziel auswählen"),
+            checking: tr("Checking…", "Wird geprüft …"), queued: tr("Waiting", "Wartet")
         }
         return labels[state] || tr("Unknown", "Unbekannt")
     }
@@ -1037,6 +1040,7 @@ ApplicationWindow {
                         }
                         ActionButton {
                             objectName: "homeBuildTasks"
+                            Layout.columnSpan: 2
                             text: "Launchpad\n" + root.tr("My PPAs / builds", "Eigene PPAs / Builds")
                             onClicked: {
                                 const c = workspace.ownerContext
@@ -1063,9 +1067,11 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
+                        objectName: "homeInventoryStatus"
                         text: remote.personalSummary.loaded
                             ? (remote.personalSummary.partial ? root.tr("Loaded recipes: ", "Geladene Rezepte: ") : root.tr("Own recipes: ", "Eigene Rezepte: ")) +
                               remote.personalSummary.total + " · " + root.tr("unchecked / stale: ", "ungeprüft / veraltet: ") + remote.personalSummary.unknown
+                            : remote.personalSummary.busy ? root.tr("Loading own recipes…", "Eigene Rezepte werden geladen …")
                             : root.tr("Recipe inventory not loaded", "Rezeptbestand noch nicht geladen")
                     }
                     ActionButton {
@@ -1086,13 +1092,28 @@ ApplicationWindow {
                             onClicked: root.openPersonalRecipes(false)
                         }
                     }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ActionButton {
+                            objectName: "homeCheckOwnPackages"
+                            text: root.tr("Check my packages", "Meine Pakete prüfen")
+                            primaryAction: true
+                            enabled: !!workspace.account && !remote.commandBusy
+                            onClicked: root.openPersonalRecipes(true)
+                        }
+                        ActionButton {
+                            text: root.tr("Reload", "Neu laden")
+                            enabled: !remote.personalSummary.busy
+                            onClicked: remote.refreshPersonalResources()
+                        }
+                    }
                     GridLayout {
                         Layout.fillWidth: true
                         columns: mainScroll.width >= 680 ? 2 : 1
                         columnSpacing: 10
                         rowSpacing: 8
                         Repeater {
-                            model: remote.personalResources
+                            model: remote.personalResources.filter(p => p.provider === "launchpad")
                             delegate: Panel {
                                 id: personalPreview
                                 required property var modelData
@@ -1118,6 +1139,10 @@ ApplicationWindow {
                                         }
                                     }
                                     Secondary { visible: personalPreview.modelData.busy && !personalPreview.modelData.loaded; text: root.tr("Loading…", "Wird geladen…") }
+                                    Secondary {
+                                        visible: !personalPreview.modelData.loaded && !personalPreview.modelData.busy && !personalPreview.modelData.error
+                                        text: personalPreview.modelData.owner ? root.tr("Recipes not loaded. Reload to retry.", "Rezepte nicht geladen. Neu laden zum Wiederholen.") : root.tr("Connect or select a Launchpad account.", "Launchpad-Konto verbinden oder auswählen.")
+                                    }
                                     Secondary { visible: !!personalPreview.modelData.error; color: root.dangerColor; text: remote.displayError(personalPreview.modelData.error, root.german) }
                                     Repeater {
                                         model: personalPreview.modelData.entries
@@ -1218,8 +1243,10 @@ ApplicationWindow {
                                         }
                                     }
                                     Secondary {
-                                        visible: root.teamPreview(teamCard.modelData.owner).busy
-                                        text: root.tr("Loading recipes…", "Rezepte werden geladen…")
+                                        visible: !root.teamPreview(teamCard.modelData.owner).loaded && !root.teamPreview(teamCard.modelData.owner).error
+                                        text: root.teamPreview(teamCard.modelData.owner).busy
+                                            ? root.tr("Loading recipes…", "Rezepte werden geladen…")
+                                            : root.tr("Recipes not loaded", "Rezepte noch nicht geladen")
                                     }
                                     Secondary {
                                         visible: !!root.teamPreview(teamCard.modelData.owner).error
@@ -1273,7 +1300,7 @@ ApplicationWindow {
                                         }
                                     }
                                     Secondary {
-                                        visible: root.teamPreview(teamCard.modelData.owner).more
+                                        visible: root.teamPreview(teamCard.modelData.owner).loaded && root.teamPreview(teamCard.modelData.owner).more
                                         text: root.tr("Preview · open all packages for more", "Auszug · weitere Pakete öffnen")
                                     }
                                     RowLayout {
@@ -1296,7 +1323,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         ActionButton {
                             objectName: "homePackageUpdates"
-                            text: root.tr("Update", "Aktualisieren")
+                            text: root.tr("Available updates", "Aktualisierbare Pakete")
                             onClicked: root.openPersonalRecipes(false, "available")
                         }
                         ActionButton {
@@ -2104,17 +2131,22 @@ ApplicationWindow {
                     }
                     Secondary {
                         objectName: "packageUpdateStatus_" + resultCard.rowData.index
-                        visible: !resultCard.rowData.packageCached && resultCard.rowData.packageState === "available"
-                        text: root.tr("Update available", "Aktualisierung verfügbar")
-                        color: root.successColor
+                        visible: resultCard.packageListRow
+                        text: (resultCard.rowData.packageCached && resultCard.rowData.packageNeedsCheck ? root.tr("Last known: ", "Letzter Stand: ") : "") +
+                              root.statusText(resultCard.rowData.packageState)
+                        color: root.statusColor(resultCard.rowData.packageState)
+                        font.weight: Font.DemiBold
+                    }
+                    Secondary {
+                        visible: resultCard.packageListRow && ["unknown", "unmapped", "choose"].includes(resultCard.rowData.packageState) &&
+                                 !!resultCard.rowData.packageEvidence && !resultCard.packageDetails
+                        text: resultCard.rowData.packageEvidence
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
                     }
                     Secondary {
                         visible: resultCard.rowData.packageState === "choose"
                         text: root.tr("Select a recipe or target to complete the comparison.", "Rezept oder Ziel auswählen, um den Vergleich abzuschließen.")
-                    }
-                    Secondary {
-                        visible: resultCard.rowData.packageCached && !["checking", "queued"].includes(resultCard.rowData.packageState)
-                        text: root.tr("Last known: ", "Zuletzt: ") + ({available: root.tr("Update available", "Aktualisierbar"), package_current: root.tr("Current", "Aktuell"), unmapped: root.tr("No confirmed mapping", "Keine bestätigte Zuordnung"), building: root.tr("Build pending", "Build läuft / wartet"), import_waiting: root.tr("Import pending", "Import ausstehend"), failed: root.tr("Build failed", "Build fehlgeschlagen"), import_current: root.tr("Import current; package unverified", "Import aktuell · Paket nicht bestätigt"), choose: root.tr("Select target", "Ziel auswählen")}[resultCard.rowData.packageState] || root.tr("Unknown", "Unbekannt"))
                     }
                     Secondary {
                         visible: resultCard.rowData.packageTargets !== "" || resultCard.rowData.packageDailyPpa !== ""

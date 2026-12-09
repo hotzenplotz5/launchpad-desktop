@@ -132,3 +132,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.98: explicit personal GitHub owner button opens public repository collection rather than preview/team list; authenticated private repository scope remains available. Host and device acceptance pending.
+
+
+0.1.99: Android device feedback on 0.1.98: owner entry works; missing explicit package statuses and empty personal dashboard corrected in source. CI and real device verification pending.

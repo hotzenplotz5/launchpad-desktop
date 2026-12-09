@@ -257,6 +257,9 @@ def scenario():
             assert selector is not None and selector.isVisible()
             assert selector.property("count") == 4
             assert selector.property("currentValue") == "public"
+            item("mobileScroll").setProperty("contentY", 0.0)
+            wait(lambda: item("packageUpdateStatus_0") is not None and item("packageUpdateStatus_0").isVisible())
+            assert item("packageUpdateStatus_0").property("text") in ("Unchecked", "Noch nicht geprüft")
             root.setProperty("packageFilter", "available")
             wait(lambda: item("mobileScroll").property("count") == 0)
             assert item("compareVisiblePackages").isEnabled()
@@ -440,6 +443,7 @@ def scenario():
             item("mobileScroll").setProperty("contentY", 0.0)
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Update", "Aktualisieren"))
             wait(lambda: item("packageUpdateStatus_0") is not None and item("packageUpdateStatus_0").isVisible())
+            assert item("packageUpdateStatus_0").property("text") in ("Outdated · update available", "Veraltet · aktualisierbar")
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
             dialog = root.findChild(QObject, "packageCommandDialog")
             wait(lambda: dialog is not None and dialog.property("visible"))

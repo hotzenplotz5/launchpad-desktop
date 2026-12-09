@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.99
+
+- Android: Paketstatus als eigenständige sichtbare Zeile, einschließlich ungeprüft, veraltet/aktualisierbar, aktueller Stand und Fehlergrund. Vergleichsfehler am betroffenen Repository statt ausschließlich im Kopfbereich.
+- Persönliche öffentliche Launchpad-Rezepte unabhängig von OAuth-Wiederherstellung laden. Persönlicher Paketbereich bleibt sichtbar; Prüfung und erneutes Laden direkt oberhalb der Teambereiche. Keine GitHub-Vorschau unter „Meine Pakete“.
+
 ## 0.1.98
 
 - Android-Startseite: eigener Button „GitHub-Repositories · Kontoname“ öffnet direkt die vollständige öffentliche Repository-Liste des persönlichen GitHub-Eigentümers (mit vorhandener Pagination). Kein Team- oder Vorschaufilter, auch ohne wiederhergestellte GitHub-Anmeldung. Private freigegebene Repositories bleiben über die bestehende authentifizierte Bereichsauswahl erreichbar.

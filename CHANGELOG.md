@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.146
+
+- Android-Startseite anhand wiedergefundener mobiler Gestaltung neu strukturiert: GitHub/Launchpad-Kacheln, Statuschips, gemeinsame kompakte Projektvorschau, eine Prüfaktion. Lokale Projekte getrennt, Teams/PPAs/weitere Funktionen aufklappbar.
+- 0.1.145: Windows/Linux CI PASS, beide Android-APKs und Emulator PASS; Host-QML-Test erwartete noch alten Assistentenaufruf. Erwartung auf tatsächlichen setup_options-Pfad korrigiert. Neue CI und visuelle Abnahme offen.
+
 ## 0.1.145
 
 - Android: Dashboard kompakter, bedienbare Statuskacheln, kürzere Vorschauen und aufklappbare Teamoptionen. Doppelte Prüfschaltfläche entfernt.

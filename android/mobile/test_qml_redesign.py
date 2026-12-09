@@ -203,6 +203,11 @@ def scenario():
             wait(lambda: item("mobileScroll").height() > 0)
             assert_shell_geometry()
             assert item("overviewPage").isVisible()
+            assert item("homeHero").isVisible()
+            assert item("homeProviderTiles").isVisible()
+            assert item("homeStatusGrid").property("columns") == 3
+            assert not root.property("showHomeTeams")
+            assert not root.property("showHomeTools")
             assert not item("workspaceSettings").isVisible()
             root.setProperty("page", 3)
             wait(lambda: item("workspaceSettings").isVisible())
@@ -325,6 +330,7 @@ def scenario():
             assert root.property("remoteSearch") == ""
             remote.clear()
             root.setProperty("page", 0)
+            root.setProperty("showHomeTools", True)
             wait(lambda: item("homeBuildTasks").isVisible())
             assert QMetaObject.invokeMethod(item("homeBuildTasks"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
@@ -373,7 +379,7 @@ def scenario():
             wait(lambda: item("mobileScroll").property("count") == 50)
             assert [r.view for r in requests] == [
                 "repositories", "repositories", "package_compare_inline", "package_compare_inline",
-                "repositories", "package_compare_inline", "inspect", "archives",
+                "repositories", "package_compare_inline", "setup_options", "archives",
                 "archives", "dashboard", "archives",
             ]
             # Real dashboard selection routes the detected team to Launchpad;
@@ -394,6 +400,8 @@ def scenario():
             assert workspace.ownerContext["launchpad"] == "example-lp-team"
             assert workspace.account == "example"
             root.setProperty("page", 0)
+            root.setProperty("showHomeTeams", True)
+            wait(lambda: item("teamBuilds_example-lp-team").isVisible())
             assert QMetaObject.invokeMethod(item("teamBuilds_example-lp-team"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].value == "example-lp-team"
@@ -425,6 +433,8 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].repository_scope == "exact" and remote.rows[0]["heading"] == "example/vdr-suite"
             assert workspace.selectOwnerContext("Team", "", "example-lp-team", True)
+            root.setProperty("showHomeTeams", True)
+            wait(lambda: item("teamPackages_example-lp-team").isVisible())
             assert QMetaObject.invokeMethod(item("teamPackages_example-lp-team"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             wait(lambda: item("compareVisiblePackages").isVisible())
@@ -491,7 +501,7 @@ def scenario():
             remote.clear()
             root.setProperty("page", 0)
             wait(lambda: item("homeEntry_example/private") is not None and item("homeEntry_example/private").isVisible())
-            assert QMetaObject.invokeMethod(item("homeAll_github"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].repository_scope == "own" and requests[-1].github_account == "example"
             remote.clear()

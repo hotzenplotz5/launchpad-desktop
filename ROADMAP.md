@@ -1855,3 +1855,8 @@ Maintainer-Ziel: Alle ausgewählten Projektquellen und deren Paketierungsziele k
 - [ ] Zusätzliche Rezeptquellen und vollständige syntaktische Rezeptvalidierung; Android-Parität und Geräteabnahme.
 
 0.1.125 CI und Live-Abnahme offen. Keine automatische produktive Mutation.
+
+
+### 0.1.126 – Direkte Korrektureinstiege (IMPLEMENTED)
+
+Bestätigte Zuordnungslücke → bestehender Paketassistent mit exakter Dashboard-Quelle; Teilprüfung → erneute Prüfung; beobachteter Rezeptfehler/Soll-Abweichung → bestehender Rezepteditor. Build-Log-Einstieg bleibt erhalten. Nach Schreibversuch gezielter erneuter Vergleich der betroffenen GitHub-Quelle; Kontoinventar wird weiterhin einmal gelesen. Keine neuen Remote-Schreibpfade. Regression für Aktionsauswahl ergänzt; CI/Windows-Runtime/Live-Abnahme offen. Weitere Rezeptbestandteile, gezieltere Inventarvermeidung, Sammelaktualisierung und Android-Parität offen.

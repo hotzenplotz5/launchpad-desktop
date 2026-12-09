@@ -326,6 +326,21 @@ def project_recipe_check(row):
     return "Nicht bestätigt" if row[7] else "—"
 
 
+def project_correction_action(state, recipe_link, diagnostic):
+    """Choose a read/assist action, never an implicit remote mutation."""
+    if state == "github_only":
+        return ""
+    if recipe_link and (state == "recipe_error" or diagnostic == "Soll-Abweichung"):
+        return "recipe_editor"
+    if state == "unmapped" and not recipe_link:
+        return "assistant"
+    if state in ("unknown", "unchecked"):
+        return "recheck"
+    if recipe_link and diagnostic not in ("Basis / Ziel bestätigt", "Soll bestätigt"):
+        return "recheck"
+    return ""
+
+
 def project_package_counts(rows):
     return (len({row[7] for row in rows if row[7]}),
             len({row[2] for row in rows if row[2] != "—"}))

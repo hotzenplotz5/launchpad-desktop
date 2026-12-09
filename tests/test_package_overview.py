@@ -236,3 +236,20 @@ class ProjectDashboardTests(unittest.TestCase):
         results = [data for kind, data in events if kind == "home_project_review"]
         self.assertEqual([r[2][0].state for r in results], ["unknown", "unknown"])
         self.assertIn("TimeoutError", results[0][2][0].page.summary)
+
+
+class ProjectCorrectionActionTests(unittest.TestCase):
+    def test_missing_mapping_and_incomplete_read_are_different(self):
+        from launchpad_desktop.package_overview import project_correction_action as action
+        self.assertEqual(action("unmapped", "", "—"), "assistant")
+        self.assertEqual(action("unknown", "", "—"), "recheck")
+        self.assertEqual(action("unchecked", "", "—"), "recheck")
+        self.assertEqual(action("github_only", "", "Nur GitHub vorgesehen"), "")
+
+    def test_observed_recipe_is_required_for_editor(self):
+        from launchpad_desktop.package_overview import project_correction_action as action
+        self.assertEqual(action("recipe_error", "recipe", "Rezept prüfen"), "recipe_editor")
+        self.assertEqual(action("package_current", "recipe", "Soll-Abweichung"), "recipe_editor")
+        self.assertEqual(action("unknown", "recipe", "Import-Ref offen"), "recheck")
+        self.assertEqual(action("failed", "recipe", "Basis / Ziel bestätigt"), "")
+        self.assertEqual(action("package_current", "recipe", "Basis / Ziel bestätigt"), "")

@@ -140,6 +140,7 @@ class MainWindow(QMainWindow):
         self.package_page_rows = ()
         self.repo_mapping_candidate = None
         self.project_assistant_dialog = None
+        self.project_correction_readback = None
         self.setWindowTitle(f"Launchpad App {__version__}")
         self.resize(1160, 800)
 
@@ -881,6 +882,27 @@ class MainWindow(QMainWindow):
         self.home_panel.project_note.setText(tr("Launchpad-Pakete werden gesucht und geprüft …"))
         self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
         self.enqueue_detail("home_project", request)
+
+    def refresh_project_repository(self, github):
+        project = self.project_profiles.selected
+        if (self.view_mode != "home" or not self.active_account or not project
+                or github not in project.repositories or self.write_in_progress()):
+            return
+        self.home_pending = False
+        self.home_panel.project_note.setText(tr("Paketstand wird erneut geprüft …") + " · " + github)
+        self.enqueue_detail("home_project", (project.id, (github,)))
+
+    def open_project_correction(self, github, recipe_link, action):
+        project = self.project_profiles.selected
+        if (self.view_mode != "home" or not project or github not in project.repositories
+                or not self.active_account or self.write_in_progress()):
+            return
+        if action == "assistant":
+            self.open_project_assistant(github=github, package_setup=True, dashboard=True)
+        elif action == "recipe_editor" and recipe_link:
+            self.enqueue_detail("recipe_details", recipe_link)
+        elif action == "recheck":
+            self.refresh_project_repository(github)
 
     def open_project_package_target(self, github, target, state, recipe_link=""):
         if self.write_in_progress() or not self.active_account:
@@ -2404,7 +2426,7 @@ class MainWindow(QMainWindow):
             self.new_github_repository()
 
     @Slot()
-    def open_project_assistant(self, *, github="", package_setup=False, repository_link=""):
+    def open_project_assistant(self, *, github="", package_setup=False, repository_link="", dashboard=False):
         if self.write_in_progress():
             return
         if not self.active_account:
@@ -2418,18 +2440,26 @@ class MainWindow(QMainWindow):
             self.status.setText("Projektassistent: vorherige Abfrage läuft noch.")
             return
         from .project_assistant_dialog import ProjectAssistantDialog
-        row = next((r for r in self.detail_rows if r.github_name == github), None) if github else self.selected_detail()
-        if github and row is None:
+        row = None if dashboard else (next((r for r in self.detail_rows if r.github_name == github), None)
+                                     if github else self.selected_detail())
+        if dashboard:
+            selected = self.project_profiles.selected
+            if (self.view_mode != "home" or not selected or github not in selected.repositories
+                    or github.endswith("/*") or "/" not in github):
+                return
+        elif github and row is None:
             return
         owner = self.github_connection.owner() or self.github_owner.text().strip() or self.active_account
         repository = ""
-        if row and row.github_name:
+        if dashboard:
+            owner, repository = github.split("/", 1)
+        elif row and row.github_name:
             owner, repository = row.github_name.split("/", 1)
-        project = row.project_name if row and row.project_name else (self.git_project.text().strip() if self.navigation.currentRow() == 6 else "")
+        project = "" if dashboard else (row.project_name if row and row.project_name else (self.git_project.text().strip() if self.navigation.currentRow() == 6 else ""))
         import_name = recipe_name = ""
         prefix = f"https://api.launchpad.net/devel/~{self.active_account}/"
         repository_link = repository_link or (row.repository_link if row else "")
-        if self.detail_query and self.detail_query[0] == "repository_recipes":
+        if not dashboard and self.detail_query and self.detail_query[0] == "repository_recipes":
             selection, parent = self.detail_query[1]
             if selection[1]:
                 owner, repository = selection[1].split("/", 1)
@@ -2440,11 +2470,15 @@ class MainWindow(QMainWindow):
                 project, import_name = path.split("/+git/", 1)
         if row and row.recipe_link.startswith(prefix + "+recipe/"):
             recipe_name = row.recipe_link.rsplit("/", 1)[-1]
-        preferred = self.table.item(self.table.currentRow(), 0)
+        preferred = None if dashboard else self.table.item(self.table.currentRow(), 0)
+        dashboard_identity = self.home_panel.project_identity if dashboard else None
+        attempted = False
         def submit(step, plan, payload):
+            nonlocal attempted
             if step == "inspect":
                 self.enqueue_detail("project_assistant_inspect", plan)
             else:
+                attempted = True
                 self.enqueue_detail("project_assistant_write", (plan, step, payload))
         dialog = ProjectAssistantDialog(self.active_account, owner, repository, project, submit, self,
                                         import_name=import_name, recipe_name=recipe_name,
@@ -2456,7 +2490,12 @@ class MainWindow(QMainWindow):
         def assistant_closed():
             if self.project_assistant_dialog is dialog:
                 self.project_assistant_dialog = None
-            if package_setup:
+            if dashboard and attempted and self.home_panel.project_identity == dashboard_identity:
+                if self.job is None and self.pending is None:
+                    self.refresh_project_repository(github)
+                else:
+                    self.project_correction_readback = (dashboard_identity, github)
+            if package_setup and not dashboard:
                 self.repo_inline_reviews.pop(github, None)
                 if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
                     for index, item in enumerate(self.detail_rows):
@@ -3922,7 +3961,6 @@ class MainWindow(QMainWindow):
             return
         if kind == "package_refresh_written":
             if self.view_mode == "home":
-                self.home_pending = True
                 self.home_panel.project_note.setText(data)
                 self.status.setText(data)
                 QMessageBox.information(self, "Paket aktualisieren", data)
@@ -4094,6 +4132,20 @@ class MainWindow(QMainWindow):
 
     @Slot(int)
     def on_finished(self, generation):
+        if self.job is not None and self.view_mode == "home" and not self.job.cancelled.is_set():
+            mode = self.job.mode
+            github = ""
+            if mode == "package_refresh_write" and isinstance(self.job.ppa, tuple):
+                github = self.job.ppa[1].github
+            elif mode in ("recipe_save", "recipe_text"):
+                link = self.job.ppa[0]
+                from .package_overview import project_package_rows
+                project = self.project_profiles.selected
+                if project:
+                    github = next((row[0] for row in project_package_rows(
+                        project.repositories, self.home_panel.project_reviews) if row[7] == link), "")
+            if github:
+                self.project_correction_readback = (self.home_panel.project_identity, github)
         assistant = (self.project_assistant_dialog if self.job is not None
                      and self.job.mode.startswith("project_assistant_") else None)
         if self.job is not None and self.job.mode == "updates_download":
@@ -4132,9 +4184,14 @@ class MainWindow(QMainWindow):
                     self.start_pending()
             self.update_page_buttons()
             if self.job is None and self.pending is None:
-                if self.home_pending and self.view_mode == "home":
+                if getattr(self, "project_correction_readback", None) is not None:
+                    identity, github = self.project_correction_readback
+                    self.project_correction_readback = None
+                    if self.view_mode == "home" and self.home_panel.project_identity == identity:
+                        self.refresh_project_repository(github)
+                if self.job is None and self.home_pending and self.view_mode == "home":
                     self.load_home_preview()
-                elif self.home_check_pending:
+                elif self.job is None and self.home_check_pending:
                     self.home_check_pending = False
                     self.compare_repository_page()
             self.updates.advance_update()

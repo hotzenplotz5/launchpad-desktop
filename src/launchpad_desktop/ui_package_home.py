@@ -376,7 +376,7 @@ class PackageHome(QWidget):
 
     def render_project_packages(self):
         from .package_overview import (project_package_rows, project_package_groups, project_package_counts,
-                                       project_recipe_check, project_archive_label)
+                                       project_recipe_check, project_archive_label, project_correction_action)
         entries = project_package_rows(self.project.repositories if self.project else (), self.project_reviews)
         from .project_profiles import load_package_expectations
         from .package_overview import project_policy_results, archive_policy_name
@@ -425,10 +425,18 @@ class PackageHome(QWidget):
                         if not target and state == "unmapped":
                             state = "github_only"
                     note += "\n" + "\n".join(d for _, _, d in relevant)
+                correction = project_correction_action(state, recipe_link, diagnostic)
                 for col, value in enumerate((shown_repo, name, series, tr(diagnostic))):
                     item = QTableWidgetItem(value)
                     item.setToolTip(repo + "\n" + note)
                     self.project_table.setItem(index, col, item)
+                if correction:
+                    correction_button = QPushButton(tr(diagnostic if recipe_link else
+                        {"assistant": "Paket einrichten", "recheck": "Erneut prüfen"}[correction]))
+                    correction_button.setToolTip(note)
+                    correction_button.clicked.connect(lambda _, r=repo, link=recipe_link, action=correction:
+                        self.window.open_project_correction(r, link, action))
+                    self.project_table.setCellWidget(index, 3, correction_button)
                 label = {"package_current": "✓ Aktuell", "available": "↑ Aktualisieren",
                          "failed": "✗ Buildfehler", "building": "Build läuft",
                          "not_built": "Noch nicht gebaut", "no_success": "Kein erfolgreicher Build",
@@ -444,8 +452,14 @@ class PackageHome(QWidget):
                 if color:
                     button.setStyleSheet("QPushButton { font-weight: bold; color: " + color + "; }")
                 button.setToolTip(note)
-                button.clicked.connect(lambda _, r=repo, t=target, s=action_state, link=recipe_link:
-                                       self.window.open_project_package_target(r, t, s, link))
+                if correction and (state in ("unmapped", "unknown", "unchecked", "recipe_error")):
+                    button.clicked.connect(lambda _, r=repo, link=recipe_link, action=correction:
+                        self.window.open_project_correction(r, link, action))
+                elif state == "github_only":
+                    button.clicked.connect(lambda _, r=repo: self.window.open_home_repository(r))
+                else:
+                    button.clicked.connect(lambda _, r=repo, t=target, s=action_state, link=recipe_link:
+                                           self.window.open_project_package_target(r, t, s, link))
                 self.project_table.setCellWidget(index, 4, button)
                 details = QPushButton(tr("Details"))
                 details.clicked.connect(lambda _, r=repo, t=target, link=recipe_link:

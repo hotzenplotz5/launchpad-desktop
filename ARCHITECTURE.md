@@ -1101,3 +1101,6 @@ The existing project_profiles store remains the single owner of explicit project
 0.1.124: the existing package review owner preserves observed recipe/series identities on phase-specific transport failures. RefreshTarget.recipe_check separates unresolved base, GitHub ref, imported ref and target identity from package build state. Project rows project the same evidence; no new API owner, request fan-out or persistence.
 
 0.1.125: RefreshTarget retains immutable observed failed build references separately from last successful recipe build provenance. PublishedSourceEvidence carries failed binary references only for already inspected source publication builds with matching base HEAD. The dashboard dispatches the selected log or existing build-details worker, with recipe history as explicit fallback. No additional discovery or write path.
+
+
+0.1.126: project_correction_action is a pure projection of existing dashboard evidence. PackageHome delegates to the existing assistant, recipe editor and home_project worker. Dashboard assistant entry takes the exact selected repository rather than hidden detail-table state. Post-action readback is scoped to the current project identity and affected GitHub source; the existing account inventory reader remains in use. No new provider or mutation owner.

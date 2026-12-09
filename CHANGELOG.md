@@ -22,6 +22,13 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.126
+
+- Dashboard: bestätigte Zuordnungslücken öffnen den vorhandenen Paketassistenten direkt mit der ausgewählten GitHub-Identität, ohne vorherige Repository-Ansicht. Unvollständige Prüfungen bieten erneute Prüfung statt Einrichtung; bewusst paketfreie Quellen bleiben unverändert.
+- Konkrete Rezeptfehler und Soll-Abweichungen mit beobachtetem Rezept führen direkt zum bestehenden Rezepteditor. Der Buildfehler-Log bleibt unverändert erreichbar.
+- Nach Dashboard-Paketaktualisierung, Rezeptänderung oder einem Schreibversuch im Paketassistenten (bei Schließen) erneute Prüfung der betroffenen GitHub-Quelle statt aller Projektquellen. Bestehende Kontoinventarsuche wird dabei noch verwendet.
+- Keine neue Launchpad-Schreiboperation. CI und Geräteabnahme offen.
+
 ## 0.1.125
 
 - Dashboard: Klick auf Buildfehler öffnet den tatsächlich beobachteten fehlgeschlagenen Rezept- oder Binär-Build-Log; bei mehreren Fehlern gezielte Auswahl, ohne Log die Build-Details. Ohne bestätigte Fehlerreferenz bleibt die Rezept-Historie erreichbar. Der letzte erfolgreiche Build wird nicht als Fehler-Log verwendet.

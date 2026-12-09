@@ -15,6 +15,7 @@ Plattformübergreifende native Anwendung für die tägliche Paketentwicklung auf
 - Plattformabnahme: Windows und Linux Buildnachweise, Android ARM64 erneut verifizieren; reale Workflows, Daten-/Einstellungsübernahme und Geräteparität separat nachweisen.
 - Distribution: gemeinsame Versionsstände und native Updatewege; stabile öffentliche Veröffentlichung und vertrauenswürdige Windows-Signierung noch offen.
 - Bedienbarkeit auf Windows, Linux und Android verbessern: Aufgabenorientierter Einstieg, verständlicher Paketstatus und geführte Paketeinrichtung vor zusätzlicher Funktionsvielfalt (LPD.8.0).
+- Neu beauftragt: LPD.8.DND – Dashboard Drag & Drop von GitHub nach Launchpad mit automatischer Rezeptanlage, einem bestätigten Paketierungsplan und fortsetzbarem Ablauf. Bestehenden Paketassistenten erweitern; Windows/Linux zuerst, Android-Parität anschließend. Keine KI-Abhängigkeit.
 - Optionale KI-Integration als eigener Roadmap-Bereich LPD.AI: kontextbezogener Projektassistent, Paketierungsberatung, Builddiagnose und bestätigte Aktionen. Die bestehenden manuellen Abläufe bleiben vollständig nutzbar.
 
 Historische LPD-Kennungen und nachfolgende Nachweise bleiben zur Rückverfolgbarkeit unverändert; ältere Zwischenstände werden durch jüngere datierte Evidenz ergänzt, nicht rückwirkend als bestanden gewertet.
@@ -37,6 +38,7 @@ Installationssperre durch diese Roadmap.
 | LPD.7 | Windows-Integration und Distribution | IN_PROGRESS |
 | LPD.8 | Internationalisierung, Linux, Abnahme und Release 1.0 | IN_PROGRESS |
 | LPD.AND | Android-Client und Plattformparität | IN_PROGRESS |
+| LPD.8.DND | Dashboard Drag & Drop und automatische Paket-/Rezeptanlage | PLANNED |
 | LPD.AI | Optionaler KI-Assistent für Paketentwicklung und Bedienung | PLANNED |
 | LPD.6 / LPD.AND | GitHub → Launchpad Paketaktualisierung und Publikationsnachweis | IN_PROGRESS |
 
@@ -1569,6 +1571,38 @@ Ziel: In der GitHub-Repository-Liste Vergleich auslösen; bei neueren Sourcen gr
 ### LPD.8.0b – Vorhandenes GitHub-Repository als Paket einrichten
 
 Maintainer-Beispiel vdr-plugin-suiteosd (0.1.73): keine bestätigte Rezeptzuordnung, vorhandenes öffentliches GitHub-Repository mit debian/-Packaging. Desktop zeigt bei unbestätigter Zuordnung bzw. bestätigtem Import ohne Rezeptziel den direkten Einstieg „Paket einrichten“; dies ist kein Nachweis, dass kein Paket existiert. Vorhandenes Repository aus exakt angeklickter Zeile übernehmen, automatisch lesend prüfen, GitHub-Erstellung in diesem Modus ausschließen. Bestehenden Launchpad-Projektnamen eingeben oder neue Projektanlage ausdrücklich bestätigen; Git-Import, Rezept mit Ziel/Serien und erster Build jeweils einzeln bestätigen. Vorhandene Ressourcen werden übersprungen; Entwurf pro Konto und Repository getrennt, Cache nach bestätigter Import-/Rezeptanlage invalidiert, Rückkehr zur Repository-Prüfung. Bestehende Adapter und manueller Zuordnungsweg bleiben erhalten. Vier fokussierte Regressionen ergänzt; lokale Qt-/Launchpadlib-Abhängigkeiten fehlen, Git-DNS nicht verfügbar. CI, Windows-/Linux-Runtime und LIVE-LAUNCHPAD NOT_VERIFIED. Keine produktive Launchpad-Änderung. KI-Unterstützung als optionale Planungsidee, nicht implementiert.
+
+## LPD.8.DND – Dashboard Drag & Drop: GitHub → Launchpad (beauftragt 2026-12-09)
+
+Status: PLANNED. Ziel: vorhandenes GitHub-Repository auswählen, auf Launchpad bzw. direkt auf eine konkrete PPA ziehen, Einstellungen wählen und einmal den konkreten Paketierungsplan bestätigen. Die App erstellt fehlende Imports und das Build-Rezept automatisch in Launchpad; kein obligatorischer Rezepteditor und keine manuelle Rezeptsyntax. Bestehende manuelle Einzelaktionen bleiben erhalten. Eigenständige Launchpad App, kein VDR-Suite-spezifischer Sonderpfad.
+
+### LPD.8.DND.0 – Bestandsaufnahme und fachlicher Vertrag
+- [ ] Aktuellen Stand von Dashboard/PackageHome, Projektprofilen, GitHub-Repository-Auswahl, project_assistant.py, project_assistant_dialog.py, recipe_admin.py und vorhandenen Worker-/Cache-/Readback-Verträgen prüfen. Offizielle GitHub-/Launchpad-API und git-build-recipe-Syntax für Import, Status, Rezept, Ziel-PPA, Serien, Daily und Buildanforderung verifizieren; unterstützte Projektanlage und asynchronen Importabschluss konkret nachweisen.
+- [ ] Ziel: genau ein gemeinsamer produktiver Paketierungsablauf. Bestehenden Assistenten und Adapter erweitern, nicht parallel implementieren. Kein KI-Zwang, kein neuer Server, keine zusätzliche CI- oder Berechtigungssperre.
+
+### LPD.8.DND.1 – Dashboard und Konfiguration (Windows/Linux)
+- [ ] Zwei verständliche Bereiche für GitHub-Quellen und Launchpad-Ziele im bestehenden Dashboard; reale Repository-Auswahl aus verbundenem Konto/Projekt, keine Mockdaten. Repository mit exakter Owner-/Repo-Identität und gewähltem Branch ziehen; Drop auf allgemeine Launchpad-Fläche oder konkrete PPA. PPA-Drop übernimmt das tatsächlich gewählte Ziel. Gleichwertige Aktion „Zu Launchpad hinzufügen“ ohne Drag & Drop.
+- [ ] Kompakter Dialog mit Quelle/Branch, Launchpad-Konto/Projekt, Ziel-PPA, auswählbaren Ubuntu-Serien (z. B. Noble/Resolute, tatsächliche Optionen vom Ziel), Daily-Builds, optional erstem Build pro ausgewählter Serie, Rezeptname und sinnvoller Versionsvorlage. Aus bestätigten Projektvorgaben/ähnlichen Paketen vorbefüllen, nie auf Verdacht übernehmen. Erweiterte Rezept-/Packaging-Optionen optional einblendbar.
+- [ ] Drop und lesende Vorprüfung allein verändern nichts remote. Vor dem Start konkreten vollständigen Plan samt vorgesehenen Projekt-/Import-/Rezept-/Build-Aktionen anzeigen. Eine bewusste Bestätigung autorisiert genau diesen Plan; neue oder geänderte Ziele erfordern eine neue konkrete Entscheidung. Kein redundanter Dialog pro bereits bestätigtem Teilschritt.
+
+### LPD.8.DND.2 – Automatische Rezeptgenerierung und Paketierungsanalyse
+- [ ] Gewählte Git-Ref und relevante Debian-Dateien (debian/control, debian/changelog, debian/rules sowie erkannte Packaging-Struktur) gezielt lesend analysieren; Paketname, Branch, Versionsschema und erforderliche Komponenten ableiten. Vorhandenes öffentliches Repository mit debian/ im Quellbranch als erster durchgängiger Slice.
+- [ ] Vorhandenen recipe_template-Generator erweitern/wiederverwenden, gültige Rezeptsyntax und tatsächliche Import-Refs überprüfen; Rezept automatisch generieren UND über bestehende autorisierte Launchpad-Operation anlegen, Ziel-PPA/Serien/Daily konfigurieren. Rezeptvorschau optional, kein obligatorischer Editor.
+- [ ] Getrennter Packaging-Branch bzw. separates Packaging-Repository als weitere Slices nach verifizierter Zuordnung/Refs und unterstützter merge-/nest-Syntax. Bei fehlender oder mehrdeutiger Paketierung verständliche Diagnose und geführte Korrektur; keine erfundene Buildfähigkeit oder ungefragte GitHub-Änderung. Private Quellen nur bei offiziell unterstütztem, nachgewiesenem Zugriff; sonst konkrete Einschränkung anzeigen.
+
+### LPD.8.DND.3 – Fortsetzbare automatische Ausführung
+- [ ] Bestätigten Plan über den vorhandenen gemeinsamen Assistenten/Worker ausführen: vorhandenes Projekt/Import/Rezept anhand tatsächlicher Identitäten prüfen und wiederverwenden; fehlende Ressourcen im bestätigten Umfang anlegen. Konflikte mit vorhandenen abweichenden Ressourcen anzeigen, nicht still überschreiben.
+- [ ] Asynchronen Importabschluss anhand realer Launchpad-Status-/Ref-Daten erkennen und anschließend Rezeptanlage automatisch fortsetzen. Keine künstliche Wartezeit und kein Blockieren der GUI. Unterstützte Events bevorzugen, sonst begrenztes Readback mit Backoff und manueller Aktualisierung im bestehenden Worker; keine Abfrageflut.
+- [ ] Fortschritt und bestätigte Remote-Links pro Schritt anzeigen. Lokalen Auftragsbeleg kontogetrennt im vorhandenen Persistenzmechanismus halten; nach Neustart/Netzfehler tatsächlichen Zustand erneut prüfen und bestätigten unveränderten Plan sicher fortsetzen. Ungewisse Mutationen zuerst lesend klären; keine doppelten Importe/Rezepte/Buildaufträge, keine automatische Löschung. Konto-/Zielwechsel, Abbruch, fehlende Berechtigung und Teilfehler berücksichtigen.
+- [ ] Optional erste Builds für tatsächlich gewählte und unterstützte Serien anfordern, bereits laufende durch Daily ausgelöste Builds berücksichtigen. Angenommene Aufträge, Buildstatus, Veröffentlichung und Fehler getrennt darstellen; gezielten Dashboard-Readback ohne Vollscan nutzen.
+
+### LPD.8.DND.4 – Android-/Tablet-Parität
+- [ ] Native Qt-Quick/QML-Auswahl mit Touch-Drag (wo sinnvoll) und gleichwertigem „Zu Launchpad hinzufügen“-Einstieg. Gleicher fachlicher Plan, gleiche Bestätigung, gleiche gemeinsamen Adapter und Status-/Fortsetzungsverträge; kein paralleler mobiler Schreibpfad.
+
+### LPD.8.DND.5 – Regressionen und Abnahme
+- [ ] UI-Regression: Auswahl → Drop/Button → korrekter Quelle-/Ziel-Dialog; PPA-Vorbelegung, Mehrfachserien, Daily/erster Build, Abbruch ohne Mutation, Kontowechsel und bestehende manuelle Navigation.
+- [ ] Contract-/Integrationstests: vorhandene Ressourcen, neue Import-/Rezeptanlage, asynchroner Import, korrekte Rezepttexte/Refs, Fortsetzung, Mehrfachserien, bereits ausgelöste Builds, ungewisse Ergebnisse, Konflikte, fehlende Paketierung/private Quelle, 401/403/429/5xx und Offline. Tests ohne produktive Remote-Mutation; reale Tests nur im konkret autorisierten Umfang.
+- [ ] Windows/Linux/Android-Builds und Geräteabnahme getrennt nachweisen. Referenz: vom Maintainer ausgewähltes bereits Debian-paketiertes GitHub-Repository; nach einer Planbestätigung automatischer Import/Recipe-Readback und optionaler Buildstatus. Keine produktive Test-PPA oder Buildanforderung ohne konkrete Freigabe. Status erst nach belegter Abnahme entsprechend aktualisieren.
 
 ## LPD.AI – Optionaler KI-Assistent (beauftragt 2026-12-08)
 

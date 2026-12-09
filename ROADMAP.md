@@ -1,6 +1,6 @@
 # Launchpad App – Roadmap
 
-Stand: 2026-12-08 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
+Stand: 2026-12-09 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
 
 ## Produktziel
 
@@ -8,7 +8,7 @@ Plattformübergreifende native Anwendung für die tägliche Paketentwicklung auf
 
 ### Aktuelle Prioritäten
 
-- Paketverwaltung zuerst: getrennte eigene GitHub-Pakete und Launchpad-Teampakete. Nächste Slices: 0.1.83 Teamstatusliste, danach gezielte Sammelaktualisierung/Cache, Dashboard-Bedienkomfort und Paketassistent-Abnahme. Versionszuordnung ist Planung, keine Abnahmebehauptung.
+- Paketverwaltung zuerst: 0.1.144 ist der aktuelle plattformübergreifende Testkandidat für LPD.8.DND. CI Windows/Linux/Android PASS; konkrete Geräte-/Live-Abnahme, Touch-Bedienung und verbleibende Regressionen offen. Danach gezielte Paketaktualisierung/Publikationsnachweis, Bedienkomfort und Gesamt-Abnahme.
 
 - Gemeinsame Produktbezeichnung Launchpad App; sichtbare Namen vereinheitlichen, bestehende Installations-, Paket-, Update- und Credential-Identitäten erhalten. Repository und interne Modulnamen vorerst unverändert. Keine Änderung der AGENTS-Regeln.
 - GitHub-zu-Launchpad-Refresh: Inline-Vergleich vorhanden; vollständiger Publikationsnachweis, dauerhafte Fortsetzung und realer Pakettest offen.
@@ -1580,7 +1580,7 @@ Status: IN_PROGRESS. Ziel: vorhandenes GitHub-Repository auswählen, auf Launchp
 - [ ] Aktuellen Stand von Dashboard/PackageHome, Projektprofilen, GitHub-Repository-Auswahl, project_assistant.py, project_assistant_dialog.py, recipe_admin.py und vorhandenen Worker-/Cache-/Readback-Verträgen prüfen. Offizielle GitHub-/Launchpad-API und git-build-recipe-Syntax für Import, Status, Rezept, Ziel-PPA, Serien, Daily und Buildanforderung verifizieren; unterstützte Projektanlage und asynchronen Importabschluss konkret nachweisen.
 - [ ] Ziel: genau ein gemeinsamer produktiver Paketierungsablauf. Bestehenden Assistenten und Adapter erweitern, nicht parallel implementieren. Kein KI-Zwang, kein neuer Server, keine zusätzliche CI- oder Berechtigungssperre.
 
-Zwischenstand 2026-12-09: devel-API und Rezeptformat dokumentiert; gemeinsame lesende Packaging- und Import-Ref-Prüfung in project_assistant ergänzt. Tests hinzugefügt, Ausführung NOT_VERIFIED. Gemeinsamer bestätigter Plan und kontogetrenntes Journal in bestehendem Cache ergänzt; tatsächliche Adapteraufrufe und ungewisse Ergebnisse werden pro Schritt behandelt. Desktop-Einstieg über Projekt-Dashboard (Drag-and-drop und Button), kompakter Plan-Dialog und Worker-Anbindung ergänzt; kontogetrennte Auftragsliste und Desktop-Scheduler mit persistiertem Backoff ergänzt; Android-/Tablet-Buttonpfad, gemeinsamer Plan und Auftragsfortsetzung ergänzt; Separate Packaging-Branches/Repositories mit expliziter Zuordnung und nest-part-Rezept sowie Prüfung beider importierten Refs ergänzt; Atomare, kontogetrennte Schreibreservierung auch über verschiedene bestätigte Pläne hinweg; Touch-Drag, Regressionstest-Ausführung und Live-Abnahme offen. Keine produktive Launchpad-Mutation.
+Zwischenstand 2026-12-09: devel-API und Rezeptformat dokumentiert; gemeinsame lesende Packaging- und Import-Ref-Prüfung in project_assistant ergänzt. Tests hinzugefügt, Ausführung NOT_VERIFIED. Gemeinsamer bestätigter Plan und kontogetrenntes Journal in bestehendem Cache ergänzt; tatsächliche Adapteraufrufe und ungewisse Ergebnisse werden pro Schritt behandelt. Desktop-Einstieg über Projekt-Dashboard (Drag-and-drop und Button), kompakter Plan-Dialog und Worker-Anbindung ergänzt; kontogetrennte Auftragsliste und Desktop-Scheduler mit persistiertem Backoff ergänzt; Android-/Tablet-Buttonpfad, gemeinsamer Plan und Auftragsfortsetzung ergänzt; Separate Packaging-Branches/Repositories mit expliziter Zuordnung und nest-part-Rezept sowie Prüfung beider importierten Refs ergänzt; Atomare, kontogetrennte Schreibreservierung auch über verschiedene bestätigte Pläne hinweg; Touch-Drag und Live-Abnahme offen. CI für 0.1.144 am unten dokumentierten Head PASS; zusätzliche Regressionen separat nachweisen. Keine produktive Launchpad-Mutation.
 
 ### LPD.8.DND.1 – Dashboard und Konfiguration (Windows/Linux)
 - [ ] Zwei verständliche Bereiche für GitHub-Quellen und Launchpad-Ziele im bestehenden Dashboard; reale Repository-Auswahl aus verbundenem Konto/Projekt, keine Mockdaten. Repository mit exakter Owner-/Repo-Identität und gewähltem Branch ziehen; Drop auf allgemeine Launchpad-Fläche oder konkrete PPA. PPA-Drop übernimmt das tatsächlich gewählte Ziel. Gleichwertige Aktion „Zu Launchpad hinzufügen“ ohne Drag & Drop.
@@ -1970,3 +1970,21 @@ Windows 0.1.141 Run 48302347102, Head 416fc33: 417/417 Regressionen, Installatio
 ### 0.1.144 – LPD.8.DND erster plattformübergreifender Testbuild (IN_PROGRESS)
 
 Desktop Drag & Drop und Button, gemeinsame exakte Paketierungsplanprüfung, direkte und explizit getrennte Packaging-Quellen, persistente automatische Fortsetzung und Android-/Tablet-Buttonpfad implementiert. Vorhandene manuelle Assistenten bleiben erhalten. Neue Regressionen hinzugefügt. Touch-Drag, vollständige visuelle/Live-Abnahme, Testausführung und CI für 0.1.144 noch NOT_VERIFIED; kein produktiver Launchpad-Schreibvorgang. Version koordiniert angehoben, bestehende Build-/Update-Regeln unverändert. Keine DONE-Markierung.
+
+
+### 0.1.144 – CI-Evidenz und nächste Abnahme (2026-12-09)
+
+Testkandidat unverändert: `664d237b02b55733c903f1bf4102ddfe91f68bc8`.
+
+| Nachweis | Ergebnis |
+| --- | --- |
+| Windows #128, [48365338901](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/48365338901) | PASS: Regression, Installer, installierter Start, Upgrade/Neustart; Ready-Artefakt 16314193646 |
+| Linux #108, [48365339007](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/48365339007) | PASS: Regression, DEB, installierter Start, Secret Service |
+| Android #122, [48365338919](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/48365338919) | PASS: Host-Regression, QML-Start, ARM64/x86_64 APK und Emulator-Job |
+| Android-Direktdownload [48367988301](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/48367988301) | PASS: unverändertes signiertes Test-APK, Artefakt 16315761878 |
+
+LPD.8.DND.0–3: IMPLEMENTED, CI am genannten Head PASS; echte End-to-End- und Bedienabnahme noch offen. LPD.8.DND.4: Button-Pfad IMPLEMENTED, Touch-Drag (wo sinnvoll, insbesondere Tablet) offen. LPD.8.DND.5: IN_PROGRESS. Nachfolgende vier fokussierte Contract-Regressionen für erste Builds pro Serie, vorhandene Daily-Builds, ungewisse Buildanforderung, geänderten Branch und HTTP-/Offline-Wiederaufnahme sind ergänzt; ihre Ausführung ist separat NOT_VERIFIED (lokaler Git-DNS-Fehler, PySide6/launchpadlib fehlen). Sie ändern keinen Produktcode; kein neuer Installer oder Versionssprung allein hierfür.
+
+**Nächste praktische Abnahme (Maintainer frühestens 2026-12-10):** zunächst vorhandenes öffentliches Debian-paketiertes Repository auf dem Dashboard auswählen und auf eine konkrete PPA ziehen; Ziel, Branch, Serien, Daily und optional erste Builds kontrollieren; Planprüfung ohne Mutation und Abbruch prüfen. Anschließend nur bei konkret gewolltem Testziel bestätigen, Importfortschritt und exakte Ref-/Rezept-Links beobachten; bei wartendem Import App schließen und neu öffnen. Build-Annahme, tatsächliches Ergebnis und Veröffentlichung getrennt prüfen. Android/Tablet: derselbe Ablauf über Button, einschließlich Auftragsliste. Keine produktive Testmutation durch den Agenten.
+
+**Weitere Reihenfolge:** (1) fehlende Contract-/UI-Fälle und Touch-Bedienung ergänzen, tatsächliche Fehler aus der Geräteabnahme beheben; (2) LPD.8.DND abschließen und bestehende paketbezogene Refresh-/Publikationsnachweise und Laufzeit/Bedienkomfort vervollständigen; (3) LPD.8c allgemeine Funktionsabnahme und LPD.8d Distribution/Signierung weiterführen; (4) LPD.AI.0 Anbieter-/Schnittstellenevaluation vor optionalem KI-Assistenten, ohne Abhängigkeit der manuellen Kernabläufe. LPD.AI bleibt PLANNED. Release 1.0 setzt nachgewiesene Kernabläufe und Geräteabnahme voraus, kein erfundenes Datum.

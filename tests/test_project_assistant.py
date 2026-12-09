@@ -384,3 +384,125 @@ class ProjectAssistantTests(TestCase):
             other = cache.load_package_setup("lp", second.job_id)
             self.assertIsNone(cache.claim_package_setup_step("lp", second.job_id, other, "build:noble"))
             self.assertIsNotNone(cache.claim_package_setup_step("lp", second.job_id, other, "recipe"))
+
+
+    def _setup_build_fixture(self, *, first_build=True):
+        from launchpad_desktop.project_assistant import PackagingSource, PackagingImport, PackageSetupPlan
+        head = "a"*40
+        self.remote.side_effect = lambda path, *args, **kwargs: (
+            ({"name":"main", "commit":{"sha":head}}, False) if "/branches/" in path else
+            ({"full_name":"owner/repo", "private":False}, False))
+        self.lp.projects["project"].self_link = BASE+"project"
+        self.person.self_link = BASE+"~lp"
+        archive = BASE+"~lp/+archive/ubuntu/ppa"
+        series = (BASE+"ubuntu/noble", BASE+"ubuntu/resolute")
+        source = PackagingSource("owner/repo", "main", head, "repo", "1.0", ())
+        recipe = CreateRecipe("package", recipe_template("lp", self.plan, "main"), archive,
+                              RecipeSettings("", True, series))
+        entry = NS(self_link=BASE+"~lp/+recipe/package", owner_link=self.person.self_link,
+                   base_git_repository_link=self.repo.self_link, recipe_text=recipe.text,
+                   description="", build_daily=True, distroseries=series,
+                   daily_build_archive_link=archive, pending_builds=[], completed_builds=[])
+        self.person.getRecipe.return_value = entry
+        self.person.getPPAByName = Mock(return_value=NS(self_link=archive))
+        self.lp.distributions = {"ubuntu": NS(getSeries=Mock(side_effect=lambda name_or_version:
+                                                            NS(self_link=BASE+"ubuntu/"+name_or_version)))}
+        self.mock("observe_packaging_import", return_value=PackagingImport("ready", self.repo.self_link, head))
+        setup = PackageSetupPlan("lp", self.plan, source, ("Title","Summary",""),
+                                 BASE+"project", self.repo.self_link, entry.self_link, recipe,
+                                 "ppa", ((series[0],"noble"), (series[1],"resolute")), first_build)
+        return setup, entry
+
+    def test_setup_first_build_reuses_daily_and_requests_other_exact_series(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.project_assistant import confirm_package_setup, advance_package_setup
+        setup, entry = self._setup_build_fixture()
+        entry.pending_builds = [
+            NS(archive_link=setup.recipe.target, distro_series_link=BASE+"ubuntu/noble",
+               pocket="Release", self_link=BASE+"~lp/+recipe/package/+build/1", buildstate="Needs building"),
+            NS(archive_link=BASE+"other", distro_series_link=BASE+"ubuntu/resolute",
+               pocket="Release", self_link=BASE+"~lp/+recipe/package/+build/2", buildstate="Needs building"),
+        ]
+        build = self.mock("request_recipe_build", return_value=(BASE+"~lp/+recipe/package/+build/3", "Needs building"))
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory)/"cache.sqlite")
+            progress = confirm_package_setup("lp", setup, cache, self.cancel)
+            self.assertEqual(progress.state, "complete")
+            build.assert_called_once_with("lp", (entry.self_link, "ppa", "resolute"), self.cancel,
+                                          target_owner="lp", expected_archive=setup.recipe.target)
+            record = cache.load_package_setup("lp", setup.job_id)
+            self.assertEqual(record["steps"]["build:noble"]["state"], "observed")
+            self.assertEqual(record["steps"]["build:resolute"]["state"], "accepted")
+            self.assertEqual(record["steps"]["build:resolute"]["remote_state"], "Needs building")
+            self.assertEqual(advance_package_setup("lp", setup.job_id, cache, self.cancel).state, "complete")
+            build.assert_called_once()
+            self.create_recipe.assert_not_called()
+
+    def test_setup_uncertain_build_reads_back_without_second_post(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.launchpad import WriteUnconfirmed
+        from launchpad_desktop.project_assistant import confirm_package_setup, advance_package_setup
+        setup, entry = self._setup_build_fixture()
+        build = self.mock("request_recipe_build", side_effect=WriteUnconfirmed())
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory)/"cache.sqlite")
+            self.assertEqual(confirm_package_setup("lp", setup, cache, self.cancel).state, "unconfirmed")
+            self.assertEqual(advance_package_setup("lp", setup.job_id, cache, self.cancel).state, "unconfirmed")
+            build.assert_called_once()
+            entry.pending_builds = [
+                NS(archive_link=setup.recipe.target, distro_series_link=link, pocket="Release",
+                   self_link=BASE+"~lp/+recipe/package/+build/"+str(i), buildstate="Needs building")
+                for i, (link, _) in enumerate(setup.series_names, 1)
+            ]
+            self.assertEqual(advance_package_setup("lp", setup.job_id, cache, self.cancel).state, "complete")
+            build.assert_called_once()
+            steps = cache.load_package_setup("lp", setup.job_id)["steps"]
+            self.assertEqual(steps["build:noble"]["state"], "observed")
+            self.assertEqual(steps["build:resolute"]["state"], "observed")
+
+    def test_setup_no_first_build_and_changed_branch_no_mutation(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from dataclasses import replace
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.project_assistant import confirm_package_setup
+        setup, entry = self._setup_build_fixture(first_build=False)
+        build = self.mock("request_recipe_build")
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory)/"cache.sqlite")
+            self.assertEqual(confirm_package_setup("lp", setup, cache, self.cancel).state, "complete")
+            build.assert_not_called()
+            self.assertEqual(self.person.getPPAByName.call_count, 0)
+            changed = replace(setup, source=replace(setup.source, head="b"*40))
+            self.assertEqual(confirm_package_setup("lp", changed, cache, self.cancel).state, "conflict")
+            build.assert_not_called()
+            self.create_recipe.assert_not_called()
+            self.create_import.assert_not_called()
+
+    def test_setup_recovers_after_provider_read_errors_without_replaying_writes(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from dataclasses import asdict
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.project_assistant import run_package_setup
+        setup, entry = self._setup_build_fixture(first_build=False)
+        response = self.remote.side_effect
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory)/"cache.sqlite")
+            cache.create_package_setup("lp", setup.job_id, asdict(setup))
+            for status in (401, 403, 429, 503):
+                self.remote.side_effect = HTTPError("https://api.github.com", status, "Unavailable", {}, None)
+                progress = run_package_setup("lp", setup.job_id, cache, self.cancel, now=1000)
+                self.assertEqual(progress.state, "error")
+                self.assertIn("HTTP "+str(status), progress.message)
+                self.assertEqual(cache.load_package_setup("lp", setup.job_id)["steps"], {})
+            self.remote.side_effect = OSError("offline")
+            self.assertEqual(run_package_setup("lp", setup.job_id, cache, self.cancel, now=1000).state, "error")
+            self.remote.side_effect = response
+            self.assertEqual(run_package_setup("lp", setup.job_id, cache, self.cancel, now=1100).state, "complete")
+            self.create_import.assert_not_called()
+            self.create_recipe.assert_not_called()

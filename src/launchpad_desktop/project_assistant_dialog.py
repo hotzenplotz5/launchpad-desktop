@@ -569,6 +569,14 @@ class PackageSetupDialog(QDialog):
         for label, field in (("Import-Name", self.import_name), ("Versionsmuster", self.version),
                              ("Beschreibung", self.description)):
             extra.addRow(tr(label), field)
+        self.packaging_repository = QLineEdit()
+        self.packaging_repository.setPlaceholderText("owner/repository")
+        self.packaging_branch = QLineEdit()
+        self.packaging_import = QLineEdit()
+        for label, field in (("Separates Packaging-Repository (optional)", self.packaging_repository),
+                             ("Packaging-Branch (optional)", self.packaging_branch),
+                             ("Packaging-Importname (optional)", self.packaging_import)):
+            extra.addRow(tr(label), field)
         self.advanced_fields.hide()
         self.advanced.toggled.connect(self.advanced_fields.setVisible)
         form.addRow(self.advanced_fields)
@@ -633,7 +641,8 @@ class PackageSetupDialog(QDialog):
         p = self.plan()
         self.request("review", (p, self.branch.currentText().strip(), self.version.text().strip(),
                      (p.project, p.repository, self.description.text()), self.description.text(),
-                     self.target.currentData(), selected, self.daily.isChecked(), self.first_build.isChecked()))
+                     self.target.currentData(), selected, self.daily.isChecked(), self.first_build.isChecked(),
+                     (self.packaging_repository.text(), self.packaging_branch.text(), self.packaging_import.text())))
 
     def show_choices(self, choices):
         old = self.branch.currentText().strip() or self.preferred_branch or choices.default_branch

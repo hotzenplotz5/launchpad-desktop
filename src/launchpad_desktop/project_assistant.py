@@ -1,6 +1,6 @@
 """Project setup using existing read and creation adapters; no implicit writes."""
 from base64 import b64decode
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import json
 from urllib.error import HTTPError
@@ -304,13 +304,16 @@ class PackagingSource:
     package: str
     version: str
     issues: tuple[str, ...]
+    packaging_github: str = ""
+    packaging_branch: str = ""
+    packaging_head: str = ""
 
     @property
     def ready(self):
         return not self.issues and bool(self.package and self.version)
 
 
-def inspect_packaging_source(plan, branch, cancelled):
+def inspect_packaging_source(plan, branch, cancelled, *, packaging_plan=None, packaging_branch=""):
     """Read only the selected public GitHub branch and its three Debian files.
 
     Pin the contents reads to one observed commit, not a moving branch.
@@ -326,6 +329,33 @@ def inspect_packaging_source(plan, branch, cancelled):
     head = _text((ref.get("commit") or {}).get("sha"))
     if ref.get("name") != branch or not re.fullmatch(r"[a-fA-F0-9]{40}", head):
         raise PackageSetupValidation("GitHub-Branch oder Commit nicht bestätigt.")
+    source_head = head.lower()
+    packaging_github = packaging_head = ""
+    if packaging_plan is not None or packaging_branch:
+        provider = packaging_plan or plan
+        _validate(provider)
+        metadata = _public_repo(provider, cancelled) if provider.full_name.casefold() != plan.full_name.casefold() else data
+        packaging_branch = packaging_branch or _text(metadata.get("default_branch"))
+        if not packaging_branch or any(ch.isspace() for ch in packaging_branch):
+            raise PackageSetupValidation("Packaging-Branch fehlt oder ist ungültig.")
+        path = _repo_path(provider.full_name)
+        ref, _ = _github_get(path + "/branches/" + quote(packaging_branch, safe=""), cancelled)
+        head = _text((ref.get("commit") or {}).get("sha"))
+        if ref.get("name") != packaging_branch or not re.fullmatch(r"[a-fA-F0-9]{40}", head):
+            raise PackageSetupValidation("Packaging-Branch oder Commit nicht bestätigt.")
+        packaging_github, packaging_head = provider.full_name, head.lower()
+        # nest-part needs an absent target directory in the base checkout.
+        # Do not silently overwrite an existing or ambiguous debian/ tree.
+        if provider.full_name.casefold() != plan.full_name.casefold() or packaging_branch != branch:
+            try:
+                _github_get(_repo_path(plan.full_name) + "/contents/debian", cancelled, {"ref": source_head})
+            except HTTPError as exc:
+                if exc.code != 404:
+                    raise
+            else:
+                raise PackageSetupValidation("Der Quellbranch enthält bereits debian/. Bitte direkte Paketierung verwenden oder einen eindeutigen Quellbranch wählen.")
+        else:
+            packaging_github = packaging_branch = packaging_head = ""
     files = {}
     issues = []
     for name in ("control", "changelog", "rules"):
@@ -335,7 +365,7 @@ def inspect_packaging_source(plan, branch, cancelled):
         except HTTPError as exc:
             if exc.code != 404:
                 raise
-            issues.append("debian/" + name + " fehlt im gewählten Quellbranch.")
+            issues.append("debian/" + name + " fehlt im gewählten Quell-/Packaging-Branch.")
             continue
         if (not isinstance(item, dict) or item.get("type") != "file"
                 or item.get("path") != "debian/" + name or item.get("encoding") != "base64"):
@@ -365,7 +395,8 @@ def inspect_packaging_source(plan, branch, cancelled):
     if "rules" in files and not files["rules"].strip():
         issues.append("debian/rules ist leer.")
     _check(cancelled)
-    return PackagingSource(plan.full_name, branch, head.lower(), package, version, tuple(issues))
+    return PackagingSource(plan.full_name, branch, source_head, package, version, tuple(issues),
+                           packaging_github, packaging_branch, packaging_head)
 
 
 @dataclass(frozen=True)
@@ -416,10 +447,20 @@ class PackageSetupPlan:
     archive_name: str
     series_names: tuple[tuple[str, str], ...]
     first_build: bool
+    packaging_project: ProjectPlan | None = None
+    packaging_import_link: str = ""
 
     @property
     def job_id(self):
-        return sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+        payload = asdict(self)
+        # Keep identifiers of pre-existing direct-packaging journal entries.
+        if not self.source.packaging_github:
+            for key in ("packaging_github", "packaging_branch", "packaging_head"):
+                payload["source"].pop(key)
+        if self.packaging_project is None:
+            payload.pop("packaging_project")
+            payload.pop("packaging_import_link")
+        return sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
     @classmethod
     def from_payload(cls, payload):
@@ -435,6 +476,8 @@ class PackageSetupPlan:
         data["recipe"] = CreateRecipe(**recipe)
         data["project_payload"] = tuple(data["project_payload"])
         data["series_names"] = tuple(tuple(item) for item in data["series_names"])
+        if data.get("packaging_project"):
+            data["packaging_project"] = ProjectPlan(**data["packaging_project"])
         return cls(**data)
 
 
@@ -448,9 +491,28 @@ def _same_recipe(entry, person, imported, desired):
 
 
 def review_package_setup(account, plan, branch, version, project_payload,
-                         description, target, series, daily, first_build, cancelled):
+                         description, target, series, daily, first_build, cancelled, *, packaging=None):
     """Prepare a concrete plan; this function never performs a remote write."""
-    source = inspect_packaging_source(plan, branch, cancelled)
+    packaging_plan = None
+    packaging_branch = ""
+    if packaging:
+        github, packaging_branch, import_name = (v.strip() for v in packaging)
+        if github and github.casefold() != plan.full_name.casefold():
+            if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", github):
+                raise PackageSetupValidation("Packaging-Repository als owner/repository angeben.")
+            owner, repository = github.split("/", 1)
+            packaging_plan = ProjectPlan(owner, repository, plan.project,
+                                         import_name or plan.import_name + "-packaging", plan.recipe_name)
+            _validate(packaging_plan)
+            if packaging_plan.import_name.casefold() == plan.import_name.casefold():
+                raise PackageSetupValidation("Quell- und Packaging-Import benötigen unterschiedliche Namen.")
+        elif github and not packaging_branch:
+            raise PackageSetupValidation("Separaten Packaging-Branch auswählen.")
+        if packaging_plan is None and not packaging_branch and import_name:
+            raise PackageSetupValidation("Separaten Packaging-Branch oder Repository auswählen.")
+    source = (inspect_packaging_source(plan, branch, cancelled, packaging_plan=packaging_plan,
+                                       packaging_branch=packaging_branch)
+              if packaging_plan is not None or packaging_branch else inspect_packaging_source(plan, branch, cancelled))
     if not source.ready:
         raise PackageSetupValidation("\n".join(source.issues))
     lp = public_session()
@@ -464,7 +526,8 @@ def review_package_setup(account, plan, branch, version, project_payload,
     series_names = tuple((item.link, item.name) for item in options.series if item.link in selected)
     if not selected or {link for link, _ in series_names} != set(selected):
         raise PackageSetupValidation("Ubuntu-Serien nicht bestätigt.")
-    desired = CreateRecipe(plan.recipe_name, recipe_template(account, plan, source.branch, version),
+    desired = CreateRecipe(plan.recipe_name, recipe_template(account, plan, source.branch, version,
+                           source.packaging_branch, "lp:" + packaging_plan.path(account) if packaging_plan else ""),
                            target, RecipeSettings(description, bool(daily), selected))
     project = _project_or_none(lp, plan.project)
     project_link = _api_link(project.self_link) if project is not None else ""
@@ -476,13 +539,21 @@ def review_package_setup(account, plan, branch, version, project_payload,
     if imported is not None and not matches:
         raise PackageSetupValidation("Vorhandener Git-Import hat eine andere Quelle.")
     import_link = _api_link(imported.self_link) if imported is not None else ""
+    packaging_import_link = ""
+    if packaging_plan:
+        packaging_repo, matches, _ = _import_state(lp, account, packaging_plan)
+        if packaging_repo is not None:
+            if not matches:
+                raise PackageSetupValidation("Vorhandener Packaging-Import hat eine andere Quelle.")
+            packaging_import_link = _api_link(packaging_repo.self_link)
     recipe = _get_recipe(person, plan.recipe_name)
     if recipe is not None and not _same_recipe(recipe, person, import_link, desired):
         raise PackageSetupValidation("Vorhandenes Rezept weicht vom Plan ab. Bitte vorhandenes Rezept prüfen.")
     recipe_link = _api_link(recipe.self_link) if recipe is not None else ""
     _check(cancelled)
     return PackageSetupPlan(account, plan, source, payload, project_link, import_link,
-                            recipe_link, desired, archive.name, series_names, bool(first_build))
+                            recipe_link, desired, archive.name, series_names, bool(first_build),
+                            packaging_plan, packaging_import_link)
 
 
 @dataclass(frozen=True)
@@ -549,6 +620,18 @@ def advance_package_setup(account, job_id, cache, cancelled):
             _text((response.get("commit") or {}).get("sha")).lower() != setup.source.head):
         return snapshot("conflict", "GitHub-Quellbranch hat sich geändert. Paketierungsplan erneut prüfen.")
 
+    packaging_source = None
+    if setup.source.packaging_github:
+        packaging_plan = setup.packaging_project or plan
+        _public_repo(packaging_plan, cancelled)
+        ref, _ = _github_get(_repo_path(packaging_plan.full_name) + "/branches/" +
+                             quote(setup.source.packaging_branch, safe=""), cancelled)
+        if (ref.get("name") != setup.source.packaging_branch or
+                _text((ref.get("commit") or {}).get("sha")).lower() != setup.source.packaging_head):
+            return snapshot("conflict", "Packaging-Branch hat sich geändert. Paketierungsplan erneut prüfen.")
+        packaging_source = replace(setup.source, github=packaging_plan.full_name,
+                                   branch=setup.source.packaging_branch, head=setup.source.packaging_head)
+
     lp = public_session()
     person = lp.people[account]
     project = _project_or_none(lp, plan.project)
@@ -578,26 +661,46 @@ def advance_package_setup(account, job_id, cache, cancelled):
             return snapshot("conflict", "Neu beobachtetes Launchpad-Projekt weicht vom Plan ab.")
     remember("project", "confirmed", project_link)
 
-    observed = observe_packaging_import(account, plan, setup.source, cancelled)
-    if observed.state == "missing":
-        if setup.import_link:
-            return snapshot("conflict", "Bestätigter Git-Import fehlt.")
-        if not can_write("import"):
-            return snapshot("unconfirmed", "Git-Importanlage unbestätigt; kein erneuter Schreibversuch.")
-        try:
-            result = create_import(account, CreateImport(plan.project, plan.import_name, plan.clone_url), cancelled)
-        except (NameAlreadyUsed, WriteUnconfirmed):
-            return snapshot("unconfirmed", "Git-Importanlage noch nicht bestätigt.")
-        remember("import", "confirmed", _api_link(result.repository))
-        from .repository_links import invalidate_recipe_matches
-        invalidate_recipe_matches(account)
-        return snapshot("waiting", "Git-Import angelegt; warte auf erfolgreichen Import des bestätigten Branches.")
-    if observed.state == "conflict" or (setup.import_link and setup.import_link != observed.repository):
-        return snapshot("conflict", "Git-Import stimmt nicht mit dem bestätigten Plan überein.")
-    remember("import", "confirmed", observed.repository)
-    if observed.state != "ready":
-        return snapshot("waiting", "Git-Import noch nicht abgeschlossen; warte auf bestätigten Branch.")
-    remember("import_ref", "confirmed", observed.repository)
+    def ensure_import(step, source_plan, source, expected):
+        observed = observe_packaging_import(account, source_plan, source, cancelled)
+        if observed.state == "missing":
+            if expected:
+                return observed, snapshot("conflict", "Bestätigter Git-Import fehlt: " + source_plan.import_name)
+            if not can_write(step):
+                return observed, snapshot("unconfirmed", "Git-Importanlage unbestätigt: " + source_plan.import_name)
+            try:
+                result = create_import(account, CreateImport(source_plan.project, source_plan.import_name,
+                                                             source_plan.clone_url), cancelled)
+            except (NameAlreadyUsed, WriteUnconfirmed):
+                return observed, snapshot("unconfirmed", "Git-Importanlage noch nicht bestätigt: " + source_plan.import_name)
+            remember(step, "confirmed", _api_link(result.repository))
+            from .repository_links import invalidate_recipe_matches
+            invalidate_recipe_matches(account)
+            return observed, snapshot("waiting", "Git-Import angelegt; warte auf Branch: " + source.branch)
+        if observed.state == "conflict" or (expected and expected != observed.repository):
+            return observed, snapshot("conflict", "Git-Import stimmt nicht mit dem bestätigten Plan überein: " + source_plan.import_name)
+        remember(step, "confirmed", observed.repository)
+        if observed.state != "ready":
+            return observed, snapshot("waiting", "Git-Import noch nicht abgeschlossen; warte auf Branch: " + source.branch)
+        remember(step + "_ref", "confirmed", observed.repository)
+        return observed, None
+
+    observed, progress = ensure_import("import", plan, setup.source, setup.import_link)
+    if progress is not None:
+        return progress
+    if packaging_source is not None:
+        if setup.packaging_project:
+            _, progress = ensure_import("packaging_import", setup.packaging_project,
+                                        packaging_source, setup.packaging_import_link)
+            if progress is not None:
+                return progress
+        else:
+            packaging_observed = observe_packaging_import(account, plan, packaging_source, cancelled)
+            if packaging_observed.state == "conflict" or packaging_observed.repository != observed.repository:
+                return snapshot("conflict", "Packaging-Branch gehört nicht zum bestätigten Import.")
+            if packaging_observed.state != "ready":
+                return snapshot("waiting", "Warte auf importierten Packaging-Branch: " + packaging_source.branch)
+            remember("packaging_ref", "confirmed", packaging_observed.repository)
 
     lp = public_session()
     person = lp.people[account]
@@ -692,6 +795,12 @@ def package_setup_summary(setup):
     return "\n".join((
         "GitHub: " + s.github + " · " + s.branch + " @ " + s.head,
         "Debian: " + s.package + " (" + s.version + ")",
+        ("Packaging: " + s.packaging_github + " · " + s.packaging_branch + " @ " + s.packaging_head
+         if s.packaging_github else "Packaging: debian/ im Quellbranch"),
+        ("Packaging-Import: " + setup.packaging_project.path(setup.account) +
+         (" · übernehmen: " + setup.packaging_import_link if setup.packaging_import_link else
+          " · erstellen, Quelle: " + setup.packaging_project.clone_url)
+         if setup.packaging_project else "Kein zusätzlicher Git-Import"),
         "Launchpad: ~" + setup.account,
         "Projekt: " + p.project + (" · übernehmen: " + setup.project_link if setup.project_link
                                    else " · erstellen: " + " / ".join(setup.project_payload)),

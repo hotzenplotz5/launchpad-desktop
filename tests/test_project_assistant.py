@@ -313,3 +313,49 @@ class ProjectAssistantTests(TestCase):
             result = poll_package_setups("lp", cache, self.cancel, now=2000)
             self.assertEqual(result[0].progress.state, "cancelled")
             self.assertEqual(advance.call_count, 2)
+
+
+    def test_separate_packaging_source_reads_both_exact_refs(self):
+        from base64 import b64encode
+        from launchpad_desktop.project_assistant import inspect_packaging_source
+        head, packaging_head = "a"*40, "b"*40
+        provider = ProjectPlan("other", "packaging", "project", "packaging", "package")
+        def file(name, value):
+            data = value.encode()
+            return dict(type="file", path="debian/"+name, encoding="base64",
+                        size=len(data), content=b64encode(data).decode()), False
+        self.remote.side_effect = [
+            ({"full_name":"owner/repo", "private":False, "default_branch":"main"}, False),
+            ({"name":"main", "commit":{"sha":head}}, False),
+            ({"full_name":"other/packaging", "private":False, "default_branch":"debian"}, False),
+            ({"name":"debian", "commit":{"sha":packaging_head}}, False),
+            HTTPError("https://api.github.com", 404, "Not Found", {}, None),
+            file("control", "Source: actual-package\n"),
+            file("changelog", "actual-package (1.2-3) unstable; urgency=medium\n"),
+            file("rules", "#!/usr/bin/make -f\n"),
+        ]
+        source = inspect_packaging_source(self.plan, "main", self.cancel, packaging_plan=provider)
+        self.assertTrue(source.ready)
+        self.assertEqual((source.head, source.packaging_github, source.packaging_branch, source.packaging_head),
+                         (head, "other/packaging", "debian", packaging_head))
+        self.assertEqual([call.args[2] for call in self.remote.call_args_list[-3:]], [{"ref":packaging_head}]*3)
+        self.create_import.assert_not_called()
+        self.create_recipe.assert_not_called()
+
+    def test_direct_setup_job_id_remains_compatible_with_old_journal(self):
+        from dataclasses import asdict
+        from hashlib import sha256
+        import json
+        from launchpad_desktop.project_assistant import PackagingSource, PackageSetupPlan
+        source = PackagingSource("owner/repo", "main", "a"*40, "repo", "1.0", ())
+        recipe = CreateRecipe("package", recipe_template("lp", self.plan, "main"), BASE+"ppa",
+                              RecipeSettings("", False, (BASE+"ubuntu/noble",)))
+        setup = PackageSetupPlan("lp", self.plan, source, ("Title","Summary",""),
+                                 "", "", "", recipe, "ppa", ((BASE+"ubuntu/noble","noble"),), False)
+        legacy = asdict(setup)
+        legacy.pop("packaging_project")
+        legacy.pop("packaging_import_link")
+        for key in ("packaging_github", "packaging_branch", "packaging_head"):
+            legacy["source"].pop(key)
+        self.assertEqual(setup.job_id, sha256(json.dumps(legacy, sort_keys=True).encode()).hexdigest())
+        self.assertEqual(PackageSetupPlan.from_payload(legacy), setup)

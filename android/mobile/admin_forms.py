@@ -123,7 +123,8 @@ def admin_page(request, cancelled, cache=None):
                 ("assistant_setup_review",), request.plan.full_name)],
             "Read-only configuration / Lesende Konfiguration; no changes yet.")
     if kind == "assistant" and request.plan and view == "setup_review":
-        setup = review_package_setup(value, request.plan, *request.setup_inputs, cancelled)
+        setup = review_package_setup(value, request.plan, *request.setup_inputs[:8], cancelled,
+                                     **({"packaging": request.setup_inputs[8]} if len(request.setup_inputs) > 8 else {}))
         summary = package_setup_summary(setup)
         return page(request.plan.full_name + " · Review setup plan", [
             row("Package setup plan", summary, setup, ("assistant_setup_confirm",), summary)],
@@ -288,7 +289,10 @@ def form_fields(row, command):
                 field("first_build", "Request first builds", "Erste Builds anfordern", "bool", False),
                 field("recipe", "Recipe name", "Rezeptname", value=p.recipe_name),
                 field("import_name", "Import name", "Importname", value=p.import_name),
-                field("version", "Version template", "Versionsmuster", value="{debupstream}-0~{revtime}")]
+                field("version", "Version template", "Versionsmuster", value="{debupstream}-0~{revtime}"),
+                field("packaging_repository", "Separate packaging owner/repository (optional)", "Separates Packaging-Repository (optional)"),
+                field("packaging_branch", "Packaging branch (optional)", "Packaging-Branch (optional)"),
+                field("packaging_import", "Packaging import name (optional)", "Packaging-Importname (optional)")]
     if command == "inspect_project":
         if isinstance(b, ProjectPlan):
             return [field("project", "Launchpad project", "Launchpad-Projekt", value=b.project),
@@ -433,8 +437,10 @@ def automatic_setup_inputs(row, inputs):
     branch = v["branch_other"].strip() or v["branch"]
     if not branch or not v["archive"] or not v["series"]:
         raise ValueError("Source branch, PPA and series required")
-    return plan, (branch, v["version"].strip(), (plan.project, plan.repository, ""), "",
-                  v["archive"], tuple(v["series"]), v["daily"], v["first_build"])
+    payload = (branch, v["version"].strip(), (plan.project, plan.repository, ""), "",
+               v["archive"], tuple(v["series"]), v["daily"], v["first_build"])
+    packaging = tuple(v[key].strip() for key in ("packaging_repository", "packaging_branch", "packaging_import"))
+    return plan, payload + (packaging,) if any(packaging) else payload
 
 
 def execute_admin(request, row, command, actor, inputs, cancelled, cache=None):

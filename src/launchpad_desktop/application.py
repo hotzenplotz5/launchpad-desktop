@@ -202,7 +202,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             if action == "options":
                 data = package_setup_choices(account, target, cancelled)
             elif action == "review":
-                data = review_package_setup(account, *target, cancelled)
+                data = review_package_setup(account, *target[:9], cancelled,
+                                            **({"packaging": target[9]} if len(target) > 9 else {}))
             elif action == "confirm":
                 data = start_package_setup(account, target, cache, cancelled)
             elif action == "advance":

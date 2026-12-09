@@ -19,6 +19,8 @@ class ProjectProfilesPanel(QWidget):
         self.settings, self.open_resource = settings, open_resource
         self.account, self.profiles, self.selected = "", (), None
         self.home_mode = False
+        self.discovered_counts = {}
+        self.tile_buttons = {}
         self.repository_choices = lambda: ()
         self.request_repository_choices = lambda: None
         self.request_launchpad_choices = lambda: None
@@ -96,13 +98,28 @@ class ProjectProfilesPanel(QWidget):
             control.setVisible(self.selected is not None and not self.home_mode)
 
     def set_account(self, account):
+        if self.account != (account or ""):
+            self.discovered_counts.clear()
         self.account = account or ""
         self.profiles = load_profiles(self.settings, self.account)
         self.selected = selected_profile(self.settings, self.account, self.profiles)
         self.render()
         self.selection_changed.emit(self.selected)
 
+    def tile_text(self, value):
+        counts = self.discovered_counts.get((value.id, value.repositories))
+        suffix = (f"{counts[0]} Rezepte · {counts[1]} PPAs (gefunden)" if counts is not None else tr("Paketziele noch nicht geprüft"))
+        return value.name + "\n" + str(len(value.repositories)) + " GitHub · " + suffix
+
+    def set_discovered_counts(self, value, recipes, ppas, observed):
+        key = (value.id, value.repositories)
+        if observed:
+            self.discovered_counts[key] = (recipes, ppas)
+        if value.id in self.tile_buttons:
+            self.tile_buttons[value.id].setText(self.tile_text(value))
+
     def render(self):
+        self.tile_buttons.clear()
         while self.tile_layout.count():
             item = self.tile_layout.takeAt(0)
             if item.widget():
@@ -110,7 +127,8 @@ class ProjectProfilesPanel(QWidget):
                 item.widget().deleteLater()
         for value in self.profiles:
             button = QToolButton()
-            button.setText(value.name + "\n" + str(len(value.repositories)) + " GitHub · " + str(len(value.recipes)) + " " + tr("Rezepte") + " · " + str(len(value.ppas)) + " PPAs")
+            button.setText(self.tile_text(value))
+            self.tile_buttons[value.id] = button
             button.setStyleSheet("QToolButton { padding: 8px 14px; border: 1px solid palette(midlight); border-radius: 8px; background: palette(base); } QToolButton:checked { border: 2px solid #1264cf; }")
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             icon = QIcon(value.icon) if value.icon else QIcon()

@@ -129,3 +129,33 @@ class ProjectDashboardTests(unittest.TestCase):
             result = project_repository_reviews("alice", "alice/core", Event())
         self.assertEqual(result[0].state, "unknown")
         self.assertIn("Timeout", result[0].page.summary)
+
+    def test_grouping_preserves_recipe_on_failed_read(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.package_overview import (project_repository_reviews, project_package_rows,
+            project_package_groups, project_package_counts, project_recipe_check)
+        from launchpad_desktop.launchpad import RecipeChanged
+        archive = "https://api.launchpad.net/devel/~alice/+archive/ubuntu/daily"
+        hint = DetailRow(("core-daily",), recipe_link="recipe", archive_link=archive)
+        with patch("launchpad_desktop.repository_links.account_recipe_matches", return_value=((hint,), True, "")), \
+             patch("launchpad_desktop.package_refresh.compare_team_recipe", side_effect=RecipeChanged("Keine Ubuntu-Zielserie konfiguriert.")):
+            reviews = project_repository_reviews("alice", "alice/core", Event())
+        rows = project_package_rows(("alice/core", "alice/other"), {"alice/core": reviews})
+        self.assertEqual(rows[0][1:5], ("core-daily", archive, "—", "recipe_error"))
+        self.assertEqual(project_package_counts(rows), (1, 1))
+        self.assertEqual(project_package_groups(rows)[0][0], archive)
+        self.assertEqual(project_recipe_check(rows[0]), "Rezept prüfen")
+
+    def test_build_history_is_independent_of_update_state(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, RepositoryComparison
+        from launchpad_desktop.package_overview import project_package_rows, project_package_counts
+        target = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                               "head", "head", "archive", "noble", "build_available", build_history="failed")
+        never = replace(target, series="resolute", build_history="never")
+        review = RepositoryComparison("recipe", DetailPage("Test", (), (
+            RefreshRow((), reviewed=target), RefreshRow((), reviewed=never)), 0, False), "available")
+        rows = project_package_rows(("alice/core",), {"alice/core": (review,)})
+        self.assertEqual([r[4] for r in rows], ["failed", "not_built"])
+        self.assertEqual(project_package_counts(rows), (1, 1))

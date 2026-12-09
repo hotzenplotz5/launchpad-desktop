@@ -204,15 +204,16 @@ def home_recipe_observation(group, review):
 def project_repository_reviews(account, github, cancelled, cache=None):
     """Reuse exact verified recipe mappings, checking each observed recipe independently."""
     from .application import error_summary
-    from .launchpad import Cancelled, DetailPage, PAGE_SIZE
+    from dataclasses import replace
+    from .launchpad import Cancelled, DetailPage, PAGE_SIZE, RecipeChanged
     from .repository_links import account_recipe_matches
     from .package_refresh import compare_repository, compare_team_recipe, RepositoryComparison, RefreshRow
 
-    def unknown(message):
-        return RepositoryComparison(github, DetailPage(github, (), (), 0, False, message), "unknown")
+    def unknown(message, hint=None, state="unknown"):
+        return RepositoryComparison(github, DetailPage(github, (), (), 0, False, message), state, recipe_hint=hint)
 
     try:
-        matches, complete, note = account_recipe_matches(account, github, cancelled)
+        matches, complete, note = account_recipe_matches(account, github, cancelled, full_inventory=True)
         if cancelled.is_set():
             raise Cancelled()
         if not matches:
@@ -221,7 +222,8 @@ def project_repository_reviews(account, github, cancelled, cache=None):
                 return (unknown(note + " · Paketzuordnung nicht vollständig geprüft."),)
             return (result,)
         reviews = []
-        keys = tuple(dict.fromkeys(r.recipe_link for r in matches if r.recipe_link))
+        hints = {r.recipe_link: r for r in matches if r.recipe_link}
+        keys = tuple(hints)
         for key in keys[:PAGE_SIZE]:
             if cancelled.is_set():
                 raise Cancelled()
@@ -229,13 +231,16 @@ def project_repository_reviews(account, github, cancelled, cache=None):
                 result = compare_team_recipe(account, key, cancelled, cache=cache)
                 if any(row.reviewed.github.casefold() != github.casefold() for row in result.page.rows
                        if isinstance(row, RefreshRow) and row.reviewed):
-                    reviews.append(unknown("Rezeptzuordnung hat sich geändert."))
+                    reviews.append(unknown("Rezeptzuordnung hat sich geändert.", hints[key], "recipe_error"))
                 else:
-                    reviews.append(result)
+                    reviews.append(replace(result, recipe_hint=hints[key]))
             except Cancelled:
                 raise
+            except RecipeChanged as exc:
+                reviews.append(unknown(str(exc), hints[key], "recipe_error"))
             except Exception as exc:
-                reviews.append(unknown(key.rsplit("/", 1)[-1] + ": " + error_summary(exc)))
+                from .package_refresh import package_read_error
+                reviews.append(unknown("Paketprüfung: " + package_read_error(exc), hints[key]))
         if not complete or len(keys) > PAGE_SIZE:
             reviews.append(unknown(note + " · Weitere Rezeptziele nicht vollständig geprüft."))
         return tuple(reviews)
@@ -246,7 +251,7 @@ def project_repository_reviews(account, github, cancelled, cache=None):
 
 
 def project_package_rows(repositories, observations):
-    """One row per observed build target; unknown and absent mappings remain explicit."""
+    """Stable rows with observed archive/recipe identity even on failed reads."""
     from .package_refresh import RefreshRow, ACTIONABLE
     rows = []
     for repo in repositories:
@@ -254,20 +259,60 @@ def project_package_rows(repositories, observations):
             continue
         reviews = observations.get(repo.casefold())
         if reviews is None:
-            rows.append((repo, "—", "—", "—", "unchecked", None, ""))
+            rows.append((repo, "—", "—", "—", "unchecked", None, "", ""))
             continue
         seen = set()
         for review in reviews:
             targets = [row.reviewed for row in review.page.rows if isinstance(row, RefreshRow) and row.reviewed]
             if not targets:
-                rows.append((repo, "—", "—", "—", review.state, None, review.page.summary))
+                hint = review.recipe_hint
+                name = hint.cells[0] if hint and hint.cells else "—"
+                archive = (hint.archive_link or (hint.cells[3] if len(hint.cells) > 3 else "")) if hint else ""
+                rows.append((repo, name, archive or "—", "—", review.state, None, review.page.summary,
+                             hint.recipe_link if hint else ""))
             for t in targets:
                 key = (t.recipe, t.archive, t.series)
                 if key in seen:
                     continue
                 seen.add(key)
                 state = "available" if t.state in ACTIONABLE else t.state
+                if t.build_history == "failed" and state != "building":
+                    state = "failed"
+                elif t.build_history == "never" and state not in ("package_current", "building", "failed"):
+                    state = "not_built"
+                elif t.build_history == "no_success" and state not in ("package_current", "building", "failed"):
+                    state = "no_success"
                 rows.append((repo, t.name + (" · " + t.publication_version_label if t.publication_version_label else ""),
-                             t.archive.rstrip("/").rsplit("/", 1)[-1], t.series.rstrip("/").rsplit("/", 1)[-1],
-                             state, t, t.evidence))
+                             t.archive, t.series.rstrip("/").rsplit("/", 1)[-1],
+                             state, t, t.evidence, t.recipe))
     return rows
+
+
+def project_package_groups(rows):
+    """Group by canonical archive, never by display name or a guessed recipe."""
+    groups = {}
+    for row in rows:
+        groups.setdefault(row[2], []).append(row)
+    return [(archive, sorted(entries, key=lambda row: (row[0].casefold(), row[7], row[3])))
+            for archive, entries in sorted(groups.items(), key=lambda item: (item[0] == "—", item[0].casefold()))]
+
+
+def project_recipe_check(row):
+    """Only the verified base and target are checked, not intended policy or extra recipe branches."""
+    target = row[5]
+    if row[4] == "recipe_error":
+        return "Rezept prüfen"
+    if target and target.recipe_check == "base_target_confirmed":
+        return "Basis / Ziel bestätigt"
+    return "Nicht bestätigt" if row[7] else "—"
+
+
+def project_package_counts(rows):
+    return (len({row[7] for row in rows if row[7]}),
+            len({row[2] for row in rows if row[2] != "—"}))
+
+
+def project_archive_label(archive):
+    if archive == "—":
+        return "Ohne bestätigtes PPA"
+    return archive.split("/+archive/ubuntu/", 1)[-1] + " · " + archive.split("/~", 1)[-1].split("/", 1)[0] if "/+archive/ubuntu/" in archive else archive

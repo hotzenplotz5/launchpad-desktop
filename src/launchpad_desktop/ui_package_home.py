@@ -197,15 +197,15 @@ class PackageHome(QWidget):
         font.setBold(True)
         self.package_heading.setFont(font)
         column.addWidget(self.package_heading)
-        self.project_table = QTableWidget(0, 5)
+        self.project_table = QTableWidget(0, 6)
         self.project_table.setHorizontalHeaderLabels([tr("GitHub-Repository"), tr("Paket / Rezept"),
-                                                       tr("PPA"), tr("Ubuntu"), tr("Status")])
+                                                       tr("Ubuntu"), tr("Rezeptprüfung"), tr("Status"), tr("Details")])
         self.project_table.verticalHeader().hide()
         self.project_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.project_table.setAlternatingRowColors(True)
         self.project_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.project_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for index in (2, 3, 4):
+        for index in (2, 3, 4, 5):
             self.project_table.horizontalHeader().setSectionResizeMode(index, QHeaderView.ResizeMode.ResizeToContents)
         column.addWidget(self.project_table, 1)
         outer.addWidget(self.workspace, 1)
@@ -284,26 +284,63 @@ class PackageHome(QWidget):
         self.render_project_packages()
 
     def render_project_packages(self):
-        from .package_overview import project_package_rows
+        from .package_overview import (project_package_rows, project_package_groups, project_package_counts,
+                                       project_recipe_check, project_archive_label)
         entries = project_package_rows(self.project.repositories if self.project else (), self.project_reviews)
-        self.project_table.setRowCount(len(entries))
-        for index, (repo, name, archive, series, state, target, note) in enumerate(entries):
-            for col, value in enumerate((repo, name, archive, series)):
-                item = QTableWidgetItem(value)
-                item.setToolTip(note)
-                self.project_table.setItem(index, col, item)
-            label = {"package_current": "✓ Aktuell", "available": "↑ Aktualisieren",
-                     "failed": "✗ Buildfehler", "building": "Build läuft",
-                     "unmapped": "Keine Zuordnung bestätigt", "unchecked": "Noch nicht geprüft"}.get(state,
-                     COMPARISON_LABELS.get(state, ("", "Paketstand unbekannt"))[1])
-            button = QPushButton(tr(label))
-            color = status_color(state, self.dark)
-            if color:
-                button.setStyleSheet("QPushButton { font-weight: bold; color: " + color + "; }")
-            button.setToolTip(note)
-            button.clicked.connect(lambda _, r=repo, t=target, s=state: self.window.open_project_package_target(r, t, s))
-            self.project_table.setCellWidget(index, 4, button)
-            self.project_table.setRowHeight(index, max(40, button.sizeHint().height() + 4))
+        groups = project_package_groups(entries)
+        recipes, ppas = project_package_counts(entries)
+        if self.project and hasattr(self.window, "project_profiles"):
+            self.window.project_profiles.set_discovered_counts(self.project, recipes, ppas, bool(self.project_reviews))
+        self.project_table.clearSpans()
+        self.project_table.setRowCount(0)
+        for archive, rows in groups:
+            if archive != "—" or len(groups) > 1:
+                index = self.project_table.rowCount()
+                self.project_table.insertRow(index)
+                heading = QTableWidgetItem(tr(project_archive_label(archive)))
+                font = heading.font()
+                font.setBold(True)
+                heading.setFont(font)
+                heading.setBackground(QBrush(QApplication.instance().palette().color(QPalette.ColorRole.Button)))
+                self.project_table.setItem(index, 0, heading)
+                self.project_table.setSpan(index, 0, 1, 6)
+                self.project_table.setRowHeight(index, 32)
+            previous = None
+            for row in rows:
+                repo, name, _, series, state, target, note, recipe_link = row
+                index = self.project_table.rowCount()
+                self.project_table.insertRow(index)
+                shown_repo = repo if previous != (repo, recipe_link) else ""
+                previous = (repo, recipe_link)
+                diagnostic = project_recipe_check(row)
+                for col, value in enumerate((shown_repo, name, series, tr(diagnostic))):
+                    item = QTableWidgetItem(value)
+                    item.setToolTip(repo + "\n" + note)
+                    self.project_table.setItem(index, col, item)
+                label = {"package_current": "✓ Aktuell", "available": "↑ Aktualisieren",
+                         "failed": "✗ Buildfehler", "building": "Build läuft",
+                         "not_built": "Noch nicht gebaut", "no_success": "Kein erfolgreicher Build",
+                         "recipe_error": "Rezept prüfen", "unknown": "Prüfung unbestätigt",
+                         "unmapped": "Keine Zuordnung bestätigt", "unchecked": "Noch nicht geprüft"}.get(state,
+                         COMPARISON_LABELS.get(state, ("", "Paketstand unbekannt"))[1])
+                action_state = state
+                if state in ("not_built", "no_success") and target and target.state in ("import_available", "build_available"):
+                    label += " · ↑ Aktualisieren"
+                    action_state = "available"
+                button = QPushButton(tr(label))
+                color = status_color("failed" if state == "recipe_error" else "building" if state in ("not_built", "no_success") else state, self.dark)
+                if color:
+                    button.setStyleSheet("QPushButton { font-weight: bold; color: " + color + "; }")
+                button.setToolTip(note)
+                button.clicked.connect(lambda _, r=repo, t=target, s=action_state, link=recipe_link:
+                                       self.window.open_project_package_target(r, t, s, link))
+                self.project_table.setCellWidget(index, 4, button)
+                details = QPushButton(tr("Details"))
+                details.clicked.connect(lambda _, r=repo, t=target, link=recipe_link:
+                                        self.window.open_project_package_target(r, t, "details", link))
+                details.setToolTip(note)
+                self.project_table.setCellWidget(index, 5, details)
+                self.project_table.setRowHeight(index, max(36, button.sizeHint().height() + 4))
 
     def apply_appearance(self, dark):
         self.dark = dark

@@ -882,11 +882,14 @@ class MainWindow(QMainWindow):
         self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
         self.enqueue_detail("home_project", request)
 
-    def open_project_package_target(self, github, target, state):
+    def open_project_package_target(self, github, target, state, recipe_link=""):
         if self.write_in_progress() or not self.active_account:
             return
         if target is None:
-            self.open_home_repository(github)
+            if recipe_link:
+                self.open_home_recipe(self.active_account, recipe_link)
+            else:
+                self.open_home_repository(github)
         elif state == "available" and self.authenticated:
             if QMessageBox.question(self, tr("Paket aktualisieren"), target.target + "\nGitHub-Branch: " + target.branch,
                                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,

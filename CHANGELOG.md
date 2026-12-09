@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.121
+
+- Desktop-Projektübersicht nach exakten PPA-Identitäten gruppiert; gefundene Rezept-/PPA-Zähler statt manueller Zuordnungszahlen. Automatische Suche berücksichtigt auch weitere Basisimporte innerhalb des bestehenden begrenzten Rezeptindexes.
+- Rezeptname und Ziel bleiben bei Vergleichsfehlern sichtbar. Basis-/Zielprüfung getrennt vom Buildstatus, nie gebaute Ziele und letzte Buildfehler unabhängig vom Aktualisierungsstatus erkennbar. Details/Aktualisieren nutzen die bestehende Paketverwaltung.
+- Soll-Konfiguration (gewünschte Branches, zusätzliche Rezeptquellen, erwartete Pakete/Serien) und Android-Umsetzung noch offen. Keine automatische Remote-Änderung.
+
 ## 0.1.120
 
 - Desktop-Projektprüfung: neue Quellen während laufender Prüfung starten die aktualisierte Auswahl, ohne die neue Prüfung versehentlich abzubrechen. Schreib-Rückmeldung bleibt im Projekt und löst den erneuten Vergleich aus. Unvollständige Rezeptzuordnung wird nicht als fehlendes Paket interpretiert.

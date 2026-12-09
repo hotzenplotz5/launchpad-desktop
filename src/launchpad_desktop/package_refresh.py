@@ -57,6 +57,8 @@ class RefreshTarget:
     published_version: str = ""
     published_sha: str = ""
     import_comparison: str = ""
+    build_history: str = ""
+    recipe_check: str = ""
 
     @property
     def publication_version_label(self):
@@ -339,7 +341,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     archive = str(recipe.daily_build_archive_link or "")
     series = tuple(sorted(set(str(getattr(s, "self_link", s)) for s in recipe.distroseries)))
     if not archive or not series:
-        return ()
+        raise RecipeChanged("Kein Ziel-PPA konfiguriert." if not archive else "Keine Ubuntu-Zielserie konfiguriert.")
     archive_name = archive.rstrip("/").rsplit("/", 1)[-1]
 
     def partial_target(series_link, exc):
@@ -441,7 +443,12 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                                     recipe.recipe_text, entry.self_link, branch, head, imported,
                                     archive, series_link, state, head_date,
                                     str(getattr(success, "date_started", None) or getattr(success, "date_first_dispatched", None) or ""),
-                                    str(getattr(success, "self_link", "") or ""), evidence, built_sha, published.version, published.sha, comparison))
+                                    str(getattr(success, "self_link", "") or ""), evidence, built_sha, published.version, published.sha, comparison,
+                                    build_history=("building" if active else "failed" if failed else
+                                                   "never" if history_complete and last is None and not published.version else
+                                                   "no_success" if history_complete and success is None else
+                                                   "successful" if success is not None else "incomplete"),
+                                    recipe_check="base_target_confirmed" if branch and head and imported else "unverified"))
     _check(cancelled)
     return tuple(result)
 
@@ -452,6 +459,7 @@ class RepositoryComparison:
     page: DetailPage
     state: str
     checked_at: str = ""
+    recipe_hint: DetailRow | None = None
 
     @property
     def actionable(self):

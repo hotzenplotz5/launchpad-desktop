@@ -75,7 +75,7 @@ def invalidate_recipe_matches(account):
                 del _recipe_index[entry]
 
 
-def account_recipe_matches(account, github, cancelled):
+def account_recipe_matches(account, github, cancelled, full_inventory=False):
     """Read recipe metadata once, then verify matching base references first.
 
     Names are hints only. Resolve the real import URL and back-reference
@@ -87,7 +87,7 @@ def account_recipe_matches(account, github, cancelled):
     source_key = github.casefold()
     target_key = (key, source_key)
     with _recipe_index_lock:
-        cached = _recipe_index.get(target_key) or _recipe_index.get(key)
+        cached = _recipe_index.get(key) if full_inventory else (_recipe_index.get(target_key) or _recipe_index.get(key))
     if cached and monotonic() - cached[0] < _RECIPE_INDEX_TTL:
         return cached[1].get(source_key, ()), True, "Rezeptindex (lokal zwischengespeichert)."
 
@@ -123,7 +123,7 @@ def account_recipe_matches(account, github, cancelled):
                 row = DetailRow((_text(recipe.name), _text(recipe.owner_link), "Basisrepository",
                                  _text(recipe.daily_build_archive_link), "Ja" if recipe.build_daily else "Nein",
                                  _text(recipe.deb_version_template)), recipe_link=link,
-                                repository_link=base)
+                                repository_link=base, archive_link=_text(recipe.daily_build_archive_link))
                 candidates.append(row)
             except Cancelled:
                 raise
@@ -176,14 +176,14 @@ def account_recipe_matches(account, github, cancelled):
               or row.cells[0].casefold().startswith(name + "-")}
     inspect(row for row in candidates if row.repository_link in hinted)
     targeted = bool(matches.get(source_key))
-    if not targeted:
+    if full_inventory or not targeted:
         inspect(row for row in candidates if row.repository_link not in hinted)
     _check(cancelled)
     frozen = {source: tuple(rows) for source, rows in matches.items()}
     complete = complete and not errors
     if complete:
         with _recipe_index_lock:
-            if targeted:
+            if targeted and not full_inventory:
                 _recipe_index[target_key] = (monotonic(), {source_key: frozen[source_key]})
             else:
                 _recipe_index[key] = (monotonic(), frozen)

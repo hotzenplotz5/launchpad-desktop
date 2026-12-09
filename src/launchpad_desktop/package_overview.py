@@ -311,18 +311,22 @@ def project_monitor_sources(repositories, observations):
     refs = []
     for row in project_package_rows(repositories, observations):
         github, _, _, _, _, target, _, _ = row
-        if not target or target.state in ("failed", "diverged"):
+        if not target or target.state == "diverged":
             continue
         receipt = target.build_receipt
+        from .build_management import FAILED_BUILD_STATES
+        # A previous unrelated failure cannot settle a new explicit request.
+        receipt_open = bool(receipt and receipt[0] in ("accepted", "unconfirmed")
+                            and target.requested_build_state not in FAILED_BUILD_STATES)
+        if target.state == "failed" and not receipt_open:
+            continue
         if target.state == "package_current" and not (
                 target.binary_publication_state == "waiting" or
                 (target.binary_publication_state == "unknown" and receipt and receipt[0] in ("accepted", "unconfirmed"))):
             continue
-        terminal_attempt = target.observed_recipe_state in (
-            "Failed to build", "Failed to upload", "Chroot problem", "Dependency wait", "Cancelled build")
         pending = (target.state in ("import_waiting", "building") or
                    target.binary_build_state == "building" or target.binary_publication_state == "waiting" or
-                   (bool(receipt) and receipt[0] in ("accepted", "unconfirmed") and not terminal_attempt))
+                   receipt_open)
         if pending and github not in refs and project_known_recipe_index((github,), observations) is not None:
             refs.append(github)
     return tuple(refs)

@@ -355,3 +355,20 @@ class ProjectMonitorSelectionTests(unittest.TestCase):
         done = replace(target, binary_publication_state="observed")
         self.assertEqual(project_monitor_sources(refs, observe(done)), ())
         self.assertEqual(project_package_rows(refs, observe(done))[0][4], "package_current")
+
+
+    def test_old_failure_does_not_stop_new_exact_request_observation(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, RepositoryComparison
+        from launchpad_desktop.package_overview import project_monitor_sources
+        target = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                               "head", "head", "archive", "noble", "failed",
+                               observed_recipe_state="Failed to build",
+                               build_receipt=("accepted", "new", "Needs building", "now"))
+        def observed(t):
+            return {"alice/core": (RepositoryComparison("recipe", DetailPage("Test", (), (
+                RefreshRow((), reviewed=t),), 0, False), t.state,
+                recipe_hint=DetailRow(("daily",), recipe_link="recipe")),)}
+        refs = ("alice/core",)
+        self.assertEqual(project_monitor_sources(refs, observed(target)), refs)
+        self.assertEqual(project_monitor_sources(refs, observed(replace(target, requested_build_state="Failed to build"))), ())

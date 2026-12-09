@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.134
+
+- Persistenter Build-Auftragsbeleg erhält getrennten aktuellen API-Stand des tatsächlich angeforderten Recipe-Builds: bekannte exakte Beobachtung wiederverwenden, sonst gezielt dessen bestätigten Link lesen. Zielidentität prüfen; ältere Fehler nicht als Ergebnis des neuen Auftrags ausgeben.
+- Paketkette öffnet direkt den angeforderten Build über den vorhandenen Detail-/Retry-Pfad. Keine neue Schreiboperation, keine automatische Wiederholung.
+- Optionale Verfolgung bleibt bei einem älteren, nicht zugeordneten Fehler aktiv; ein bestätigter Fehler des konkreten Auftrags beendet sie, sofern keine anderen laufenden Vorgänge vorliegen. Regressionen ergänzt; CI/Live-Abnahme offen.
+
 ## 0.1.133
 
 - Nach nachgewiesenem aktuellem Quellcommit und erfolgreichen Binär-Builds zusätzlich verwandte tatsächliche Binärpublikationsdatensätze lesen (maximal 200 plus Lookahead). Veröffentlicht, ausstehend und unbestätigt bleiben getrennt; beobachtete Build-Identitäten werden einzeln zugeordnet.

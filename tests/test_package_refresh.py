@@ -605,3 +605,29 @@ class PackageChainTrackingTests(unittest.TestCase):
         chain = dict(package_chain_summary(replace(target, recipe_check="stale", published_version="1",
                                                    published_sha=target.github_sha, binary_build_state="built")))
         self.assertTrue(chain["Quellpublikation"].startswith("Veraltet"))
+
+
+    def test_exact_requested_build_reuses_matching_observation_or_reads_exact_link(self):
+        from launchpad_desktop.package_refresh import observe_requested_build
+        target = self.target("build_available")
+        link = "https://api.launchpad.net/devel/~owner/+recipe/project/+build/42"
+        target = replace(target, build_receipt=("accepted", link, "Needs building", "now"),
+                         observed_recipe_build="older", observed_recipe_state="Failed to build")
+        details = SimpleNamespace(link=link, kind="recipe", archive=target.archive,
+                                  series="noble", state="Currently building")
+        with patch("launchpad_desktop.package_refresh.read_build", return_value=details) as read:
+            fresh = observe_requested_build(target, Event())
+            read.assert_called_once_with(link, "recipe", unittest.mock.ANY)
+            self.assertEqual(fresh.requested_build_state, "Currently building")
+            self.assertEqual(fresh.state, "build_available")
+            self.assertEqual(fresh.observed_recipe_state, "Failed to build")
+            read.reset_mock()
+            matching = replace(target, observed_recipe_build=link, observed_recipe_state="Successfully built")
+            self.assertEqual(observe_requested_build(matching, Event()).requested_build_state, "Successfully built")
+            read.assert_not_called()
+            details.archive = "other"
+            wrong = observe_requested_build(target, Event())
+            self.assertFalse(wrong.requested_build_state)
+            self.assertIn("stimmt nicht", wrong.requested_build_note)
+            read.side_effect = TimeoutError()
+            self.assertIn("nicht bestätigt", observe_requested_build(target, Event()).requested_build_note)

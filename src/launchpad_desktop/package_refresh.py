@@ -15,7 +15,7 @@ from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
 from .repository_links import repository_recipes, account_recipe_matches, HEADERS
 from .publication_chain import PublishedSourceEvidence, published_source_evidence
-from .build_management import FailedBuild, failed_build_reference
+from .build_management import FailedBuild, failed_build_reference, read_build
 
 ACTIONABLE = ("import_available", "build_available")
 LABELS = {
@@ -69,6 +69,8 @@ class RefreshTarget:
     binary_publication_state: str = ""
     binary_publication_note: str = ""
     build_receipt: tuple[str, str, str, str] = ()
+    requested_build_state: str = ""
+    requested_build_note: str = ""
 
     @property
     def publication_version_label(self):
@@ -760,6 +762,8 @@ def package_chain_summary(target):
                  "rejected": "Auftrag nicht ausgeführt"}.get(outcome, "Unbekannt")
         rows.insert(2, ("Lokaler Build-Auftragsbeleg", label + " · " + checked +
                         (" · " + state if state else "") + (" · " + link if link else "")))
+        rows.insert(3, ("Angeforderter Recipe-Build · aktueller API-Stand",
+                        t.requested_build_state or t.requested_build_note or "Nicht bestätigt"))
     if stale:
         rows = [(label, "Veraltet · " + value) for label, value in rows]
     return tuple(rows)
@@ -774,6 +778,31 @@ def _read_build_receipt(cache, account, target):
         return (tuple(value[k] for k in ("outcome", "link", "state", "checked_at")) if value else ()), ""
     except (OSError, sqlite3.Error, ValueError, TypeError, KeyError) as exc:
         return (), "Lokaler Buildbeleg nicht lesbar: " + type(exc).__name__
+
+
+def observe_requested_build(target, cancelled):
+    """Correlate only an exact returned build identity, never an older attempt."""
+    receipt = target.build_receipt
+    if not receipt or receipt[0] != "accepted" or not receipt[1]:
+        return target
+    link = receipt[1]
+    if target.observed_recipe_build == link and target.observed_recipe_state:
+        return replace(target, requested_build_state=target.observed_recipe_state)
+    # A fully observed current package does not need another remote query.
+    if target.state == "package_current" and target.binary_publication_state == "observed":
+        return replace(target, requested_build_note="Paketstand bestätigt; einzelner Auftrag nicht erneut gelesen.")
+    try:
+        _check(cancelled)
+        details = read_build(_api_link(link), "recipe", cancelled)
+        if (details.link != link or details.kind != "recipe" or details.archive != target.archive
+                or details.series != target.series.rstrip("/").rsplit("/", 1)[-1]):
+            return replace(target, requested_build_note="Auftragsidentität oder Ziel stimmt nicht überein.")
+        return replace(target, requested_build_state=details.state)
+    except Cancelled:
+        raise
+    except Exception as exc:
+        _check(cancelled)
+        return replace(target, requested_build_note="Auftragsstand nicht bestätigt: " + package_read_error(exc))
 
 
 def _save_build_receipt(cache, account, target, outcome, link="", state=""):
@@ -966,7 +995,7 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
         if warning and warning not in notes:
             notes.append(warning)
         if build_receipt:
-            t = replace(t, build_receipt=build_receipt)
+            t = observe_requested_build(replace(t, build_receipt=build_receipt), cancelled)
         if t.evidence:
             notes.append(t.target + ": " + t.evidence + "\nGitHub: " + (t.github_sha[:12] or "—") + " · Launchpad: " + (t.imported_sha[:12] or "—") + " · Build: " + (t.built_sha[:12] or "—") + (" · " + t.last_build_link if t.last_build_link else ""))
         observed.append(t)

@@ -1890,3 +1890,7 @@ Projekt-Dashboard bietet aus/60/120/300 s, standardmäßig aus. Je Tick eine bek
 ### 0.1.133 – Binärpublikation getrennt vom Build (IMPLEMENTED)
 
 Nach manifestbestätigtem aktuellem Quellpaket und erfolgreichen Binär-Builds begrenzte Abfrage der tatsächlichen verwandten Binärpublikationen. Dokumentierte devel API: https://api.launchpad.net/devel/ (source_package_publishing_history.getPublishedBinaries, binary_package_publishing_history). Exakte Ziel-/Quell-/Buildbeziehung prüfen, bei fehlender Publikation oder Pending weiterhin beobachten; Fehler und Limit bleiben unbestätigt. Kein vollständiger Nachweis aller erwarteten Binärpakete/Architekturen; bestehende paginierte Publikationsliste bleibt erreichbar. Keine Remote-Mutation. CI/Live-Abnahme offen.
+
+### 0.1.134 – Exakter Build-Auftrag und Readback (IMPLEMENTED)
+
+Lokaler angenommener Build-Beleg wird anhand der exakten Linkidentität mit beobachteter Recipe-Historie verbunden, sonst gezielt im vorhandenen read_build-Adapter gelesen (Archiv/Serie prüfen). Aktueller Remote-Stand und ursprünglicher Auftrag bleiben getrennt. Paketkette öffnet den angeforderten Build. Ältere Fehler beenden nicht fälschlich die Beobachtung neuer Aufträge. CI/Live-Abnahme offen; keine automatische Mutation. 0.1.131 Windows/Linux PASS, 0.1.132 Linux PASS. 0.1.130 Android ARM64 erneut Maven Central HTTP 429; Host/x86-64 PASS.

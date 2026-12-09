@@ -984,6 +984,10 @@ class MainWindow(QMainWindow):
                                     and target.published_version and archive
                                     and archive.split("/", 1)[0].casefold() == self.active_account.casefold()))
         publication.clicked.connect(lambda: dialog.done(5))
+        requested_link = target.build_receipt[1] if target.build_receipt and target.build_receipt[0] == "accepted" else ""
+        if requested_link.startswith("https://api.launchpad.net/devel/"):
+            requested = buttons.addButton(tr("Angeforderter Build"), QDialogButtonBox.ButtonRole.ActionRole)
+            requested.clicked.connect(lambda: dialog.done(6))
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         answer = dialog.exec()
@@ -999,6 +1003,10 @@ class MainWindow(QMainWindow):
             source = SourcePublication(target.source_publication_name, target.published_version,
                 target.series.rstrip("/").rsplit("/", 1)[-1], "Release", "Published", target.source_publication_link)
             self.request_detail("source_chain_binaries", (archive.split("/", 1)[1], source, 0), 0)
+        elif answer == 6 and requested_link:
+            attempt = FailedBuild("recipe", requested_link, "", target.requested_build_state)
+            context = DashboardBuildContext(identity, github, target.recipe, target.archive, target.series, attempt)
+            self.enqueue_detail("build_details", (requested_link, "recipe"), source_name=context)
 
     def open_project_package_target(self, github, target, state, recipe_link=""):
         if self.write_in_progress() or not self.active_account:

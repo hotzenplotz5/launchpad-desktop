@@ -425,7 +425,8 @@ class PackageHome(QWidget):
                 previous = (repo, recipe_link)
                 diagnostic = project_recipe_check(row)
                 relevant = [(rule, state, detail) for rule, state, detail in audit if rule.repository.casefold() == repo.casefold() and
-                            (rule.mode == "github_only" or (target and rule.recipe == target.name and rule.ppa == archive_policy_name(target.archive) and rule.series == series))]
+                            (rule.mode == "github_only" or (target and rule.recipe == target.name and
+                             (state == "abweichung" or (rule.ppa == archive_policy_name(target.archive) and rule.series == series))))]
                 if relevant:
                     if any(s == "abweichung" for _, s, _ in relevant):
                         diagnostic = "Soll-Abweichung"

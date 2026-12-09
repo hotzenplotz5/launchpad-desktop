@@ -298,3 +298,16 @@ class ProjectReadbackTests(unittest.TestCase):
         self.assertEqual(retained[5].published_version, "1.0")
         self.assertEqual(retained[5].recipe_check, "stale")
         self.assertEqual(project_actionable_targets(refs, {"alice/core": merged}), ())
+
+
+class ProjectAssistantDefaultsTests(unittest.TestCase):
+    def test_prefill_only_unique_explicit_recipe_and_archive(self):
+        from launchpad_desktop.package_overview import project_assistant_defaults
+        from launchpad_desktop.project_profiles import PackageExpectation
+        a = PackageExpectation("alice/core", "package", "daily", "alice/test", "noble", "main")
+        b = PackageExpectation("alice/core", "package", "daily", "alice/test", "resolute", "main")
+        c = PackageExpectation("alice/core", "package", "other", "alice/test", "noble", "main")
+        self.assertEqual(project_assistant_defaults((a, b), "Alice/Core"),
+                         ("daily", "alice/test", ("noble", "resolute"), "main"))
+        self.assertEqual(project_assistant_defaults((a, c), "alice/core"), ("", "", (), ""))
+        self.assertEqual(project_assistant_defaults((a,), "alice/other"), ("", "", (), ""))

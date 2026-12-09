@@ -21,12 +21,15 @@ class ProjectAssistantDialog(QDialog):
 
     def __init__(self, account, owner, repository, project, submit, parent=None, *,
                  import_name="", recipe_name="", preferred_target="", settings=None,
-                 package_setup=False, description=""):
+                 package_setup=False, description="", preferred_archive="", preferred_series=(),
+                 preferred_branch=""):
         super().__init__(parent)
         self.account = account
         self.submit = submit
         self.settings = settings
         self.preferred_target = preferred_target
+        self.preferred_archive = preferred_archive
+        self.preferred_series = tuple(preferred_series)
         self.package_setup = package_setup
         self.package_identity = (owner + "/" + repository).casefold()
         self.state = None
@@ -105,7 +108,7 @@ class ProjectAssistantDialog(QDialog):
 
         page, form = self.add_page()
         self.recipe_name = QLineEdit(recipe_name or self.suggestion)
-        self.source_branch = QLineEdit()
+        self.source_branch = QLineEdit(preferred_branch)
         self.version = QLineEdit("{debupstream}-0~{revtime}")
         self.packaging_source = QLineEdit()
         self.packaging_source.setPlaceholderText(tr("Optional; leer = derselbe Import"))
@@ -390,6 +393,10 @@ class ProjectAssistantDialog(QDialog):
                   self.target.currentData() if self.options_loaded else state.recipe_target or None)
         selected = set(self.saved_series if self.saved_series is not None else
                        self.checked_series() if self.options_loaded else state.recipe_series)
+        use_policy_target = (not self.options_loaded and self.saved_target is None
+                             and not state.recipe_matches and not state.recipe_target and bool(self.preferred_archive))
+        use_policy_series = (not self.options_loaded and self.saved_series is None
+                             and not state.recipe_matches and not state.recipe_series and bool(self.preferred_series))
         previous_build_target = self.build_target.currentData()
         previous_build_series = self.build_series.currentData()
         self.target.clear()
@@ -399,7 +406,9 @@ class ProjectAssistantDialog(QDialog):
         for archive in state.options.archives:
             self.target.addItem(archive.name, archive.link)
             self.build_target.addItem(archive.name, archive.name)
-            if target is None and archive.name == self.preferred_target:
+            from .package_overview import archive_policy_name
+            if target is None and ((use_policy_target and archive_policy_name(archive.link) == self.preferred_archive)
+                                   or (not self.preferred_archive and archive.name == self.preferred_target)):
                 target = archive.link
         self.target.setCurrentIndex(max(0, self.target.findData(target)))
         self.build_target.setCurrentIndex(max(0, self.build_target.findData(previous_build_target or
@@ -409,6 +418,8 @@ class ProjectAssistantDialog(QDialog):
         self.build_series.addItem(tr("Bitte auswählen"), "")
         default_series = ""
         for series in state.options.series:
+            if use_policy_series and series.name in self.preferred_series:
+                selected.add(series.link)
             item = QListWidgetItem(series.name)
             item.setData(Qt.ItemDataRole.UserRole, series.link)
             item.setCheckState(Qt.CheckState.Checked if series.link in selected else Qt.CheckState.Unchecked)

@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.129
+
+- Paketassistent übernimmt eindeutige explizite Soll-Rezeptnamen, PPA (exakte API-Identität), Ubuntu-Serien und Branch als Vorschlag; mehrdeutige Rezepte/PPAs werden nicht vorausgewählt. Bestehende Remote-Ziele und Entwürfe haben Vorrang bei der Zielauswahl.
+- Soll-Abweichungen beim beobachteten Rezept sind auch bei fehlendem PPA/Ubuntu-Ziel direkt korrigierbar; Rezepteditor öffnet vorhandene Daily-/Serieneinstellungen. Gezielter Readback nach diesen Änderungen; nach Setup-Versuch vorhandenen Discovery-Cache verwerfen.
+- Keine neue Remote-Schreiboperation; Regression ergänzt. CI und Live-Abnahme offen.
+
 ## 0.1.128
 
 - Dashboard-Fehlerlog enthält beobachteten GitHub-/PPA-/Serien-/Architekturkontext und direkte Aktionen zu Build-Details/Retry, Rezepteditor, GitHub und PPA. Log-Suche springt zu tatsächlichen typischen Fehlerbegriffen; keine automatische Ursachendiagnose.

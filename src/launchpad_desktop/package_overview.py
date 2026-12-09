@@ -411,6 +411,19 @@ def archive_policy_name(link):
     return ""
 
 
+def project_assistant_defaults(rules, github):
+    """Prefill only unambiguous user-defined expectations, not inferred resources."""
+    relevant = [r for r in rules if r.repository.casefold() == github.casefold() and r.mode == "package"]
+    recipes = {r.recipe for r in relevant}
+    archives = {r.ppa for r in relevant}
+    branches = {r.branch for r in relevant if r.branch}
+    if not relevant or len(recipes) != 1 or len(archives) != 1:
+        return "", "", (), ""
+    return (next(iter(recipes)), next(iter(archives)),
+            tuple(sorted({r.series for r in relevant})),
+            next(iter(branches)) if len(branches) == 1 else "")
+
+
 def observed_package_expectations(rows):
     """Offer verified observed targets as an explicit user-confirmed starting point."""
     from .project_profiles import PackageExpectation

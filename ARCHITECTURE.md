@@ -1110,3 +1110,5 @@ The existing project_profiles store remains the single owner of explicit project
 
 
 0.1.128: DashboardBuildContext carries the observed exact failed build and source/target identities through existing log/build-details/change-build worker jobs as UI-only context (ignored by providers). Contextual actions reuse existing owners and do not infer diagnoses. Retry readback schedules the existing scoped project read. Log keyword search and highlighting remain purely local.
+
+0.1.129: project_assistant_defaults projects unambiguous local policy into existing wizard fields, not remote identity. Archive/series choices resolve against existing fetched options. Existing recipe_config and save_recipe_config owners remain unchanged; targeted home readback and recipe-discovery cache invalidation reuse existing helpers.

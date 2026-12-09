@@ -2538,6 +2538,12 @@ class MainWindow(QMainWindow):
         if row and row.recipe_link.startswith(prefix + "+recipe/"):
             recipe_name = row.recipe_link.rsplit("/", 1)[-1]
         preferred = None if dashboard else self.table.item(self.table.currentRow(), 0)
+        preferred_archive, preferred_series, preferred_branch = "", (), ""
+        if dashboard:
+            from .project_profiles import load_package_expectations
+            from .package_overview import project_assistant_defaults
+            recipe_name, preferred_archive, preferred_series, preferred_branch = project_assistant_defaults(
+                load_package_expectations(self.settings, self.active_account, selected), github)
         dashboard_identity = self.home_panel.project_identity if dashboard else None
         attempted = False
         def submit(step, plan, payload):
@@ -2550,7 +2556,8 @@ class MainWindow(QMainWindow):
         dialog = ProjectAssistantDialog(self.active_account, owner, repository, project, submit, self,
                                         import_name=import_name, recipe_name=recipe_name,
                                         preferred_target=preferred.text() if preferred else "", settings=self.settings,
-                                        package_setup=package_setup,
+                                        preferred_archive=preferred_archive, preferred_series=preferred_series,
+                                        preferred_branch=preferred_branch, package_setup=package_setup,
                                         description=row.cells[1] if package_setup and row and len(row.cells) > 1 else "")
         self.project_assistant_dialog = dialog
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -2558,6 +2565,8 @@ class MainWindow(QMainWindow):
             if self.project_assistant_dialog is dialog:
                 self.project_assistant_dialog = None
             if dashboard and attempted and self.home_panel.project_identity == dashboard_identity:
+                from .repository_links import invalidate_recipe_matches
+                invalidate_recipe_matches(self.active_account)
                 if self.job is None and self.pending is None:
                     self.refresh_project_repository(github)
                 else:
@@ -3250,6 +3259,8 @@ class MainWindow(QMainWindow):
         combo.currentIndexChanged.connect(update_save)
         editor.textChanged.connect(update_text)
         save_text.clicked.connect(lambda: dialog.done(2))
+        config_button = buttons.addButton(tr("Daily / Ubuntu-Serien"), QDialogButtonBox.ButtonRole.ActionRole)
+        config_button.clicked.connect(lambda: dialog.done(3))
         update_save()
         update_text()
         buttons.accepted.connect(dialog.accept)
@@ -3258,6 +3269,8 @@ class MainWindow(QMainWindow):
         result = dialog.exec()
         if result == 2:
             self.enqueue_detail("recipe_text", (details.link, details.text, editor.toPlainText()))
+        elif result == 3:
+            self.enqueue_detail("recipe_config", details.link)
         elif result == QDialog.DialogCode.Accepted:
             target = combo.currentData()
             if self.authenticated and target and target != details.current_target:
@@ -3921,6 +3934,9 @@ class MainWindow(QMainWindow):
             return
         if kind == "recipe_config_saved":
             link, config = data
+            if self.view_mode == "home":
+                self.status.setText("Daily-Einstellungen von Launchpad bestätigt.")
+                return
             rows = list(self.detail_rows)
             for index, row in enumerate(rows):
                 if row.recipe_link == link:
@@ -3952,6 +3968,9 @@ class MainWindow(QMainWindow):
         if kind == "recipe_saved":
             link, target = data
             target_name = target.rstrip("/").rsplit("/", 1)[-1]
+            if self.view_mode == "home":
+                self.status.setText("Daily-Ziel von Launchpad bestätigt: " + target_name)
+                return
             rows = list(self.detail_rows)
             for index, row in enumerate(rows):
                 if row.recipe_link == link:
@@ -4294,8 +4313,10 @@ class MainWindow(QMainWindow):
                 context = self.current_dashboard_build_context()
                 if context is not None:
                     githubs = (context.github,)
-            elif mode in ("recipe_save", "recipe_text"):
-                link = self.job.ppa[0]
+            elif mode in ("recipe_save", "recipe_text", "save_recipe_config"):
+                link = self.job.ppa[0].link if mode == "save_recipe_config" else self.job.ppa[0]
+                from .repository_links import invalidate_recipe_matches
+                invalidate_recipe_matches(self.active_account)
                 from .package_overview import project_package_rows
                 project = self.project_profiles.selected
                 if project:

@@ -1870,3 +1870,7 @@ Sammelaktion aus vorhandenen bestätigten Zielständen mit bestehender Mehrfacha
 ### 0.1.128 – Kontextbezogene Buildfehler-Korrektur (IMPLEMENTED)
 
 Tatsächlicher Fehlerlog → Kontext (Quelle, PPA, Serie, Architektur), Fehlerstellen-Suche, vorhandene Build-Details/Retry, Rezepteditor, GitHub- und PPA-Navigation. Falls Log nicht abrufbar, einmaliger lesender Fallback auf den beobachteten Build. Expliziter Retry/Abbruch bleibt im bestehenden Change-Build-Owner; nach Versuch gezielter Rezept-Readback. Keine behauptete Ursachenklassifizierung. Regression für exakte Build-Identität und Projektkontext ergänzt. Weitere Rezeptbestandteile, Soll-Prefill, dauerhafter Publikationsverlauf und Android-Projektparität offen. CI und Live-Abnahme offen. 0.1.126 Linux 48278926224: 393 Regressionstests PASS, Paketbau und installierter Fenster-Smoke PASS.
+
+### 0.1.129 – Soll-Prefill und Ubuntu-Zielkorrektur (IMPLEMENTED)
+
+Eindeutige explizite Soll-Vorgaben als Assistentenvorschlag; PPA und Serien nur aus geladenen Optionen. Beobachtete Soll-Abweichung am Rezept auch bei abweichendem Ziel anklickbar. Daily-/Serieneditor aus Rezepteditor; gezielter Readback nach Änderungen. Setup-Versuch invalidiert vorhandenen Discovery-Cache. Mehrdeutige Soll-Rezepte, zusätzliche Rezept-Refs, dauerhafter Publikationsverlauf und Android-Parität bleiben offen. CI und Live-Abnahme offen.

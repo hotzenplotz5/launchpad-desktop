@@ -1922,3 +1922,7 @@ Gerätefeedback: lange Wartezeit auf freien Worker. Produktstart mit ausgewählt
 ### 0.1.141 – Windows-Update-Erkennung und korrekter CI-Status (IMPLEMENTED)
 
 Windows 0.1.140, Run 48294929854, Head 054f4ce: 416/417 Regressionen; Start/Upgrade/Neustart und Profilerhalt PASS. Test der Projektquellen-Auswahl erwartete den alten Aufruf ohne resume_wait=False; Fixture an tatsächlichen Vertrag angepasst. Bestehende getrennte Paketierung und Smoke-Tests laufen weiterhin, der abschließende Bericht meldet einen echten Regressionstestfehler als Workflow-Fehler. Keine Änderung der Ready-Marker-Bedingung oder Installer-Verifikation. Neue CI und Geräteupdate offen.
+
+### 0.1.142 – Windows-Workflow-Parserfehler (IMPLEMENTED)
+
+Windows 0.1.141 Run 48302347102, Head 416fc33: 417/417 Regressionen, Installation, Upgrade 0.1.139 → 0.1.141, Neustart und Profilerhalt PASS; Ready-Marker 16283727605 vorhanden. Abschließender Bericht FAIL durch PowerShell-Parserfehler (==). Updater verlangt weiterhin erfolgreichen Workflow-Abschluss. Fehlerbedingung jetzt als nativer Actions-if eines separaten Abschlussschritts, kein Shell-Vergleich; Bericht und Freigabe unverändert. Neue CI und Geräteupdate offen.

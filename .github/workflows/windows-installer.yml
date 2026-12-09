@@ -204,7 +204,6 @@ jobs:
           "Installed startup: ${{ steps.smoke.outcome }}" >> $env:GITHUB_STEP_SUMMARY
           "Upgrade and automatic restart: ${{ steps.upgrade.outcome }}" >> $env:GITHUB_STEP_SUMMARY
           "Private installer artifact: ${{ steps.upload.outputs.artifact-url }}" >> $env:GITHUB_STEP_SUMMARY
-          # Preserve diagnostic artifacts and smoke tests, but report a real regression failure.
-          if ('${{ steps.tests.outcome }}' == 'failure') {
-            throw 'Windows regression tests failed; update-ready artifact was not published.'
-          }
+      - name: Report regression failure as workflow failure
+        if: always() && steps.tests.outcome == 'failure'
+        run: throw 'Windows regression tests failed; update-ready artifact was not published.'

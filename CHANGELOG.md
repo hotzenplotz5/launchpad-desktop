@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.142
+
+- Windows CI 0.1.141 (48302347102): alle 417 Regressionen, Installation, Upgrade 0.1.139 → 0.1.141, Neustart und Profilerhalt PASS; Ready-Marker vorhanden. Abschließender Bericht scheiterte durch PowerShell-Parserfehler (`==`). Da der Updater einen erfolgreichen Workflow verlangt, war die Version nicht erkennbar.
+- Fehlerbedingung in einen separaten abschließenden GitHub-Actions-Schritt mit nativem `if` verschoben. Bericht, Installer, Smoke-Tests und Ready-Bedingung bleiben unverändert. Neue CI und Geräteupdate offen.
+
 ## 0.1.141
 
 - Windows-Update-Erkennung: Projektquellen-Auswahltest an den bestehenden `resume_wait=False`-Vertrag von 0.1.140 angepasst. Windows 0.1.140 (48294929854): 416/417 Regressionen, Start/Upgrade/Neustart PASS, Ready-Marker übersprungen.

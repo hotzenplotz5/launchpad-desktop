@@ -1057,3 +1057,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.106: Android explicit home/list entry may start a bounded read batch (up to three stale/unobserved rows, first page only). Per-scope session cooldown of 15 minutes applies only to automatic entry checks; opt-out persisted in existing settings. No timer, additional provider adapter or automatic pagination. Manual compare and write confirmation unchanged; QML deferred entry checks capture revision.
+
+
+0.1.107: Android dashboard presents the existing verified owner repository preview, locally expandable across the already loaded page, with exact repository navigation and separate authenticated own listing. Import relation is derived from observed branch SHAs and GitHub comparison response, not inferred from package status; PPA/build evidence remains independent.

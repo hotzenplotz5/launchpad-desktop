@@ -89,7 +89,8 @@ def scenario():
         requests.append(request)
         if request.view == "repositories":
             if request.repository_scope == "exact":
-                return DetailPage("Exact", ("Repository",), (DetailRow(("example/vdr-suite",), github_name="example/vdr-suite"),), 0, False)
+                key = request.repository_refs[0]
+                return DetailPage("Exact", ("Repository",), (DetailRow((key,), github_name=key),), 0, False)
             rows = (DetailRow(("example/source", "test"), github_name="example/source"),)
             if not request.repository_scope.startswith("project:"):
                 rows += (DetailRow(("example/second", "test"), github_name="example/second"),)
@@ -451,6 +452,8 @@ def scenario():
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Update", "Aktualisieren"))
             wait(lambda: item("packageUpdateStatus_0") is not None and item("packageUpdateStatus_0").isVisible())
             assert item("packageUpdateStatus_0").property("text") in ("Outdated · update available", "Veraltet · aktualisierbar")
+            wait(lambda: item("packageSourceRelation_0") is not None and item("packageSourceRelation_0").isVisible())
+            assert item("packageSourceRelation_0").property("text") in ("✓ Import current · main", "✓ Import aktuell · main")
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
             dialog = root.findChild(QObject, "packageCommandDialog")
             wait(lambda: dialog is not None and dialog.property("visible"))
@@ -475,6 +478,20 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             QTest.qWait(100)
             assert [r.view for r in requests[request_count:]] == ["team_packages"]
+            workspace.setAutoPackageCheck(False)
+            remote.clear()
+            root.setProperty("page", 0)
+            wait(lambda: item("homeEntry_example/private") is not None and item("homeEntry_example/private").isVisible())
+            assert QMetaObject.invokeMethod(item("homeAll_github"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].repository_scope == "own" and requests[-1].github_account == "example"
+            remote.clear()
+            root.setProperty("page", 0)
+            wait(lambda: item("homeEntry_example/private") is not None and item("homeEntry_example/private").isVisible())
+            assert QMetaObject.invokeMethod(item("homeEntry_example/private"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert any(r.repository_scope == "exact" and r.repository_refs == ("example/private",) for r in requests)
+            assert remote.rows[0]["heading"] == "example/private"
             root.close()
         finally:
             second_release.set()

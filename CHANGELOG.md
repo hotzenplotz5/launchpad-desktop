@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.107
+
+- Android-Dashboard: eigene GitHub-Repositories wieder als direkt auswählbare Zeilen, inklusive freigegebener privater Repositories. Geladene Liste erweiterbar; Alle öffnet die authentifizierte eigene Sammlung. Öffentlicher Einstieg bleibt separat verfügbar.
+- Paketliste zeigt Importgleichheit, GitHub- und Launchpad-Commit sowie gebauten Commit/PPA-Version separat. Ein grüner Import-Haken bestätigt ausschließlich den Import, nicht das gebaute Paket.
+
 ## 0.1.106
 
 - Android: Beim Öffnen einer persönlichen oder Team-Paketliste werden bis zu drei noch prüfbedürftige Einträge automatisch gelesen. Bestehende bestätigte Cache-Zustände bleiben erhalten; Wiederöffnung innerhalb von 15 Minuten löst im selben Bereich keine weitere automatische Runde aus.

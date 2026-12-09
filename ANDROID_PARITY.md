@@ -156,3 +156,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.106: Android automatic bounded entry check, configurable and without repeated automatic reads on reopening. Desktop equivalent and real device/live comparison pending.
+
+
+0.1.107: Android direct dashboard selection of own GitHub repositories including authorized private entries; separate import and build evidence on rows. New CI/device/live acceptance pending.

@@ -229,6 +229,7 @@ ApplicationWindow {
         return labels[key] || key
     }
     property bool showHomeTools: false
+    property bool showAllHomeRepositories: false
     property bool showRepositoryTools: false
     property int checkAfterOpen: 0 // 1 explicit page check, 2 bounded initial check
     property string remoteSearch: ""
@@ -258,6 +259,12 @@ ApplicationWindow {
             remoteSearch = ""; packageFilter = category || "all"; remoteReturnPage = 0; page = 2
             checkAfterOpen = check ? 1 : (!category || category === "all" ? 2 : 0)
         } else { page = 3 }
+    }
+    function openOwnedGithubRepositories() {
+        if (remote.openHomeOwnedRepositories()) {
+            remoteSearch = ""; packageFilter = "all"; remoteReturnPage = 0; page = 2
+            checkAfterOpen = 2
+        }
     }
     function openPersonalRecipes(check, category) {
         if (remote.openPersonalRecipePackages()) {
@@ -1116,7 +1123,7 @@ ApplicationWindow {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        SectionTitle { text: root.tr("My packages", "Meine Pakete") }
+                        SectionTitle { text: root.tr("My projects and packages", "Meine Projekte und Pakete") }
                         ToolButton {
                             objectName: "homeAllOwnPackages"
                             text: root.tr("All ›", "Alle ›")
@@ -1144,7 +1151,7 @@ ApplicationWindow {
                         columnSpacing: 10
                         rowSpacing: 8
                         Repeater {
-                            model: remote.personalResources.filter(p => p.provider === "launchpad")
+                            model: remote.personalResources
                             delegate: Panel {
                                 id: personalPreview
                                 required property var modelData
@@ -1158,13 +1165,16 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             font.weight: Font.DemiBold
                                             color: root.ink
-                                            text: personalPreview.modelData.provider === "github" ? root.tr("My GitHub repositories", "Meine GitHub-Repositories") : root.tr("Launchpad packages", "Launchpad-Pakete")
+                                            text: personalPreview.modelData.provider === "github"
+                                                ? "GitHub · " + (personalPreview.modelData.owner || root.personalGithubOwner)
+                                                : root.tr("My Launchpad packages", "Meine Launchpad-Pakete")
                                             elide: Text.ElideRight
                                         }
                                         ToolButton {
+                                            objectName: "homeAll_" + personalPreview.modelData.provider
                                             text: root.tr("All ›", "Alle ›")
                                             onClicked: {
-                                                if (personalPreview.modelData.provider === "github") root.openPersonalPackages(false)
+                                                if (personalPreview.modelData.provider === "github") root.openOwnedGithubRepositories()
                                                 else root.openPersonalRecipes(false)
                                             }
                                         }
@@ -1172,14 +1182,22 @@ ApplicationWindow {
                                     Secondary { visible: personalPreview.modelData.busy && !personalPreview.modelData.loaded; text: root.tr("Loading…", "Wird geladen…") }
                                     Secondary {
                                         visible: !personalPreview.modelData.loaded && !personalPreview.modelData.busy && !personalPreview.modelData.error
-                                        text: personalPreview.modelData.owner ? root.tr("Recipes not loaded. Reload to retry.", "Rezepte nicht geladen. Neu laden zum Wiederholen.") : root.tr("Connect or select a Launchpad account.", "Launchpad-Konto verbinden oder auswählen.")
+                                        text: personalPreview.modelData.provider === "github"
+                                            ? (personalPreview.modelData.owner ? root.tr("Repositories not loaded. Reload to retry.", "Repositories nicht geladen. Neu laden zum Wiederholen.") : root.tr("Connect your GitHub account.", "GitHub-Konto verbinden."))
+                                            : personalPreview.modelData.owner ? root.tr("Recipes not loaded. Reload to retry.", "Rezepte nicht geladen. Neu laden zum Wiederholen.") : root.tr("Connect or select a Launchpad account.", "Launchpad-Konto verbinden oder auswählen.")
                                     }
                                     Secondary { visible: !!personalPreview.modelData.error; color: root.dangerColor; text: remote.displayError(personalPreview.modelData.error, root.german) }
+                                    Secondary {
+                                        visible: personalPreview.modelData.provider === "github" && personalPreview.modelData.loaded
+                                        text: personalPreview.modelData.entryCount + (personalPreview.modelData.morePages ? "+" : "") + root.tr(" loaded · own repositories accessible to this login", " geladen · eigene für diese Anmeldung freigegebene Repositories")
+                                    }
                                     Repeater {
-                                        model: personalPreview.modelData.entries
+                                        model: personalPreview.modelData.provider === "github" && !root.showAllHomeRepositories
+                                            ? personalPreview.modelData.entries.slice(0, 4) : personalPreview.modelData.entries
                                         delegate: Button {
                                             id: entryButton
                                             required property var modelData
+                                            objectName: "homeEntry_" + modelData.key
                                             Layout.fillWidth: true
                                             padding: 7
                                             enabled: !remote.commandBusy
@@ -1236,9 +1254,17 @@ ApplicationWindow {
                                                 const opened = personalPreview.modelData.provider === "github" ? remote.openExactRepository(modelData.key) : remote.openPersonalRecipe(modelData.key)
                                                 if (opened) {
                                                     root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
+                                                    root.checkAfterOpen = personalPreview.modelData.provider === "github" ? 1 : 0
                                                 }
                                             }
                                         }
+                                    }
+                                    ToolButton {
+                                        objectName: "homeExpandGithub"
+                                        visible: personalPreview.modelData.provider === "github" && personalPreview.modelData.entries.length > 4
+                                        text: root.showAllHomeRepositories ? root.tr("Show fewer", "Weniger anzeigen")
+                                            : root.tr("Show all loaded repositories", "Alle geladenen Repositories anzeigen")
+                                        onClicked: root.showAllHomeRepositories = !root.showAllHomeRepositories
                                     }
                                     Secondary { visible: personalPreview.modelData.loaded && personalPreview.modelData.entries.length === 0; text: root.tr("No entries returned.", "Keine Einträge zurückgegeben.") }
                                 }
@@ -2154,6 +2180,31 @@ ApplicationWindow {
                               root.statusText(resultCard.rowData.packageState)
                         color: root.statusColor(resultCard.rowData.packageState)
                         font.weight: Font.DemiBold
+                    }
+                    Repeater {
+                        model: resultCard.packageListRow ? (resultCard.rowData.packageSourceStates || []) : []
+                        delegate: ColumnLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Secondary {
+                                objectName: "packageSourceRelation_" + resultCard.rowData.index
+                                color: modelData.relation === "equal" ? root.successColor : modelData.relation === "ahead" ? root.warningColor : root.muted
+                                text: (modelData.relation === "equal" ? root.tr("✓ Import current", "✓ Import aktuell")
+                                    : modelData.relation === "ahead" ? root.tr("GitHub newer than import", "GitHub neuer als Import")
+                                    : modelData.relation === "different" ? root.tr("Import differs", "Import weicht ab")
+                                    : root.tr("Import status unknown", "Importstand unbekannt")) + " · " + modelData.branch
+                            }
+                            Secondary {
+                                text: "GitHub " + (modelData.github || "—") + " / LP " + (modelData.imported || "—")
+                                font.pixelSize: 11
+                            }
+                            Secondary {
+                                text: root.tr("Built: ", "Gebaut: ") + (modelData.built || "—") + " · " + modelData.series +
+                                    (modelData.version ? " · PPA " + modelData.version : "")
+                                font.pixelSize: 11
+                            }
+                        }
                     }
                     RowLayout {
                         visible: resultCard.rowData.packageState !== ""

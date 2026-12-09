@@ -474,3 +474,16 @@ class PackageRefreshTests(unittest.TestCase):
         with self.assertRaises(Cancelled):
             _read_package_phase("Launchpad-Rezept", cancel, reader)
         self.assertEqual(reader.call_count, 1)
+
+
+    def test_import_equality_is_independent_of_package_currency(self):
+        from launchpad_desktop.package_refresh import package_source_states
+        target = self.target("build_available")
+        def states(t):
+            row = RefreshRow(("recipe",), reviewed=t)
+            return package_source_states(comparison_from_page(t.github, DetailPage("Status", (), (row,), 0, False)))
+        self.assertEqual(states(target)[0]["relation"], "equal")
+        self.assertEqual(states(replace(target, imported_sha="b", import_comparison="ahead"))[0]["relation"], "ahead")
+        self.assertEqual(states(replace(target, imported_sha="b"))[0]["relation"], "different")
+        self.assertEqual(states(replace(target, imported_sha=""))[0]["relation"], "unknown")
+        self.assertEqual(states(target)[0]["built"], "")

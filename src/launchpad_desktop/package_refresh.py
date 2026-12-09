@@ -56,6 +56,7 @@ class RefreshTarget:
     built_sha: str = ""
     published_version: str = ""
     published_sha: str = ""
+    import_comparison: str = ""
 
     @property
     def publication_version_label(self):
@@ -416,7 +417,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                                     recipe.recipe_text, entry.self_link, branch, head, imported,
                                     archive, series_link, state, head_date,
                                     str(getattr(success, "date_started", None) or getattr(success, "date_first_dispatched", None) or ""),
-                                    str(getattr(success, "self_link", "") or ""), evidence, built_sha, published.version, published.sha))
+                                    str(getattr(success, "self_link", "") or ""), evidence, built_sha, published.version, published.sha, comparison))
     _check(cancelled)
     return tuple(result)
 
@@ -492,6 +493,26 @@ def package_list_category(state, can_setup=False):
 def package_list_matches(name, state, category, query="", can_setup=False):
     return (not query.strip() or query.strip().casefold() in name.casefold()) and (
         category == "all" or package_list_category(state, can_setup) == category)
+
+
+def package_source_states(review):
+    """Separate confirmed import equality from PPA publication/build evidence."""
+    if review is None:
+        return []
+    result = []
+    for row in review.page.rows:
+        if not isinstance(row, RefreshRow) or row.reviewed is None:
+            continue
+        target = row.reviewed
+        relation = "unknown"
+        if target.github_sha and target.imported_sha:
+            relation = ("equal" if target.github_sha == target.imported_sha else
+                        "ahead" if target.import_comparison == "ahead" else "different")
+        result.append(dict(relation=relation, branch=target.branch,
+                           github=target.github_sha[:12], imported=target.imported_sha[:12],
+                           built=target.built_sha[:12], series=target.series.rstrip("/").rsplit("/", 1)[-1],
+                           version=target.publication_version_label))
+    return result
 
 
 def package_target_summary(review):

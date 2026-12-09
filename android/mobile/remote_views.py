@@ -38,7 +38,7 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                compare_repository, iter_repository_comparisons,
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
                                                refresh_package_batch, package_list_category, package_target_summary, package_history_targets,
-                                               recipe_review_observations, package_read_error)
+                                               recipe_review_observations, package_read_error, package_source_states)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -869,11 +869,12 @@ class RemoteViews(QObject):
                          for row in page.rows if (row.github_name if kind == "github" else row.recipe_link and row.cells)]
             if kind == "github" and page is not None and getattr(self, "_preview_account", "") != self.workspace.account:
                 page = replace(page, package_statuses=())
-            entries = overview_entries(page, kind)
+            entries = overview_entries(page, kind, limit=None if kind == "github" else 4)
             if self._membership_errors.get(provider):
                 entries = [dict(entry, stale=True) for entry in entries]
             result.append({"provider": kind, "owner": account, "names": names[:4], "entries": entries, "busy": provider in self._membership_jobs,
-                           "loaded": page is not None, "more": bool(page and (page.has_next or len(names) > 4)),
+                           "loaded": page is not None, "entryCount": len(names), "morePages": bool(page and page.has_next),
+                           "more": bool(page and (page.has_next or len(names) > 4)),
                            "error": self._membership_errors.get(provider, "")})
         return result
 
@@ -1458,6 +1459,7 @@ class RemoteViews(QObject):
                  "steps": list(row.action_steps),
                  "packageState": self._package_state(row),
                  "packageEvidence": self._package_evidence(row),
+                 "packageSourceStates": package_source_states(self._package_reviews.get(self._package_key(row))),
                  "packageError": self._package_errors.get(self._package_key(row), ""),
                  "packageCommandResult": self._package_command_results.get(self._package_key(row), ""),
                  "packageKey": self._package_key(row),
@@ -1892,6 +1894,24 @@ class RemoteViews(QObject):
         self._history.clear()
         actor = self.workspace.account
         self._submit(Request("account", actor, "team_packages", lp_account=actor, package_owner=actor))
+        return True
+
+    @Slot(result=bool)
+    def openHomeOwnedRepositories(self):
+        # Keep the existing public tile available; the personal dashboard
+        # collection includes private repositories authorized to this login.
+        actor = self.auth.githubAccount if self.auth else ""
+        if not actor:
+            return self.openHomeRepositories()
+        if self.commandBusy:
+            return False
+        if self.workspace.account:
+            context = self.workspace.ownerContext
+            if not self.workspace.selectOwnerContext(context["name"], context["github"], context["launchpad"], False):
+                return False
+        self._history.clear()
+        self._submit(Request("github_owner", actor, "repositories", github_account=actor,
+                             lp_account=self.workspace.account, repository_scope="own"))
         return True
 
     @Slot(result=bool)

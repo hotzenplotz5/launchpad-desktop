@@ -34,11 +34,14 @@ class PackageRefreshTests(unittest.TestCase):
         target = RefreshTarget("other/plugin", "repo", recipe, "plugin", "text", "import",
                                "main", "a", "a", "https://api.launchpad.net/devel/~team/+archive/ubuntu/stable",
                                "https://api.launchpad.net/devel/ubuntu/noble", "failed",
-                               published_version="1.2")
+                               published_version="1.2", published_sha="a"*40)
         item = RefreshRow(("plugin",), reviewed=target)
         review = SimpleNamespace(page=DetailPage("test", (), (item, item), 0, False))
         row = DetailRow(("other/plugin",), github_name="other/plugin")
         self.assertEqual(package_target_summary(review), "stable · noble · 1.2")
+        candidate = replace(item, reviewed=replace(target, published_sha=""))
+        self.assertEqual(package_target_summary(SimpleNamespace(page=replace(review.page, rows=(candidate,)))),
+                         "stable · noble · 1.2 (Zuordnung offen)")
         self.assertEqual(package_history_targets(row, review), ((recipe, "plugin"),))
         self.assertEqual(package_history_targets(row, None), ())
         self.assertEqual(package_history_targets(DetailRow(("team plugin",), recipe_link=recipe), None),
@@ -263,6 +266,17 @@ class PackageRefreshTests(unittest.TestCase):
         with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", return_value=(branch, False)), patch("launchpad_desktop.package_refresh.published_source_evidence", return_value=PublishedSourceEvidence()), patch("launchpad_desktop.package_refresh._source_name_from_control", return_value=""), patch("launchpad_desktop.package_refresh._last_built_sha", return_value=(sha, "")):
             unconfirmed = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
         self.assertNotIn("package_current", {t.state for t in unconfirmed})
+        # An outdated import and active build still expose the observed PPA
+        # versions without downloading a manifest or granting write authority
+        # to an unverified publication candidate.
+        repo.getRefByPath = lambda **_: SimpleNamespace(commit_sha1="b"*40)
+        recipe.pending_builds = [built(noble, "2026-12-08T12:00:00Z", "pending", "Needs building")]
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", side_effect=[(branch, False), ({"status": "ahead"}, False)]), patch("launchpad_desktop.package_refresh.published_source_evidence", side_effect=[PublishedSourceEvidence(version="2"), PublishedSourceEvidence(version="1")]) as publication:
+            observed = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
+        self.assertEqual({t.series:t.state for t in observed}, {noble:"building", resolute:"import_available"})
+        self.assertEqual({t.series:t.published_version for t in observed}, {noble:"2", resolute:"1"})
+        self.assertTrue(all(not t.published_sha and "Zuordnung offen" in t.publication_version_label for t in observed))
+        self.assertEqual([call.kwargs for call in publication.call_args_list], [{"verify_commit":False}, {"verify_commit":False}])
 
     def test_extract_checkout_only_from_recipe_base(self):
         aliases = {"lp:~owner/project/+git/source", "https://git.launchpad.net/~owner/project/+git/source"}

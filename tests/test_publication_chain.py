@@ -105,3 +105,25 @@ class PublicationChainTests(TestCase):
             self.assertEqual(published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel).state, "unknown")
         with patch("launchpad_desktop.publication_chain._read_manifest", return_value=""):
             self.assertEqual(published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel).sha, "")
+
+
+    def test_metadata_only_version_does_not_read_manifest_or_builds(self):
+        archive = NS(self_link=self.record.archive_link, getPublishedSources=Mock(return_value=[self.record]))
+        series = NS(self_link=self.record.distro_series_link)
+        with patch("launchpad_desktop.publication_chain._read_manifest") as manifest:
+            evidence = published_source_evidence(archive, series, "source", {"lp:source"},
+                                                "a"*40, self.cancel, verify_commit=False)
+            manifest.assert_not_called()
+        self.assertEqual((evidence.sha, evidence.version, evidence.state), ("", "1.2", "unknown"))
+        self.assertIn("nicht bestätigt", evidence.note)
+        self.record.getBuilds.assert_not_called()
+
+    def test_version_and_manifest_survive_binary_read_failure(self):
+        from urllib.error import HTTPError
+        archive = NS(self_link=self.record.archive_link, getPublishedSources=Mock(return_value=[self.record]))
+        series = NS(self_link=self.record.distro_series_link)
+        self.record.getBuilds.side_effect = HTTPError("https://example.invalid", 504, "timeout", {}, None)
+        with patch("launchpad_desktop.publication_chain._read_manifest", return_value="a"*40):
+            evidence = published_source_evidence(archive, series, "source", {"lp:source"}, "a"*40, self.cancel)
+        self.assertEqual((evidence.sha, evidence.version, evidence.state), ("a"*40, "1.2", "unknown"))
+        self.assertIn("HTTP 504", evidence.note)

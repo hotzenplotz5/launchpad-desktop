@@ -150,3 +150,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.104: mobile package commands retain last observation and row-specific outcome, then read affected packages once via existing comparison reader. Native CI and actual Launchpad build/readback acceptance pending.
+
+
+0.1.105: shared PPA version display also works with import pending or active build, marking unconfirmed provenance. CI and real provider/device acceptance pending.

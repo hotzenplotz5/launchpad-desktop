@@ -173,16 +173,19 @@ def _read_manifest(record, aliases, cancelled):
     return sha
 
 
-def published_source_evidence(archive, series, source_name, aliases, head, cancelled):
+def published_source_evidence(archive, series, source_name, aliases, head, cancelled, *, verify_commit=True):
     """The actual source published in this exact PPA/series, not a name guess.
 
     The name is only a lookup hint: the manifest must independently identify
     the same recipe base URL and a full Git commit. Read binary build states
     only if the manifest matches HEAD (avoids unnecessary requests).
+    With verify_commit=False, return only the observed publication version;
+    this is a name-based candidate, not confirmed recipe provenance.
     """
     _source_check(cancelled)
     if not re.fullmatch(r"[a-z0-9][a-z0-9+.-]+", source_name):
         return PublishedSourceEvidence(note="Kein gültiger Quellpaketname.")
+    version = sha = ""
     try:
         records = archive.getPublishedSources(source_name=source_name, exact_match=True,
                                                distro_series=series, pocket="Release", status="Published")
@@ -194,6 +197,8 @@ def published_source_evidence(archive, series, source_name, aliases, head, cance
                 or record.status != "Published"):
             return PublishedSourceEvidence(note="Quellpublikationsreferenz stimmt nicht überein.")
         version = str(record.source_package_version)
+        if not verify_commit:
+            return PublishedSourceEvidence(version=version, note="PPA-Quellversion zu " + source_name + " beobachtet; Rezeptzuordnung nicht bestätigt.")
         sha = _read_manifest(record, aliases, cancelled)
         if not sha:
             return PublishedSourceEvidence(version=version, note="Quellpaket-Manifest fehlt oder ist nicht eindeutig lesbar.")
@@ -218,4 +223,4 @@ def published_source_evidence(archive, series, source_name, aliases, head, cance
     except Exception as exc:
         _source_check(cancelled)
         status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
-        return PublishedSourceEvidence(note="Quellpaket nicht lesbar: " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__))
+        return PublishedSourceEvidence(sha=sha, version=version, note="Quellpaket nicht vollständig lesbar: " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__))

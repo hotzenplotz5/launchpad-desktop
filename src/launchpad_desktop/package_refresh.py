@@ -55,6 +55,13 @@ class RefreshTarget:
     evidence: str = ""
     built_sha: str = ""
     published_version: str = ""
+    published_sha: str = ""
+
+    @property
+    def publication_version_label(self):
+        if not self.published_version:
+            return ""
+        return self.published_version + ("" if self.published_sha else " (Zuordnung offen)")
 
     @property
     def target(self):
@@ -348,6 +355,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     result = []
     source_name = github.rsplit("/", 1)[-1].lower()
     control_checked = False
+    alternate_source = ""
     for series_link in series:
         _check(cancelled)
         series_name = series_link.rstrip("/").rsplit("/", 1)[-1]
@@ -364,17 +372,23 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                         and b.distro_series_link == series_link and b.pocket == "Release"
                         and b.buildstate == "Successfully built"), None)
         built_sha = built_comparison = log_note = ""
-        published = PublishedSourceEvidence()
-        if not active and head and head == imported:
-            published = published_source_evidence(archive_object, series_object, source_name,
-                                                   _repo_aliases(repo), head, cancelled)
-            if not published.sha and not control_checked:
+        # Show the PPA version even when an import or build is pending.
+        # Avoid downloading source archives when they cannot prove currency.
+        verify = bool(not active and head and head == imported)
+        def publication(name):
+            args = (archive_object, series_object, name, _repo_aliases(repo), head, cancelled)
+            return published_source_evidence(*args) if verify else published_source_evidence(*args, verify_commit=False)
+
+        published = publication(source_name)
+        if head and not (published.sha if verify else published.version):
+            if not control_checked:
                 control_checked = True
-                alternate = _source_name_from_control(github, head, cancelled)
-                if alternate and alternate != source_name:
-                    source_name = alternate
-                    published = published_source_evidence(archive_object, series_object, source_name,
-                                                           _repo_aliases(repo), head, cancelled)
+                alternate_source = _source_name_from_control(github, head, cancelled)
+            if alternate_source and alternate_source != source_name:
+                alternate = publication(alternate_source)
+                if alternate.sha or (alternate.version and not published.version):
+                    published = alternate
+        if verify:
             if published.sha:
                 built_sha = published.sha
             elif success is not None:
@@ -402,7 +416,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                                     recipe.recipe_text, entry.self_link, branch, head, imported,
                                     archive, series_link, state, head_date,
                                     str(getattr(success, "date_started", None) or getattr(success, "date_first_dispatched", None) or ""),
-                                    str(getattr(success, "self_link", "") or ""), evidence, built_sha, published.version))
+                                    str(getattr(success, "self_link", "") or ""), evidence, built_sha, published.version, published.sha))
     _check(cancelled)
     return tuple(result)
 
@@ -485,7 +499,7 @@ def package_target_summary(review):
     if review is None:
         return ""
     return " | ".join(dict.fromkeys(
-        " · ".join(part for part in (t.archive.rstrip("/").rsplit("/", 1)[-1], t.series.rstrip("/").rsplit("/", 1)[-1], t.published_version) if part)
+        " · ".join(part for part in (t.archive.rstrip("/").rsplit("/", 1)[-1], t.series.rstrip("/").rsplit("/", 1)[-1], t.publication_version_label) if part)
         for row in review.page.rows if isinstance(row, RefreshRow) and row.reviewed
         for t in (row.reviewed,)))
 
@@ -660,7 +674,7 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
             notes.append(t.target + ": " + t.evidence + "\nGitHub: " + (t.github_sha[:12] or "—") + " · Launchpad: " + (t.imported_sha[:12] or "—") + " · Build: " + (t.built_sha[:12] or "—") + (" · " + t.last_build_link if t.last_build_link else ""))
         observed.append(t)
     rows = tuple(RefreshRow((t.name, t.archive, t.series, t.branch,
-                             t.github_sha, t.imported_sha, t.built_sha or "Nicht nachgewiesen", t.published_version, t.head_date, t.last_build_date, LABELS[t.state]),
+                             t.github_sha, t.imported_sha, t.built_sha or "Nicht nachgewiesen", t.publication_version_label, t.head_date, t.last_build_date, LABELS[t.state]),
                             recipe_link=t.recipe, repository_link=t.repository,
                             github_name=t.github, reviewed=t) for t in observed)
     return DetailPage(github + " · Paketstatus",

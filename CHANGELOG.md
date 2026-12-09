@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.105
+
+- Gemeinsame Paketprüfung: auch bei laufendem Build oder fehlendem Git-Import die beobachtete PPA-Quellversion auslesen, ohne Quellarchive herunterzuladen. Nicht nachgewiesene Rezeptzuordnung ausdrücklich markieren.
+- Eine bestätigte Quellversion und ein bereits gelesenes Manifest bleiben bei Fehlern der anschließenden Build-Abfrage sichtbar; kein fälschlicher Status „Aktuell“. Alternativen aus debian/control für alle Zielserien berücksichtigen.
+
 ## 0.1.104
 
 - Android: Nach bestätigter Benutzeraktion wird der Paketstand der betroffenen Zeilen einmal gezielt erneut gelesen. Letzte Beobachtung bleibt als veraltet sichtbar; die Auftragmeldung bleibt am Paket. Kein zusätzlicher Schreibauftrag.

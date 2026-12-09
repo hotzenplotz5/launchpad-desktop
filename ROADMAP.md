@@ -1765,3 +1765,8 @@ Einzel-/Sammelvergleich übernimmt bestätigte Beobachtungen in die geladene Sei
 ### 0.1.104 – Gezielter Paket-Readback nach Auftrag
 
 0.1.103 Android Host 148081247952 und Linux 48239034800 success; APK/Windows bei Erstprüfung noch laufend. Android Einzel-/Sammelauftrag löscht den letzten beobachteten Paketstatus nicht mehr. Markiert betroffene Zeilen und Dashboard-Beobachtungen stale, erhält konkrete Auftragmeldung am Paket und plant genau eine lesende Vergleichsrunde der betroffenen Zeilen nach Freigabe des Workers. Scope/Revision/Identität geprüft, keine Mutation im Readback, kein Vollreload. Regression für Status-/Zeilenerhalt und gezielte einmalige Abfrage ergänzt. Live-LP-Web-/API-Aufruf zu persönlicher PPA erneut versucht, nicht zugänglich. Kein produktiver Schreibtest, neue CI und Geräteabnahme offen.
+
+
+### 0.1.105 – Sichtbare PPA-Quellversion unabhängig vom Importzustand
+
+0.1.104 Windows 48239612097, Linux 48239612098 und Android Host 148083277288 success; ABI-Builds bei Prüfung laufend. Gemeinsame Paketprüfung liest auch bei abweichendem Import oder laufendem Auftrag die veröffentlichte Quellversion des konkreten Ziel-PPA/der Ubuntu-Serie. Metadatenmodus ohne Manifest-/Build-Folgeabrufe, nicht bestätigte Herkunft explizit als Zuordnung offen; kein daraus abgeleiteter Aktualitäts-/Schreibnachweis. Beobachtete Version und Manifest bleiben bei nachgelagertem HTTP-Fehler erhalten. Regressionen für Metadata-only und 504 nach Manifest, sowie zwei Zielserien. Öffentliche Launchpad-Seite und API unter ~hotzenplotz5/+archive/ubuntu/vdr-suite beim Web-Abruf nicht zugänglich; keine reale Version bestätigt, kein produktiver Schreibtest. Neue CI und Geräte-/Mockup-Abnahme offen. AGENTS.md unverändert (3360b3ceb081b5d41baea858e7211017d14bf9bd).

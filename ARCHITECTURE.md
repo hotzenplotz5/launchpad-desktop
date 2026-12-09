@@ -1051,3 +1051,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.104: package command completion schedules a single targeted read-only comparison batch after existing read/write workers finish. Keep page-local previous status stale, invalidate reviewed write DTO, keep command outcome on the row, invalidate affected overview observations. Scope, revision and actor prevent late readback across navigation/identity changes. No polling or duplicate mutation.
+
+
+0.1.105: exact archive/series/source-name publication metadata is available independently of import/build state. Metadata-only mode does not fetch manifests or builds and does not establish provenance; publication version labels explicitly distinguish candidates from manifest-confirmed associations. Optional publication evidence preserves already observed version and SHA on subsequent read failure. Shared target DTO retains published SHA separately from recipe build checkout. No extra write routes.

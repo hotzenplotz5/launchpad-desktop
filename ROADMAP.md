@@ -1966,3 +1966,7 @@ Windows 0.1.141 Run 48302347102, Head 416fc33: 417/417 Regressionen, Installatio
 ### 0.1.143 – Bedarfsgesteuerte PPA-Liste bei Ansichtswechsel (IMPLEMENTED)
 
 0.1.142 Windows 48305892722, Linux 48305892987, Android 48305892784 PASS; Windows-Ready-Artefakt 16286585564 vorhanden, Geräteupdate nicht bestätigt. Bei Navigation während des Start-Resume kann ein vorgemerkter PPA-Abruf durch einen Detailauftrag ersetzt werden; der Deferred-Marker wird erst beim tatsächlichen Dispatch verbraucht. Gleicher vorgemerkter oder laufender Abruf wird wiederverwendet, letzter PPA-Ansichtswunsch berücksichtigt. Zwei fokussierte Qt-Navigationsregressionen ergänzt; keine neue API oder Parallelabfrage. Neue CI und reale Laufzeit offen.
+
+### 0.1.144 – LPD.8.DND erster plattformübergreifender Testbuild (IN_PROGRESS)
+
+Desktop Drag & Drop und Button, gemeinsame exakte Paketierungsplanprüfung, direkte und explizit getrennte Packaging-Quellen, persistente automatische Fortsetzung und Android-/Tablet-Buttonpfad implementiert. Vorhandene manuelle Assistenten bleiben erhalten. Neue Regressionen hinzugefügt. Touch-Drag, vollständige visuelle/Live-Abnahme, Testausführung und CI für 0.1.144 noch NOT_VERIFIED; kein produktiver Launchpad-Schreibvorgang. Version koordiniert angehoben, bestehende Build-/Update-Regeln unverändert. Keine DONE-Markierung.

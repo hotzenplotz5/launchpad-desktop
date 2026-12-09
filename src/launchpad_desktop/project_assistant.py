@@ -603,11 +603,14 @@ def advance_package_setup(account, job_id, cache, cancelled):
     def snapshot(state, message):
         return _setup_progress(record, job_id, state, message)
 
-    def remember(step, state, link=""):
+    def remember(step, state, link="", remote_state=""):
         nonlocal record
-        if record["steps"].get(step) == {"state": state, "link": link}:
+        receipt = {"state": state, "link": link}
+        if remote_state:
+            receipt["remote_state"] = remote_state
+        if record["steps"].get(step) == receipt:
             return
-        desired = dict(record, steps=dict(record["steps"], **{step: {"state": state, "link": link}}))
+        desired = dict(record, steps=dict(record["steps"], **{step: receipt}))
         cache.update_package_setup(account, job_id, record, desired)
         record = desired
 
@@ -767,7 +770,7 @@ def advance_package_setup(account, job_id, cache, cancelled):
             if existing is not None:
                 # A daily or previous build satisfies the initial-build request.
                 # It is an observed build, not a claim that this job submitted it.
-                remember(step, "observed", _api_link(existing.self_link))
+                remember(step, "observed", _api_link(existing.self_link), _text(existing.buildstate))
                 continue
             if len(pending) > 50 or len(completed) > 50:
                 return snapshot("unconfirmed", "Buildbestand nicht vollständig geprüft: " + series_name)
@@ -779,7 +782,7 @@ def advance_package_setup(account, job_id, cache, cancelled):
                                                    expected_archive=setup.recipe.target)
             except WriteUnconfirmed:
                 return snapshot("unconfirmed", "Buildanforderung noch nicht bestätigt: " + series_name)
-            remember(step, "accepted", _api_link(link))
+            remember(step, "accepted", _api_link(link), _text(state))
     desired = dict(record, complete=True)
     cache.update_package_setup(account, job_id, record, desired)
     record = desired
@@ -853,8 +856,9 @@ def _setup_progress(record, job_id, state, message):
         expected += ["build:" + name for _, name in setup.series_names]
     steps = record["steps"]
     return PackageSetupProgress(job_id, state, message, tuple(
-        (key, steps.get(key, {}).get("state", "pending"), steps.get(key, {}).get("link", ""))
-        for key in expected))
+        (key, steps.get(key, {}).get("state", "pending") +
+         (" · " + steps[key]["remote_state"] if steps.get(key, {}).get("remote_state") else ""),
+         steps.get(key, {}).get("link", "")) for key in expected))
 
 
 def package_setup_jobs(account, cache):

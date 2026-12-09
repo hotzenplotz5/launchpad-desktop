@@ -230,3 +230,40 @@ class ProjectAssistantDialogTests(TestCase):
         self.assertEqual(commands[-1], ("confirm", setup))
         d.confirm()
         self.assertEqual(len(commands), 3)
+
+
+    def test_setup_drop_preserves_internal_source_and_exact_ppa(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from PySide6.QtCore import QMimeData, QPointF, Qt
+        from PySide6.QtWidgets import QLineEdit, QListWidgetItem
+        from launchpad_desktop.ui_package_home import SetupSourceList, SetupTargetList, SETUP_MIME
+        source = SetupSourceList(QLineEdit("release"))
+        self.addCleanup(source.close)
+        source.addItem("owner/repo")
+        calls = []
+        target = SetupTargetList(source, lambda *args: calls.append(args))
+        self.addCleanup(target.close)
+        generic = QListWidgetItem("Launchpad")
+        generic.setData(Qt.ItemDataRole.UserRole, "")
+        target.addItem(generic)
+        ppa = "https://api.launchpad.net/devel/~lp/+archive/ubuntu/ppa"
+        item = QListWidgetItem("ppa")
+        item.setData(Qt.ItemDataRole.UserRole, ppa)
+        target.addItem(item)
+        target.resize(300, 160)
+        target.show()
+        self.app.processEvents()
+        mime = QMimeData()
+        mime.setData(SETUP_MIME, json.dumps(["owner/repo", "release"]).encode())
+        event = SimpleNamespace(source=lambda: source, mimeData=lambda: mime,
+                                position=lambda: QPointF(target.visualItemRect(item).center()),
+                                accept=Mock(), ignore=Mock(), setDropAction=Mock())
+        target.dropEvent(event)
+        self.assertEqual(calls, [("owner/repo", ppa, "release")])
+        event.accept.assert_called_once()
+        event.source = lambda: None
+        target.dropEvent(event)
+        event.ignore.assert_called_once()
+        self.assertEqual(len(calls), 1)

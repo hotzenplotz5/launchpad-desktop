@@ -2754,11 +2754,33 @@ class MainWindow(QMainWindow):
             return
         from .project_assistant_dialog import PackageSetupDialog
         from .project_profiles import load_package_expectations
-        from .package_overview import project_assistant_defaults
+        from .package_overview import project_assistant_defaults, project_package_rows
         recipe, archive, series, preferred_branch = project_assistant_defaults(
             load_package_expectations(self.settings, self.active_account, selected), github)
         account = self.active_account
         identity = self.home_panel.project_identity
+        project_name = selected.projects[0] if len(selected.projects) == 1 else ""
+        import_name = ""
+        # Reuse an unambiguous already observed source/recipe association; the
+        # shared plan review will revalidate the exact identities and settings.
+        observed = [row[5] for row in project_package_rows((github,), self.home_panel.project_reviews)
+                    if row[5] is not None and row[5].recipe_check == "base_target_confirmed"
+                    and (not target or row[5].archive == target)
+                    and (not recipe or row[5].name == recipe)]
+        unique = {(t.recipe, t.repository, t.archive, t.branch) for t in observed}
+        prefix = "https://api.launchpad.net/devel/~" + account + "/"
+        if len(unique) == 1:
+            recipe_link, repository_link, observed_archive, observed_branch = next(iter(unique))
+            if recipe_link.startswith(prefix + "+recipe/") and repository_link.startswith(prefix):
+                path = repository_link[len(prefix):]
+                if "/+git/" in path:
+                    actual_project, actual_import = path.split("/+git/", 1)
+                    if not project_name or project_name == actual_project:
+                        project_name, import_name = actual_project, actual_import
+                        recipe = recipe or recipe_link.rsplit("/", 1)[-1]
+                        target = target or (observed_archive if not archive else "")
+                        preferred_branch = preferred_branch or observed_branch
+                        series = series or tuple(sorted({t.series for t in observed}))
         attempted = False
         def submit(action, payload):
             nonlocal attempted
@@ -2771,7 +2793,7 @@ class MainWindow(QMainWindow):
             self.enqueue_detail("project_assistant_setup_" + action, payload)
         dialog = PackageSetupDialog(account, github, submit, self, target=target,
                                     branch=branch or preferred_branch,
-                                    project=selected.projects[0] if len(selected.projects) == 1 else "",
+                                    project=project_name, import_name=import_name,
                                     recipe=recipe, preferred_series=series, preferred_archive=archive)
         self.project_assistant_dialog = dialog
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)

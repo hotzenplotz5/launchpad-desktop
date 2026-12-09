@@ -521,7 +521,7 @@ class ProjectAssistantDialog(QDialog):
 class PackageSetupDialog(QDialog):
     """Compact automatic mode of the same project assistant, using its worker."""
     def __init__(self, account, github, submit, parent=None, *, target="", branch="",
-                 project="", recipe="", preferred_series=(), preferred_archive=""):
+                 project="", recipe="", import_name="", preferred_series=(), preferred_archive=""):
         super().__init__(parent)
         self.account, self.github, self.submit = account, github, submit
         self.preferred_target, self.preferred_series = target, tuple(preferred_series)
@@ -547,7 +547,7 @@ class PackageSetupDialog(QDialog):
         self.branch.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.branch.setEditText(branch)
         self.recipe_name = QLineEdit(recipe or suggestion)
-        self.import_name = QLineEdit(suggestion)
+        self.import_name = QLineEdit(import_name or suggestion)
         self.version = QLineEdit("{debupstream}-0~{revtime}")
         self.description = QLineEdit()
         self.target = QComboBox()

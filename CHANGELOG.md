@@ -22,6 +22,14 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.144
+
+- LPD.8.DND: Projekt-Dashboard mit GitHub-Quellen, Drag & Drop auf Launchpad/konkrete PPA und gleichwertigem Button. Kompakte Konfiguration und ein bestätigter automatischer Paketierungsplan.
+- Gemeinsame Debian-Analyse, direkte bzw. explizit separate Packaging-Branches/Repositories, tatsächliche Projekt-/Import-/Rezeptanlage und optionale erste Builds über vorhandene Adapter.
+- Kontogetrenntes Journal in bestehendem Cache, automatische Fortsetzung mit Backoff, Readback ungewisser Schreibvorgänge und atomare Schreibreservierung auch über mehrere Pläne. Keine automatische Löschung.
+- Android-/Tablet-Buttonpfad, gemeinsame Auftragsliste und Fortsetzung, bisherige manuelle Assistenten erhalten. Touch-Drag nicht implementiert.
+- Neue fokussierte Regressionen; lokale Git-DNS-Auflösung und PySide6 fehlen, Testausführung, CI, Windows/Linux/Android-Runtime und LIVE-LAUNCHPAD für diesen Stand NOT_VERIFIED. Keine produktive Launchpad-Mutation. Koordinierter Testbuild über unveränderte vorhandene Workflows.
+
 ## 0.1.143
 
 - Bedarfsgesteuerte PPA-Liste: vorgemerkter Kontobestand bleibt bei einem Ansichtswechsel vor dem Workerstart erneut abrufbar. Mehrfaches Öffnen PPA-abhängiger Ansichten nutzt denselben vorgemerkten bzw. laufenden Bestandsabruf; eine zuletzt gewählte PPA-Ansicht verdrängt nur den nicht mehr benötigten Detailauftrag.

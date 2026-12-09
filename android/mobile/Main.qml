@@ -2224,6 +2224,13 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                     }
                     Secondary {
+                        objectName: "packageCommandResult_" + resultCard.rowData.index
+                        visible: resultCard.packageListRow && !!resultCard.rowData.packageCommandResult
+                        text: resultCard.rowData.packageCommandResult || ""
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+                    Secondary {
                         objectName: "packageReadError_" + resultCard.rowData.index
                         visible: resultCard.packageListRow && !!resultCard.rowData.packageError
                         color: root.dangerColor

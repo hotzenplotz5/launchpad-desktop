@@ -137,3 +137,44 @@ class RepositoryCommands(unittest.TestCase):
         RemoteViews._record_package_result(view, key, review)
         self.assertNotIn(key, view._package_errors)
         self.assertIn(key, view._package_reviews)
+
+
+    def test_post_command_readback_preserves_status_and_checks_only_affected_row(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from remote_views import RemoteViews
+        from launchpad_desktop.launchpad import DetailPage
+        from launchpad_desktop.package_refresh import RefreshTarget
+        a = DetailRow(("alice/one",), github_name="alice/one")
+        b = DetailRow(("alice/two",), github_name="alice/two")
+        request = Request("github_owner", "alice", "repositories", lp_account="alice")
+        target = RefreshTarget(a.github_name, "repo", "recipe", "one", "text", "import",
+                               "main", "a", "a", "archive", "series", "build_available")
+        page = DetailPage("Repositories", (), (a, b), 0, False,
+                          package_statuses=((a.github_name, "available", "time", False),
+                                            (b.github_name, "package_current", "time", False)))
+        view = SimpleNamespace(_page=page, _request=request, _revision=8,
+                               _is_package_list=lambda: True, _is_team_package_list=lambda: False,
+                               _package_key=lambda row: row.github_name,
+                               _package_reviews={a.github_name: object(), b.github_name: object()},
+                               _package_command_results={}, _package_readback=None,
+                               _membership_accounts={"launchpad_preview": "alice"}, _membership_pages={},
+                               _team_previews={}, membershipChanged=Mock(),
+                               busy=False, commandBusy=True, _actors=lambda: ("alice", "alice"),
+                               _start_inline_read=Mock())
+        RemoteViews._queue_package_readback(view, ((target, "Build angefordert"),))
+        self.assertEqual(view._page.package_statuses,
+                         ((a.github_name, "available", "time", True),
+                          (b.github_name, "package_current", "time", False)))
+        self.assertNotIn(a.github_name, view._package_reviews)
+        self.assertIn(b.github_name, view._package_reviews)
+        self.assertEqual(view._package_command_results[a.github_name], "Build angefordert")
+        RemoteViews._start_package_readback(view)
+        view._start_inline_read.assert_not_called()
+        view.commandBusy = False
+        RemoteViews._start_package_readback(view)
+        read = view._start_inline_read.call_args.args[0]
+        self.assertEqual(read.package_batch, (("repo", a.github_name),))
+        self.assertEqual(view._start_inline_read.call_args.kwargs, {"preserve_message": True})
+        RemoteViews._start_package_readback(view)
+        view._start_inline_read.assert_called_once()

@@ -147,3 +147,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.103: compact navigation regression updated to exercise actual controls, actual recipe count on tile, preserved wider inventory; native overview import and APK bytecode diagnostics added. New CI/live/device evidence pending.
+
+
+0.1.104: mobile package commands retain last observation and row-specific outcome, then read affected packages once via existing comparison reader. Native CI and actual Launchpad build/readback acceptance pending.

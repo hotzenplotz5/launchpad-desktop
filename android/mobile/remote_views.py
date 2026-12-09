@@ -693,6 +693,8 @@ class RemoteViews(QObject):
         self._command_message = ""
         self._package_reviews = {}
         self._package_errors = {}
+        self._package_command_results = {}
+        self._package_readback = None
         self._export = None
         self._export_status = self._export_detail = ""
         workspace.changed.connect(self.clear)
@@ -1224,17 +1226,68 @@ class RemoteViews(QObject):
         self.changed.emit()
         return True
 
+    def _queue_package_readback(self, results):
+        """Keep old observations stale and schedule one read of changed rows."""
+        if not isinstance(self._page, DetailPage) or not self._is_package_list():
+            return
+        team = self._is_team_package_list()
+        by_key = {}
+        for target, message in results:
+            key = target.recipe if team else target.github
+            by_key.setdefault(key, []).append((target, message))
+        selections = []
+        for row in self._page.rows:
+            key = self._package_key(row)
+            values = by_key.get(key)
+            if not values:
+                continue
+            self._package_reviews.pop(key, None)
+            self._package_command_results[key] = "\n".join(message for _, message in values)
+            if team:
+                selections.append((row.cells[0], key))
+            else:
+                repositories = {target.repository for target, _ in values}
+                selections.append(package_selection(row, next(iter(repositories)) if len(repositories) == 1 else ""))
+        self._page = replace(self._page, package_statuses=tuple(
+            (key, state, checked, True if key in by_key else stale)
+            for key, state, checked, stale in self._page.package_statuses))
+        # Dashboard observations must not continue to count the old result
+        # as current after a write, even if the following read fails.
+        recipe_keys = {target.recipe for target, _ in results}
+        github_keys = {target.github for target, _ in results}
+        def mark(page, keys):
+            return replace(page, package_statuses=tuple(
+                (key, state, checked, True if key in keys else stale)
+                for key, state, checked, stale in page.package_statuses))
+        actor = self._request.lp_account
+        owner = self._request.package_owner if team else actor
+        if owner == self._membership_accounts["launchpad_preview"] and "launchpad_preview" in self._membership_pages:
+            self._membership_pages["launchpad_preview"] = mark(self._membership_pages["launchpad_preview"], recipe_keys)
+        elif (actor, owner) in self._team_previews:
+            self._team_previews[(actor, owner)] = mark(self._team_previews[(actor, owner)], recipe_keys)
+        if owner == actor and actor == getattr(self, "_preview_account", "") and "github_preview" in self._membership_pages:
+            self._membership_pages["github_preview"] = mark(self._membership_pages["github_preview"], github_keys)
+        self.membershipChanged.emit()
+        if selections:
+            request = Request("recipe" if team else "github", "", "package_compare_batch",
+                              lp_account=actor, github_account=self._request.github_account,
+                              package_owner=self._request.package_owner,
+                              package_batch=tuple(selections)[:PAGE_SIZE])
+            self._package_readback = (self._request, self._revision, request)
+
+    def _start_package_readback(self):
+        if self._package_readback is None or self.busy or self.commandBusy:
+            return
+        scope, revision, request = self._package_readback
+        self._package_readback = None
+        if self._request == scope and self._revision == revision and self._actors()[0] == scope.lp_account:
+            self._start_inline_read(request, preserve_message=True)
+
     @Slot(object, object)
     def _package_batch_received(self, job, results):
         if job is not self._command or self._actors()[0] != job.actor or self._request != job.request:
             return
-        team = self._is_team_package_list()
-        keys = {target.recipe if team else target.github for target, _ in results}
-        for key in keys:
-            self._package_reviews.pop(key, None)
-        if isinstance(self._page, DetailPage):
-            self._page = replace(self._page, package_statuses=tuple(item for item in self._page.package_statuses
-                                                                  if item[0] not in keys))
+        self._queue_package_readback(results)
         self._command_message = "\n\n".join(target.target + "\n" + message for target, message in results)
         self.changed.emit()
 
@@ -1262,8 +1315,9 @@ class RemoteViews(QObject):
         self._start_inline_read(request)
         return True
 
-    def _start_inline_read(self, request):
-        self._command_message = ""
+    def _start_inline_read(self, request, preserve_message=False):
+        if not preserve_message:
+            self._command_message = ""
         self._error = ""
         if request.package_batch:
             for selection in request.package_batch:
@@ -1371,6 +1425,7 @@ class RemoteViews(QObject):
                  "packageState": self._package_state(row),
                  "packageEvidence": self._package_evidence(row),
                  "packageError": self._package_errors.get(self._package_key(row), ""),
+                 "packageCommandResult": self._package_command_results.get(self._package_key(row), ""),
                  "packageKey": self._package_key(row),
                  "packageCategory": package_list_category(self._package_state(row), self._package_can_setup(row)),
                  "packageTargets": package_target_summary(self._package_reviews.get(self._package_key(row))),
@@ -1622,9 +1677,7 @@ class RemoteViews(QObject):
         self._command_message = message if actor == job.actor else ""
         if self._request == job.request and actor == job.actor:
             if job.command == "package_refresh" and self._is_package_list():
-                self._package_reviews.pop(self._package_key(job.row), None)
-                if isinstance(self._page, DetailPage):
-                    self._page = replace(self._page, package_statuses=tuple(item for item in self._page.package_statuses if item[0] != self._package_key(job.row)))
+                self._queue_package_readback(((job.row.reviewed, message),))
             elif not self.busy:
                 if success and job.command == "delete_repo" and self._history:
                     self._submit(self._history.pop())
@@ -1636,6 +1689,7 @@ class RemoteViews(QObject):
     def _command_finished(self):
         job, self._command = self._command, None
         job.deleteLater()
+        self._start_package_readback()
         self.changed.emit()
 
     @Slot(int, str, int, result=bool)
@@ -1666,6 +1720,8 @@ class RemoteViews(QObject):
         self._request = self._pending = self._page = None
         self._package_reviews.clear()
         self._package_errors.clear()
+        self._package_command_results.clear()
+        self._package_readback = None
         self._history.clear()
         self._revision += 1
         self._error = ""
@@ -1853,6 +1909,8 @@ class RemoteViews(QObject):
         self._request = self._pending = request
         self._package_reviews.clear()
         self._package_errors.clear()
+        self._package_command_results.clear()
+        self._package_readback = None
         if not preserve:
             self._page = None
         self._error = ""
@@ -1967,6 +2025,7 @@ class RemoteViews(QObject):
         job, self._job = self._job, None
         job.deleteLater()
         self._start_pending()
+        self._start_package_readback()
         self.changed.emit()
 
     @Slot()

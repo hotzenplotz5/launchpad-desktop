@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.104
+
+- Android: Nach bestätigter Benutzeraktion wird der Paketstand der betroffenen Zeilen einmal gezielt erneut gelesen. Letzte Beobachtung bleibt als veraltet sichtbar; die Auftragmeldung bleibt am Paket. Kein zusätzlicher Schreibauftrag.
+- Dashboard markiert betroffene zuvor bestätigte Rezept-/Repository-Zustände bis zur neuen Beobachtung als veraltet.
+
 ## 0.1.103
 
 - Android: gewählter GitHub-Bereich bleibt bei eingeklappten Optionen sichtbar; echte Rezeptanzahl auf der Launchpad-Kachel. Aktualisierung des persönlichen Auszugs erhält einen zuvor geladenen größeren Bestand.

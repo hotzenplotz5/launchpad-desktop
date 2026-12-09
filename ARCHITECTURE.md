@@ -1048,3 +1048,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.103: native overview import is explicitly logged; final APK diagnostic distinguishes source and bytecode without conflating module source absence with QML identity. Personal preview refresh merges unchanged first page into existing larger observed inventory. Scope summary remains visible with collapsed advanced controls.
+
+
+0.1.104: package command completion schedules a single targeted read-only comparison batch after existing read/write workers finish. Keep page-local previous status stale, invalidate reviewed write DTO, keep command outcome on the row, invalidate affected overview observations. Scope, revision and actor prevent late readback across navigation/identity changes. No polling or duplicate mutation.

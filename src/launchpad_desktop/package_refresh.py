@@ -509,6 +509,21 @@ def with_cached_package_statuses(cache, account, page):
         return replace(page, summary=page.summary + "\nPaketstatus-Cache nicht lesbar: " + type(exc).__name__)
 
 
+def recipe_review_observations(review):
+    """Reuse only fully reviewed recipe targets, grouped by exact identity."""
+    grouped = {}
+    if not review.checked_at:
+        return ()
+    for row in review.page.rows:
+        if isinstance(row, RefreshRow) and row.reviewed and row.reviewed.recipe:
+            grouped.setdefault(row.reviewed.recipe, []).append(row)
+    observations = []
+    for key, rows in grouped.items():
+        state = comparison_from_page(key, replace(review.page, rows=tuple(rows))).state
+        observations.append((key, state, review.checked_at, False))
+    return tuple(observations)
+
+
 def compare_repository(account, selection, cancelled, cache=None):
     page = refresh_page(account, selection[:2], cancelled, cache=cache)
     _check(cancelled)
@@ -519,6 +534,9 @@ def compare_repository(account, selection, cancelled, cache=None):
             if result.state != "unknown":
                 cache.save_package_status(account, result.github, result.state,
                                           result.checked_at, selection[2])
+            for key, state, checked, _ in recipe_review_observations(result):
+                if state != "unknown":
+                    cache.save_package_status(account, team_cache_key(key), state, checked, "")
         except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
             result = replace(result, page=replace(page, summary=page.summary +
                              "\nPaketstatus-Cache nicht gespeichert: " + type(exc).__name__))

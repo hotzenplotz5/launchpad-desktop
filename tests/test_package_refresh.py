@@ -418,3 +418,18 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual(result[1], (second, "Build angefordert"))
         self.assertEqual(advance.call_count, 2)
         self.assertEqual(advance.call_args.kwargs["owner"], "owner")
+
+
+    def test_public_repository_review_reuses_exact_recipe_status(self):
+        from launchpad_desktop.package_refresh import compare_repository, with_cached_team_statuses
+        target = self.target("build_available")
+        reviewed = DetailPage("Status", (), (RefreshRow(("plugin",), reviewed=target),), 0, False)
+        listing = DetailPage("Recipes", (), (DetailRow(("plugin",), recipe_link=target.recipe),
+                             DetailRow(("unrelated",), recipe_link="unrelated")), 0, False)
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory) / "cache.sqlite")
+            with patch("launchpad_desktop.package_refresh.refresh_page", return_value=reviewed):
+                result = compare_repository("owner", ("", target.github, "push"), Event(), cache)
+            self.assertEqual(with_cached_team_statuses(cache, "owner", listing).package_statuses,
+                             ((target.recipe, "available", result.checked_at, False),))
+            self.assertEqual(with_cached_team_statuses(cache, "other", listing).package_statuses, ())

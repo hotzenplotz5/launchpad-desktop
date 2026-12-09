@@ -36,7 +36,8 @@ from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
                                                compare_repository, iter_repository_comparisons,
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
-                                               refresh_package_batch, package_list_category, package_target_summary, package_history_targets)
+                                               refresh_package_batch, package_list_category, package_target_summary, package_history_targets,
+                                               recipe_review_observations)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -693,6 +694,7 @@ class RemoteViews(QObject):
         self._command = None
         self._command_message = ""
         self._package_reviews = {}
+        self._package_errors = {}
         self._export = None
         self._export_status = self._export_detail = ""
         workspace.changed.connect(self.clear)
@@ -1142,7 +1144,7 @@ class RemoteViews(QObject):
                 and job.request.value == self._package_key(row)):
             return "checking"
         cached = self._cached_package(row)
-        return review.state if review else cached[0] if cached else "unchecked"
+        return review.state if review else cached[0] if cached else "unknown" if self._package_key(row) in self._package_errors else "unchecked"
 
     def _cached_package(self, row):
         if not self._is_package_list() or not isinstance(self._page, DetailPage):
@@ -1153,6 +1155,8 @@ class RemoteViews(QObject):
     def _package_needs_check(self, row):
         if not self._is_package_list() or not self._package_key(row):
             return False
+        if self._package_key(row) in self._package_errors:
+            return True
         review = self._package_reviews.get(self._package_key(row))
         if review:
             return package_status_stale(review.state, review.checked_at)
@@ -1259,6 +1263,11 @@ class RemoteViews(QObject):
     def _start_inline_read(self, request):
         self._command_message = ""
         self._error = ""
+        if request.package_batch:
+            for selection in request.package_batch:
+                self._package_errors.pop(selection[1], None)
+        else:
+            self._package_errors.pop(request.value, None)
         self._job = ReadJob(request, self.reader, self)
         self._job.inline_context = (self._request, self._revision)
         self._job.completed.connect(self._receive)
@@ -1359,6 +1368,7 @@ class RemoteViews(QObject):
                  "steps": list(row.action_steps),
                  "packageState": self._package_state(row),
                  "packageEvidence": self._package_evidence(row),
+                 "packageError": self._package_errors.get(self._package_key(row), ""),
                  "packageKey": self._package_key(row),
                  "packageCategory": package_list_category(self._package_state(row), self._package_can_setup(row)),
                  "packageTargets": package_target_summary(self._package_reviews.get(self._package_key(row))),
@@ -1653,6 +1663,7 @@ class RemoteViews(QObject):
         self._command_message = ""
         self._request = self._pending = self._page = None
         self._package_reviews.clear()
+        self._package_errors.clear()
         self._history.clear()
         self._revision += 1
         self._error = ""
@@ -1839,6 +1850,7 @@ class RemoteViews(QObject):
         self._revision += 1
         self._request = self._pending = request
         self._package_reviews.clear()
+        self._package_errors.clear()
         if not preserve:
             self._page = None
         self._error = ""
@@ -1873,16 +1885,46 @@ class RemoteViews(QObject):
                 self._membership_pages["launchpad_preview"] = updated
             else:
                 self._team_previews[key] = updated
-        elif request.kind == "github_owner" and request.lp_account == getattr(self, "_preview_account", ""):
-            page = self._membership_pages.get("github_preview")
-            if page is None or not any(row.github_name == review.github for row in page.rows):
-                return
-            statuses = tuple(s for s in page.package_statuses if s[0] != review.github)
-            self._membership_pages["github_preview"] = replace(page, package_statuses=statuses + (
-                (review.github, review.state, review.checked_at, False),))
+        elif request.kind == "github_owner":
+            if request.lp_account == getattr(self, "_preview_account", ""):
+                page = self._membership_pages.get("github_preview")
+                if page is not None and any(row.github_name == review.github for row in page.rows):
+                    statuses = tuple(s for s in page.package_statuses if s[0] != review.github)
+                    self._membership_pages["github_preview"] = replace(page, package_statuses=statuses + (
+                        (review.github, review.state, review.checked_at, False),))
+            # The dashboard counts recipes, not repositories. Reuse exactly
+            # the already reviewed recipe identities, never name guesses.
+            if request.lp_account == self._membership_accounts["launchpad_preview"]:
+                page = self._membership_pages.get("launchpad_preview")
+                if page is not None:
+                    keys = {row.recipe_link for row in page.rows}
+                    observations = tuple(s for s in recipe_review_observations(review) if s[0] in keys)
+                    updated = {s[0] for s in observations}
+                    statuses = tuple(s for s in page.package_statuses if s[0] not in updated)
+                    self._membership_pages["launchpad_preview"] = replace(page, package_statuses=statuses + observations)
         else:
             return
         self.membershipChanged.emit()
+
+    def _record_package_result(self, key, review, error=""):
+        """Retain the last observation on failure, never its write authority."""
+        if error:
+            self._package_errors[key] = error
+            self._package_reviews.pop(key, None)
+            if isinstance(self._page, DetailPage):
+                self._page = replace(self._page, package_statuses=tuple(
+                    (name, state, checked, True if name == key else stale)
+                    for name, state, checked, stale in self._page.package_statuses))
+            return
+        if review is None:
+            return
+        self._package_errors.pop(key, None)
+        self._package_reviews[key] = review
+        if review.checked_at and isinstance(self._page, DetailPage):
+            statuses = tuple(s for s in self._page.package_statuses if s[0] != key)
+            self._page = replace(self._page, package_statuses=statuses + (
+                (key, review.state, review.checked_at, False),))
+        self._remember_overview_review(review)
 
     @Slot(object, object, str)
     def _receive(self, job, page, error):
@@ -1890,18 +1932,13 @@ class RemoteViews(QObject):
             if (job is self._job and not job.cancelled.is_set() and
                     job.inline_context == (self._request, self._revision)):
                 if page is not None:
-                    self._package_reviews[page.github] = page
-                    self._remember_overview_review(page)
+                    failure = (page.page.summary if not page.checked_at and
+                               page.state == "unknown" and page.page.summary.startswith("Paketvergleich fehlgeschlagen:") else "")
+                    self._record_package_result(page.github, page, failure)
                     if job.request.package_batch:
                         job.batch_done += 1
                 if page is None and error and job.request.view in ("package_compare_inline", "team_compare_inline"):
-                    # Failed comparisons belong to the requested row, not just
-                    # the off-screen global header. Do not retain an actionable review.
-                    from launchpad_desktop.package_refresh import RepositoryComparison
-                    key = job.request.value
-                    self._package_reviews[key] = RepositoryComparison(key,
-                        DetailPage("Paketstatus", (), (), 0, False, "Paketvergleich fehlgeschlagen: " + error),
-                        "unknown")
+                    self._record_package_result(job.request.value, None, "Paketvergleich fehlgeschlagen: " + error)
                 self._error = error
                 self.changed.emit()
             return

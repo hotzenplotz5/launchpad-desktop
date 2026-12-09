@@ -2180,6 +2180,13 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                     }
                     Secondary {
+                        objectName: "packageReadError_" + resultCard.rowData.index
+                        visible: resultCard.packageListRow && !!resultCard.rowData.packageError
+                        color: root.dangerColor
+                        text: resultCard.rowData.packageError || ""
+                        textFormat: Text.PlainText
+                    }
+                    Secondary {
                         visible: resultCard.rowData.packageState === "choose"
                         text: root.tr("Select a recipe or target to complete the comparison.", "Rezept oder Ziel auswählen, um den Vergleich abzuschließen.")
                     }

@@ -114,3 +114,26 @@ class RepositoryCommands(unittest.TestCase):
         self.assertFalse(RemoteViews.runPackageBatch(view, [1], 5))
         view._actors = lambda: ("other", "alice")
         self.assertEqual(view._batch_package_targets(), ())
+
+
+    def test_failed_comparison_preserves_readonly_last_observation(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from remote_views import RemoteViews
+        from launchpad_desktop.launchpad import DetailPage
+        from launchpad_desktop.package_refresh import RepositoryComparison
+        key = "owner/repo"
+        view = SimpleNamespace(_package_errors={}, _package_reviews={},
+                               _page=DetailPage("Repositories", (), (), 0, False),
+                               _remember_overview_review=Mock())
+        review = RepositoryComparison(key, DetailPage("Status", (), (), 0, False),
+                                      "available", "2026-12-09T05:20:00+00:00")
+        RemoteViews._record_package_result(view, key, review)
+        self.assertEqual(view._page.package_statuses, ((key, "available", review.checked_at, False),))
+        RemoteViews._record_package_result(view, key, None, "HTTP 504")
+        self.assertEqual(view._page.package_statuses, ((key, "available", review.checked_at, True),))
+        self.assertEqual(view._package_errors[key], "HTTP 504")
+        self.assertNotIn(key, view._package_reviews)
+        RemoteViews._record_package_result(view, key, review)
+        self.assertNotIn(key, view._package_errors)
+        self.assertIn(key, view._package_reviews)

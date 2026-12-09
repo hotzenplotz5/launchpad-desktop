@@ -138,3 +138,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.100: fixed missing package_overview.py in Android staging, compacted dashboard and package rows. Native APK payload check, device and live Launchpad comparison pending.
+
+
+0.1.101: preserve last status across failed inline checks, explicit per-row read error; share reviewed recipe observations with personal overview. New CI and actual device/live acceptance pending.

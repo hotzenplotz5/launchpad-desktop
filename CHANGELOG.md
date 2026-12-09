@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.101
+
+- Fehlgeschlagene Paketprüfung behält den letzten bekannten Stand mit Veraltet-Kennzeichnung; Fehler separat am betroffenen Paket, keine alte Schreibfreigabe.
+- Verifizierte Rezeptzustände aus dem GitHub-Vergleich werden anhand der tatsächlichen Recipe-ID in der persönlichen Paketübersicht und im bestehenden öffentlichen Cache wiederverwendet.
+
 ## 0.1.100
 
 - Android: fehlendes Paketmodul package_overview.py in die APK-Packliste aufgenommen. Die bisherige APK konnte deshalb persönliche Zusammenfassungen und Team-/Rezeptvorschauen nicht auswerten, obwohl Host-Tests bestanden. Direkter Import beim Start und zusätzlicher diagnostischer APK-Inhaltsnachweis.

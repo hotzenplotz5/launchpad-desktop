@@ -1745,3 +1745,8 @@ Gerätescreenshots 0.1.98 bestätigen GitHub-Owner-Navigation, jedoch fehlende S
 ### 0.1.100 – Android-Payload und kompaktere Paketdarstellung
 
 0.1.99 Gerätefeedback: leere Dashboard-Zeilen, HTTP 504 beim Vergleich, zu große Karten. Konkrete Ursache für fehlende Dashboard-Bindings: android/build_apk.sh kopierte package_overview.py nicht in das APK-Staging, obwohl remote_views.py es verwendete. Datei ergänzt, statischer Import und diagnostischer Nachweis im finalen APK. 0.1.99 alle Workflows success (Android 48232616281, Linux 48232616314, Windows 48232616271). Wiedergefundene originale Mockups: kompakte Einstiegskacheln, vier Statuszeilen, kleine Repositoryzeilen mit Icon und Zustand; erste Layoutkorrektur, keine vollständige optische Abnahme. Live-LP aus Entwicklungsumgebung nicht erreichbar, HTTP-504-Ursache ungeklärt; keine produktive Mutation. CI und Geräteabnahme offen.
+
+
+### 0.1.101 – Ergebnisbindung statt Statusverlust
+
+Einzel-/Sammelvergleich übernimmt bestätigte Beobachtungen in die geladene Seite; bei Fehlschlag bleibt vorheriger Stand als stale erhalten, alte Schreib-DTOs werden verworfen. Konkrete Fehler inline. Bereits verifizierte Recipe-IDs aus GitHub-Vergleich aktualisieren eigene Rezeptvorschau und öffentlichen Rezeptstatuscache; keine Zusatzabfragen. Neue Regressionen für HTTP-504-Statusverlust und isolierte Recipe-Statusübernahme. Keine Live-API-Evidenz, CI und Geräteabnahme offen. 0.1.100 Android 48236133195 bei Prüfung laufend.

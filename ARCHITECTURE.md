@@ -1039,3 +1039,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.100: Android explicit module staging includes package_overview. Import it at controller startup rather than silently failing inside a QML property getter; final private.tar diagnostic checks payload source bytes. No new provider API or CI approval gate.
+
+
+0.1.101: inline review results keep a page-local read-only observation. Failed reads invalidate the actionable DTO, preserve the last observation as stale and report the row-specific error. Recipe status derived from already reviewed exact recipe targets is shared with the personal preview and public recipe cache; no additional provider reads.

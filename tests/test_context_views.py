@@ -338,7 +338,8 @@ class ContextViewTests(TestCase):
         self.assertEqual(w.project_profiles.selected, b)
         w.project_context.setCurrentIndex(0)
         self.assertIsNone(w.project_profiles.selected)
-        self.assertEqual(w.view_mode, "dashboard")
+        self.assertEqual(w.view_mode, "home")
+        self.assertIs(w.content_stack.currentWidget(), w.home_panel)
 
     def test_archive_confirmation_uses_connected_actor_and_selected_repository(self):
         from unittest.mock import patch
@@ -377,6 +378,19 @@ class ContextViewTests(TestCase):
         with patch.object(w, "open_profile_resource") as open_resource:
             menu.actions()[1].menu().actions()[1].trigger()
             open_resource.assert_called_once_with("github", "owner/repo", True)
+
+    def test_project_overview_preserves_legacy_owner_navigation(self):
+        from unittest.mock import patch
+        from launchpad_desktop.project_profiles import profile
+        w = self.window
+        w.active_account = "me"
+        w.project_profiles.set_account("me")
+        p = profile("yaVDR", ["seahawk1986/*"])
+        w.project_profiles.store([p], p)
+        with patch.object(w, "request_detail") as request:
+            w.open_project_github(p)
+            request.assert_called_once_with("github_repositories", "seahawk1986", 0)
+        self.assertEqual(w.active_account, "me")
 
     def test_navigation_opens_unique_project_owner_without_switching_login(self):
         from unittest.mock import patch

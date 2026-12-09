@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.117
+
+- Desktop-Projektmenü: bisherige Ressourcenaktionen bleiben direkt erreichbar; globale Projektübersicht und Bearbeiten ergänzen das Menü. Legacy-Owner-Profile öffnen wieder die vorhandene Repository-Navigation.
+- Regression für Rückkehr zu Alle Projekte auf die neue Startseite aktualisiert; bestehende Ressourcenaktionstests bleiben erhalten. Update-Freigabe unverändert.
+
 ## 0.1.116
 
 - Desktop: vollständige helle/dunkle Qt-Palette mit konsistenter Fusion-Darstellung, explizit kontrastierenden Dashboard-Tabellen, Überschriften, Aktionsbuttons und Statusfarben. Farbwechsel ohne Neuladen der Paketdaten.

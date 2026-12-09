@@ -1080,3 +1080,6 @@ The existing project_profiles store remains the single owner of explicit project
 
 
 0.1.116: ui_appearance is the owner of the complete desktop light/dark palette and semantic status colors. Fusion renders the existing Qt widgets consistently across platform styles. PackageHome applies paired palette colors to its existing cards, headers, rows and actions; theme changes recolor existing observations without provider calls. System color-scheme changes update the palette when the preference is System. No data or credential changes.
+
+
+0.1.117: Existing project resource actions retain their ordering and provider identities; explicit project package overview is offered for exact repository selections, legacy wildcard owner profiles retain owner navigation. Clearing the project context returns to PackageHome. No update-discovery eligibility or installer verification changes.

@@ -1814,3 +1814,7 @@ Ausgewählte Projektarchive filtern eigene explizite Rezepte anhand vollständig
 ### 0.1.116 – Lesbarkeit vor weiteren UI-Funktionen
 
 Maintainer-Screenshot 0.1.108: schwarze Überschriften auf dunklem Grund, weiße Tabellen mit kaum sichtbaren Aktionen. Zentraler vollständiger Qt-Palettenvertrag mit Fusion statt alleiniger Plattform-Farbschema-Anforderung, Dashboard-Farben einschließlich Status- und Icon-Wechsel aus derselben Palette. Keine Änderung der gespeicherten Designpräferenz oder Paketdaten. Regression prüft beide Themes, erneuten Wechsel, Kontrast, vorhandene Tabellenzeilen und Widget-Rendering. 0.1.115 Windows 48253163528 und Linux 48253163518 success; Android Host 148128298336 FAIL wegen Main.qml:1159 unexpected semicolon; gezielt korrigiert. Aktuelle CI und echte Windows-/Android-Geräteabnahme offen.
+
+### 0.1.117 – Windows-Update-Erkennung / Projektregression
+
+0.1.116 Windows 48255430199 (8ad3ba2), Job 148135850915: Workflow success, aber tatsächliche Regression FAIL (373/375); test_project_context_and_sort_order_persist erwartet alten Dashboard-Einstieg statt neuer Startseite, test_project_resources_menu_works_in_other_views zeigt verschobene Altaktionen. Start und Upgrade 0.1.108 -> 0.1.116 mit Einstellungen PASS. Ready-Marker fehlt, daher korrekte Nicht-Erkennung durch integrierten Updater. Ressourcenaktionen wieder zuerst, Wildcard-Owner-Navigation wieder erreichbar, Regression für beauftragte Home-Rückkehr angepasst. Keine Änderung der vorhandenen Update-Freigabe. 0.1.117 CI und Geräteabnahme offen.

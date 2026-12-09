@@ -3056,15 +3056,11 @@ class MainWindow(QMainWindow):
         self.project_context.setCurrentIndex(max(0, self.project_context.findData(selected.id if selected else "")))
         self.project_context.setVisible(bool(self.project_profiles.profiles))
         self.project_context.blockSignals(previous)
-        self.project_github_button.setVisible(bool(selected and selected.repositories))
+        self.project_github_button.setVisible(bool(selected and selected.repositories and
+                                                   not any(ref.endswith("/*") for ref in selected.repositories)))
         self.project_recipe_button.setVisible(bool(selected and selected.recipes))
         menu = self.project_resource_menu.menu()
         menu.clear()
-        if selected:
-            menu.addAction(tr("GitHub-Übersicht"), lambda: self.open_project_github(selected))
-            if selected.recipes:
-                menu.addAction(tr("Launchpad-Projektrezepte"), lambda: self.open_project_recipes(selected))
-            menu.addAction(tr("Projekt bearbeiten"), lambda: self.project_profiles.edit_profile(selected))
         for label, kind, value in resource_entries(selected):
             if kind == "github":
                 submenu = menu.addMenu(label)
@@ -3078,6 +3074,12 @@ class MainWindow(QMainWindow):
                 action = menu.addAction(label)
                 action.triggered.connect(lambda checked=False, k=kind, v=value:
                                          self.open_profile_resource(k, v))
+        if selected:
+            if selected.repositories and not any(ref.endswith("/*") for ref in selected.repositories):
+                menu.addAction(tr("GitHub-Übersicht"), lambda: self.open_project_github(selected))
+            if selected.recipes:
+                menu.addAction(tr("Launchpad-Projektrezepte"), lambda: self.open_project_recipes(selected))
+            menu.addAction(tr("Projekt bearbeiten"), lambda: self.project_profiles.edit_profile(selected))
         self.project_resource_menu.setVisible(bool(selected))
         self.project_resource_menu.setEnabled(bool(menu.actions()))
 
@@ -3150,7 +3152,13 @@ class MainWindow(QMainWindow):
         if not selected or not selected.repositories or not self.active_account or self.write_in_progress():
             return
         if any(ref.endswith("/*") for ref in selected.repositories):
-            self.status.setText(tr("Für die Paketübersicht bitte einzelne Repositories auswählen."))
+            if len(selected.repositories) == 1:
+                self.open_profile_resource("github_owner", selected.repositories[0][:-2])
+            else:
+                self.set_view("dashboard")
+                self.detail_title.setText(selected.name)
+                self.status.setText(tr("Projektressourcen auswählen oder einzelne Repositories für die Paketübersicht hinzufügen."))
+                self.project_resource_menu.showMenu()
             return
         actor = self.github_connection.owner()
         connected = bool(actor and self.github_connection.state.state == "connected")

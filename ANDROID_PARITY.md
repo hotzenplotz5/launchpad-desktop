@@ -159,3 +159,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.107: Android direct dashboard selection of own GitHub repositories including authorized private entries; separate import and build evidence on rows. New CI/device/live acceptance pending.
+
+
+0.1.108: direct repository/recipe navigation and source evidence retained when later PPA reads fail; bounded same-base multiple-recipe review. Live/device acceptance pending.

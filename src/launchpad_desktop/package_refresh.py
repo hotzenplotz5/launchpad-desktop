@@ -341,16 +341,31 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     if not archive or not series:
         return ()
     archive_name = archive.rstrip("/").rsplit("/", 1)[-1]
-    archive_object = _read_package_phase("Launchpad-Ziel-PPA", cancelled,
-                                         lambda: person.getPPAByName(name=archive_name))
-    if archive_object.self_link != archive:
-        raise RecipeChanged("Configured PPA is not owned by selected account")
-    pending = _read_package_phase("Launchpad-laufende Builds", cancelled,
-                                   lambda: tuple(recipe.pending_builds[:51]))
-    if len(pending) > 50:
-        raise ValueError("Pending build list exceeds bounded review")
-    latest = _read_package_phase("Launchpad-Buildhistorie", cancelled,
-                                  lambda: tuple(recipe.completed_builds[:51]))
+
+    def partial_target(series_link, exc):
+        # The verified import/branch evidence is independent of later PPA
+        # and build reads. Incomplete targets never grant a write action.
+        state = "import_current" if head and head == imported else "unknown"
+        return RefreshTarget(github, repository, recipe_link, recipe.name,
+                             recipe.recipe_text, entry.self_link, branch, head, imported,
+                             archive, series_link, state, head_date,
+                             evidence="Paketprüfung unvollständig: " + package_read_error(exc),
+                             import_comparison=comparison)
+
+    try:
+        archive_object = _read_package_phase("Launchpad-Ziel-PPA", cancelled,
+                                             lambda: person.getPPAByName(name=archive_name))
+        if archive_object.self_link != archive:
+            raise RecipeChanged("Configured PPA is not owned by selected account")
+        pending = _read_package_phase("Launchpad-laufende Builds", cancelled,
+                                       lambda: tuple(recipe.pending_builds[:51]))
+        if len(pending) > 50:
+            raise ValueError("Pending build list exceeds bounded review")
+        latest = _read_package_phase("Launchpad-Buildhistorie", cancelled,
+                                      lambda: tuple(recipe.completed_builds[:51]))
+    except PackageReadError as exc:
+        _check(cancelled)
+        return tuple(partial_target(link, exc) for link in series)
     history_complete = len(latest) <= 50
     latest = latest[:50]
     result = []
@@ -360,8 +375,12 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     for series_link in series:
         _check(cancelled)
         series_name = series_link.rstrip("/").rsplit("/", 1)[-1]
-        series_object = _read_package_phase("Launchpad-Ubuntu-Serie", cancelled,
-            lambda: lp.distributions["ubuntu"].getSeries(name_or_version=series_name))
+        try:
+            series_object = _read_package_phase("Launchpad-Ubuntu-Serie", cancelled,
+                lambda: lp.distributions["ubuntu"].getSeries(name_or_version=series_name))
+        except PackageReadError as exc:
+            result.append(partial_target(series_link, exc))
+            continue
         if series_object.self_link != series_link:
             raise RecipeChanged("Configured Ubuntu series does not match")
         active = any(b.archive_link == archive and b.distro_series_link == series_link
@@ -395,10 +414,15 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
             elif success is not None:
                 built_sha, log_note = _last_built_sha(github, repo, branch, success, cancelled)
             if built_sha and built_sha != head:
-                response, _ = _read_package_phase("GitHub-Buildvergleich", cancelled,
-                    lambda: _github_get(_repo_path(github) + "/compare/" + built_sha + "..." + head,
-                                        cancelled, {"per_page": 1}))
-                built_comparison = response.get("status", "")
+                try:
+                    response, _ = _read_package_phase("GitHub-Buildvergleich", cancelled,
+                        lambda: _github_get(_repo_path(github) + "/compare/" + built_sha + "..." + head,
+                                            cancelled, {"per_page": 1}))
+                    built_comparison = response.get("status", "")
+                except PackageReadError as exc:
+                    result.append(replace(partial_target(series_link, exc), built_sha=built_sha,
+                                          published_version=published.version, published_sha=published.sha))
+                    continue
         state, evidence = _build_state(head, imported, comparison, recipe.is_stale, active,
                                       failed, head_date, success, history_complete, built_sha, built_comparison)
         if published.sha == head and head and head == imported and not active:
@@ -511,7 +535,8 @@ def package_source_states(review):
         result.append(dict(relation=relation, branch=target.branch,
                            github=target.github_sha[:12], imported=target.imported_sha[:12],
                            built=target.built_sha[:12], series=target.series.rstrip("/").rsplit("/", 1)[-1],
-                           version=target.publication_version_label))
+                           version=target.publication_version_label,
+                           note=target.evidence if target.state in ("unknown", "import_current", "diverged") else ""))
     return result
 
 
@@ -652,30 +677,51 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
     repository, github = selection
     if not account or not github:
         raise ValueError("Launchpad workspace and GitHub repository required")
-    if not recipe_link:
+    if recipe_link:
+        selections = ((repository, recipe_link),)
+    elif not repository:
+        # Start with real owned recipe references rather than guessed Git
+        # paths. A complete, positive mapping needs no standard-path probe.
+        owned, complete, note = _read_package_phase("Launchpad-Rezeptbestand", cancelled,
+            lambda: account_recipe_matches(account, github, cancelled))
+        links = {r.repository_link for r in owned}
+        mapped = next(iter(links)) if len(links) == 1 else ""
+        if not complete or len(owned) > 3 or len(links) > 1:
+            if not complete and "Teilprüfung:" not in note:
+                note += " Teilprüfung: Rezeptbestand nicht vollständig geprüft."
+            if not complete and not note.startswith("Kontorezepte"):
+                note = "Kontorezepte: " + note
+            return DetailPage(github + " · Paketstatus", HEADERS, tuple(owned), 0, False,
+                              note, repository_link=mapped)
+        if owned:
+            repository = mapped
+            selections = tuple(dict.fromkeys((r.repository_link, r.recipe_link) for r in owned))
+        else:
+            page = _read_package_phase("Launchpad-Rezeptzuordnung", cancelled,
+                                       lambda: repository_recipes(selection, 0, cancelled, account))
+            owned = [r for r in page.rows if r.recipe_link and len(r.cells) >= 3
+                     and r.cells[1].rstrip("/").rsplit("/", 1)[-1].casefold() == ("~" + account).casefold()
+                     and r.cells[2] == "Basisrepository"]
+            if not page.repository_link or not owned or len(owned) > 3 or page.has_next:
+                return replace(page, rows=tuple(replace(r, repository_link=page.repository_link) for r in owned),
+                               has_next=False, summary=note + "\n" + page.summary)
+            repository = page.repository_link
+            selections = tuple(dict.fromkeys((repository, r.recipe_link) for r in owned))
+    else:
         page = _read_package_phase("Launchpad-Rezeptzuordnung", cancelled,
                                    lambda: repository_recipes(selection, 0, cancelled, account))
         owned = [r for r in page.rows if r.recipe_link and len(r.cells) >= 3
-                 and r.cells[1].rstrip("/").rsplit("/", 1)[-1] == "~" + account
+                 and r.cells[1].rstrip("/").rsplit("/", 1)[-1].casefold() == ("~" + account).casefold()
                  and r.cells[2] == "Basisrepository"]
-        if not repository and (not page.repository_link or not owned):
-            # Search the actual owned recipe base references on explicit
-            # comparison, not another guessed recipe name.
-            owned, complete, note = _read_package_phase("Launchpad-Rezeptbestand", cancelled,
-                lambda: account_recipe_matches(account, github, cancelled))
-            links = {r.repository_link for r in owned}
-            mapped = next(iter(links)) if len(links) == 1 else (page.repository_link if not links else "")
-            page = DetailPage(github + " · Paketstatus", HEADERS, tuple(owned), 0, False,
-                              note, repository_link=mapped)
-            if not complete or len(owned) != 1:
-                return page
-            repository, recipe_link = owned[0].repository_link, owned[0].recipe_link
-        elif not page.repository_link or len(owned) != 1 or page.has_next:
+        if not page.repository_link or not owned or len(owned) > 3 or page.has_next:
             return replace(page, rows=tuple(replace(r, repository_link=page.repository_link) for r in owned),
                            has_next=False, summary=page.summary + "\nBitte ein eigenes Basisrezept auswählen.")
-        else:
-            repository, recipe_link = page.repository_link, owned[0].recipe_link
-    targets = review_recipe(account, github, repository, recipe_link, cancelled)
+        repository = page.repository_link
+        selections = tuple(dict.fromkeys((repository, r.recipe_link) for r in owned))
+    # A small number of recipes sharing the verified import is compared
+    # directly, with each target retaining its own identity.
+    targets = tuple(t for base, key in selections
+                    for t in review_recipe(account, github, base, key, cancelled))
     notes = []
     observed = []
     for t in targets:

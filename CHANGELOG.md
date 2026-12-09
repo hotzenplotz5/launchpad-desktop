@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.108
+
+- Paketprüfung beginnt bei tatsächlich vorhandenen eigenen Rezeptreferenzen statt geratenen Importpfaden. Bis zu drei Rezepte desselben eindeutig zugeordneten Imports werden direkt mit ihren eigenen Zielserien geprüft; mehrdeutige Zuordnungen bleiben auswählbar.
+- HTTP-Fehler nach erfolgreich ermitteltem GitHub- und Launchpad-Commit lassen den Importnachweis stehen; unvollständiger Paketstatus bleibt ohne Schreibfreigabe. Der konkrete Lesefehler steht direkt am Ziel.
+
 ## 0.1.107
 
 - Android-Dashboard: eigene GitHub-Repositories wieder als direkt auswählbare Zeilen, inklusive freigegebener privater Repositories. Geladene Liste erweiterbar; Alle öffnet die authentifizierte eigene Sammlung. Öffentlicher Einstieg bleibt separat verfügbar.

@@ -260,6 +260,13 @@ ApplicationWindow {
             checkAfterOpen = check ? 1 : (!category || category === "all" ? 2 : 0)
         } else { page = 3 }
     }
+    function openHomeEntry(provider, key) {
+        const github = provider === "github"
+        if (github ? remote.openExactRepository(key) : remote.openPersonalRecipe(key)) {
+            remoteSearch = ""; packageFilter = "all"; remoteReturnPage = 0; page = 2
+            checkAfterOpen = github ? 1 : 0
+        }
+    }
     function openOwnedGithubRepositories() {
         if (remote.openHomeOwnedRepositories()) {
             remoteSearch = ""; packageFilter = "all"; remoteReturnPage = 0; page = 2
@@ -1250,13 +1257,7 @@ ApplicationWindow {
                                                 }
                                                 Label { text: "›"; color: root.muted; font.pixelSize: 22 }
                                             }
-                                            onClicked: {
-                                                const opened = personalPreview.modelData.provider === "github" ? remote.openExactRepository(modelData.key) : remote.openPersonalRecipe(modelData.key)
-                                                if (opened) {
-                                                    root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
-                                                    root.checkAfterOpen = personalPreview.modelData.provider === "github" ? 1 : 0
-                                                }
-                                            }
+                                            onClicked: root.openHomeEntry(personalPreview.modelData.provider, modelData.key)
                                         }
                                     }
                                     ToolButton {
@@ -2203,6 +2204,13 @@ ApplicationWindow {
                                 text: root.tr("Built: ", "Gebaut: ") + (modelData.built || "—") + " · " + modelData.series +
                                     (modelData.version ? " · PPA " + modelData.version : "")
                                 font.pixelSize: 11
+                            }
+                            Secondary {
+                                visible: !!modelData.note
+                                text: modelData.note || ""
+                                font.pixelSize: 11
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
                             }
                         }
                     }

@@ -1060,3 +1060,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.107: Android dashboard presents the existing verified owner repository preview, locally expandable across the already loaded page, with exact repository navigation and separate authenticated own listing. Import relation is derived from observed branch SHAs and GitHub comparison response, not inferred from package status; PPA/build evidence remains independent.
+
+
+0.1.108: actual owned recipe inventory takes precedence over guessed import paths, bounded direct review of up to three recipes on one mapped base. Partial HTTP failures after import observation preserve confirmed source SHAs in non-actionable targets; no PPA-current claim without publication proof. Dashboard click uses persistent root scope.

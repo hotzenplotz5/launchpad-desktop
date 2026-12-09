@@ -146,6 +146,18 @@ class PackageRefreshTests(unittest.TestCase):
             page = refresh_page("owner", ("", t.github), Event())
             self.assertEqual(comparison_from_page(t.github, page).state, "unknown")
 
+    def test_same_import_multiple_recipes_are_reviewed_without_guessing_paths(self):
+        target = self.target("build_available")
+        second = replace(target, recipe="recipe2", name="other", state="package_current")
+        hints = (DetailRow(("first",), recipe_link=target.recipe, repository_link=target.repository),
+                 DetailRow(("second",), recipe_link=second.recipe, repository_link=target.repository))
+        with patch("launchpad_desktop.package_refresh.account_recipe_matches", return_value=(hints, True, "inventory")), patch("launchpad_desktop.package_refresh.repository_recipes") as guessed, patch("launchpad_desktop.package_refresh.review_recipe", side_effect=[(target,), (second,)]) as reader:
+            page = refresh_page("owner", ("", target.github), Event())
+        guessed.assert_not_called()
+        self.assertEqual(reader.call_count, 2)
+        self.assertEqual([r.reviewed.recipe for r in page.rows], [target.recipe, second.recipe])
+        self.assertEqual(comparison_from_page(target.github, page).state, "available")
+
     def test_confirmed_mapping_without_configured_target_is_not_unmapped(self):
         page = DetailPage("repo", (), (), 0, False, repository_link="base")
         self.assertEqual(comparison_from_page("owner/source", page).state, "unknown")
@@ -266,6 +278,13 @@ class PackageRefreshTests(unittest.TestCase):
         with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", return_value=(branch, False)), patch("launchpad_desktop.package_refresh.published_source_evidence", return_value=PublishedSourceEvidence()), patch("launchpad_desktop.package_refresh._source_name_from_control", return_value=""), patch("launchpad_desktop.package_refresh._last_built_sha", return_value=(sha, "")):
             unconfirmed = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
         self.assertNotIn("package_current", {t.state for t in unconfirmed})
+        from launchpad_desktop.package_refresh import PackageReadError, package_source_states
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", return_value=(branch, False)), patch("launchpad_desktop.package_refresh._read_package_phase", side_effect=lambda phase, cancel, reader: (_ for _ in ()).throw(PackageReadError(phase, 504)) if phase == "Launchpad-Buildhistorie" else reader()):
+            partial = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
+        self.assertEqual({t.state for t in partial}, {"import_current"})
+        self.assertEqual({t.github_sha for t in partial}, {sha})
+        self.assertEqual({t.imported_sha for t in partial}, {sha})
+        self.assertTrue(all("HTTP 504" in t.evidence for t in partial))
         # An outdated import and active build still expose the observed PPA
         # versions without downloading a manifest or granting write authority
         # to an unverified publication candidate.

@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.138
+
+- Windows-Update-Erkennung: zwei seit der kontextbezogenen Buildfehler-Navigation veraltete Desktop-Testfixtures auf den produktiven DashboardBuildContext-Vertrag aktualisiert. Tests prüfen weiterhin exakte Fehlerlog-/Build-Auswahl sowie Projektkontext und dessen Verwerfung bei Projektwechsel.
+- Windows 0.1.137 (48291583551): 413 Tests, zwei Fehler in diesen Fixtures; Start und Upgrade/Neustart erfolgreich. Ready-Marker fehlte deshalb trotz grünem Workflow. Keine Änderung der Update-Freigabe, Installer-Verifikation oder Berechtigungen.
+- Neue CI/Windows-Live-Abnahme offen.
+
 ## 0.1.137
 
 - Projektpaketprüfungen nutzen die bereits verbundene GitHub-Identität für GitHub-Lesezugriffe. Token nur aus vorhandenem Credential-Store im Worker-Kontext; keine Persistenz, keine neue Anmeldung erforderlich. Ohne Verbindung bleibt öffentliche Prüfung möglich.

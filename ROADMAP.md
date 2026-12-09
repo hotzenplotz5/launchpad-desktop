@@ -1906,3 +1906,7 @@ Lokale Laufzeit des Schritts und Gesamtauftrags einschließlich Worker-Wartezeit
 ### 0.1.137 – GitHub-Lesekonto, HTTP-Diagnose und Importstatus (IMPLEMENTED)
 
 Gerätebefund: direkte Launchpad-Konto-/Rezept-/Import-/Build-API und GitHub-Vergleich erfolgreich; vdr-suite-daily main GitHub 128 Commits voraus, Noble/Resolute bestätigt. Projektworker verwendet vorhandene bestätigte GitHub-Anmeldung für Paket-GitHub-Reads, keine Token-Persistenz, öffentlicher Zugriff weiterhin möglich. HTTP-Limit/Auth-/Timeout-Diagnose sichtbar. Historischer Buildfehler verdeckt bestätigte Importaktualisierung nicht mehr. Kein Nachweis, dass ein Rate-Limit die Geräteprobleme ausgelöst hat. CI und Live-Abnahme offen.
+
+### 0.1.138 – Windows-Update-Freigabe: Regression korrigiert (IMPLEMENTED)
+
+Maintainer meldet fehlendes Windows-Update. Runs 48288192699 (0.1.135), 48288596332 (0.1.136), 48291583551 (0.1.137) jeweils Installer vorhanden, Regression FAIL (zwei veraltete Desktop-Failure-Navigation-Fixtures), Start/Upgrade PASS, Ready-Marker übersprungen. 0.1.137 413 Tests. Fixtures bilden tatsächlichen Projekt-/Rezept-/Archiv-/Serien-/Build-Kontext ab; prüfen exakte Weitergabe und Verwerfung bei Projektwechsel. Keine Änderung der bestehenden Freigabebedingung. CI und Geräteupdate offen.

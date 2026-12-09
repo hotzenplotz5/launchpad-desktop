@@ -91,7 +91,8 @@ def scenario():
             if request.repository_scope == "exact":
                 key = request.repository_refs[0]
                 return DetailPage("Exact", ("Repository",), (DetailRow((key,), github_name=key),), 0, False)
-            rows = (DetailRow(("example/source", "test"), github_name="example/source"),)
+            rows = (DetailRow(("example/source", "test"), github_name="example/source",
+                              github_clone_url="https://github.com/example/source.git"),)
             if not request.repository_scope.startswith("project:"):
                 rows += (DetailRow(("example/second", "test"), github_name="example/second"),)
             return DetailPage("Test repositories", ("Repository", "Description"), rows, 0, False)
@@ -295,6 +296,7 @@ def scenario():
             assert item("inlinePackage_0").isEnabled()
             assert item("packageDetails_0") is not None and item("packageDetails_0").isVisible()
             assert not item("resultActions_0").isVisible()
+            assert not item("automaticSetup_0").isVisible()
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
             assert item("resultCard_0").property("packageDetails")
             card = item("resultCard_0")
@@ -319,6 +321,7 @@ def scenario():
             wait(lambda: not remote.busy and requests[-1].kind == "assistant")
             assert requests[-1].plan.full_name == "example/source"
             assert requests[-1].package_setup
+            assert requests[-1].view == "setup_options"
             assert root.property("remoteSearch") == ""
             remote.clear()
             root.setProperty("page", 0)
@@ -454,6 +457,12 @@ def scenario():
             assert item("packageUpdateStatus_0").property("text") in ("Outdated · update available", "Veraltet · aktualisierbar")
             wait(lambda: item("packageSourceRelation_0") is not None and item("packageSourceRelation_0").isVisible())
             assert item("packageSourceRelation_0").property("text") in ("✓ Import current · main", "✓ Import aktuell · main")
+            assert not item("packageCommitDetails_0").isVisible()
+            assert not item("automaticSetup_0").isVisible()
+            assert item("inlinePackage_0").height() >= 44
+            assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert item("packageCommitDetails_0").isVisible()
+            assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
             dialog = root.findChild(QObject, "packageCommandDialog")
             wait(lambda: dialog is not None and dialog.property("visible"))

@@ -1504,7 +1504,7 @@ class RemoteViews(QObject):
 
     @Slot(int, int, result=bool)
     def openAutomaticSetup(self, index, revision):
-        if self.busy or self.commandBusy or revision != self._revision or not self._is_repository_list():
+        if (self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision or not self._is_repository_list():
             return False
         row = self._command_row(index)
         account = self._request.lp_account
@@ -1514,12 +1514,17 @@ class RemoteViews(QObject):
         name = re.sub(r"[^a-z0-9.+-]", "-", repository.lower()).strip(".+-")
         if not name:
             return False
-        project, recipe = name, name
+        project, recipe, import_name = name, name, name
         preferred = ("", (), "")
+        review = self._package_reviews.get(self._package_key(row))
+        link = review.page.repository_link if review else ""
+        prefix = f"https://api.launchpad.net/devel/~{account}/"
+        if link.startswith(prefix) and "/+git/" in link[len(prefix):]:
+            project, import_name = link[len(prefix):].split("/+git/", 1)
         if self._request.repository_scope.startswith("project:"):
             profile = self.workspace.repository_profile(self._request.repository_scope.removeprefix("project:"))
             if profile:
-                if len(profile.projects) == 1:
+                if len(profile.projects) == 1 and not link:
                     project = profile.projects[0]
                 from launchpad_desktop.project_profiles import load_package_expectations
                 from launchpad_desktop.package_overview import project_assistant_defaults
@@ -1527,7 +1532,7 @@ class RemoteViews(QObject):
                     load_package_expectations(self.workspace.settings, account, profile), row.github_name)
                 recipe = suggested or name
                 preferred = (archive, series, branch)
-        plan = ProjectPlan(owner, repository, project, name, recipe)
+        plan = ProjectPlan(owner, repository, project, import_name, recipe)
         self._history.append(self._request)
         self._submit(Request("assistant", account, "setup_options", lp_account=account,
                              plan=plan, package_setup=True, setup_preferred=preferred))

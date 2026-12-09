@@ -168,3 +168,5 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 Android: repository-card Add to Launchpad entry uses the existing native QML form, a read-only shared PackageSetupPlan review, one concrete confirmation and the shared journal/adapter execution. Package setup jobs page supports progress, manual continuation and cancellation; foreground timer uses the existing worker and shared persisted backoff. Touch drag is not implemented; equivalent button path is available. Tests added, Android runtime and LIVE-LAUNCHPAD NOT_VERIFIED.
 
 0.1.144: mobile CI 48365338919, Head 664d237b02b55733c903f1bf4102ddfe91f68bc8, Host/QML/ARM64/x86_64/Emulator PASS; direkter APK-Workflow 48367988301 PASS. Maintainer-Geräteabnahme, echter Launchpad-Auftrag und Touch-Drag bleiben offen.
+
+0.1.145: mobile home and package card density corrections after explicit device rejection of 0.1.144. No claim of approved mockup parity; device acceptance open. Existing commands retained, automatic setup is primary for eligible unmapped repositories, manual setup remains in details. QML regression updated, CI NOT_VERIFIED.

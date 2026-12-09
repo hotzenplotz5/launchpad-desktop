@@ -378,6 +378,12 @@ ApplicationWindow {
             Qt.callLater(resetScroll)
         }
     }
+    function openAutomaticPackage(index, revision) {
+        if (remote.openAutomaticSetup(index, revision)) {
+            remoteSearch = ""
+            Qt.callLater(resetScroll)
+        }
+    }
     function openPackageDestination(index, revision, setup) {
         // Navigation can synchronously destroy the originating list delegate.
         const opened = setup ? remote.openPackageSetup(index, revision)
@@ -1066,9 +1072,7 @@ ApplicationWindow {
                     visible: root.page === 0
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    spacing: 12
-                    SectionTitle { text: root.tr("My development projects", "Meine Entwicklungsprojekte") }
-                    Secondary { text: root.tr("Manage GitHub and Launchpad centrally", "GitHub und Launchpad zentral verwalten") }
+                    spacing: 8
                     RowLayout {
                         Layout.fillWidth: true
                         SectionTitle { text: root.tr("Projects", "Projekte") }
@@ -1093,8 +1097,8 @@ ApplicationWindow {
                                 id: projectCard
                                 required property var modelData
                                 Layout.fillWidth: true
-                                Layout.minimumHeight: 76
-                                padding: 12
+                                Layout.minimumHeight: 58
+                                padding: 7
                                 Accessible.name: modelData.name
                                 background: Rectangle {
                                     radius: 14
@@ -1134,7 +1138,7 @@ ApplicationWindow {
                                             font.weight: Font.DemiBold
                                             wrapMode: Text.Wrap
                                         }
-                                        Secondary { text: projectCard.modelData.repositoryCount + " GitHub · " + projectCard.modelData.recipeCount + root.tr(" recipes", " Rezepte") + " · " + projectCard.modelData.ppaCount + " PPAs" }
+                                        Secondary { text: projectCard.modelData.repositoryCount + root.tr(" repositories", " Repositories") + (projectCard.modelData.recipeCount ? " · " + projectCard.modelData.recipeCount + root.tr(" linked recipes", " verknüpfte Rezepte") : "") + (projectCard.modelData.ppaCount ? " · " + projectCard.modelData.ppaCount + " PPAs" : "") }
                                     }
                                     Label { text: "›"; font.pixelSize: 24; color: root.muted }
                                 }
@@ -1190,23 +1194,42 @@ ApplicationWindow {
                             }
                         }
                     }
-                    Panel {
-                        padding: 8
-                        contentItem: ColumnLayout {
-                            spacing: 3
-                            SectionTitle { text: root.tr("At a glance", "Auf einen Blick"); font.pixelSize: 16 }
-                            Repeater {
-                                model: [{key: "package_current", label: root.tr("Current", "Aktuell")},
-                                        {key: "available", label: root.tr("Updates available", "Aktualisierbar")},
-                                        {key: "building", label: root.tr("Building", "Builds laufen")},
-                                        {key: "failed", label: root.tr("Build errors", "Buildfehler")}]
-                                delegate: RowLayout {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    Rectangle { width: 9; height: 9; radius: 5; color: root.statusColor(modelData.key) }
-                                    Label { Layout.fillWidth: true; color: root.ink; text: modelData.label; font.pixelSize: 13 }
-                                    Label { color: root.statusColor(modelData.key); font.weight: Font.DemiBold; text: remote.personalSummary.loaded ? String(remote.personalSummary[modelData.key]) : "—" }
+                    GridLayout {
+                        objectName: "homeStatusGrid"
+                        Layout.fillWidth: true
+                        columns: mainScroll.width >= 650 ? 4 : 2
+                        columnSpacing: 6
+                        rowSpacing: 6
+                        Repeater {
+                            model: [{key: "package_current", label: root.tr("Current", "Aktuell")},
+                                    {key: "available", label: root.tr("Updates", "Updates")},
+                                    {key: "building", label: root.tr("Building", "Builds laufen")},
+                                    {key: "failed", label: root.tr("Build errors", "Buildfehler")}]
+                            delegate: Button {
+                                id: statusTile
+                                required property var modelData
+                                objectName: modelData.key === "available" ? "homePackageUpdates" : "homeStatus_" + modelData.key
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.minimumHeight: 58
+                                padding: 7
+                                background: Rectangle {
+                                    radius: 10
+                                    color: statusTile.down ? root.subtleColor : root.surfaceColor
+                                    border.color: root.outline
                                 }
+                                contentItem: ColumnLayout {
+                                    spacing: 0
+                                    Label {
+                                        text: remote.personalSummary.loaded ? String(remote.personalSummary[statusTile.modelData.key]) : "—"
+                                        font.pixelSize: 22
+                                        font.weight: Font.DemiBold
+                                        color: root.statusColor(statusTile.modelData.key)
+                                    }
+                                    Secondary { text: statusTile.modelData.label; font.pixelSize: 12 }
+                                }
+                                enabled: !!workspace.account && !remote.commandBusy
+                                onClicked: root.openPersonalRecipes(false, statusTile.modelData.key)
                             }
                         }
                     }
@@ -1229,7 +1252,7 @@ ApplicationWindow {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        SectionTitle { text: root.tr("My projects and packages", "Meine Projekte und Pakete") }
+                        SectionTitle { text: root.tr("Packages", "Pakete"); font.pixelSize: 18 }
                         ToolButton {
                             objectName: "homeAllOwnPackages"
                             text: root.tr("All ›", "Alle ›")
@@ -1295,19 +1318,19 @@ ApplicationWindow {
                                     Secondary { visible: !!personalPreview.modelData.error; color: root.dangerColor; text: remote.displayError(personalPreview.modelData.error, root.german) }
                                     Secondary {
                                         visible: personalPreview.modelData.provider === "github" && personalPreview.modelData.loaded
-                                        text: personalPreview.modelData.entryCount + (personalPreview.modelData.morePages ? "+" : "") + root.tr(" loaded · own repositories accessible to this login", " geladen · eigene für diese Anmeldung freigegebene Repositories")
+                                        text: personalPreview.modelData.entryCount + (personalPreview.modelData.morePages ? "+" : "") + root.tr(" repositories loaded", " Repositories geladen")
                                     }
                                     Repeater {
                                         model: personalPreview.modelData.provider === "github" && !root.showAllHomeRepositories
-                                            ? personalPreview.modelData.entries.slice(0, 4) : personalPreview.modelData.entries
+                                            ? personalPreview.modelData.entries.slice(0, 3) : personalPreview.modelData.provider === "launchpad" ? personalPreview.modelData.entries.slice(0, 3) : personalPreview.modelData.entries
                                         delegate: Button {
                                             id: entryButton
                                             required property var modelData
                                             objectName: "homeEntry_" + modelData.key
                                             Layout.fillWidth: true
-                                            padding: 7
+                                            padding: 4
                                             enabled: !remote.commandBusy
-                                            background: Rectangle { radius: 8; color: entryButton.down ? root.subtleColor : root.surfaceColor; border.color: root.outline }
+                                            background: Rectangle { radius: 6; color: entryButton.down ? root.subtleColor : "transparent" }
                                             contentItem: RowLayout {
                                                 spacing: 6
                                                 OverviewGlyph {
@@ -1326,11 +1349,11 @@ ApplicationWindow {
                                                         wrapMode: Text.WrapAnywhere
                                                         textFormat: Text.PlainText
                                                     }
-                                                    Secondary { text: entryButton.modelData.ppa || (personalPreview.modelData.provider === "github" ? (entryButton.modelData.private ? root.tr("GitHub · private", "GitHub · privat") : "GitHub") : "Launchpad") }
+                                                    Secondary { visible: !!entryButton.modelData.ppa || !!entryButton.modelData.private; text: entryButton.modelData.ppa || root.tr("Private", "Privat"); font.pixelSize: 11 }
                                                 }
                                                 ColumnLayout {
-                                                    Layout.preferredWidth: 112
-                                                    spacing: 2
+                                                    Layout.preferredWidth: 86
+                                                    spacing: 1
                                                     Rectangle {
                                                         Layout.fillWidth: true
                                                         implicitHeight: stateLabel.implicitHeight + 8
@@ -1349,7 +1372,7 @@ ApplicationWindow {
                                                         }
                                                     }
                                                     Secondary {
-                                                        visible: entryButton.modelData.checked !== ""
+                                                        visible: false
                                                         text: entryButton.modelData.checked.replace("T", " ").slice(0, 16)
                                                         font.pixelSize: 10
                                                     }
@@ -1361,7 +1384,7 @@ ApplicationWindow {
                                     }
                                     ToolButton {
                                         objectName: "homeExpandGithub"
-                                        visible: personalPreview.modelData.provider === "github" && personalPreview.modelData.entries.length > 4
+                                        visible: personalPreview.modelData.provider === "github" && personalPreview.modelData.entries.length > 3
                                         text: root.showAllHomeRepositories ? root.tr("Show fewer", "Weniger anzeigen")
                                             : root.tr("Show all loaded repositories", "Alle geladenen Repositories anzeigen")
                                         onClicked: root.showAllHomeRepositories = !root.showAllHomeRepositories
@@ -1371,7 +1394,7 @@ ApplicationWindow {
                             }
                         }
                     }
-                    SectionTitle { text: root.tr("Team packages", "Teampakete") }
+                    SectionTitle { text: root.tr("Teams", "Teams"); font.pixelSize: 18 }
                     GridLayout {
                         Layout.fillWidth: true
                         columns: mainScroll.width >= 680 ? 2 : 1
@@ -1380,7 +1403,8 @@ ApplicationWindow {
                             delegate: Panel {
                                 id: teamCard
                                 required property var modelData
-                                padding: 8
+                                property bool expanded: false
+                                padding: 6
                                 contentItem: ColumnLayout {
                                     spacing: 3
                                     RowLayout {
@@ -1398,26 +1422,31 @@ ApplicationWindow {
                                             text: root.tr("Packages ›", "Pakete ›")
                                             onClicked: root.openTeamArea(teamCard.modelData.owner, "team_packages", false)
                                         }
+                                        ToolButton {
+                                            text: teamCard.expanded ? "−" : "+"
+                                            Accessible.name: root.tr("Team options", "Teamoptionen")
+                                            onClicked: teamCard.expanded = !teamCard.expanded
+                                        }
                                     }
                                     Secondary {
-                                        visible: !root.teamPreview(teamCard.modelData.owner).loaded && !root.teamPreview(teamCard.modelData.owner).error
+                                        visible: teamCard.expanded && !root.teamPreview(teamCard.modelData.owner).loaded && !root.teamPreview(teamCard.modelData.owner).error
                                         text: root.teamPreview(teamCard.modelData.owner).busy
                                             ? root.tr("Loading recipes…", "Rezepte werden geladen…")
                                             : root.tr("Recipes not loaded", "Rezepte noch nicht geladen")
                                     }
                                     Secondary {
-                                        visible: !!root.teamPreview(teamCard.modelData.owner).error
+                                        visible: teamCard.expanded && !!root.teamPreview(teamCard.modelData.owner).error
                                         color: root.dangerColor
                                         text: remote.displayError(root.teamPreview(teamCard.modelData.owner).error, root.german)
                                     }
                                     ActionButton {
-                                        visible: !root.teamPreview(teamCard.modelData.owner).loaded || !!root.teamPreview(teamCard.modelData.owner).error
+                                        visible: teamCard.expanded && (!root.teamPreview(teamCard.modelData.owner).loaded || !!root.teamPreview(teamCard.modelData.owner).error)
                                         enabled: !remote.teamResources.some(p => p.busy)
                                         text: root.tr("Load preview", "Paketauszug laden")
                                         onClicked: remote.loadTeamPreview(teamCard.modelData.owner)
                                     }
                                     Repeater {
-                                        model: root.teamPreview(teamCard.modelData.owner).entries
+                                        model: teamCard.expanded ? root.teamPreview(teamCard.modelData.owner).entries : []
                                         delegate: Button {
                                             id: teamEntry
                                             required property var modelData
@@ -1457,7 +1486,7 @@ ApplicationWindow {
                                         }
                                     }
                                     Secondary {
-                                        visible: root.teamPreview(teamCard.modelData.owner).loaded && root.teamPreview(teamCard.modelData.owner).more
+                                        visible: teamCard.expanded && root.teamPreview(teamCard.modelData.owner).loaded && root.teamPreview(teamCard.modelData.owner).more
                                         text: root.tr("Preview · open all packages for more", "Auszug · weitere Pakete öffnen")
                                     }
                                     RowLayout {
@@ -1476,23 +1505,9 @@ ApplicationWindow {
                             }
                         }
                     }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        ActionButton {
-                            objectName: "homePackageUpdates"
-                            text: root.tr("Available updates", "Aktualisierbare Pakete")
-                            onClicked: root.openPersonalRecipes(false, "available")
-                        }
-                        ActionButton {
-                            primaryAction: true
-                            text: root.tr("Check mine", "Meine prüfen")
-                            enabled: !!workspace.account && !remote.commandBusy
-                            onClicked: root.openPersonalRecipes(true)
-                        }
-                    }
                     ToolButton {
                         objectName: "homeToolsToggle"
-                        text: root.showHomeTools ? root.tr("Fewer tools ▴", "Weniger Funktionen ▴") : root.tr("More tools ▾", "Weitere Funktionen ▾")
+                        text: root.showHomeTools ? root.tr("Fewer tools", "Weniger Funktionen") : root.tr("More tools", "Weitere Funktionen")
                         onClicked: root.showHomeTools = !root.showHomeTools
                     }
                     ColumnLayout {
@@ -2224,6 +2239,7 @@ ApplicationWindow {
                 onRowIdentityChanged: packageDetails = false
                 ListView.onReused: packageDetails = false
                 property bool packageListRow: rowData.packageState !== ""
+                readonly property var sources: rowData.packageSourceStates || []
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16
                 padding: packageListRow ? 6 : 14
@@ -2260,13 +2276,14 @@ ApplicationWindow {
                         font.weight: Font.DemiBold
                     }
                     Repeater {
-                        model: resultCard.packageListRow ? (resultCard.rowData.packageSourceStates || []) : []
+                        model: resultCard.packageListRow ? resultCard.sources : []
                         delegate: ColumnLayout {
                             required property var modelData
                             Layout.fillWidth: true
                             spacing: 2
                             Secondary {
                                 objectName: "packageTargetState_" + resultCard.rowData.index
+                                font.pixelSize: 12
                                 text: modelData.archive + " · " + modelData.series + " · " + (modelData.state === "package_current" ? "✓ " : modelData.state === "failed" ? "✗ " : modelData.state === "available" ? "↑ " : "") + root.statusText(modelData.state)
                                 color: root.statusColor(modelData.state)
                                 font.weight: Font.DemiBold
@@ -2274,6 +2291,7 @@ ApplicationWindow {
                             }
                             Secondary {
                                 objectName: "packageSourceRelation_" + resultCard.rowData.index
+                                visible: resultCard.packageDetails || resultCard.sources.length === 1
                                 color: modelData.relation === "equal" ? root.successColor : modelData.relation === "ahead" ? root.warningColor : root.muted
                                 text: (modelData.relation === "equal" ? root.tr("✓ Import current", "✓ Import aktuell")
                                     : modelData.relation === "ahead" ? root.tr("GitHub newer than import", "GitHub neuer als Import")
@@ -2281,16 +2299,19 @@ ApplicationWindow {
                                     : root.tr("Import status unknown", "Importstand unbekannt")) + " · " + modelData.branch
                             }
                             Secondary {
+                                objectName: "packageCommitDetails_" + resultCard.rowData.index
+                                visible: resultCard.packageDetails
                                 text: "GitHub " + (modelData.github || "—") + " / LP " + (modelData.imported || "—")
                                 font.pixelSize: 11
                             }
                             Secondary {
+                                visible: resultCard.packageDetails
                                 text: root.tr("Built: ", "Gebaut: ") + (modelData.built || "—") + " · " + modelData.series +
                                     (modelData.version ? " · PPA " + modelData.version : "")
                                 font.pixelSize: 11
                             }
                             Secondary {
-                                visible: !!modelData.note
+                                visible: resultCard.packageDetails && !!modelData.note
                                 text: modelData.note || ""
                                 font.pixelSize: 11
                                 textFormat: Text.PlainText
@@ -2304,9 +2325,8 @@ ApplicationWindow {
                         ActionButton {
                             objectName: "inlinePackage_" + resultCard.rowData.index
                             Layout.fillWidth: true
-                            Layout.minimumHeight: 34
-                            Layout.preferredHeight: 36
-                            padding: 4
+                            Layout.minimumHeight: Math.max(44, implicitHeight)
+                            padding: 6
                             primaryAction: false
                             updateAvailable: resultCard.rowData.packageState === "available" && !resultCard.rowData.packageCached
                             text: {
@@ -2350,7 +2370,8 @@ ApplicationWindow {
                                 } else if (row.packageHasTargets && (row.packageState === "choose" || row.packageState === "available" || row.packageState === "unknown" || row.packageState === "package_current" || row.packageState === "failed" || row.packageState === "building")) {
                                     root.openPackageDestination(row.index, row.revision, false)
                                 } else if (row.packageCanSetup) {
-                                    root.openPackageDestination(row.index, row.revision, true)
+                                    if (row.packageCanAutoSetup) root.openAutomaticPackage(row.index, row.revision)
+                                    else root.openPackageDestination(row.index, row.revision, true)
                                 } else {
                                     remote.comparePackage(row.index, row.revision, "")
                                 }
@@ -2359,25 +2380,27 @@ ApplicationWindow {
                         ActionButton {
                             visible: !resultCard.rowData.packageCached && resultCard.rowData.packageHasTargets &&
                                      resultCard.rowData.packageState !== "checking" && resultCard.rowData.packageState !== "queued"
-                            Layout.preferredWidth: 100
-                            Layout.minimumHeight: 34
+                            Layout.preferredWidth: 44
+                            Layout.maximumWidth: 50
+                            Layout.minimumHeight: 44
                             padding: 4
-                            text: root.tr("Recheck", "Erneut prüfen")
+                            text: "↻"
+                            Accessible.name: root.tr("Recheck", "Erneut prüfen")
                             enabled: !remote.busy && !remote.commandBusy && resultCard.rowData.packageCanCompare
                             onClicked: remote.comparePackage(resultCard.rowData.index, resultCard.rowData.revision, "")
                         }
                         ToolButton {
                             objectName: "packageDetails_" + resultCard.rowData.index
-                            Layout.preferredWidth: 70
-                            text: resultCard.packageDetails ? root.tr("Less", "Weniger") : root.tr("Details ›", "Details ›")
+                            Layout.preferredWidth: 58
+                            text: resultCard.packageDetails ? root.tr("Less", "Weniger") : root.tr("Details", "Details")
                             onClicked: resultCard.packageDetails = !resultCard.packageDetails
                         }
                     }
                     ActionButton {
                         objectName: "automaticSetup_" + resultCard.rowData.index
                         Layout.fillWidth: true
-                        visible: !!resultCard.rowData.packageCanAutoSetup
-                        text: root.tr("Add to Launchpad", "Zu Launchpad hinzufügen")
+                        visible: resultCard.packageDetails && !!resultCard.rowData.packageCanAutoSetup && !resultCard.rowData.packageCanSetup
+                        text: root.tr("Set up additional target", "Weiteres Ziel einrichten")
                         enabled: !remote.busy && !remote.commandBusy
                         onClicked: {
                             const index = resultCard.rowData.index
@@ -2389,8 +2412,7 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        visible: resultCard.packageListRow && ["unknown", "unmapped", "choose"].includes(resultCard.rowData.packageState) &&
-                                 !!resultCard.rowData.packageEvidence && !resultCard.packageDetails
+                        visible: false
                         text: resultCard.rowData.packageEvidence
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
@@ -2414,11 +2436,11 @@ ApplicationWindow {
                         text: root.tr("Select a recipe or target to complete the comparison.", "Rezept oder Ziel auswählen, um den Vergleich abzuschließen.")
                     }
                     Secondary {
-                        visible: resultCard.rowData.packageTargets !== "" || resultCard.rowData.packageDailyPpa !== ""
+                        visible: resultCard.packageDetails && resultCard.sources.length === 0 && (resultCard.rowData.packageTargets !== "" || resultCard.rowData.packageDailyPpa !== "")
                         text: "PPA: " + (resultCard.rowData.packageTargets || resultCard.rowData.packageDailyPpa)
                     }
                     Secondary {
-                        visible: resultCard.rowData.packageCheckedAt !== ""
+                        visible: resultCard.packageDetails && resultCard.rowData.packageCheckedAt !== ""
                         text: root.tr("Checked (UTC): ", "Geprüft (UTC): ") + resultCard.rowData.packageCheckedAt.replace("T", " ").replace("+00:00", "") + (resultCard.rowData.packageCached && resultCard.rowData.packageNeedsCheck ? root.tr(" · refresh needed", " · erneut prüfen") : "")
                     }
                     ActionButton {
@@ -2445,7 +2467,7 @@ ApplicationWindow {
                         text: resultCard.rowData.packageEvidence
                     }
                     Secondary {
-                        visible: !resultCard.rowData.packageCached && (resultCard.rowData.packageState === "package_current" || resultCard.rowData.packageState === "import_current")
+                        visible: resultCard.packageDetails && !resultCard.rowData.packageCached && (resultCard.rowData.packageState === "package_current" || resultCard.rowData.packageState === "import_current")
                         text: resultCard.rowData.packageState === "package_current"
                               ? root.tr("Source commit and binary builds confirmed", "Quellcommit und Binär-Builds im PPA bestätigt")
                               : root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")
@@ -2466,6 +2488,13 @@ ApplicationWindow {
                             textFormat: Text.PlainText
                             wrapMode: Text.WrapAnywhere
                         }
+                    }
+                    ActionButton {
+                        objectName: "manualSetup_" + resultCard.rowData.index
+                        visible: resultCard.packageDetails && resultCard.rowData.packageCanSetup && resultCard.rowData.packageCanAutoSetup
+                        text: root.tr("Manual setup", "Manuelle Einrichtung")
+                        enabled: !remote.commandBusy && (!remote.busy || resultCard.rowData.packageReadyDuringBatch)
+                        onClicked: root.openPackageDestination(resultCard.rowData.index, resultCard.rowData.revision, true)
                     }
                     Repeater {
                         model: resultCard.rowData.steps

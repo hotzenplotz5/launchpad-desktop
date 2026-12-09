@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.145
+
+- Android: Dashboard kompakter, bedienbare Statuskacheln, kürzere Vorschauen und aufklappbare Teamoptionen. Doppelte Prüfschaltfläche entfernt.
+- Paketkarten: technische Diagnose und vollständige Version/Commits erst in Details; Update-Schaltfläche ohne feste zu kleine Höhe. Automatischer Paketassistent als primäre Einrichtung, manuelle Alternative in Details.
+- Gerätefeedback 0.1.144: UI-Abnahme FAIL; Originalmockup-Parität und neue Geräteabnahme offen. 0.1.144 Windows/Linux/Android CI PASS. Neue CI für 0.1.145 noch offen.
+
 ## 0.1.144
 
 - LPD.8.DND: Projekt-Dashboard mit GitHub-Quellen, Drag & Drop auf Launchpad/konkrete PPA und gleichwertigem Button. Kompakte Konfiguration und ein bestätigter automatischer Paketierungsplan.

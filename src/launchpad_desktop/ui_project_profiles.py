@@ -43,7 +43,7 @@ class ProjectProfilesPanel(QWidget):
         layout.addLayout(head)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setMaximumHeight(108)
+        scroll.setMaximumHeight(144)
         self.tiles = QWidget()
         self.tile_layout = QHBoxLayout(self.tiles)
         self.tile_layout.setContentsMargins(0, 0, 0, 0)
@@ -80,7 +80,8 @@ class ProjectProfilesPanel(QWidget):
                 item.widget().deleteLater()
         for value in self.profiles:
             button = QToolButton()
-            button.setText(value.name)
+            button.setText(value.name + "\n" + str(len(value.repositories)) + " GitHub · " + str(len(value.recipes)) + " " + tr("Rezepte") + " · " + str(len(value.ppas)) + " PPAs")
+            button.setStyleSheet("QToolButton { padding: 8px 14px; border: 1px solid palette(midlight); border-radius: 8px; background: palette(base); } QToolButton:checked { border: 2px solid #1264cf; }")
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             icon = QIcon(value.icon) if value.icon else QIcon()
             if icon.isNull():

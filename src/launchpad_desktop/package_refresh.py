@@ -533,10 +533,12 @@ def package_source_states(review):
             relation = ("equal" if target.github_sha == target.imported_sha else
                         "ahead" if target.import_comparison == "ahead" else "different")
         result.append(dict(relation=relation, branch=target.branch,
+                           state="available" if target.state in ACTIONABLE else target.state,
+                           archive=target.archive.rstrip("/").rsplit("/", 1)[-1], recipe=target.name,
                            github=target.github_sha[:12], imported=target.imported_sha[:12],
                            built=target.built_sha[:12], series=target.series.rstrip("/").rsplit("/", 1)[-1],
                            version=target.publication_version_label,
-                           note=target.evidence if target.state in ("unknown", "import_current", "diverged") else ""))
+                           note=target.evidence if target.state != "package_current" else ""))
     return result
 
 
@@ -545,7 +547,7 @@ def package_target_summary(review):
     if review is None:
         return ""
     return " | ".join(dict.fromkeys(
-        " · ".join(part for part in (t.archive.rstrip("/").rsplit("/", 1)[-1], t.series.rstrip("/").rsplit("/", 1)[-1], t.publication_version_label) if part)
+        " · ".join(part for part in (t.archive.rstrip("/").rsplit("/", 1)[-1], t.series.rstrip("/").rsplit("/", 1)[-1], t.publication_version_label, LABELS.get(t.state, t.state)) if part)
         for row in review.page.rows if isinstance(row, RefreshRow) and row.reviewed
         for t in (row.reviewed,)))
 

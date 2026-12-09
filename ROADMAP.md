@@ -1805,3 +1805,8 @@ Ausgewählte Projektarchive filtern eigene explizite Rezepte anhand vollständig
 ### 0.1.114 – Unabhängige Live-Diagnose und Android-Regression
 
 0.1.111 und 0.1.112 Linux-Regressionsschritte success; mobile Host-Regression jeweils FAIL in test_failed_comparison_preserves_readonly_last_observation (SimpleNamespace ohne _is_repository_list). Testfixture an tatsächlichen Kontextvertrag angepasst, zusätzliche Ziel-Weitergabe geprüft. Live-LP aus Chat-Umgebung nicht erreichbar (Web-Abrufe nicht zugänglich, Container-DNS-Auflösung fehlgeschlagen). Separater, begrenzter öffentlicher Read-only-Paketdiagnose-Workflow, nur bei Änderung seiner eigenen Dateien oder manueller Ausführung; kein Release-/CI-Pflichtgate. Keine Zugangsdaten, privaten Repos oder produktiven Schreiboperationen. Ergebnis aus dem konkreten Run noch offen.
+
+### Live-Paketnachweis 2026-12-09 / 0.1.114–115
+
+- [Diagnose 48251838537](https://github.com/hotzenplotz5/launchpad-desktop/actions/runs/48251838537) erfolgreich: 6 eigene Rezepte, 14 Ziele; GitHub- und Import-SHA stimmen bei allen Zielen überein. 6 Paketziele vollständig aktuell, 5 neuer Paketbau erforderlich, 1 Binär-Buildfehler, 2 Quellmanifest-Timeouts. Image-Nex und MP3 aktuell, Suite Daily und Experimental aktualisierbar, HbbTV Noble aktualisierbar und Resolute fehlgeschlagen, Web Daily auf beiden Serien nicht vollständig nachweisbar. Keine produktive Änderung. Die Diagnose ist kein Beweis der gerätegebundenen UI-Abnahme.
+- 0.1.115 macht gemischte Zielzustände einzeln sichtbar und aktualisiert die Mockup-Annäherung. Vollständiger visueller Vergleich auf installierten Geräten und persistente Zielserien-Auswahl noch offen.

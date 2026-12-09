@@ -309,7 +309,8 @@ ApplicationWindow {
     }
     function navigateMain(key) {
         if (key === "packages") {
-            if (workspace.ownerContext.team && workspace.ownerContext.launchpad)
+            if (workspace.selectedProject.id) openProjectPackages(workspace.selectedProject.id)
+            else if (workspace.ownerContext.team && workspace.ownerContext.launchpad)
                 openTeamArea(workspace.ownerContext.launchpad, "team_packages", false)
             else openPersonalRecipes(false)
         } else {
@@ -318,14 +319,14 @@ ApplicationWindow {
         }
     }
     function mainNavigationActive(key) {
-        if (key === "packages") return page === 2 && remote.isPackageList
+        if (key === "packages") return page === 1 || (page === 2 && remote.isPackageList)
         if (key === "home") return page === 0 || (page === 2 && remoteReturnPage === 0 && !remote.isPackageList)
         if (key === "builds") return page === 4 || (page === 2 && remoteReturnPage === 4 && !remote.isPackageList)
         return page === 3
     }
     function mainNavigation() {
         return [{key: "home", glyph: "home", label: tr("Home", "Start")},
-                {key: "packages", glyph: "package", label: tr("Packages", "Pakete")},
+                {key: "packages", glyph: "package", label: tr("Projects", "Projekte")},
                 {key: "builds", glyph: "build", label: tr("Builds", "Builds")},
                 {key: "accounts", glyph: "account", label: tr("Accounts", "Konten")}]
     }
@@ -351,7 +352,7 @@ ApplicationWindow {
     }
     function statusColor(state) {
         return state === "package_current" ? successColor : state === "failed" ? dangerColor :
-               ["available", "building"].includes(state) ? warningColor : muted
+               state === "available" ? accent : state === "building" ? warningColor : muted
     }
     function openFilteredPackages(category) {
         if (workspace.ownerContext.team ? remote.openTeamPackages() : remote.openContextRepositories()) {
@@ -1129,7 +1130,7 @@ ApplicationWindow {
                                             font.weight: Font.DemiBold
                                             wrapMode: Text.Wrap
                                         }
-                                        Secondary { text: projectCard.modelData.resourceCount + " " + root.tr("resources", "Ressourcen") }
+                                        Secondary { text: projectCard.modelData.repositoryCount + " GitHub · " + projectCard.modelData.recipeCount + root.tr(" recipes", " Rezepte") + " · " + projectCard.modelData.ppaCount + " PPAs" }
                                     }
                                     Label { text: "›"; font.pixelSize: 24; color: root.muted }
                                 }
@@ -1155,9 +1156,9 @@ ApplicationWindow {
                                 spacing: 3
                                 OverviewGlyph { kind: "git"; Layout.alignment: Qt.AlignHCenter }
                                 Label { Layout.fillWidth: true; color: root.ink; horizontalAlignment: Text.AlignHCenter; font.weight: Font.DemiBold; text: "GitHub"; wrapMode: Text.Wrap }
-                                Secondary { horizontalAlignment: Text.AlignHCenter; text: root.personalGithubOwner || root.tr("Repositories", "Repositories"); wrapMode: Text.WrapAnywhere }
+                                Secondary { horizontalAlignment: Text.AlignHCenter; text: { const group = remote.personalResources.find(g => g.provider === "github"); return group && group.loaded ? String(group.entryCount) + (group.morePages ? "+" : "") + root.tr(" repositories", " Repositories") : (root.personalGithubOwner || root.tr("Repositories", "Repositories")) }; wrapMode: Text.WrapAnywhere }
                             }
-                            onClicked: root.openPersonalPackages(false)
+                            onClicked: root.openOwnedGithubRepositories()
                         }
                         ActionButton {
                             objectName: "homeBuildTasks"
@@ -2250,7 +2251,14 @@ ApplicationWindow {
                         delegate: ColumnLayout {
                             required property var modelData
                             Layout.fillWidth: true
-                            spacing: 1
+                            spacing: 2
+                            Secondary {
+                                objectName: "packageTargetState_" + resultCard.rowData.index
+                                text: modelData.archive + " · " + modelData.series + " · " + (modelData.state === "package_current" ? "✓ " : modelData.state === "failed" ? "✗ " : modelData.state === "available" ? "↑ " : "") + root.statusText(modelData.state)
+                                color: root.statusColor(modelData.state)
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.Wrap
+                            }
                             Secondary {
                                 objectName: "packageSourceRelation_" + resultCard.rowData.index
                                 color: modelData.relation === "equal" ? root.successColor : modelData.relation === "ahead" ? root.warningColor : root.muted

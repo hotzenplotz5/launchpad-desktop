@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.115
+
+- Paketziele zeigen ihren individuellen PPA-/Ubuntu-Status, auch bei gemischten Buildfehlern und verfügbaren Updates. Projektwechsel auf dem Desktop direkt, mobile GitHub-Kachel öffnet eigene öffentliche und private Repositories.
+- Desktop-Navigationsleiste und Projektkacheln sowie mobile Projektnavigation an die ausgewählten Mockups angenähert. Native visuelle Abnahme bleibt offen.
+- Öffentliche Live-Diagnose: 6 Rezepte, 14 Ziele, 6 aktuell, 5 aktualisierbar, 1 Buildfehler, 2 nicht vollständig nachweisbar. Kein Build ausgelöst.
+
 ## 0.1.114
 
 - Android-Regression: Testfixture für bestehende Beobachtungs-/Fehlerbehandlung an den neuen Zuordnungs-Kontext angepasst; gezielte Prüfung des PPA-Zielvertrags ergänzt.

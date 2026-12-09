@@ -7,7 +7,7 @@ from pathlib import Path
 from threading import Event
 
 from PySide6.QtCore import QObject, QRunnable, QSettings, QStandardPaths, QThreadPool, QTimer, Qt, Signal, Slot
-from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor
+from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor, QPalette
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
@@ -161,11 +161,27 @@ class MainWindow(QMainWindow):
         decorate_navigation(self.navigation)
         self.navigation.setCurrentRow(1)
         navigation_rail = QWidget()
+        navigation_rail.setObjectName("primaryRail")
+        navigation_rail.setStyleSheet("""
+            QWidget#primaryRail { background: #102a43; border-radius: 9px; }
+            QWidget#primaryRail QListWidget { background: #102a43; color: #f3f7fc; border: 0; outline: 0; }
+            QWidget#primaryRail QListWidget::item { padding: 5px 8px; border-radius: 6px; }
+            QWidget#primaryRail QListWidget::item:selected { background: #0766cc; color: white; }
+            QWidget#primaryRail QListWidget::item:hover:!selected { background: #23445f; }
+            QPushButton#packageHomeNavigation { background: #102a43; color: white; text-align: left; padding: 12px; border: 0; border-radius: 7px; }
+            QPushButton#packageHomeNavigation:checked { background: #0766cc; }
+        """)
+        nav_palette = self.navigation.palette()
+        nav_palette.setColor(QPalette.ColorRole.Text, QColor("#f3f7fc"))
+        nav_palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+        self.navigation.setPalette(nav_palette)
+        decorate_navigation(self.navigation)
         rail = QVBoxLayout(navigation_rail)
         rail.setContentsMargins(0, 0, 0, 0)
-        self.home_button = QPushButton(tr("Start"))
+        self.home_button = QPushButton(tr("Übersicht"))
+        self.home_button.setCheckable(True)
         self.home_button.setObjectName("packageHomeNavigation")
-        self.home_button.setIcon(navigation_icon("M3 11L12 3L21 11 M5 10V21H10V15H14V21H19V10", self.palette()))
+        self.home_button.setIcon(navigation_icon("M3 11L12 3L21 11 M5 10V21H10V15H14V21H19V10", nav_palette))
         self.home_button.clicked.connect(self.open_home)
         rail.addWidget(self.home_button)
         rail.addWidget(self.navigation, 1)
@@ -322,6 +338,14 @@ class MainWindow(QMainWindow):
         self.project_context.setToolTip(tr("Aktiven Projektkontext wechseln; Ressourcen bleiben unverändert."))
         self.project_context.hide()
         page_header.addWidget(self.project_context)
+        self.project_github_button = QPushButton("GitHub")
+        self.project_github_button.clicked.connect(lambda: self.open_project_github(self.project_profiles.selected))
+        self.project_github_button.hide()
+        page_header.addWidget(self.project_github_button)
+        self.project_recipe_button = QPushButton("Launchpad")
+        self.project_recipe_button.clicked.connect(lambda: self.open_project_recipes(self.project_profiles.selected))
+        self.project_recipe_button.hide()
+        page_header.addWidget(self.project_recipe_button)
         self.owner_context = QPushButton(tr("Meine Projekte"))
         self.owner_context.setObjectName("ownerContext")
         self.owner_context.clicked.connect(self.configure_owner_context)
@@ -754,6 +778,7 @@ class MainWindow(QMainWindow):
             return
         self.home_check_pending = False
         self.view_mode = "home"
+        self.home_button.setChecked(True)
         blocked = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(-1)
         self.navigation.blockSignals(blocked)
@@ -1187,6 +1212,7 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
+        self.home_button.setChecked(False)
         if self.project_profiles.parentWidget() is self.home_panel:
             self.profile_layout.insertWidget(self.profile_layout.indexOf(self.dashboard_panel), self.project_profiles)
         self.home_pending = False
@@ -2647,7 +2673,10 @@ class MainWindow(QMainWindow):
             button.setToolTip(review.page.summary)
             if review.state == "available":
                 button.setText(tr("Aktualisieren"))
-                button.setStyleSheet("QPushButton { background-color: #218648; color: white; }"
+                from .package_refresh import package_source_states
+                if any(target["state"] == "failed" for target in package_source_states(review)):
+                    button.setText(tr("Aktualisieren") + " · ⚠ " + tr("Buildfehler"))
+                button.setStyleSheet("QPushButton { background-color: #1264cf; color: white; }"
                                      "QPushButton:disabled { background-color: #777; }")
             elif review.state == "package_current":
                 button.setText("✓ " + tr("Aktuell"))
@@ -3019,6 +3048,8 @@ class MainWindow(QMainWindow):
         self.project_context.setCurrentIndex(max(0, self.project_context.findData(selected.id if selected else "")))
         self.project_context.setVisible(bool(self.project_profiles.profiles))
         self.project_context.blockSignals(previous)
+        self.project_github_button.setVisible(bool(selected and selected.repositories))
+        self.project_recipe_button.setVisible(bool(selected and selected.recipes))
         menu = self.project_resource_menu.menu()
         menu.clear()
         if selected:

@@ -255,15 +255,15 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert root.property("page") == 2 and root.property("remoteReturnPage") == 0
             assert requests[-1].view == "repositories"
-            assert requests[-1].repository_scope == "public" and requests[-1].value == "example"
+            assert requests[-1].repository_scope == "own" and requests[-1].value == "example"
             selector = item("repositoryScopeSelector")
             assert selector is not None and not selector.isVisible()
-            assert item("remoteScopeSummary").property("text") in ("Public repositories", "Öffentliche Repositories")
+            assert item("remoteScopeSummary").property("text") in ("My repositories", "Meine Repositories")
             assert item("quickPackageFilter_all").property("text").endswith("(2)")
             assert QMetaObject.invokeMethod(item("repositoryToolsToggle"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: selector.isVisible())
             assert selector.property("count") == 4
-            assert selector.property("currentValue") == "public"
+            assert selector.property("currentValue") == "own"
             item("mobileScroll").setProperty("contentY", 0.0)
             wait(lambda: item("packageUpdateStatus_0") is not None and item("packageUpdateStatus_0").isVisible())
             assert item("packageUpdateStatus_0").property("text") in ("Unchecked", "Noch nicht geprüft")
@@ -410,7 +410,7 @@ def scenario():
             root.setProperty("page", 0)
             assert QMetaObject.invokeMethod(item("personalOwnerContext"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
-            assert requests[-1].repository_scope == "public" and requests[-1].value == "example"
+            assert requests[-1].repository_scope == "own" and requests[-1].value == "example"
             before_sort = len(requests)
             root.setProperty("packageSort", 1)
             wait(lambda: item("mobileScroll").property("visibleRows").toVariant()[0]["heading"] == "example/second")

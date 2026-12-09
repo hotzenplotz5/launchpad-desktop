@@ -38,10 +38,10 @@ class PackageRefreshTests(unittest.TestCase):
         item = RefreshRow(("plugin",), reviewed=target)
         review = SimpleNamespace(page=DetailPage("test", (), (item, item), 0, False))
         row = DetailRow(("other/plugin",), github_name="other/plugin")
-        self.assertEqual(package_target_summary(review), "stable · noble · 1.2")
+        self.assertEqual(package_target_summary(review), "stable · noble · 1.2 · Letzter Recipe-Build fehlgeschlagen")
         candidate = replace(item, reviewed=replace(target, published_sha=""))
         self.assertEqual(package_target_summary(SimpleNamespace(page=replace(review.page, rows=(candidate,)))),
-                         "stable · noble · 1.2 (Zuordnung offen)")
+                         "stable · noble · 1.2 (Zuordnung offen) · Letzter Recipe-Build fehlgeschlagen")
         self.assertEqual(package_history_targets(row, review), ((recipe, "plugin"),))
         self.assertEqual(package_history_targets(row, None), ())
         self.assertEqual(package_history_targets(DetailRow(("team plugin",), recipe_link=recipe), None),
@@ -502,6 +502,8 @@ class PackageRefreshTests(unittest.TestCase):
             row = RefreshRow(("recipe",), reviewed=t)
             return package_source_states(comparison_from_page(t.github, DetailPage("Status", (), (row,), 0, False)))
         self.assertEqual(states(target)[0]["relation"], "equal")
+        self.assertEqual(states(target)[0]["state"], "available")
+        self.assertEqual(states(replace(target, state="failed"))[0]["state"], "failed")
         self.assertEqual(states(replace(target, imported_sha="b", import_comparison="ahead"))[0]["relation"], "ahead")
         self.assertEqual(states(replace(target, imported_sha="b"))[0]["relation"], "different")
         self.assertEqual(states(replace(target, imported_sha=""))[0]["relation"], "unknown")

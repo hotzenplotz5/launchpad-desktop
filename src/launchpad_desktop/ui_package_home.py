@@ -44,7 +44,7 @@ class PackageHome(QWidget):
         self.metrics = QHBoxLayout()
         self.values = {}
         for key, title, color in (("total", "Geladene Rezepte", ""), ("package_current", "Aktuell", "#18834b"),
-                                  ("available", "Aktualisierbar", "#b66a14"), ("failed", "Buildfehler", "#c63741"),
+                                  ("available", "Aktualisierbar", "#1264cf"), ("building", "Build läuft", "#b66a14"), ("failed", "Buildfehler", "#c63741"),
                                   ("unknown", "Ungeprüft / veraltet", "")):
             card = QFrame()
             card.setObjectName("overviewCard")

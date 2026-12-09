@@ -274,6 +274,10 @@ class PackageRefreshTests(unittest.TestCase):
             results = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
         self.assertEqual({t.series:t.state for t in results}, {noble:"package_current", resolute:"build_available"})
         self.assertEqual({t.series:t.last_build_link for t in results}, {noble:recent.self_link, resolute:old.self_link})
+        by_series = {t.series: t for t in results}
+        self.assertEqual(by_series[noble].failed_builds, ())
+        self.assertEqual([(b.kind, b.link) for b in by_series[resolute].failed_builds],
+                         [("recipe", failed_other.self_link)])
         self.assertEqual({t.series:t.published_version for t in results}, {noble:"2", resolute:"1"})
         self.assertTrue(all(t.recipe_check == "base_target_confirmed" for t in results))
         with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", return_value=(branch, False)), patch("launchpad_desktop.package_refresh.published_source_evidence", return_value=PublishedSourceEvidence()), patch("launchpad_desktop.package_refresh._source_name_from_control", return_value=""), patch("launchpad_desktop.package_refresh._last_built_sha", return_value=(sha, "")):

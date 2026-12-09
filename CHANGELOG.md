@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.125
+
+- Dashboard: Klick auf Buildfehler öffnet den tatsächlich beobachteten fehlgeschlagenen Rezept- oder Binär-Build-Log; bei mehreren Fehlern gezielte Auswahl, ohne Log die Build-Details. Ohne bestätigte Fehlerreferenz bleibt die Rezept-Historie erreichbar. Der letzte erfolgreiche Build wird nicht als Fehler-Log verwendet.
+- Keine zusätzlichen Abrufe während der Projektprüfung; vorhandener Log-Viewer und Worker werden wiederverwendet.
+
 ## 0.1.124
 
 - Rezeptdiagnose benennt unbestätigten Basis-, GitHub- oder Launchpad-Import-Ref bzw. PPA-/Ubuntu-Ziel separat. Konkrete Identitätsabweichungen erhalten eigene Meldungen.

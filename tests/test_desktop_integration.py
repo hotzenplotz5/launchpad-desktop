@@ -94,3 +94,40 @@ class DesktopTests(TestCase):
         window.package_row_key = lambda row: MainWindow.package_row_key(window, row)
         MainWindow.open_package_build_history(window)
         window.request_detail.assert_called_once_with("recipe_builds", row.recipe_link, 0)
+
+    def test_dashboard_failed_build_opens_exact_log_or_details(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.__main__ import MainWindow
+        from launchpad_desktop.build_management import FailedBuild
+        failure = FailedBuild("recipe", "failed-link", "failed-log", "Failed to build")
+        window = SimpleNamespace(write_in_progress=lambda: False, active_account="lp",
+                                 enqueue_detail=Mock(), request_detail=Mock(), open_home_recipe=Mock())
+        target = SimpleNamespace(recipe="recipe", last_build_link="successful-link",
+                                 failed_builds=(failure,))
+        MainWindow.open_project_package_target(window, "owner/repo", target, "failed")
+        window.enqueue_detail.assert_called_once_with("log", "failed-log")
+        window.enqueue_detail.reset_mock()
+        target.failed_builds = (FailedBuild("binary", "failed-binary", "", "Dependency wait", "amd64"),)
+        MainWindow.open_project_package_target(window, "owner/repo", target, "failed")
+        window.enqueue_detail.assert_called_once_with("build_details", ("failed-binary", "binary"))
+        window.enqueue_detail.reset_mock()
+        target.failed_builds = ()
+        MainWindow.open_project_package_target(window, "owner/repo", target, "failed")
+        window.request_detail.assert_called_once_with("recipe_builds", "recipe", 0)
+        window.enqueue_detail.assert_not_called()
+        window.open_home_recipe.assert_not_called()
+
+    def test_dashboard_multiple_failed_builds_select_exact_attempt(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.__main__ import MainWindow
+        from launchpad_desktop.build_management import FailedBuild
+        window = SimpleNamespace(write_in_progress=lambda: False, active_account="lp", enqueue_detail=Mock())
+        target = SimpleNamespace(target="recipe / noble", failed_builds=(
+            FailedBuild("binary", "one", "log-one", "Failed to build", "amd64"),
+            FailedBuild("binary", "two", "log-two", "Failed to build", "arm64")))
+        with patch("launchpad_desktop.__main__.QInputDialog.getItem",
+                   return_value=("2. Binär-Build · arm64 · Failed to build", True)):
+            MainWindow.open_project_package_target(window, "owner/repo", target, "failed")
+        window.enqueue_detail.assert_called_once_with("log", "log-two")

@@ -99,8 +99,13 @@ class PublicationChainTests(TestCase):
         self.record.getBuilds.assert_not_called()
         with patch("launchpad_desktop.publication_chain._read_manifest", return_value=head):
             self.assertEqual(published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel).state, "built")
-            self.record.getBuilds.return_value = [self.build, NS(buildstate="Failed to build")]
-            self.assertEqual(published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel).state, "failed")
+            failed = NS(buildstate="Failed to build", self_link=BASE + "failed",
+                        build_log_url="https://launchpadlibrarian.net/123/buildlog.txt.gz", arch_tag="arm64")
+            self.record.getBuilds.return_value = [self.build, failed]
+            evidence = published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel)
+            self.assertEqual(evidence.state, "failed")
+            self.assertEqual([(b.kind, b.link, b.log_url, b.architecture) for b in evidence.failed_builds],
+                             [("binary", failed.self_link, failed.build_log_url, "arm64")])
             self.record.getBuilds.return_value = []
             self.assertEqual(published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel).state, "unknown")
         with patch("launchpad_desktop.publication_chain._read_manifest", return_value=""):

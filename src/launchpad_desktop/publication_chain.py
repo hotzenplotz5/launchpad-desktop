@@ -10,6 +10,7 @@ import io
 import re
 import tarfile
 
+from .build_management import FailedBuild, FAILED_BUILD_STATES, failed_build_reference
 from .launchpad import (BUILD_HEADERS, Cancelled, DetailRow, RecipeChanged,
                         _api_link, _page, _tail, _text, binary_build_row, public_session)
 
@@ -68,6 +69,7 @@ class PublishedSourceEvidence:
     version: str = ""
     state: str = "unknown"
     note: str = ""
+    failed_builds: tuple[FailedBuild, ...] = ()
 
 
 def _source_check(cancelled):
@@ -213,11 +215,13 @@ def published_source_evidence(archive, series, source_name, aliases, head, cance
             state = "built"
         elif states.intersection({"Needs building", "Currently building", "Uploading build", "Gathering build output"}):
             state = "building"
-        elif states.intersection({"Failed to build", "Failed to upload", "Chroot problem", "Dependency wait", "Cancelled build"}):
+        elif states.intersection(FAILED_BUILD_STATES):
             state = "failed"
         else:
             state = "unknown"
-        return PublishedSourceEvidence(sha, version, state, "Quellpaket-Manifest und zugehörige Binär-Builds: " + ", ".join(sorted(states)))
+        failures = tuple(ref for b in builds
+                         if (ref := failed_build_reference(b, "binary")) is not None) if state == "failed" else ()
+        return PublishedSourceEvidence(sha, version, state, "Quellpaket-Manifest und zugehörige Binär-Builds: " + ", ".join(sorted(states)), failures)
     except Cancelled:
         raise
     except Exception as exc:

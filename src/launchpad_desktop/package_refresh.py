@@ -15,6 +15,7 @@ from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
 from .repository_links import repository_recipes, account_recipe_matches, HEADERS
 from .publication_chain import PublishedSourceEvidence, published_source_evidence
+from .build_management import FailedBuild, failed_build_reference
 
 ACTIONABLE = ("import_available", "build_available")
 LABELS = {
@@ -59,6 +60,7 @@ class RefreshTarget:
     import_comparison: str = ""
     build_history: str = ""
     recipe_check: str = ""
+    failed_builds: tuple[FailedBuild, ...] = ()
 
     @property
     def publication_version_label(self):
@@ -470,6 +472,9 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
         if log_note:
             evidence += " " + log_note
         recipe_check, recipe_note = recipe_diagnostic(target_verified=True)
+        # Keep the actual failed attempt, not last_build_link (successful provenance).
+        recipe_failure = failed_build_reference(last, "recipe") if failed else None
+        failures = ((recipe_failure,) if recipe_failure else ()) + published.failed_builds
         if recipe_note:
             evidence += " " + recipe_note
         result.append(RefreshTarget(github, repository, recipe_link, recipe.name,
@@ -481,7 +486,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                                                    "never" if history_complete and last is None and not published.version else
                                                    "no_success" if history_complete and success is None else
                                                    "successful" if success is not None else "incomplete"),
-                                    recipe_check=recipe_check))
+                                    recipe_check=recipe_check, failed_builds=failures))
     _check(cancelled)
     return tuple(result)
 

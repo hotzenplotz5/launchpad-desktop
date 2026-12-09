@@ -1844,3 +1844,14 @@ Screenshot zeigt 2/9 Quellen, dritte Quelle Image-Nex noch nicht geprüft. Codeb
 ### 0.1.124 – Konkrete Rezeptdiagnose bei unvollständiger Paketprüfung
 
 Basis-Ref, GitHub-Ref, Import-Ref und Zielprüfung werden unabhängig vom Buildstatus unterschieden. Bekannte Rezept-/Ubuntu-Ziele bleiben bei einem fehlgeschlagenen Ref-Abruf erhalten; Transportfehler benennen die betroffene API-Phase. Identitätsabweichungen konkret melden. Keine zusätzlichen Abfragen, kein neues Dashboard, kein neuer Schreibpfad. Regressionen ergänzt; CI und Geräteabnahme noch offen. Weitere Rezeptquellen und vollständige syntaktische Rezeptvalidierung bleiben offen.
+
+### 0.1.125 – Dashboard als geführtes Kontroll- und Korrekturzentrum
+
+Maintainer-Ziel: Alle ausgewählten Projektquellen und deren Paketierungsziele korrekt zuordnen und aktuell halten; konkrete Ursachen und gezielte Korrekturen direkt vom Projekt-Dashboard erreichen. Buildfehler per Klick einsehbar. Das bestätigte projektorientierte Bedienkonzept bleibt erhalten.
+
+- [x] Implementiert: beobachtete Fehlerreferenzen je Ziel getrennt vom letzten erfolgreichen Build; direkter Einstieg in vorhandenen Log-Viewer, Auswahl bei mehreren fehlgeschlagenen Builds, Build-Details bei fehlendem Log, Rezept-Historie bei nicht bestätigtem Fehlerlink. Keine zusätzlichen Abfragen bei der Projektprüfung.
+- [ ] Praktische Abnahme: Klick auf konkreten fehlgeschlagenen Build der richtigen Serie, Log sichtbar; mehrere Architekturen und fehlende Logs prüfen.
+- [ ] Geführter Korrekturpfad aus fehlender/falscher Zuordnung, Rezept-/Importfehler, Ziel-/Branch-Abweichung, Buildfehler oder veraltetem Paket; bestehende Assistenten/Editoren/Retry-/Update-Aktionen gezielt vorbefüllen, danach betroffene Zeile erneut prüfen.
+- [ ] Zusätzliche Rezeptquellen und vollständige syntaktische Rezeptvalidierung; Android-Parität und Geräteabnahme.
+
+0.1.125 CI und Live-Abnahme offen. Keine automatische produktive Mutation.

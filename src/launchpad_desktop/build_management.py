@@ -30,6 +30,31 @@ def dashboard(account, ppa, offset, cancelled):
 
 
 @dataclass(frozen=True)
+class FailedBuild:
+    """Observed failed build identity, independent of the last successful build."""
+    kind: str
+    link: str
+    log_url: str
+    state: str
+    architecture: str = ""
+
+
+FAILED_BUILD_STATES = frozenset(("Failed to build", "Failed to upload", "Chroot problem", "Dependency wait", "Cancelled build"))
+
+
+def failed_build_reference(build, kind):
+    if build is None or build.buildstate not in FAILED_BUILD_STATES:
+        return None
+    link = _text(getattr(build, "self_link", ""))
+    if not link:
+        return None
+    return FailedBuild(kind, link, _text(getattr(build, "build_log_url", "") or
+                                      getattr(build, "upload_log_url", "")),
+                       _text(build.buildstate),
+                       _text(getattr(build, "arch_tag", "")) if kind == "binary" else "")
+
+
+@dataclass(frozen=True)
 class BuildDetails:
     link: str
     kind: str

@@ -890,6 +890,26 @@ class MainWindow(QMainWindow):
                 self.open_home_recipe(self.active_account, recipe_link)
             else:
                 self.open_home_repository(github)
+        elif state == "failed":
+            failures = target.failed_builds
+            if not failures:
+                # The exact failed attempt was not retained/confirmed. Never open
+                # last_build_link: that is the last successful recipe build.
+                self.request_detail("recipe_builds", target.recipe, 0)
+                return
+            selected = failures[0]
+            if len(failures) > 1:
+                labels = [f"{i + 1}. {'Binär-Build' if b.kind == 'binary' else 'Rezept-Build'}"
+                          + (f" · {b.architecture}" if b.architecture else "") + f" · {b.state}"
+                          for i, b in enumerate(failures)]
+                label, ok = QInputDialog.getItem(self, tr("Buildfehler"), target.target, labels, 0, False)
+                if not ok:
+                    return
+                selected = failures[labels.index(label)]
+            if selected.log_url:
+                self.enqueue_detail("log", selected.log_url)
+            else:
+                self.enqueue_detail("build_details", (selected.link, selected.kind))
         elif state == "available" and self.authenticated:
             if QMessageBox.question(self, tr("Paket aktualisieren"), target.target + "\nGitHub-Branch: " + target.branch,
                                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,

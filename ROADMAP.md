@@ -1878,3 +1878,7 @@ Eindeutige explizite Soll-Vorgaben als Assistentenvorschlag; PPA und Serien nur 
 ### 0.1.130 – Begrenzter Rezeptkomponentencheck (IMPLEMENTED)
 
 Gezielt beim Laden des vorhandenen Rezepteditors Format-/Versionskopf und zusätzliche Launchpad-Git-Refs für merge/nest/nest-part prüfen. Keine Ausführung, keine externen Requests, keine neue Prüfung in jedem Dashboard-Scan. Komplexe Revisionen und Netzwerkfehler bleiben offen; vollständige Versionsauswertung und tatsächliche Build-Provenienz nicht behauptet. CI/Live-Abnahme offen.
+
+### 0.1.131 – Paketkette und persistenter Build-Auftragsbeleg (IMPLEMENTED)
+
+Pro Ziel getrennte Nachweise für GitHub, Import, beobachteten Recipe-Build, Basiscommit, Quellpublikation und Binär-Build. Lokaler Buildbeleg im bestehenden SQLite-Cache pro exakter Identität; kein Erfolgsnachweis und keine erneute automatische Mutation. Paketketten-Dialog bietet gezielte Prüfung und bestehende Detailansichten einschließlich exakt beobachteter Binärpublikationen im eigenen PPA. Automatische gezielte Beobachtung, vollständiger Binärpublikationsnachweis und Android-Parität offen. CI/Live-Abnahme offen. 0.1.130 Windows 48281535956/Linux 48281536204 erfolgreich; Android 48281535663 ARM64 fehlgeschlagen, x86-64/Host erfolgreich.

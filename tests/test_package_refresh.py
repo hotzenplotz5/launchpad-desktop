@@ -566,3 +566,42 @@ class RecipeComponentNotesTests(unittest.TestCase):
         self.assertIn("nicht automatisch auflösbar", notes[2])
         self.assertIn("Ausführung wird nicht geprüft", notes[3])
         lp.git_repositories.getByPath.assert_not_called()
+
+
+class PackageChainTrackingTests(unittest.TestCase):
+    target = PackageRefreshTests.target
+    def test_build_receipt_is_persistent_and_exact_target_scoped(self):
+        target = self.target("build_available")
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cache.sqlite3"
+            with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(target,)), \
+                 patch("launchpad_desktop.package_refresh.request_recipe_build", return_value=("build-link", "Needs building")):
+                advance_refresh("owner", target, Event(), cache=Cache(path))
+            reopened = Cache(path)
+            self.assertEqual(reopened.load_refresh_build("owner", target)["link"], "build-link")
+            for changed in (replace(target, github_sha="b"), replace(target, series="other"),
+                            replace(target, text="changed"), replace(target, archive="other")):
+                self.assertIsNone(reopened.load_refresh_build("owner", changed))
+            self.assertIsNone(reopened.load_refresh_build("other", target))
+            with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(target,)):
+                readback = refresh_page("owner", (target.repository, target.github), Event(), target.recipe, cache=reopened)
+            self.assertEqual(readback.rows[0].reviewed.build_receipt[:3], ("accepted", "build-link", "Needs building"))
+            self.assertEqual(readback.rows[0].reviewed.state, "build_available")
+
+    def test_uncertain_build_receipt_never_claims_publication(self):
+        from launchpad_desktop.package_refresh import package_chain_summary
+        target = self.target("build_available")
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory) / "cache.sqlite3")
+            with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(target,)), \
+                 patch("launchpad_desktop.package_refresh.request_recipe_build", side_effect=WriteUnconfirmed()):
+                with self.assertRaises(WriteUnconfirmed):
+                    advance_refresh("owner", target, Event(), cache=cache)
+            self.assertEqual(cache.load_refresh_build("owner", target)["outcome"], "unconfirmed")
+        chain = dict(package_chain_summary(replace(target, build_receipt=("unconfirmed", "", "", "now"))))
+        self.assertIn("unbestätigt", chain["Lokaler Build-Auftragsbeleg"])
+        self.assertEqual(chain["Quellpublikation"], "Nicht bestätigt")
+        self.assertEqual(chain["Binär-Builds zum aktuellen Quellcommit"], "Nicht bestätigt")
+        chain = dict(package_chain_summary(replace(target, recipe_check="stale", published_version="1",
+                                                   published_sha=target.github_sha, binary_build_state="built")))
+        self.assertTrue(chain["Quellpublikation"].startswith("Veraltet"))

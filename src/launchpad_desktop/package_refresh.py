@@ -61,6 +61,12 @@ class RefreshTarget:
     build_history: str = ""
     recipe_check: str = ""
     failed_builds: tuple[FailedBuild, ...] = ()
+    observed_recipe_build: str = ""
+    observed_recipe_state: str = ""
+    binary_build_state: str = ""
+    source_publication_link: str = ""
+    source_publication_name: str = ""
+    build_receipt: tuple[str, str, str, str] = ()
 
     @property
     def publication_version_label(self):
@@ -520,8 +526,9 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
             continue
         if series_object.self_link != series_link:
             raise RecipeChanged("Konfigurierte Ubuntu-Zielserie stimmt nicht mit der gelesenen Serie überein.")
-        active = any(b.archive_link == archive and b.distro_series_link == series_link
-                     and b.pocket == "Release" for b in pending)
+        active_build = next((b for b in pending if b.archive_link == archive
+                             and b.distro_series_link == series_link and b.pocket == "Release"), None)
+        active = active_build is not None
         last = next((b for b in latest if b.archive_link == archive
                      and b.distro_series_link == series_link and b.pocket == "Release"), None)
         failed = bool(last and last.buildstate in ("Failed to build", "Failed to upload", "Chroot problem", "Dependency wait"))
@@ -580,6 +587,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
         failures = ((recipe_failure,) if recipe_failure else ()) + published.failed_builds
         if recipe_note:
             evidence += " " + recipe_note
+        attempt = active_build if active_build is not None else last
         result.append(RefreshTarget(github, repository, recipe_link, recipe.name,
                                     recipe.recipe_text, entry.self_link, branch, head, imported,
                                     archive, series_link, state, head_date,
@@ -589,7 +597,12 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                                                    "never" if history_complete and last is None and not published.version else
                                                    "no_success" if history_complete and success is None else
                                                    "successful" if success is not None else "incomplete"),
-                                    recipe_check=recipe_check, failed_builds=failures))
+                                    recipe_check=recipe_check, failed_builds=failures,
+                                    observed_recipe_build=str(getattr(attempt, "self_link", "") or ""),
+                                    observed_recipe_state=str(getattr(attempt, "buildstate", "") or ""),
+                                    binary_build_state=published.state if published.sha == head and head else "",
+                                    source_publication_link=published.source_link,
+                                    source_publication_name=published.source_name))
     _check(cancelled)
     return tuple(result)
 
@@ -712,6 +725,60 @@ def package_history_targets(row, review):
             if isinstance(item, RefreshRow) and item.reviewed and item.reviewed.recipe:
                 targets[item.reviewed.recipe] = item.reviewed.name
     return tuple(targets.items())
+
+
+def package_chain_summary(target):
+    """Independent observed stages; no timestamp or local receipt proves publication."""
+    t = target
+    stale = t.recipe_check == "stale"
+    head = t.github_sha
+    rows = [
+        ("GitHub-Commit", head or "Nicht bestätigt"),
+        ("Git-Import", ("Commit stimmt überein" if head and t.imported_sha == head else
+                         "Import angefordert / unbestätigt" if t.state == "import_waiting" else
+                         "Importstand abweichend" if t.imported_sha and head else "Nicht bestätigt")
+                         + (" · " + t.imported_sha if t.imported_sha else "")),
+        ("Recipe-Build (zuletzt beobachtet)", t.observed_recipe_state or "Nicht bestätigt"),
+        ("Gebauter Basiscommit", t.built_sha or "Nicht bestätigt"),
+        ("Quellpublikation", (t.published_version + " · " +
+                              ("Basiscommit bestätigt" if head and t.published_sha == head else
+                               "Zuordnung zum aktuellen Commit offen")) if t.published_version else "Nicht bestätigt"),
+        ("Binär-Builds zum aktuellen Quellcommit", {
+            "built": "Erfolgreich gebaut", "building": "Laufen / warten", "failed": "Fehlgeschlagen"
+        }.get(t.binary_build_state, "Nicht bestätigt")),
+        ("Binärpublikation", "Einzelne Publikationszustände separat prüfen"),
+    ]
+    if t.build_receipt:
+        outcome, link, state, checked = t.build_receipt
+        label = {"accepted": "Auftrag angenommen", "unconfirmed": "Auftrag unbestätigt",
+                 "rejected": "Auftrag nicht ausgeführt"}.get(outcome, "Unbekannt")
+        rows.insert(2, ("Lokaler Build-Auftragsbeleg", label + " · " + checked +
+                        (" · " + state if state else "") + (" · " + link if link else "")))
+    if stale:
+        rows = [(label, "Veraltet · " + value) for label, value in rows]
+    return tuple(rows)
+
+
+def _read_build_receipt(cache, account, target):
+    reader = getattr(cache, "load_refresh_build", None)
+    if reader is None or not target.github_sha:
+        return (), ""
+    try:
+        value = reader(account, target)
+        return (tuple(value[k] for k in ("outcome", "link", "state", "checked_at")) if value else ()), ""
+    except (OSError, sqlite3.Error, ValueError, TypeError, KeyError) as exc:
+        return (), "Lokaler Buildbeleg nicht lesbar: " + type(exc).__name__
+
+
+def _save_build_receipt(cache, account, target, outcome, link="", state=""):
+    writer = getattr(cache, "save_refresh_build", None)
+    if writer is None:
+        return ""
+    try:
+        writer(account, target, outcome, link, state)
+        return ""
+    except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+        return "Lokaler Buildbeleg nicht gespeichert: " + type(exc).__name__
 
 
 def _read_receipt(cache, account, target):
@@ -889,6 +956,11 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
             t = replace(t, state="import_waiting")
             notes.append(t.target + ": lokaler Importbeleg " + receipt["outcome"] + " · " + receipt["checked_at"] +
                          ". Erneut vergleichen; bei Bedarf Import separat in der Importverwaltung anfordern.")
+        build_receipt, warning = _read_build_receipt(cache, account, t)
+        if warning and warning not in notes:
+            notes.append(warning)
+        if build_receipt:
+            t = replace(t, build_receipt=build_receipt)
         if t.evidence:
             notes.append(t.target + ": " + t.evidence + "\nGitHub: " + (t.github_sha[:12] or "—") + " · Launchpad: " + (t.imported_sha[:12] or "—") + " · Build: " + (t.built_sha[:12] or "—") + (" · " + t.last_build_link if t.last_build_link else ""))
         observed.append(t)
@@ -1043,11 +1115,22 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None):
     _check(cancelled)
     request = (fresh.recipe, fresh.archive.rstrip("/").rsplit("/", 1)[-1],
                fresh.series.rstrip("/").rsplit("/", 1)[-1])
-    if owner != account:
-        link, state = request_recipe_build(account, request, cancelled,
-                                           target_owner=owner, expected_archive=fresh.archive)
-    else:
-        link, state = request_recipe_build(account, request, cancelled)
+    def remember_build(outcome, link="", state=""):
+        warning = _save_build_receipt(cache, owner, fresh, outcome, link, state)
+        if warning:
+            warnings.append(warning)
+
+    remember_build("unconfirmed")
+    try:
+        if owner != account:
+            link, state = request_recipe_build(account, request, cancelled,
+                                               target_owner=owner, expected_archive=fresh.archive)
+        else:
+            link, state = request_recipe_build(account, request, cancelled)
+    except (Cancelled, RecipeChanged):
+        remember_build("rejected")
+        raise
+    remember_build("accepted", link, state)
     return message("Build angefordert: " + link + " · " + state + " · Veröffentlichung noch nicht bestätigt.")
 
 

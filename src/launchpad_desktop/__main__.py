@@ -945,6 +945,55 @@ class MainWindow(QMainWindow):
         elif action == "recheck":
             self.refresh_project_repository(github)
 
+    def show_project_package_chain(self, github, target):
+        from .package_refresh import package_chain_summary
+        from .package_overview import archive_policy_name
+        from .launchpad import SourcePublication
+        if self.view_mode != "home" or self.write_in_progress():
+            return
+        identity = self.home_panel.project_identity
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Paketierungskette"))
+        dialog.resize(780, 520)
+        layout = QVBoxLayout(dialog)
+        title = QLabel(github + " · " + target.name + "\n" + target.archive + " · " + target.series)
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        title.setWordWrap(True)
+        layout.addWidget(title)
+        fields = QPlainTextEdit("\n\n".join(label + ": " + value for label, value in package_chain_summary(target)))
+        fields.setReadOnly(True)
+        layout.addWidget(fields, 1)
+        if target.evidence:
+            evidence = QLabel(target.evidence)
+            evidence.setTextFormat(Qt.TextFormat.PlainText)
+            evidence.setWordWrap(True)
+            layout.addWidget(evidence)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        for label, code in (("Erneut prüfen", 2), ("Rezept bearbeiten", 3), ("Build-Historie", 4)):
+            button = buttons.addButton(tr(label), QDialogButtonBox.ButtonRole.ActionRole)
+            button.clicked.connect(lambda _, value=code: dialog.done(value))
+        archive = archive_policy_name(target.archive)
+        publication = buttons.addButton(tr("Binärpublikationen"), QDialogButtonBox.ButtonRole.ActionRole)
+        publication.setEnabled(bool(target.source_publication_link and target.source_publication_name
+                                    and target.published_version and archive
+                                    and archive.split("/", 1)[0].casefold() == self.active_account.casefold()))
+        publication.clicked.connect(lambda: dialog.done(5))
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        answer = dialog.exec()
+        if self.view_mode != "home" or self.home_panel.project_identity != identity:
+            return
+        if answer == 2:
+            self.refresh_project_sources((github,), known=True)
+        elif answer == 3:
+            self.enqueue_detail("recipe_details", target.recipe)
+        elif answer == 4:
+            self.request_detail("recipe_builds", target.recipe, 0)
+        elif answer == 5 and publication.isEnabled():
+            source = SourcePublication(target.source_publication_name, target.published_version,
+                target.series.rstrip("/").rsplit("/", 1)[-1], "Release", "Published", target.source_publication_link)
+            self.request_detail("source_chain_binaries", (archive.split("/", 1)[1], source, 0), 0)
+
     def open_project_package_target(self, github, target, state, recipe_link=""):
         if self.write_in_progress() or not self.active_account:
             return
@@ -953,6 +1002,8 @@ class MainWindow(QMainWindow):
                 self.open_home_recipe(self.active_account, recipe_link)
             else:
                 self.open_home_repository(github)
+        elif state == "details":
+            self.show_project_package_chain(github, target)
         elif state == "failed":
             failures = target.failed_builds
             if not failures:

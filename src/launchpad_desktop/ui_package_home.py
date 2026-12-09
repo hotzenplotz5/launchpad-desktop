@@ -471,7 +471,7 @@ class PackageHome(QWidget):
                     button.clicked.connect(lambda _, r=repo, t=target, s=action_state, link=recipe_link:
                                            self.window.open_project_package_target(r, t, s, link))
                 self.project_table.setCellWidget(index, 4, button)
-                details = QPushButton(tr("Details"))
+                details = QPushButton(tr("Paketkette" if target else "Details"))
                 details.clicked.connect(lambda _, r=repo, t=target, link=recipe_link:
                                         self.window.open_project_package_target(r, t, "details", link))
                 details.setToolTip(note)

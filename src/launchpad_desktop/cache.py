@@ -43,6 +43,12 @@ class Cache:
                 "PRIMARY KEY(account, api_version, import_key))"
             )
             conn.execute(
+                "CREATE TABLE IF NOT EXISTS refresh_build_v1 ("
+                "account TEXT NOT NULL, api_version TEXT NOT NULL, "
+                "target_key TEXT NOT NULL, payload TEXT NOT NULL, "
+                "PRIMARY KEY(account, api_version, target_key))"
+            )
+            conn.execute(
                 "CREATE TABLE IF NOT EXISTS public_package_status_v1 ("
                 "account TEXT NOT NULL, api_version TEXT NOT NULL, "
                 "github TEXT NOT NULL, state TEXT NOT NULL, checked_at TEXT NOT NULL, "
@@ -140,6 +146,35 @@ class Cache:
             return None
         if not isinstance(value.get("checked_at"), str):
             raise ValueError("Invalid cached import receipt timestamp")
+        return value
+
+    @staticmethod
+    def _refresh_build_key(target):
+        # Hash exact recipe text and target identity; do not persist recipe text.
+        return sha256(json.dumps(target.identity).encode("utf-8")).hexdigest()
+
+    def save_refresh_build(self, account, target, outcome, link="", state=""):
+        if outcome not in ("unconfirmed", "accepted", "rejected"):
+            raise ValueError("Invalid build receipt outcome")
+        payload = json.dumps({"outcome": outcome, "link": link, "state": state,
+                              "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO refresh_build_v1 VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(account, api_version, target_key) DO UPDATE SET payload=excluded.payload",
+                (account.casefold(), API_VERSION, self._refresh_build_key(target), payload))
+
+    def load_refresh_build(self, account, target):
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT payload FROM refresh_build_v1 WHERE account = ? AND api_version = ? AND target_key = ?",
+                (account.casefold(), API_VERSION, self._refresh_build_key(target))).fetchone()
+        if row is None:
+            return None
+        value = json.loads(row[0])
+        if (not isinstance(value, dict) or value.get("outcome") not in ("unconfirmed", "accepted", "rejected")
+                or not all(isinstance(value.get(k), str) for k in ("link", "state", "checked_at"))):
+            raise ValueError("Invalid cached build receipt")
         return value
 
     def save_package_status(self, account, github, state, checked_at, pushed_at):

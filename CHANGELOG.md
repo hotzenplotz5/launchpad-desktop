@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.131
+
+- Paketkette direkt je Dashboard-Ziel: GitHub-Commit, Import-Ref, zuletzt beobachteter Recipe-Build, Basiscommit, Quellpublikation und Binär-Build-Nachweis getrennt. Gezielte Nachprüfung, Rezepteditor, Build-Historie und exakte Binärpublikationsliste des eigenen PPA erreichbar.
+- Bestehender SQLite-Cache speichert einen Build-Auftragsbeleg pro Konto und exakter Rezept-/Commit-/PPA-/Serienidentität (Rezepttext nur gehasht). Unbestätigter Auftrag und angenommener Auftrag bleiben von bestätigten Remote-Zuständen getrennt; keine automatische Wiederholung oder neue Schreibsperre.
+- Binär-Build-Erfolg bleibt von tatsächlicher Binärpublikation getrennt. Keine neuen Netzwerkabfragen im normalen Dashboard. Regressionen ergänzt; CI/Live-Abnahme offen.
+
 ## 0.1.130
 
 - Rezepteditor zeigt beim gezielten Laden einen begrenzten lesenden Komponentencheck: Format-/Versionskopf, merge, nest, nest-part, bekannte Launchpad-Repository-/Branch-/Tag-Refs. Wiederholte Refs werden nicht erneut gelesen.

@@ -187,14 +187,26 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "team_repositories":
             data = personal_repositories(target, offset, cancelled)
         elif mode == "github_repositories":
-            data = github_repositories(target, offset, cancelled, **({"exact_name": source_name.removeprefix("exact:")} if source_name.startswith("exact:") else {}))
+            if source_name.startswith("project:"):
+                import json
+                from .git_discovery import project_repositories
+                project_name, refs = json.loads(source_name.removeprefix("project:"))
+                data = project_repositories(target, refs, offset, cancelled, authenticated=False, name=project_name)
+            else:
+                data = github_repositories(target, offset, cancelled, **({"exact_name": source_name.removeprefix("exact:")} if source_name.startswith("exact:") else {}))
             from .package_refresh import with_cached_package_statuses
             data = with_cached_package_statuses(cache, account, data)
         elif mode == "github_branches":
             data = github_branches(target, offset, cancelled)
         elif mode == "github_private_repositories":
-            data = github_repositories(target, offset, cancelled, authenticated=True, include_shared=source_name == "shared",
-                                       **({"exact_name": source_name.removeprefix("exact:")} if source_name.startswith("exact:") else {}))
+            if source_name.startswith("project:"):
+                import json
+                from .git_discovery import project_repositories
+                project_name, refs = json.loads(source_name.removeprefix("project:"))
+                data = project_repositories(target, refs, offset, cancelled, authenticated=True, name=project_name)
+            else:
+                data = github_repositories(target, offset, cancelled, authenticated=True, include_shared=source_name == "shared",
+                                           **({"exact_name": source_name.removeprefix("exact:")} if source_name.startswith("exact:") else {}))
             from .package_refresh import with_cached_package_statuses
             data = with_cached_package_statuses(cache, account, data)
         elif mode == "github_private_branches":

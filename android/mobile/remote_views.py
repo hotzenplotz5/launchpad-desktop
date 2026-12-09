@@ -347,6 +347,11 @@ def read_page(request, cancelled, cache=None):
     if kind == "github_owner" and view == "organizations":
         return github_organizations(value, offset, cancelled)
     if kind == "github_owner" and view == "repositories":
+        if request.repository_scope.startswith("project:") and request.repository_refs and not any(ref.endswith("/*") for ref in request.repository_refs):
+            from launchpad_desktop.git_discovery import project_repositories
+            page = project_repositories(value, request.repository_refs, offset, cancelled,
+                                        authenticated=bool(request.github_account), name=request.repository_profile_name)
+            return with_cached_package_statuses(cache, request.lp_account, page)
         if request.repository_scope == "exact":
             page = github_repositories(value, 0, cancelled, authenticated=bool(request.github_account),
                                        exact_name=request.repository_refs[0])
@@ -1316,7 +1321,7 @@ class RemoteViews(QObject):
         for index, row in enumerate(self._page.rows):
             if self._package_key(row) and self._package_needs_check(row):
                 indices.append(index)
-                if len(indices) == 3:
+                if len(indices) == (PAGE_SIZE if request.repository_scope.startswith("project:") else 3):
                     break
         if not indices:
             return False

@@ -3,17 +3,19 @@ from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QToolButton,
                                QScrollArea, QComboBox, QDialog, QFormLayout, QLineEdit,
-                               QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle)
+                               QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle, QListWidget, QListWidgetItem)
 from .i18n import tr
 from .project_profiles import load_profiles, save_profiles, profile, selected_profile, save_selection, move_profile, resource_entries
 
 class ProjectProfilesPanel(QWidget):
     selection_changed = Signal(object)
+    project_opened = Signal(object)
 
     def __init__(self, settings, open_resource, parent=None):
         super().__init__(parent)
         self.settings, self.open_resource = settings, open_resource
         self.account, self.profiles, self.selected = "", (), None
+        self.repository_choices = lambda: ()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         head = QHBoxLayout()
@@ -84,7 +86,7 @@ class ProjectProfilesPanel(QWidget):
             button.setMinimumWidth(100)
             button.setCheckable(True)
             button.setChecked(self.selected == value)
-            button.clicked.connect(lambda checked=False, p=value: self.select(p))
+            button.clicked.connect(lambda checked=False, p=value: self.open_project(p))
             self.tile_layout.addWidget(button)
         self.tile_layout.addStretch(1)
         self.add.setEnabled(bool(self.account))
@@ -107,6 +109,10 @@ class ProjectProfilesPanel(QWidget):
         save_selection(self.settings, self.account, self.selected)
         self.render()
         self.selection_changed.emit(self.selected)
+
+    def open_project(self, value):
+        self.select(value)
+        self.project_opened.emit(value)
 
     def move(self, delta):
         if self.selected is not None:
@@ -152,6 +158,26 @@ class ProjectProfilesPanel(QWidget):
                              ("Launchpad-Projekte (eine Zeile je Ressource)", projects),
                              ("PPAs (Eigentümer/Name)", ppas), ("Logo-Datei", icon)):
             form.addRow(tr(label), field)
+        picker = QListWidget()
+        picker.setMaximumHeight(160)
+        search = QLineEdit()
+        search.setPlaceholderText(tr("GitHub-Repositories suchen"))
+        selected = {v.casefold() for v in repositories.toPlainText().splitlines()}
+        for repo in self.repository_choices():
+            item = QListWidgetItem(repo)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if repo.casefold() in selected else Qt.CheckState.Unchecked)
+            picker.addItem(item)
+        def toggle(item):
+            values = repositories.toPlainText().splitlines()
+            values = [v for v in values if v.casefold() != item.text().casefold()]
+            if item.checkState() == Qt.CheckState.Checked:
+                values.append(item.text())
+            repositories.setPlainText("\n".join(values))
+        picker.itemChanged.connect(toggle)
+        search.textChanged.connect(lambda text: [picker.item(i).setHidden(text.casefold() not in picker.item(i).text().casefold()) for i in range(picker.count())])
+        form.insertRow(1, tr("Geladene GitHub-Repositories"), search)
+        form.insertRow(2, picker)
         browse = QPushButton(tr("Logo auswählen"))
         def choose():
             path, _ = QFileDialog.getOpenFileName(dialog, tr("Logo auswählen"), "", "Images (*.png *.svg *.jpg *.ico)")
@@ -174,6 +200,7 @@ class ProjectProfilesPanel(QWidget):
             values = [value if p.id == value.id else p for p in self.profiles] if existing else [*self.profiles, value]
             self.store(values, value)
             dialog.accept()
+            self.project_opened.emit(value)
         buttons.accepted.connect(save)
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)

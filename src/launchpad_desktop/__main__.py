@@ -701,7 +701,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.description)
         self.project_profiles = ProjectProfilesPanel(settings, self.open_profile_resource, self)
         self.project_profiles.selection_changed.connect(self.sync_project_context)
+        self.project_profiles.project_opened.connect(self.open_project_packages)
+        self.project_profiles.repository_choices = lambda: self.home_panel.groups.get("github", {}).get("choices", ())
         self.project_context.currentIndexChanged.connect(self.change_project_context)
+        self.profile_layout = layout
         layout.addWidget(self.project_profiles)
         self.dashboard_panel = DashboardPanel()
         layout.addWidget(self.dashboard_panel)
@@ -751,6 +754,8 @@ class MainWindow(QMainWindow):
         blocked = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(-1)
         self.navigation.blockSignals(blocked)
+        self.home_panel.layout().insertWidget(0, self.project_profiles)
+        self.project_profiles.show()
         self.content_stack.setCurrentWidget(self.home_panel)
         self.home_identity_changed()
         if not self.active_account:
@@ -1179,6 +1184,8 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
+        if self.project_profiles.parentWidget() is self.home_panel:
+            self.profile_layout.insertWidget(self.profile_layout.indexOf(self.dashboard_panel), self.project_profiles)
         self.home_pending = False
         self.home_check_pending = False
         self.content_stack.setCurrentIndex(0)
@@ -3008,6 +3015,24 @@ class MainWindow(QMainWindow):
         self.clear_details()
         self.set_view("dashboard")
         self.detail_title.setText(tr("Projektressourcen") if selected else tr("Dashboard"))
+        if selected:
+            self.open_project_packages(selected)
+        else:
+            self.open_home()
+
+    def open_project_packages(self, selected):
+        if not selected or not selected.repositories or not self.active_account or self.write_in_progress():
+            return
+        if any(ref.endswith("/*") for ref in selected.repositories):
+            self.status.setText(tr("Für die Paketübersicht bitte einzelne Repositories auswählen."))
+            return
+        actor = self.github_connection.owner()
+        connected = bool(actor and self.github_connection.state.state == "connected")
+        owner = actor if connected else self.github_owner.text().strip() or self.active_account
+        mode = "github_private_repositories" if connected else "github_repositories"
+        scope = "project:" + json.dumps([selected.name, selected.repositories], ensure_ascii=False)
+        self.request_detail(mode, owner, 0, scope)
+        self.home_check_pending = True
 
     def open_profile_resource(self, kind, value, actions=False):
         if self.write_in_progress() or not self.active_account:

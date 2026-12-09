@@ -111,6 +111,7 @@ def read_overview(account, github, team, cache, cancelled, authenticated=False, 
             more = page.has_next or len(page.rows) > len(entries)
             result.append(dict(kind=kind, owner=owner, entries=entries, more=more, error="",
                                authenticated=kind == "github" and authenticated,
+                               choices=([row.github_name for row in page.rows if row.github_name] if kind == "github" else []),
                                counts=overview_page_counts(page, kind) if kind != "memberships" else {}))
         except Cancelled:
             raise

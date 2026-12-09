@@ -254,6 +254,12 @@ ApplicationWindow {
     property int remoteReturnPage: 1
     function tr(en, de) { return german ? de : en }
     readonly property string personalGithubOwner: mobileAuth.githubAccount || mobileAuth.githubStoredAccount || workspace.account
+    function openProjectPackages(identity) {
+        if (remote.openRepositoryScope("project:" + identity)) {
+            remoteSearch = ""; packageFilter = "all"; remoteReturnPage = 0; page = 2
+            checkAfterOpen = 2
+        } else page = 1
+    }
     function openPersonalPackages(check, category) {
         if (remote.openHomeRepositories()) {
             remoteSearch = ""; packageFilter = category || "all"; remoteReturnPage = 0; page = 2
@@ -1538,7 +1544,6 @@ ApplicationWindow {
                         }
                     }
                     RowLayout {
-                        visible: root.showHomeTools
                         Layout.fillWidth: true
                         SectionTitle { text: root.tr("Projects", "Projekte") }
                         ActionButton {
@@ -1550,11 +1555,10 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        visible: root.showHomeTools && workspace.projects.length === 0
+                        visible: workspace.projects.length === 0
                         text: root.tr("No local projects yet. Add a project to group repositories and PPAs.", "Noch keine lokalen Projekte. Lege ein Projekt für Repositories und PPAs an.")
                     }
                     GridLayout {
-                        visible: root.showHomeTools
                         Layout.fillWidth: true
                         columns: root.width >= 700 ? 3 : root.width >= 500 ? 2 : 1
                         Repeater {
@@ -1610,7 +1614,7 @@ ApplicationWindow {
                                 }
                                 onClicked: {
                                     if (workspace.selectProject(modelData.id))
-                                        root.page = 1
+                                        root.openProjectPackages(modelData.id)
                                 }
                             }
                         }
@@ -1623,6 +1627,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 16
                     SectionTitle { text: workspace.selectedName || root.tr("Resources", "Ressourcen"); textFormat: Text.PlainText }
+                    ActionButton { text: root.tr("Project packages", "Projektpakete"); visible: !!workspace.selectedProject.id; onClicked: root.openProjectPackages(workspace.selectedProject.id) }
                     Label {
                         visible: workspace.resources.length === 0
                         text: root.tr("Select a project with resources.", "Projekt mit Ressourcen auswählen.")
@@ -3034,7 +3039,36 @@ ApplicationWindow {
                     onClicked: { editor.pendingLogo = ""; editor.clearLogo = true }
                 }
             }
-            Label { text: root.tr("One resource per line", "Eine Ressource pro Zeile") }
+            TextField {
+                id: repoSearch
+                Layout.fillWidth: true
+                placeholderText: root.tr("Search loaded GitHub repositories", "Geladene GitHub-Repositories suchen")
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 140
+                clip: true
+                ColumnLayout {
+                    width: parent.width
+                    Repeater {
+                        model: {
+                            const group = remote.personalResources.find(g => g.provider === "github")
+                            return group ? group.entries.filter(e => e.key.toLowerCase().includes(repoSearch.text.toLowerCase())) : []
+                        }
+                        delegate: CheckBox {
+                            required property var modelData
+                            text: modelData.key
+                            checked: repos.text.split("\n").some(v => v.toLowerCase() === modelData.key.toLowerCase())
+                            onToggled: {
+                                let refs = repos.text.split("\n").filter(v => v && v.toLowerCase() !== modelData.key.toLowerCase())
+                                if (checked) refs.push(modelData.key)
+                                repos.text = refs.join("\n")
+                            }
+                        }
+                    }
+                }
+            }
+            Label { text: root.tr("Additional resources (one per line)", "Weitere Ressourcen (eine pro Zeile)") }
             TextArea {
                 id: repos
                 Layout.fillWidth: true
@@ -3067,7 +3101,7 @@ ApplicationWindow {
                     const ok = editor.editingId
                         ? workspace.editProject(editor.editingId, projectName.text, repos.text, lpProjects.text, ppas.text, editor.pendingLogo, editor.clearLogo)
                         : workspace.addProject(projectName.text, repos.text, lpProjects.text, ppas.text, editor.pendingLogo)
-                    if (ok) editor.close()
+                    if (ok) { editor.close(); root.openProjectPackages(workspace.selectedProject.id) }
                 }
             }
         }

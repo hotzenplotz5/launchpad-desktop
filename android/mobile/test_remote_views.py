@@ -81,6 +81,15 @@ class PublicReadTests(unittest.TestCase):
         self.assertEqual(result.offset, 50)
         self.assertIn("Weitere Treffer", result.summary)
 
+    def test_exact_project_scope_uses_selected_members(self):
+        event = Event()
+        request = Request("github_owner", "alice", "repositories",
+                          github_account="alice", repository_scope="project:abc",
+                          repository_refs=("alice/core", "alice/plugin"), repository_profile_name="VDR")
+        with patch("launchpad_desktop.git_discovery.project_repositories") as reader:
+            self.assertIs(read_page(request, event), reader.return_value)
+            reader.assert_called_once_with("alice", request.repository_refs, 0, event, authenticated=True, name="VDR")
+
     def test_workflows_never_infer_credentials(self):
         event = Event()
         with patch("remote_views.actions_page") as reader:

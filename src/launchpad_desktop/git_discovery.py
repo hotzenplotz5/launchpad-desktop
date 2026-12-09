@@ -214,6 +214,31 @@ def github_repositories(owner, offset, cancelled, authenticated=False, include_s
                       tuple(rows), offset, has_next, note)
 
 
+def project_repositories(owner, references, offset, cancelled, authenticated=False, name=""):
+    """Read the selected explicit project members, not a filtered account page."""
+    from .application import error_summary
+    refs = tuple(dict.fromkeys(ref.casefold() for ref in references))
+    rows, errors = [], []
+    headers = ("Repository", "Beschreibung", "Standardbranch", "Typ", "Sichtbarkeit", "Status", "Letzter Push")
+    for ref in refs[offset:offset + PAGE_SIZE]:
+        _check(cancelled)
+        try:
+            member_owner, member_name = ref.split("/", 1)
+            page = github_repositories(member_owner, 0, cancelled,
+                                       authenticated=authenticated and member_owner == owner.casefold(),
+                                       exact_name=member_name)
+            rows.extend(page.rows)
+            if not page.rows:
+                errors.append(ref + ": kein lesbares Repository")
+        except Cancelled:
+            raise
+        except Exception as exc:
+            errors.append(ref + ": " + error_summary(exc))
+    return DetailPage((name or "Projekt") + " · GitHub", headers, tuple(rows), offset,
+                      offset + PAGE_SIZE < len(refs),
+                      "Ausgewählte Projekt-Repositories" + ("\n" + "\n".join(errors) if errors else ""))
+
+
 def github_branches(full_name, offset, cancelled, account=None):
     owner, name = full_name.split("/")
     path = "/repos/" + quote(owner, safe="") + "/" + quote(name, safe="") + "/branches"

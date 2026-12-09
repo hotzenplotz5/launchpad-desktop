@@ -71,3 +71,20 @@ class ProjectProfilesTests(TestCase):
         self.assertEqual(personal.github, "github-team")
         with self.assertRaises(ValueError):
             owner_workspace("invalid", "https://example.test", "", True)
+
+
+class ProjectRepositoryReadTests(TestCase):
+    def test_exact_members_not_account_page(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.git_discovery import project_repositories
+        from launchpad_desktop.launchpad import DetailPage, DetailRow
+        event = Event()
+        def read(owner, offset, cancelled, authenticated=False, exact_name=""):
+            return DetailPage(owner, ("Repository",), (DetailRow((owner + "/" + exact_name,), github_name=owner + "/" + exact_name),), 0, False)
+        with patch("launchpad_desktop.git_discovery.github_repositories", side_effect=read) as mock:
+            page = project_repositories("alice", ("Alice/core", "alice/plugin", "ALICE/core"), 0, event, True, "VDR")
+        self.assertEqual([r.github_name for r in page.rows], ["alice/core", "alice/plugin"])
+        self.assertEqual(mock.call_count, 2)
+        self.assertFalse(page.has_next)
+        self.assertEqual(page.title, "VDR · GitHub")

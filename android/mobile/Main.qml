@@ -359,6 +359,25 @@ ApplicationWindow {
         }
         return labels[state] || tr("Unknown", "Unbekannt")
     }
+    function compactTargetSummary(sources, fallback) {
+        if (!sources.length) return fallback || ""
+        let groups = new Map()
+        for (const source of sources) {
+            const archive = source.archive || tr("Unknown PPA", "Unbekannte PPA")
+            if (!groups.has(archive)) groups.set(archive, new Set())
+            if (source.series) groups.get(archive).add(source.series)
+        }
+        // At most one archive name on a collapsed multi-target card.
+        // Counts refer only to the observed target rows, never total inventory.
+        const first = groups.entries().next().value
+        if (groups.size === 1) {
+            const series = Array.from(first[1])
+            return first[0] + (series.length ? " · " + series.slice(0, 2).join(", ") : "") +
+                   (series.length > 2 ? " +" + (series.length - 2) : "") +
+                   (sources.length > series.length && sources.length > 1 ? " · " + sources.length + tr(" targets", " Ziele") : "")
+        }
+        return first[0] + " +" + (groups.size - 1) + " PPA · " + sources.length + tr(" targets", " Ziele")
+    }
     function statusColor(state) {
         return state === "package_current" ? successColor : state === "failed" ? dangerColor :
                state === "available" ? accent : state === "building" ? warningColor : muted
@@ -1939,7 +1958,7 @@ ApplicationWindow {
                                root.tr("Launchpad binary build counters · ", "Launchpad-Binär-Buildzähler · ")) + remote.dashboardObservedAt
                     }
                     GridLayout {
-                        visible: remote.repositoryScope.startsWith("project:")
+                        visible: remote.repositoryScope.startsWith("project:") && root.showRepositoryTools
                         Layout.fillWidth: true
                         columns: 2
                         Repeater {
@@ -1956,7 +1975,7 @@ ApplicationWindow {
                         }
                     }
                     RowLayout {
-                        visible: remote.repositoryScope.startsWith("project:")
+                        visible: remote.repositoryScope.startsWith("project:") && root.showRepositoryTools
                         Layout.fillWidth: true
                         ActionButton {
                             text: "GitHub"
@@ -1972,7 +1991,7 @@ ApplicationWindow {
                         }
                     }
                     RowLayout {
-                        visible: remote.repositoryScope.startsWith("project:")
+                        visible: remote.repositoryScope.startsWith("project:") && root.showRepositoryTools
                         Layout.fillWidth: true
                         ActionButton {
                             text: root.tr("Edit project", "Projekt bearbeiten")
@@ -1985,7 +2004,7 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        visible: remote.isPackageList
+                        visible: remote.isPackageList && root.showRepositoryTools
                         text: root.tr("GitHub source → Launchpad import → PPA build", "GitHub-Quellstand → Launchpad-Import → PPA-Build")
                     }
                     ActionButton {
@@ -2264,7 +2283,7 @@ ApplicationWindow {
                 readonly property var sources: rowData.packageSourceStates || []
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16
-                padding: packageListRow ? 6 : 14
+                padding: packageListRow ? 8 : 14
                 height: implicitHeight
                 contentItem: ColumnLayout {
                     spacing: 3
@@ -2297,8 +2316,28 @@ ApplicationWindow {
                         color: root.statusColor(resultCard.rowData.packageState)
                         font.weight: Font.DemiBold
                     }
+                    Secondary {
+                        objectName: "compactTargetSummary_" + resultCard.rowData.index
+                        visible: resultCard.packageListRow && !resultCard.packageDetails &&
+                                 (resultCard.sources.length > 1 || (resultCard.sources.length === 0 && !!resultCard.rowData.packageDailyPpa))
+                        text: root.compactTargetSummary(resultCard.sources, resultCard.rowData.packageDailyPpa)
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                        wrapMode: Text.NoWrap
+                        textFormat: Text.PlainText
+                    }
+                    Secondary {
+                        objectName: "compactSingleVersion_" + resultCard.rowData.index
+                        visible: resultCard.packageListRow && !resultCard.packageDetails &&
+                                 resultCard.sources.length === 1 && !!resultCard.sources[0].version
+                        text: resultCard.sources.length === 1 && resultCard.sources[0].version ? resultCard.sources[0].version : ""
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                        wrapMode: Text.NoWrap
+                        textFormat: Text.PlainText
+                    }
                     Repeater {
-                        model: resultCard.packageListRow ? resultCard.sources : []
+                        model: resultCard.packageListRow && (resultCard.packageDetails || resultCard.sources.length === 1) ? resultCard.sources : []
                         delegate: ColumnLayout {
                             required property var modelData
                             Layout.fillWidth: true
@@ -2306,9 +2345,9 @@ ApplicationWindow {
                             Secondary {
                                 objectName: "packageTargetState_" + resultCard.rowData.index
                                 font.pixelSize: 12
-                                text: modelData.archive + " · " + modelData.series + " · " + (modelData.state === "package_current" ? "✓ " : modelData.state === "failed" ? "✗ " : modelData.state === "available" ? "↑ " : "") + root.statusText(modelData.state)
-                                color: root.statusColor(modelData.state)
-                                font.weight: Font.DemiBold
+                                text: modelData.archive + " · " + modelData.series + (resultCard.packageDetails ? " · " + (modelData.state === "package_current" ? "✓ " : modelData.state === "failed" ? "✗ " : modelData.state === "available" ? "↑ " : "") + root.statusText(modelData.state) : "")
+                                color: resultCard.packageDetails ? root.statusColor(modelData.state) : root.muted
+                                font.weight: resultCard.packageDetails ? Font.DemiBold : Font.Normal
                                 wrapMode: Text.Wrap
                             }
                             Secondary {
@@ -2348,11 +2387,12 @@ ApplicationWindow {
                             objectName: "inlinePackage_" + resultCard.rowData.index
                             Layout.fillWidth: true
                             Layout.minimumHeight: Math.max(44, implicitHeight)
+                            Layout.preferredHeight: Math.max(44, implicitHeight)
                             padding: 6
                             primaryAction: false
                             updateAvailable: resultCard.rowData.packageState === "available" && !resultCard.rowData.packageCached
                             text: {
-                                if (resultCard.rowData.packageUpdating) return root.tr("Submitting update…", "Aktualisierung wird beauftragt …")
+                                if (resultCard.rowData.packageUpdating) return root.tr("Submitting…", "Wird beauftragt …")
                                 if (resultCard.rowData.packageState === "checking") return root.tr("Checking…", "Wird geprüft …")
                                 if (resultCard.rowData.packageState === "queued") return root.tr("Waiting", "Wartet")
                                 if (resultCard.rowData.packageCached) return root.tr("Check again", "Erneut prüfen")
@@ -2360,7 +2400,7 @@ ApplicationWindow {
                                 switch (resultCard.rowData.packageState) {
                                 case "available": return resultCard.rowData.packageCanUpdate
                                     ? root.tr("Update", "Aktualisieren")
-                                    : root.tr("Select updates", "Updates auswählen")
+                                    : root.tr("Select updates", "Updates wählen")
                                 case "building": return root.tr("Build details", "Builddetails")
                                 case "package_current": return root.tr("Package details", "Paketdetails")
                                 case "import_current": return root.tr("Check package", "Paketstand prüfen")
@@ -2415,6 +2455,7 @@ ApplicationWindow {
                             objectName: "packageDetails_" + resultCard.rowData.index
                             Layout.preferredWidth: 58
                             text: resultCard.packageDetails ? root.tr("Less", "Weniger") : root.tr("Details", "Details")
+                            Accessible.description: resultCard.packageDetails ? root.tr("Hide technical details", "Technische Details ausblenden") : root.tr("Show all package targets and technical details", "Alle Paketziele und technischen Details anzeigen")
                             onClicked: resultCard.packageDetails = !resultCard.packageDetails
                         }
                     }
@@ -2432,12 +2473,6 @@ ApplicationWindow {
                                 Qt.callLater(root.resetScroll)
                             }
                         }
-                    }
-                    Secondary {
-                        visible: false
-                        text: resultCard.rowData.packageEvidence
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
                     }
                     Secondary {
                         objectName: "packageCommandResult_" + resultCard.rowData.index

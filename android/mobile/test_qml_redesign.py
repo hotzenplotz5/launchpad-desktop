@@ -71,6 +71,7 @@ def scenario():
     requests = []
     from threading import Event
     second_release = Event()
+    multiple_targets = Event()
     metrics = DashboardMetrics.from_counters(
         "test-ppa", {"total": 12, "pending": 3, "failed": 2, "succeeded": 7},
         "2026-12-06T00:00:00+00:00")
@@ -117,7 +118,12 @@ def scenario():
                 target = RefreshTarget("example/source", "repo", "own-recipe", "suite-package", "text", "import",
                                        "main", "a", "a", "archive", "series", "build_available")
                 row = RefreshRow(("suite-package",), recipe_link="own-recipe", github_name=target.github, reviewed=target)
-                return RepositoryComparison(request.value, DetailPage("Status", ("Recipe",), (row,), 0, False),
+                rows = (row,)
+                if multiple_targets.is_set():
+                    from dataclasses import replace
+                    rows = tuple(replace(row, reviewed=replace(target, archive=archive, series=series))
+                                 for archive in ("test-ppa", "test-daily") for series in ("noble", "resolute"))
+                return RepositoryComparison(request.value, DetailPage("Status", ("Recipe",), rows, 0, False),
                                             "available", "2026-12-08T19:00:00+00:00")
             return RepositoryComparison(request.value, DetailPage("Status", (), (), 0, False, "Unknown"), "unknown")
         if request.view == "archives":
@@ -511,6 +517,28 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert any(r.repository_scope == "exact" and r.repository_refs == ("example/private",) for r in requests)
             assert remote.rows[0]["heading"] == "example/private"
+            # A four-target package must stay a single compact card until expanded.
+            multiple_targets.set()
+            remote.clear()
+            root.setProperty("page", 0)
+            assert QMetaObject.invokeMethod(item("homeAllOwnPackages"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            # Cached fixture may retain the prior review; explicitly recheck this exact row.
+            assert remote.comparePackage(0, remote.revision, "")
+            wait(lambda: not remote.busy and len(remote.rows[0]["packageSourceStates"]) == 4)
+            item("mobileScroll").setProperty("contentY", 0.0)
+            wait(lambda: item("compactTargetSummary_0") is not None and item("compactTargetSummary_0").isVisible())
+            assert "+1 PPA" in item("compactTargetSummary_0").property("text")
+            assert item("packageTargetState_0") is None or not item("packageTargetState_0").isVisible()
+            card = item("resultCard_0")
+            collapsed = card.height()
+            assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("packageCommitDetails_0") is not None and item("packageCommitDetails_0").isVisible())
+            wait(lambda: card.height() > collapsed)
+            assert not item("compactTargetSummary_0").isVisible()
+            assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("compactTargetSummary_0").isVisible())
+            wait(lambda: card.height() <= collapsed + 1)
             root.close()
         finally:
             second_release.set()

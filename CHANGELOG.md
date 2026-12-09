@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.147
+
+- Android: Paketkarten mit mehreren Zielkombinationen auf eine kompakte PPA-/Zielzeile reduziert, vollständige Einzelziele und technische Nachweise nach Aufklappen. Einzelziel mit kompakter beobachteter Versionszeile.
+- Projektstatistik und zusätzliche Projektaktionen hinter Weitere Optionen verschoben; primäre Aktionen und Filter bleiben verfügbar.
+- QML-Regression für vier Zielkombinationen und Auf-/Zuklappen. 0.1.146 Host/QML PASS; neue CI und Geräteabnahme offen.
+
 ## 0.1.146
 
 - Android-Startseite anhand wiedergefundener mobiler Gestaltung neu strukturiert: GitHub/Launchpad-Kacheln, Statuschips, gemeinsame kompakte Projektvorschau, eine Prüfaktion. Lokale Projekte getrennt, Teams/PPAs/weitere Funktionen aufklappbar.

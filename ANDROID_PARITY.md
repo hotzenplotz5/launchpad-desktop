@@ -172,3 +172,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.145: mobile home and package card density corrections after explicit device rejection of 0.1.144. No claim of approved mockup parity; device acceptance open. Existing commands retained, automatic setup is primary for eligible unmapped repositories, manual setup remains in details. QML regression updated, CI NOT_VERIFIED.
 
 0.1.146: recovered mobile design reference and replaced home hierarchy with provider tiles, status chips, mixed four-entry preview, one primary check action, collapsed teams/tools, separate local projects. Existing manual/automatic setup and package details unchanged. Actual device parity pending; QML navigation regression updated for setup_options; CI pending.
+
+0.1.147: compact multi-target package card with observed PPA/target summary; exact target rows and technical evidence available on expansion, single-target version preview, less verbose project header. Existing actions remain. Four-target QML regression added; new CI/device acceptance pending.

@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.133
+
+- Nach nachgewiesenem aktuellem Quellcommit und erfolgreichen Binär-Builds zusätzlich verwandte tatsächliche Binärpublikationsdatensätze lesen (maximal 200 plus Lookahead). Veröffentlicht, ausstehend und unbestätigt bleiben getrennt; beobachtete Build-Identitäten werden einzeln zugeordnet.
+- Dashboard zeigt „Publikation offen“ beziehungsweise „Publikation unbestätigt“ statt grünem Aktualitätsstatus bei fehlendem Publikationsnachweis. Ausstehende Publikationen bleiben in der optionalen Paketverfolgung; Netzfehler ändern nicht den bestätigten Build-Erfolg.
+- Der Nachweis erfasst mindestens eine tatsächlich veröffentlichte Binärpublikation je beobachtetem Build, nicht den vollständigen erwarteten Paketbestand. Keine zusätzliche Abfrage für ältere, unbestätigte oder laufende Builds. Regressionen ergänzt; CI/Live-Abnahme offen.
+
 ## 0.1.132
 
 - Optionale Paketverfolgung im sichtbaren Projekt-Dashboard (aus/60/120/300 Sekunden). Nur Quellen mit laufenden oder angeforderten Vorgängen und bereits beobachteten Rezeptreferenzen werden zyklisch erneut gelesen, eine Quelle pro Tick.

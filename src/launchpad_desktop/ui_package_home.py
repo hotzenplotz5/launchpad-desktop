@@ -466,17 +466,18 @@ class PackageHome(QWidget):
                         self.window.open_project_correction(r, link, action))
                     self.project_table.setCellWidget(index, 3, correction_button)
                 label = {"package_current": "✓ Aktuell", "available": "↑ Aktualisieren",
+                         "publishing": "Publikation offen", "publication_unknown": "Publikation unbestätigt",
                          "failed": "✗ Buildfehler", "building": "Build läuft",
                          "not_built": "Noch nicht gebaut", "no_success": "Kein erfolgreicher Build",
                          "recipe_error": "Rezept prüfen", "unknown": "Prüfung unbestätigt",
                          "github_only": "Nur GitHub", "unmapped": "Keine Zuordnung bestätigt", "unchecked": "Noch nicht geprüft"}.get(state,
                          COMPARISON_LABELS.get(state, ("", "Paketstand unbekannt"))[1])
-                action_state = state
+                action_state = "details" if state in ("publishing", "publication_unknown") else state
                 if state in ("not_built", "no_success") and target and target.state in ("import_available", "build_available"):
                     label += " · ↑ Aktualisieren"
                     action_state = "available"
                 button = QPushButton(tr(label))
-                color = status_color("failed" if state == "recipe_error" else "building" if state in ("not_built", "no_success") else state, self.dark)
+                color = status_color("failed" if state == "recipe_error" else "building" if state in ("not_built", "no_success", "publishing") else "unknown" if state == "publication_unknown" else state, self.dark)
                 if color:
                     button.setStyleSheet("QPushButton { font-weight: bold; color: " + color + "; }")
                 button.setToolTip(note)

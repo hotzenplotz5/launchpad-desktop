@@ -4277,7 +4277,8 @@ class MainWindow(QMainWindow):
                         self.project_monitor_failed = any(
                             r.state in ("unknown", "recipe_error") or any(
                                 isinstance(row, RefreshRow) and row.reviewed and
-                                row.reviewed.recipe_check != "base_target_confirmed" for row in r.page.rows)
+                                (row.reviewed.recipe_check != "base_target_confirmed" or
+                                 row.reviewed.binary_publication_state == "unknown") for row in r.page.rows)
                             for r in reviews)
                     self.home_panel.receive_project_review(name, reviews, done, total)
             return

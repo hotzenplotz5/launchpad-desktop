@@ -336,3 +336,22 @@ class ProjectMonitorSelectionTests(unittest.TestCase):
         self.assertEqual(project_monitor_sources(tuple(values), values),
                          ("alice/core", "alice/waiting", "alice/receipt"))
         self.assertEqual(project_monitor_sources(("alice/unchecked",), {}), ())
+
+
+    def test_successful_build_with_open_publication_remains_observable(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, RepositoryComparison
+        from launchpad_desktop.package_overview import project_monitor_sources, project_package_rows
+        target = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                               "head", "head", "archive", "noble", "package_current",
+                               binary_build_state="built", binary_publication_state="waiting")
+        def observe(t):
+            return {"alice/core": (RepositoryComparison("recipe", DetailPage("Test", (), (
+                RefreshRow((), reviewed=t),), 0, False), t.state,
+                recipe_hint=DetailRow(("daily",), recipe_link="recipe")),)}
+        refs = ("alice/core",)
+        self.assertEqual(project_monitor_sources(refs, observe(target)), refs)
+        self.assertEqual(project_package_rows(refs, observe(target))[0][4], "publishing")
+        done = replace(target, binary_publication_state="observed")
+        self.assertEqual(project_monitor_sources(refs, observe(done)), ())
+        self.assertEqual(project_package_rows(refs, observe(done))[0][4], "package_current")

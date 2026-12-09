@@ -22,7 +22,7 @@ class PublicationChainTests(TestCase):
         self.binary = NS(binary_package_name="different-binary", binary_package_version="1.2",
                          distro_arch_series_link=BASE + "ubuntu/noble/amd64", status="Superseded",
                          source_package_name="source", source_package_version="1.2", build_link=BASE + "build",
-                         self_link=BASE + "binary")
+                         self_link=BASE + "binary", archive_link=BASE + "ppa", pocket="Release")
         self.record = NS(self_link=self.selected.link, archive_link=BASE + "ppa", source_package_name="source",
                          source_package_version="1.2", distro_series_link=BASE + "ubuntu/noble", pocket="Release",
                          status="Published", getBuilds=Mock(return_value=[self.build]),
@@ -132,3 +132,33 @@ class PublicationChainTests(TestCase):
             evidence = published_source_evidence(archive, series, "source", {"lp:source"}, "a"*40, self.cancel)
         self.assertEqual((evidence.sha, evidence.version, evidence.state), ("a"*40, "1.2", "unknown"))
         self.assertIn("HTTP 504", evidence.note)
+
+
+    def test_binary_publication_coverage_is_independent_of_build_success(self):
+        from launchpad_desktop.publication_chain import binary_publication_coverage
+        state, note = binary_publication_coverage(self.record, (self.build,), self.cancel)
+        self.assertEqual(state, "waiting")
+        self.assertIn("0/1", note)
+        self.binary.status = "Published"
+        state, note = binary_publication_coverage(self.record, (self.build,), self.cancel)
+        self.assertEqual(state, "observed")
+        self.assertIn("1/1", note)
+        self.assertIn("nicht geprüft", note)
+        self.binary.build_link = BASE + "different-build"
+        self.assertEqual(binary_publication_coverage(self.record, (self.build,), self.cancel)[0], "waiting")
+        self.binary.archive_link = BASE + "wrong-archive"
+        self.assertEqual(binary_publication_coverage(self.record, (self.build,), self.cancel)[0], "unknown")
+
+    def test_binary_publication_partial_or_failed_read_is_not_success(self):
+        from launchpad_desktop.publication_chain import binary_publication_coverage
+        self.record.getPublishedBinaries.return_value = [self.binary] * 201
+        self.assertEqual(binary_publication_coverage(self.record, (self.build,), self.cancel)[0], "unknown")
+        self.record.getPublishedBinaries.side_effect = TimeoutError()
+        self.assertEqual(binary_publication_coverage(self.record, (self.build,), self.cancel)[0], "unknown")
+        archive = NS(self_link=self.record.archive_link, getPublishedSources=Mock(return_value=[self.record]))
+        series = NS(self_link=self.record.distro_series_link)
+        with patch("launchpad_desktop.publication_chain._read_manifest", return_value="a"*40):
+            evidence = published_source_evidence(archive, series, "source", {"lp:source"}, "a"*40, self.cancel)
+        self.assertEqual(evidence.state, "built")
+        self.assertEqual(evidence.binary_publication_state, "unknown")
+        self.assertEqual(evidence.source_link, self.record.self_link)

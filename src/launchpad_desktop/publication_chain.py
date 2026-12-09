@@ -72,6 +72,8 @@ class PublishedSourceEvidence:
     failed_builds: tuple[FailedBuild, ...] = ()
     source_link: str = ""
     source_name: str = ""
+    binary_publication_state: str = ""
+    binary_publication_note: str = ""
 
 
 def _source_check(cancelled):
@@ -177,6 +179,56 @@ def _read_manifest(record, aliases, cancelled):
     return sha
 
 
+def binary_publication_coverage(record, builds, cancelled):
+    """Bounded evidence of published binaries per observed successful build.
+
+    SourcePackagePublishingHistory.getPublishedBinaries returns related binary
+    publishing records. Coverage of build identities is not a complete list
+    of the expected output packages or architectures.
+    """
+    _source_check(cancelled)
+    expected = {_text(getattr(b, "self_link", "")) for b in builds}
+    if not expected or "" in expected or len(expected) != len(builds):
+        return "unknown", "Binär-Build-Identitäten nicht eindeutig bestätigt."
+    try:
+        # Keep the query bounded; the normal exact publication list remains
+        # pageable through the existing detail adapter.
+        binaries = tuple(record.getPublishedBinaries(active_binaries_only=False)[:201])
+        _source_check(cancelled)
+        if len(binaries) > 200:
+            return "unknown", "Mehr als 200 Binärpublikationen; Nachweis begrenzt."
+        covered, published = set(), set()
+        pending = False
+        for binary in binaries:
+            _source_check(cancelled)
+            if (binary.archive_link != record.archive_link or binary.pocket != record.pocket
+                    or binary.source_package_name != record.source_package_name
+                    or binary.source_package_version != record.source_package_version
+                    or not _text(binary.distro_arch_series_link).startswith(record.distro_series_link.rstrip("/") + "/")):
+                return "unknown", "Binärpublikationsidentität stimmt nicht überein."
+            if binary.build_link not in expected:
+                # A copied or historic binary cannot establish coverage of
+                # one of the currently observed build identities.
+                continue
+            if binary.status == "Published":
+                if not binary.self_link:
+                    return "unknown", "Binärpublikationsreferenz fehlt."
+                covered.add(binary.build_link)
+                published.add(binary.self_link)
+            elif binary.status == "Pending":
+                pending = True
+        note = f"{len(published)} veröffentlichte Binärdatensätze · {len(covered)}/{len(expected)} beobachtete Builds mit Publikation."
+        if pending or covered != expected:
+            return "waiting", note + " Weitere Publikationen offen."
+        return "observed", note + " Vollständiger erwarteter Paketbestand nicht geprüft."
+    except Cancelled:
+        raise
+    except Exception as exc:
+        _source_check(cancelled)
+        status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+        return "unknown", "Binärpublikation nicht vollständig lesbar: " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__)
+
+
 def published_source_evidence(archive, series, source_name, aliases, head, cancelled, *, verify_commit=True):
     """The actual source published in this exact PPA/series, not a name guess.
 
@@ -224,7 +276,9 @@ def published_source_evidence(archive, series, source_name, aliases, head, cance
             state = "unknown"
         failures = tuple(ref for b in builds
                          if (ref := failed_build_reference(b, "binary")) is not None) if state == "failed" else ()
-        return PublishedSourceEvidence(sha, version, state, "Quellpaket-Manifest und zugehörige Binär-Builds: " + ", ".join(sorted(states)), failures, link, source_name)
+        publication_state, publication_note = binary_publication_coverage(record, builds, cancelled) if state == "built" else ("", "")
+        return PublishedSourceEvidence(sha, version, state, "Quellpaket-Manifest und zugehörige Binär-Builds: " + ", ".join(sorted(states)), failures, link, source_name,
+                                       publication_state, publication_note)
     except Cancelled:
         raise
     except Exception as exc:

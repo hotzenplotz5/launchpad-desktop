@@ -1886,3 +1886,7 @@ Pro Ziel getrennte Nachweise für GitHub, Import, beobachteten Recipe-Build, Bas
 ### 0.1.132 – Optionale gezielte Paketverfolgung (IMPLEMENTED)
 
 Projekt-Dashboard bietet aus/60/120/300 s, standardmäßig aus. Je Tick eine bekannte GitHub-Quelle mit laufendem Import/Build bzw. offenem lokalem Buildbeleg, fair rotierend; vorhandener Worker/Recipe-Index, keine erneute Kontoinventarsuche und keine Mutation. Unvollständige Prüfung erhöht Intervall, UI-/Account-Wechsel und laufende Aufträge respektiert. Regression der Kandidatenauswahl ergänzt. Persistente lokale Belege sind kein Beweis des Remote-Erfolgs. Vollständiger Binärpublikationsnachweis, weitere tatsächliche Fehlerdiagnose und Android-Projektparität offen. CI und Live-Abnahme offen.
+
+### 0.1.133 – Binärpublikation getrennt vom Build (IMPLEMENTED)
+
+Nach manifestbestätigtem aktuellem Quellpaket und erfolgreichen Binär-Builds begrenzte Abfrage der tatsächlichen verwandten Binärpublikationen. Dokumentierte devel API: https://api.launchpad.net/devel/ (source_package_publishing_history.getPublishedBinaries, binary_package_publishing_history). Exakte Ziel-/Quell-/Buildbeziehung prüfen, bei fehlender Publikation oder Pending weiterhin beobachten; Fehler und Limit bleiben unbestätigt. Kein vollständiger Nachweis aller erwarteten Binärpakete/Architekturen; bestehende paginierte Publikationsliste bleibt erreichbar. Keine Remote-Mutation. CI/Live-Abnahme offen.

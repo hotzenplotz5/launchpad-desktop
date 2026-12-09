@@ -311,13 +311,17 @@ def project_monitor_sources(repositories, observations):
     refs = []
     for row in project_package_rows(repositories, observations):
         github, _, _, _, _, target, _, _ = row
-        if not target or target.state in ("package_current", "failed", "diverged"):
+        if not target or target.state in ("failed", "diverged"):
             continue
         receipt = target.build_receipt
+        if target.state == "package_current" and not (
+                target.binary_publication_state == "waiting" or
+                (target.binary_publication_state == "unknown" and receipt and receipt[0] in ("accepted", "unconfirmed"))):
+            continue
         terminal_attempt = target.observed_recipe_state in (
             "Failed to build", "Failed to upload", "Chroot problem", "Dependency wait", "Cancelled build")
         pending = (target.state in ("import_waiting", "building") or
-                   target.binary_build_state == "building" or
+                   target.binary_build_state == "building" or target.binary_publication_state == "waiting" or
                    (bool(receipt) and receipt[0] in ("accepted", "unconfirmed") and not terminal_attempt))
         if pending and github not in refs and project_known_recipe_index((github,), observations) is not None:
             refs.append(github)
@@ -356,6 +360,8 @@ def project_package_rows(repositories, observations):
                     continue
                 seen.add(key)
                 state = "available" if t.state in ACTIONABLE else t.state
+                if state == "package_current" and t.binary_publication_state in ("waiting", "unknown"):
+                    state = "publishing" if t.binary_publication_state == "waiting" else "publication_unknown"
                 if t.build_history == "failed" and state != "building":
                     state = "failed"
                 elif t.build_history == "never" and state not in ("package_current", "building", "failed"):

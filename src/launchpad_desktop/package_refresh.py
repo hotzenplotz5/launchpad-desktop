@@ -66,6 +66,8 @@ class RefreshTarget:
     binary_build_state: str = ""
     source_publication_link: str = ""
     source_publication_name: str = ""
+    binary_publication_state: str = ""
+    binary_publication_note: str = ""
     build_receipt: tuple[str, str, str, str] = ()
 
     @property
@@ -579,6 +581,8 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
             evidence = "Vergleich mit veröffentlichtem Quellpaket: " + evidence
         if published.note and published.note not in evidence:
             evidence += " " + published.note
+        if published.binary_publication_note:
+            evidence += " " + published.binary_publication_note
         if log_note:
             evidence += " " + log_note
         recipe_check, recipe_note = recipe_diagnostic(target_verified=True)
@@ -602,7 +606,9 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                                     observed_recipe_state=str(getattr(attempt, "buildstate", "") or ""),
                                     binary_build_state=published.state if published.sha == head and head else "",
                                     source_publication_link=published.source_link,
-                                    source_publication_name=published.source_name))
+                                    source_publication_name=published.source_name,
+                                    binary_publication_state=published.binary_publication_state,
+                                    binary_publication_note=published.binary_publication_note))
     _check(cancelled)
     return tuple(result)
 
@@ -746,7 +752,7 @@ def package_chain_summary(target):
         ("Binär-Builds zum aktuellen Quellcommit", {
             "built": "Erfolgreich gebaut", "building": "Laufen / warten", "failed": "Fehlgeschlagen"
         }.get(t.binary_build_state, "Nicht bestätigt")),
-        ("Binärpublikation", "Einzelne Publikationszustände separat prüfen"),
+        ("Binärpublikation", t.binary_publication_note or "Einzelne Publikationszustände separat prüfen"),
     ]
     if t.build_receipt:
         outcome, link, state, checked = t.build_receipt

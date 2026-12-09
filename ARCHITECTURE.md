@@ -1063,3 +1063,8 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.108: actual owned recipe inventory takes precedence over guessed import paths, bounded direct review of up to three recipes on one mapped base. Partial HTTP failures after import observation preserve confirmed source SHAs in non-actionable targets; no PPA-current claim without publication proof. Dashboard click uses persistent root scope.
+
+
+### Project package workspace (0.1.109–0.1.110)
+
+The existing project_profiles store remains the single owner of explicit project membership. project_repositories reads the selected explicit references in bounded pages using the existing GitHub adapter; provider failures are reported, not converted to fabricated package rows. Both native clients route directly to the existing package list and comparison actions. The picker uses repository_inventory only on explicit request, without package comparisons. Confirmed public import relationships reuse repository_preferences; every later review still validates recipe ownership and import back-reference. Wildcard profiles retain their previous resource navigation. No new database or remote write path. Live package evidence and full runtime acceptance remain open.

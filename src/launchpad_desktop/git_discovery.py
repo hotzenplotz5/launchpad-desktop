@@ -214,6 +214,29 @@ def github_repositories(owner, offset, cancelled, authenticated=False, include_s
                       tuple(rows), offset, has_next, note)
 
 
+def repository_inventory(owner, cancelled, authenticated=False, max_pages=20):
+    """Explicit picker metadata only; no package comparisons or mutations."""
+    from dataclasses import replace
+    first = None
+    rows = {}
+    for offset in range(0, max_pages * PAGE_SIZE, PAGE_SIZE):
+        _check(cancelled)
+        page = github_repositories(owner, offset, cancelled, authenticated=authenticated)
+        if first is None:
+            first = page
+        if page.offset != offset:
+            raise ValueError("Unexpected repository inventory page offset")
+        for row in page.rows:
+            if row.github_name:
+                rows[row.github_name.casefold()] = row
+        if not page.has_next:
+            break
+    _check(cancelled)
+    if first is None:
+        raise ValueError("No repository inventory requested")
+    return replace(first, rows=tuple(rows.values()), has_next=page.has_next)
+
+
 def project_repositories(owner, references, offset, cancelled, authenticated=False, name=""):
     """Read the selected explicit project members, not a filtered account page."""
     from .application import error_summary

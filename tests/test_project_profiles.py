@@ -88,3 +88,15 @@ class ProjectRepositoryReadTests(TestCase):
         self.assertEqual(mock.call_count, 2)
         self.assertFalse(page.has_next)
         self.assertEqual(page.title, "VDR · GitHub")
+
+    def test_inventory_reads_all_metadata_pages(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.git_discovery import repository_inventory, PAGE_SIZE
+        from launchpad_desktop.launchpad import DetailPage, DetailRow
+        pages = [DetailPage("A", ("Repository",), (DetailRow(("alice/one",), github_name="alice/one"),), 0, True),
+                 DetailPage("B", ("Repository",), (DetailRow(("alice/two",), github_name="alice/two"),), PAGE_SIZE, False)]
+        with patch("launchpad_desktop.git_discovery.github_repositories", side_effect=pages):
+            page = repository_inventory("alice", Event(), authenticated=True)
+        self.assertEqual([r.github_name for r in page.rows], ["alice/one", "alice/two"])
+        self.assertFalse(page.has_next)

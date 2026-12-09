@@ -10,12 +10,14 @@ from .project_profiles import load_profiles, save_profiles, profile, selected_pr
 class ProjectProfilesPanel(QWidget):
     selection_changed = Signal(object)
     project_opened = Signal(object)
+    inventory_changed = Signal(object, bool, str)
 
     def __init__(self, settings, open_resource, parent=None):
         super().__init__(parent)
         self.settings, self.open_resource = settings, open_resource
         self.account, self.profiles, self.selected = "", (), None
         self.repository_choices = lambda: ()
+        self.request_repository_choices = lambda: None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         head = QHBoxLayout()
@@ -162,12 +164,30 @@ class ProjectProfilesPanel(QWidget):
         picker.setMaximumHeight(160)
         search = QLineEdit()
         search.setPlaceholderText(tr("GitHub-Repositories suchen"))
-        selected = {v.casefold() for v in repositories.toPlainText().splitlines()}
-        for repo in self.repository_choices():
-            item = QListWidgetItem(repo)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Checked if repo.casefold() in selected else Qt.CheckState.Unchecked)
-            picker.addItem(item)
+        inventory_status = QLabel()
+        inventory_status.setWordWrap(True)
+        load_all = QPushButton(tr("Alle eigenen GitHub-Repositories laden"))
+        def populate(choices, partial=False, error=""):
+            picker.blockSignals(True)
+            picker.clear()
+            selected = {v.casefold() for v in repositories.toPlainText().splitlines()}
+            for repo in choices:
+                item = QListWidgetItem(repo)
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Checked if repo.casefold() in selected else Qt.CheckState.Unchecked)
+                item.setHidden(search.text().casefold() not in repo.casefold())
+                picker.addItem(item)
+            picker.blockSignals(False)
+            load_all.setEnabled(True)
+            inventory_status.setText(error or (tr("Weitere Repositories möglich.") if partial else tr("Repositories geladen.")))
+        populate(self.repository_choices(), True)
+        def request_inventory():
+            load_all.setEnabled(False)
+            inventory_status.setText(tr("GitHub-Repositories werden geladen …"))
+            self.request_repository_choices()
+        load_all.clicked.connect(request_inventory)
+        self.inventory_changed.connect(populate)
+        dialog.finished.connect(lambda _: self.inventory_changed.disconnect(populate))
         def toggle(item):
             values = repositories.toPlainText().splitlines()
             values = [v for v in values if v.casefold() != item.text().casefold()]
@@ -178,6 +198,8 @@ class ProjectProfilesPanel(QWidget):
         search.textChanged.connect(lambda text: [picker.item(i).setHidden(text.casefold() not in picker.item(i).text().casefold()) for i in range(picker.count())])
         form.insertRow(1, tr("Geladene GitHub-Repositories"), search)
         form.insertRow(2, picker)
+        form.insertRow(3, load_all)
+        form.insertRow(4, inventory_status)
         browse = QPushButton(tr("Logo auswählen"))
         def choose():
             path, _ = QFileDialog.getOpenFileName(dialog, tr("Logo auswählen"), "", "Images (*.png *.svg *.jpg *.ico)")

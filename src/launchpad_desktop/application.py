@@ -93,6 +93,13 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
                                list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
+        if mode == "project_repository_inventory":
+            from .git_discovery import repository_inventory
+            owner, authenticated = target
+            page = repository_inventory(owner, cancelled, authenticated=authenticated)
+            if not cancelled.is_set():
+                publish("project_repository_inventory", page)
+            return
         if mode == "home_preview":
             from .package_overview import read_overview
             github, team, authenticated = target

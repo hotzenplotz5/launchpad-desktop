@@ -702,7 +702,9 @@ class MainWindow(QMainWindow):
         self.project_profiles = ProjectProfilesPanel(settings, self.open_profile_resource, self)
         self.project_profiles.selection_changed.connect(self.sync_project_context)
         self.project_profiles.project_opened.connect(self.open_project_packages)
-        self.project_profiles.repository_choices = lambda: self.home_panel.groups.get("github", {}).get("choices", ())
+        self.project_profiles.repository_choices = self.project_repository_choices
+        self.project_profiles.request_repository_choices = self.load_project_repository_choices
+        self.project_inventory = None
         self.project_context.currentIndexChanged.connect(self.change_project_context)
         self.profile_layout = layout
         layout.addWidget(self.project_profiles)
@@ -3020,6 +3022,25 @@ class MainWindow(QMainWindow):
         else:
             self.open_home()
 
+    def project_repository_identity(self):
+        actor = self.github_connection.owner()
+        connected = bool(actor and self.github_connection.state.state == "connected")
+        return (actor if connected else self.github_owner.text().strip() or self.active_account, connected)
+
+    def project_repository_choices(self):
+        identity = self.project_repository_identity()
+        if self.project_inventory and self.project_inventory[0] == identity:
+            return self.project_inventory[1]
+        group = self.home_panel.groups.get("github", {})
+        return group.get("choices", ()) if (group.get("owner"), bool(group.get("authenticated"))) == identity else ()
+
+    def load_project_repository_choices(self):
+        identity = self.project_repository_identity()
+        if not identity[0] or not self.active_account or self.write_in_progress():
+            self.project_profiles.inventory_changed.emit(self.project_repository_choices(), True, tr("GitHub-Konto verbinden."))
+            return
+        self.enqueue_detail("project_repository_inventory", identity)
+
     def open_project_packages(self, selected):
         if not selected or not selected.repositories or not self.active_account or self.write_in_progress():
             return
@@ -3560,7 +3581,15 @@ class MainWindow(QMainWindow):
             self.detail_rows = tuple(rows)
             self.status.setText("Daily-Ziel von Launchpad bestätigt: " + target_name)
             return
+        if kind == "project_repository_inventory":
+            if self.job is not None and self.job.ppa == self.project_repository_identity():
+                choices = tuple(row.github_name for row in data.rows if row.github_name)
+                self.project_inventory = (self.job.ppa, choices)
+                self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
+            return
         if kind == "source_error":
+            if self.job is not None and self.job.mode == "project_repository_inventory":
+                self.project_profiles.inventory_changed.emit(self.project_repository_choices(), True, str(data))
             if self.job is not None and self.job.mode in ("package_refresh_write", "repository_compare_inline") and self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
                 name = self.job.ppa.github if self.job.mode == "package_refresh_write" else self.job.ppa[1]
                 for index, row in enumerate(self.detail_rows):
@@ -3625,6 +3654,9 @@ class MainWindow(QMainWindow):
                 if self.job is not None and self.job.cancelled.is_set():
                     return
                 self.repo_inline_reviews[data.github] = data
+                if self.detail_query[0] != "team_recipes" and any(r.github_name == data.github and r.github_clone_url for r in self.detail_rows):
+                    from .repository_preferences import remember_review_association
+                    remember_review_association(self.settings, (self.active_account, self.detail_query[1], data.github), data)
                 self.repo_cached_statuses.pop(data.github, None)
                 for index, row in enumerate(self.detail_rows):
                     if self.package_row_key(row) == data.github:

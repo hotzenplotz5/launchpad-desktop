@@ -1054,6 +1054,82 @@ ApplicationWindow {
                     spacing: 12
                     SectionTitle { text: root.tr("My development projects", "Meine Entwicklungsprojekte") }
                     Secondary { text: root.tr("Manage GitHub and Launchpad centrally", "GitHub und Launchpad zentral verwalten") }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        SectionTitle { text: root.tr("Projects", "Projekte") }
+                        ActionButton {
+                            Layout.fillWidth: false
+                            text: root.tr("+ Add", "+ Neu")
+                            primaryAction: true
+                            enabled: workspace.account !== ""
+                            onClicked: { editor.editingId = ""; editor.open() }
+                        }
+                    }
+                    Secondary {
+                        visible: workspace.projects.length === 0
+                        text: root.tr("No local projects yet. Add a project to group repositories and PPAs.", "Noch keine lokalen Projekte. Lege ein Projekt für Repositories und PPAs an.")
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: root.width >= 700 ? 3 : root.width >= 500 ? 2 : 1
+                        Repeater {
+                            model: workspace.projects
+                            delegate: Button {
+                                id: projectCard
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: 76
+                                padding: 12
+                                Accessible.name: modelData.name
+                                background: Rectangle {
+                                    radius: 14
+                                    color: projectCard.down ? root.subtleColor : root.surfaceColor
+                                    border.color: projectCard.modelData.selected ? root.accent : root.outline
+                                }
+                                contentItem: RowLayout {
+                                    spacing: 12
+                                    Rectangle {
+                                        Layout.preferredWidth: 44
+                                        Layout.preferredHeight: 44
+                                        radius: 11
+                                        color: root.subtleColor
+                                        Image {
+                                            anchors.fill: parent
+                                            anchors.margins: 5
+                                            source: projectCard.modelData.logo
+                                            fillMode: Image.PreserveAspectFit
+                                            sourceSize.width: 96
+                                            sourceSize.height: 96
+                                        }
+                                        Label {
+                                            anchors.centerIn: parent
+                                            visible: !projectCard.modelData.logo
+                                            text: projectCard.modelData.name.slice(0, 2).toUpperCase()
+                                            font.weight: Font.DemiBold
+                                            color: root.accent
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: projectCard.modelData.name
+                                            textFormat: Text.PlainText
+                                            color: root.ink
+                                            font.weight: Font.DemiBold
+                                            wrapMode: Text.Wrap
+                                        }
+                                        Secondary { text: projectCard.modelData.resourceCount + " " + root.tr("resources", "Ressourcen") }
+                                    }
+                                    Label { text: "›"; font.pixelSize: 24; color: root.muted }
+                                }
+                                onClicked: {
+                                    if (workspace.selectProject(modelData.id))
+                                        root.openProjectPackages(modelData.id)
+                                }
+                            }
+                        }
+                    }
                     GridLayout {
                         Layout.fillWidth: true
                         columns: 2
@@ -1543,82 +1619,7 @@ ApplicationWindow {
                             }
                         }
                     }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        SectionTitle { text: root.tr("Projects", "Projekte") }
-                        ActionButton {
-                            Layout.fillWidth: false
-                            text: root.tr("+ Add", "+ Neu")
-                            primaryAction: true
-                            enabled: workspace.account !== ""
-                            onClicked: { editor.editingId = ""; editor.open() }
-                        }
-                    }
-                    Secondary {
-                        visible: workspace.projects.length === 0
-                        text: root.tr("No local projects yet. Add a project to group repositories and PPAs.", "Noch keine lokalen Projekte. Lege ein Projekt für Repositories und PPAs an.")
-                    }
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: root.width >= 700 ? 3 : root.width >= 500 ? 2 : 1
-                        Repeater {
-                            model: workspace.projects
-                            delegate: Button {
-                                id: projectCard
-                                required property var modelData
-                                Layout.fillWidth: true
-                                Layout.minimumHeight: 76
-                                padding: 12
-                                Accessible.name: modelData.name
-                                background: Rectangle {
-                                    radius: 14
-                                    color: projectCard.down ? root.subtleColor : root.surfaceColor
-                                    border.color: projectCard.modelData.selected ? root.accent : root.outline
-                                }
-                                contentItem: RowLayout {
-                                    spacing: 12
-                                    Rectangle {
-                                        Layout.preferredWidth: 44
-                                        Layout.preferredHeight: 44
-                                        radius: 11
-                                        color: root.subtleColor
-                                        Image {
-                                            anchors.fill: parent
-                                            anchors.margins: 5
-                                            source: projectCard.modelData.logo
-                                            fillMode: Image.PreserveAspectFit
-                                            sourceSize.width: 96
-                                            sourceSize.height: 96
-                                        }
-                                        Label {
-                                            anchors.centerIn: parent
-                                            visible: !projectCard.modelData.logo
-                                            text: projectCard.modelData.name.slice(0, 2).toUpperCase()
-                                            font.weight: Font.DemiBold
-                                            color: root.accent
-                                        }
-                                    }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: projectCard.modelData.name
-                                            textFormat: Text.PlainText
-                                            color: root.ink
-                                            font.weight: Font.DemiBold
-                                            wrapMode: Text.Wrap
-                                        }
-                                        Secondary { text: projectCard.modelData.resourceCount + " " + root.tr("resources", "Ressourcen") }
-                                    }
-                                    Label { text: "›"; font.pixelSize: 24; color: root.muted }
-                                }
-                                onClicked: {
-                                    if (workspace.selectProject(modelData.id))
-                                        root.openProjectPackages(modelData.id)
-                                }
-                            }
-                        }
-                    }
+
                 }
 
                 ColumnLayout {
@@ -1845,7 +1846,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                     }
                     Secondary {
-                        visible: remote.summary !== "" && remote.repositoryScope === "" && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
+                        visible: remote.summary !== "" && (remote.repositoryScope === "" || remote.repositoryScope.startsWith("project:")) && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
                         text: remote.displaySummary(remote.summary, root.german)
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
@@ -1874,6 +1875,19 @@ ApplicationWindow {
                         visible: remote.dashboardMetrics.length > 0
                         text: (remote.multiDashboard ? root.tr("Selected PPA group only · ", "Nur diese PPA-Gruppe · ") :
                                root.tr("Launchpad binary build counters · ", "Launchpad-Binär-Buildzähler · ")) + remote.dashboardObservedAt
+                    }
+                    RowLayout {
+                        visible: remote.repositoryScope.startsWith("project:")
+                        Layout.fillWidth: true
+                        ActionButton {
+                            text: root.tr("Edit project", "Projekt bearbeiten")
+                            enabled: !remote.commandBusy && !!workspace.selectedProject.id
+                            onClicked: { editor.editingId = workspace.selectedProject.id; editor.open() }
+                        }
+                        ActionButton {
+                            text: root.tr("Project resources", "Projektressourcen")
+                            onClicked: { remote.clear(); root.page = 1 }
+                        }
                     }
                     Secondary {
                         visible: remote.isPackageList
@@ -3067,6 +3081,19 @@ ApplicationWindow {
                         }
                     }
                 }
+            }
+            ActionButton {
+                Layout.fillWidth: true
+                property var group: remote.personalResources.find(g => g.provider === "github")
+                enabled: !!group && !group.busy
+                text: group && group.busy ? root.tr("Loading repositories…", "Repositories werden geladen …") : root.tr("Load all my GitHub repositories", "Alle eigenen GitHub-Repositories laden")
+                onClicked: remote.loadGithubInventory()
+            }
+            Secondary {
+                property var group: remote.personalResources.find(g => g.provider === "github")
+                visible: !!group && (group.morePages || !!group.error)
+                text: group && group.error ? remote.displayError(group.error, root.german) : root.tr("More repositories available", "Weitere Repositories verfügbar")
+                wrapMode: Text.Wrap
             }
             Label { text: root.tr("Additional resources (one per line)", "Weitere Ressourcen (eine pro Zeile)") }
             TextArea {

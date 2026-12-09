@@ -38,3 +38,17 @@ def save_association(settings, identity, link):
 
 def forget_association(settings, identity):
     settings.remove(association_key(*identity))
+
+
+def remember_review_association(settings, identity, review):
+    """Persist only a public, verified import relationship, never build authority."""
+    link = review.page.repository_link
+    targets = [getattr(row, "reviewed", None) for row in review.page.rows]
+    if not link or not targets or not all(t and t.repository == link and
+            t.github.casefold() == identity[2].casefold() and t.import_link for t in targets):
+        return False
+    try:
+        save_association(settings, identity, link)
+    except (ValueError, OSError):
+        return False
+    return True

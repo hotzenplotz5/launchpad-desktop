@@ -356,6 +356,11 @@ def read_page(request, cancelled, cache=None):
             page = github_repositories(value, 0, cancelled, authenticated=bool(request.github_account),
                                        exact_name=request.repository_refs[0])
             return with_cached_package_statuses(cache, request.lp_account, page)
+        if request.repository_scope == "inventory_own":
+            from launchpad_desktop.git_discovery import repository_inventory
+            if not request.github_account or request.github_account.casefold() != value.casefold():
+                raise ValueError("Repository inventory requires matching GitHub identity")
+            return with_cached_package_statuses(cache, request.lp_account, repository_inventory(value, cancelled, authenticated=True))
         if request.repository_scope in ("recent_public", "recent_own"):
             verified = request.repository_scope == "recent_own" and bool(request.github_account) and request.github_account.casefold() == value.casefold()
             if request.repository_scope == "recent_own" and not verified:
@@ -745,7 +750,7 @@ class RemoteViews(QObject):
 
     def _start_membership(self, provider, account, full_inventory=False):
         if provider == "github_preview":
-            request = Request("github_owner", account, "repositories", repository_scope="recent_own", github_account=account, lp_account=self.workspace.account)
+            request = Request("github_owner", account, "repositories", repository_scope="inventory_own" if full_inventory else "recent_own", github_account=account, lp_account=self.workspace.account)
         elif provider == "launchpad_preview":
             request = Request("account", account, "personal_inventory" if full_inventory else "personal_preview", lp_account=account)
         elif provider == "team_preview":
@@ -882,6 +887,13 @@ class RemoteViews(QObject):
                            "more": bool(page and (page.has_next or len(names) > 4)),
                            "error": self._membership_errors.get(provider, "")})
         return result
+
+    @Slot()
+    def loadGithubInventory(self):
+        account = self._membership_accounts["github_preview"]
+        if account and "github_preview" not in self._membership_jobs:
+            self._start_membership("github_preview", account, full_inventory=True)
+            self.membershipChanged.emit()
 
     @Slot()
     def loadPersonalInventory(self):
@@ -1331,6 +1343,13 @@ class RemoteViews(QObject):
         self._initial_package_checks.pop(scope, None)
         return False
 
+    def _saved_repository_association(self, row):
+        from launchpad_desktop.repository_preferences import read_association
+        request = self._request
+        if not request or not request.lp_account or not request.github_account or not row.github_clone_url:
+            return ""
+        return read_association(self.workspace.settings, (request.lp_account, request.github_account, row.github_name))
+
     @Slot("QVariantList", int, result=bool)
     def comparePackages(self, indices, revision):
         if (self.busy or self.commandBusy or revision != self._revision
@@ -1345,7 +1364,7 @@ class RemoteViews(QObject):
                 continue
             previous = self._package_reviews.get(self._package_key(row))
             selections.append((row.cells[0], row.recipe_link) if self._is_team_package_list() else
-                              package_selection(row, previous.page.repository_link if previous else ""))
+                              package_selection(row, previous.page.repository_link if previous and previous.page.repository_link else self._saved_repository_association(row)))
         selections = tuple(dict.fromkeys(selections))[:PAGE_SIZE]
         if not selections:
             return False
@@ -1387,7 +1406,7 @@ class RemoteViews(QObject):
         self._package_reviews.pop(self._package_key(row), None)
         target = Request("github", self._package_key(row), "package_compare_inline",
                          lp_account=self._request.lp_account, github_account=self._request.github_account,
-                         refresh_repository=source.strip() or (previous.page.repository_link if previous else ""),
+                         refresh_repository=source.strip() or (previous.page.repository_link if previous else "") or self._saved_repository_association(row),
                          package_push=package_selection(row)[2] if len(package_selection(row)) == 3 else None)
         self._start_inline_read(target)
         return True
@@ -2039,6 +2058,10 @@ class RemoteViews(QObject):
             return
         self._package_errors.pop(key, None)
         self._package_reviews[key] = review
+        if self._is_repository_list() and self._request.github_account and isinstance(self._page, DetailPage) and any(
+                row.github_name == key and row.github_clone_url for row in self._page.rows):
+            from launchpad_desktop.repository_preferences import remember_review_association
+            remember_review_association(self.workspace.settings, (self._request.lp_account, self._request.github_account, key), review)
         if review.checked_at and isinstance(self._page, DetailPage):
             statuses = tuple(s for s in self._page.package_statuses if s[0] != key)
             self._page = replace(self._page, package_statuses=statuses + (

@@ -22,6 +22,13 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.110
+
+- Projektwahl auf Android vor den kontoweiten Übersichten. Projektpaketliste bietet direkten Einstieg in Bearbeiten und Projektressourcen.
+- Windows/Linux/Android: explizite, begrenzte mehrseitige GitHub-Inventarliste im Projektdialog; geladene Repositories per Haken auswählen, ohne Paketprüfungen für das ganze Konto.
+- Nachweislich bestätigte öffentliche Importzuordnung wird in den vorhandenen kontobezogenen Einstellungen wiederverwendet; jeder Vergleich prüft weiterhin die aktuellen Rezept-/Importreferenzen.
+- Nicht verifiziert: reale Paket-Provenienz, vollständige visuelle und Geräteabnahme.
+
 ## 0.1.109
 
 - Projektkacheln direkt auf der Startseite; Öffnen führt zur Paketliste der ausgewählten Repositories und startet eine begrenzte automatische Prüfung.

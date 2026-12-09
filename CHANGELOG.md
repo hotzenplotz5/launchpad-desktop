@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.124
+
+- Rezeptdiagnose benennt unbestätigten Basis-, GitHub- oder Launchpad-Import-Ref bzw. PPA-/Ubuntu-Ziel separat. Konkrete Identitätsabweichungen erhalten eigene Meldungen.
+- Bei Transportfehlern bleiben bereits gelesene Rezept-/Ubuntu-Ziele und Quellnachweise erhalten; die fehlgeschlagene API-Phase wird genannt. Keine neuen Netzwerkabfragen oder Schreibpfade. Projektkacheln und PPA-Gruppierung unverändert.
+
 ## 0.1.123
 
 - Projektprüfung verwendet einen einmaligen begrenzten Rezeptindex pro Auftrag, auch bei Teilfehlern. Keine wiederholten Kontoscans und Standardpfad-Probes pro ausgewählter Quelle. Alle Projektnamen priorisieren passende Basisimporte; Teilnachweise bleiben sichtbar.

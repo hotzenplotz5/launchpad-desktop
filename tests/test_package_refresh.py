@@ -286,6 +286,21 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual({t.github_sha for t in partial}, {sha})
         self.assertEqual({t.imported_sha for t in partial}, {sha})
         self.assertTrue(all("HTTP 504" in t.evidence for t in partial))
+        self.assertTrue(all(t.recipe_check == "target_unverified" for t in partial))
+        # A transport timeout during source comparison retains configured targets,
+        # without inventing a missing branch, a successful build or an action.
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", side_effect=TimeoutError), patch("launchpad_desktop.package_refresh.published_source_evidence") as publication:
+            source_partial = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
+        self.assertEqual({t.series for t in source_partial}, {noble, resolute})
+        self.assertTrue(all(t.state == "unknown" and t.recipe_check == "github_ref_unverified" for t in source_partial))
+        self.assertTrue(all("GitHub-Branch: TimeoutError" in t.evidence for t in source_partial))
+        publication.assert_not_called()
+        # A missing imported ref is distinct from an unsupported recipe base.
+        repo.getRefByPath = lambda **_: None
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", return_value=(branch, False)), patch("launchpad_desktop.package_refresh.published_source_evidence", return_value=PublishedSourceEvidence(version="1")):
+            no_ref = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
+        self.assertTrue(all(t.recipe_check == "launchpad_ref_unverified" for t in no_ref))
+        self.assertTrue(all(t.state == "unknown" for t in no_ref))
         # An outdated import and active build still expose the observed PPA
         # versions without downloading a manifest or granting write authority
         # to an unverified publication candidate.
@@ -488,6 +503,10 @@ class PackageRefreshTests(unittest.TestCase):
         reader = Mock(side_effect=HTTPError("https://example.invalid", 403, "Forbidden", {}, None))
         with self.assertRaisesRegex(PackageReadError, "GitHub-Branch: HTTP 403"):
             _read_package_phase("GitHub-Branch", cancel, reader)
+        self.assertEqual(reader.call_count, 1)
+        reader = Mock(side_effect=TimeoutError("private URL must not be copied"))
+        with self.assertRaisesRegex(PackageReadError, "^Launchpad-Ref: TimeoutError$"):
+            _read_package_phase("Launchpad-Ref", cancel, reader)
         self.assertEqual(reader.call_count, 1)
         cancel.wait.return_value = True
         reader = Mock(side_effect=error)

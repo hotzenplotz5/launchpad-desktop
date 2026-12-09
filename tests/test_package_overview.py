@@ -147,6 +147,22 @@ class ProjectDashboardTests(unittest.TestCase):
         self.assertEqual(project_package_groups(rows)[0][0], archive)
         self.assertEqual(project_recipe_check(rows[0]), "Rezept prüfen")
 
+    def test_recipe_check_names_the_unconfirmed_stage(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_refresh import RefreshTarget
+        from launchpad_desktop.package_overview import project_recipe_check
+        target = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                               "", "", "archive", "noble", "unknown")
+        for code, label in (
+                ("base_ref_unverified", "Basis-Ref offen"),
+                ("github_ref_unverified", "GitHub-Ref offen"),
+                ("launchpad_ref_unverified", "Import-Ref offen"),
+                ("target_unverified", "Zielprüfung offen"),
+                ("base_target_confirmed", "Basis / Ziel bestätigt")):
+            row = ("alice/core", "daily", "archive", "noble", "unknown",
+                   replace(target, recipe_check=code), "", "recipe")
+            self.assertEqual(project_recipe_check(row), label)
+
     def test_build_history_is_independent_of_update_state(self):
         from dataclasses import replace
         from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, RepositoryComparison

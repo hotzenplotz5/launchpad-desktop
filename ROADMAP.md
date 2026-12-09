@@ -1840,3 +1840,7 @@ Optionale projekt-/kontobezogene lokale Erwartungen im vorhandenen QSettings, oh
 ### 0.1.123 – Projektprüfung bleibt bei 2/9 stehen (Gerätefeedback 0.1.121)
 
 Screenshot zeigt 2/9 Quellen, dritte Quelle Image-Nex noch nicht geprüft. Codebeleg: 0.1.121 aktiviert vollständige begrenzte Kontosuche pro Repository, Teilinventare werden nicht global gecacht, zusätzlicher Fallback kann erneut suchen. Projektauftrag verwendet nun einen einzigen gemeinsamen Index auch bei Teilergebnis, mit Priorisierung aller ausgewählten Namen; kein Fallback-Vollscan pro Quelle. Nur vollständige Suche kann fehlendes eigenes Basisrezept belegen. Fortschrittsanzeige nennt Quelle/Rezept. Bestehende PPA-/Soll-Ist-Funktionen erhalten. Einzelne Provider-Aufrufe bleiben den vorhandenen Timeouts unterworfen; genaue Ursache der konkreten Wartezeit und Windows-Live-Abnahme noch nicht verifiziert. Regressionstests für Teilindex, einmalige Worker-Suche, Fehlerfortsetzung. AGENTS unverändert.
+
+### 0.1.124 – Konkrete Rezeptdiagnose bei unvollständiger Paketprüfung
+
+Basis-Ref, GitHub-Ref, Import-Ref und Zielprüfung werden unabhängig vom Buildstatus unterschieden. Bekannte Rezept-/Ubuntu-Ziele bleiben bei einem fehlgeschlagenen Ref-Abruf erhalten; Transportfehler benennen die betroffene API-Phase. Identitätsabweichungen konkret melden. Keine zusätzlichen Abfragen, kein neues Dashboard, kein neuer Schreibpfad. Regressionen ergänzt; CI und Geräteabnahme noch offen. Weitere Rezeptquellen und vollständige syntaktische Rezeptvalidierung bleiben offen.

@@ -84,8 +84,10 @@ class RefreshRow(DetailRow):
 class PackageReadError(Exception):
     """Sanitized, phase-specific diagnostic for a failed read."""
     def __init__(self, phase, status):
-        self.phase, self.code = phase, status
-        super().__init__(phase + ": HTTP " + str(status))
+        self.phase = phase
+        self.code = int(status) if str(status).isdigit() else None
+        reason = "HTTP " + str(self.code) if self.code is not None else str(status)
+        super().__init__(phase + ": " + reason)
 
 
 def package_read_error(exc):
@@ -103,7 +105,7 @@ def _read_package_phase(phase, cancelled, reader):
         _check(cancelled)
         try:
             return reader()
-        except Cancelled:
+        except (Cancelled, RecipeChanged):
             raise
         except Exception as exc:
             _check(cancelled)
@@ -111,7 +113,7 @@ def _read_package_phase(phase, cancelled, reader):
             if status is None:
                 status = getattr(getattr(exc, "response", None), "status", None)
             if not str(status).isdigit():
-                raise
+                raise PackageReadError(phase, type(exc).__name__) from exc
             if str(status) in ("502", "503", "504") and attempt == 0:
                 if cancelled.wait(0.75):
                     raise Cancelled()
@@ -312,53 +314,81 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     repo = _read_package_phase("Launchpad-Git-Repository", cancelled, lambda: lp.load(_api_link(repository)))
     recipe = _read_package_phase("Launchpad-Rezept", cancelled, lambda: lp.load(_api_link(recipe_link)))
     person = _read_package_phase("Launchpad-Konto", cancelled, lambda: lp.people[account])
-    if (repo.self_link != repository or recipe.self_link != recipe_link
-            or recipe.base_git_repository_link != repository
-            or recipe.owner_link != person.self_link or not repo.code_import_link):
-        raise RecipeChanged("Recipe/import association or owner not confirmed")
+    if repo.self_link != repository or recipe.self_link != recipe_link:
+        raise RecipeChanged("Launchpad-Repository oder Rezeptidentität stimmt nicht überein.")
+    if recipe.base_git_repository_link != repository:
+        raise RecipeChanged("Rezept verweist auf ein anderes Basisrepository.")
+    if recipe.owner_link != person.self_link:
+        raise RecipeChanged("Rezept gehört nicht zum gewählten Launchpad-Konto.")
+    if not repo.code_import_link:
+        raise RecipeChanged("Am Basisrepository ist kein Git-Import verknüpft.")
     entry = _read_package_phase("Launchpad-Git-Import", cancelled, lambda: lp.load(_api_link(repo.code_import_link)))
-    if (entry.git_repository_link != repository
-            or github_source_name(entry.url).casefold() != github.casefold()
-            or entry.review_status != "Reviewed"):
-        raise RecipeChanged("Reviewed GitHub import not confirmed")
-    branch = recipe_branch(recipe.recipe_text, repo)
-    head = imported = comparison = head_date = ""
-    if branch:
-        response, _ = _read_package_phase("GitHub-Branch", cancelled,
-            lambda: _github_get(_repo_path(github) + "/branches/" + quote(branch, safe=""), cancelled))
-        head = _sha((response.get("commit") or {}).get("sha")) if response.get("name") == branch else ""
-        if head:
-            head_date = str((((response.get("commit") or {}).get("commit") or {}).get("committer") or {}).get("date") or "")
-        ref = _read_package_phase("Launchpad-Ref", cancelled,
-                                  lambda: repo.getRefByPath(path="refs/heads/" + branch))
-        if ref is not None:
-            imported = _sha(ref.commit_sha1)
-        if head and imported and head != imported:
-            response, _ = _read_package_phase("GitHub-Importvergleich", cancelled,
-                lambda: _github_get(_repo_path(github) + "/compare/" + imported + "..." + head,
-                                    cancelled, {"per_page": 1}))
-            comparison = response.get("status", "")
+    if entry.git_repository_link != repository:
+        raise RecipeChanged("Git-Import verweist auf ein anderes Launchpad-Repository.")
+    if github_source_name(entry.url).casefold() != github.casefold():
+        raise RecipeChanged("GitHub-Quelle des Imports nicht für das ausgewählte Repository bestätigt.")
+    if entry.review_status != "Reviewed":
+        raise RecipeChanged("Git-Import besitzt keinen bestätigten Review-Status.")
+    # Read the configured targets before comparing remote refs. A failed
+    # source read must not erase the already observed Ubuntu target list.
     archive = str(recipe.daily_build_archive_link or "")
-    series = tuple(sorted(set(str(getattr(s, "self_link", s)) for s in recipe.distroseries)))
+    series = _read_package_phase("Launchpad-Rezept-Zielserien", cancelled,
+        lambda: tuple(sorted(set(str(getattr(s, "self_link", s)) for s in recipe.distroseries))))
     if not archive or not series:
         raise RecipeChanged("Kein Ziel-PPA konfiguriert." if not archive else "Keine Ubuntu-Zielserie konfiguriert.")
     archive_name = archive.rstrip("/").rsplit("/", 1)[-1]
+    branch = recipe_branch(recipe.recipe_text, repo)
+    head = imported = comparison = head_date = ""
+    source_error = None
+    if branch:
+        try:
+            response, _ = _read_package_phase("GitHub-Branch", cancelled,
+                lambda: _github_get(_repo_path(github) + "/branches/" + quote(branch, safe=""), cancelled))
+            head = _sha((response.get("commit") or {}).get("sha")) if response.get("name") == branch else ""
+            if head:
+                head_date = str((((response.get("commit") or {}).get("commit") or {}).get("committer") or {}).get("date") or "")
+            ref = _read_package_phase("Launchpad-Ref", cancelled,
+                                      lambda: repo.getRefByPath(path="refs/heads/" + branch))
+            if ref is not None:
+                imported = _sha(ref.commit_sha1)
+            if head and imported and head != imported:
+                response, _ = _read_package_phase("GitHub-Importvergleich", cancelled,
+                    lambda: _github_get(_repo_path(github) + "/compare/" + imported + "..." + head,
+                                        cancelled, {"per_page": 1}))
+                comparison = response.get("status", "")
+        except PackageReadError as exc:
+            source_error = exc
 
-    def partial_target(series_link, exc):
-        # The verified import/branch evidence is independent of later PPA
-        # and build reads. Incomplete targets never grant a write action.
+    def recipe_diagnostic(target_verified=False):
+        if not branch:
+            return "base_ref_unverified", "Basis-Ref nicht als vergleichbarer Branch erkannt (z. B. Tag, Commit oder nicht unterstützter Rezeptaufbau)."
+        if not head:
+            return "github_ref_unverified", "GitHub-Branch/Commit nicht bestätigt."
+        if not imported:
+            return "launchpad_ref_unverified", "Launchpad-Import-Ref/Commit nicht bestätigt."
+        if not target_verified:
+            return "target_unverified", "PPA-/Ubuntu-Zielidentität nicht vollständig bestätigt."
+        return "base_target_confirmed", ""
+
+    def partial_target(series_link, exc, target_verified=False):
+        # A partial read is not a negative result and never grants a write action.
         state = "import_current" if head and head == imported else "unknown"
+        check, note = recipe_diagnostic(target_verified)
         return RefreshTarget(github, repository, recipe_link, recipe.name,
                              recipe.recipe_text, entry.self_link, branch, head, imported,
                              archive, series_link, state, head_date,
-                             evidence="Paketprüfung unvollständig: " + package_read_error(exc),
-                             import_comparison=comparison)
+                             evidence="Paketprüfung unvollständig: " + package_read_error(exc) + (" " + note if note else ""),
+                             import_comparison=comparison, recipe_check=check)
+
+    if source_error is not None:
+        _check(cancelled)
+        return tuple(partial_target(link, source_error) for link in series)
 
     try:
         archive_object = _read_package_phase("Launchpad-Ziel-PPA", cancelled,
                                              lambda: person.getPPAByName(name=archive_name))
         if archive_object.self_link != archive:
-            raise RecipeChanged("Configured PPA is not owned by selected account")
+            raise RecipeChanged("Konfiguriertes Ziel-PPA stimmt nicht mit dem PPA des gewählten Kontos überein.")
         pending = _read_package_phase("Launchpad-laufende Builds", cancelled,
                                        lambda: tuple(recipe.pending_builds[:51]))
         if len(pending) > 50:
@@ -384,7 +414,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
             result.append(partial_target(series_link, exc))
             continue
         if series_object.self_link != series_link:
-            raise RecipeChanged("Configured Ubuntu series does not match")
+            raise RecipeChanged("Konfigurierte Ubuntu-Zielserie stimmt nicht mit der gelesenen Serie überein.")
         active = any(b.archive_link == archive and b.distro_series_link == series_link
                      and b.pocket == "Release" for b in pending)
         last = next((b for b in latest if b.archive_link == archive
@@ -422,7 +452,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                                             cancelled, {"per_page": 1}))
                     built_comparison = response.get("status", "")
                 except PackageReadError as exc:
-                    result.append(replace(partial_target(series_link, exc), built_sha=built_sha,
+                    result.append(replace(partial_target(series_link, exc, target_verified=True), built_sha=built_sha,
                                           published_version=published.version, published_sha=published.sha))
                     continue
         state, evidence = _build_state(head, imported, comparison, recipe.is_stale, active,
@@ -439,6 +469,9 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
             evidence += " " + published.note
         if log_note:
             evidence += " " + log_note
+        recipe_check, recipe_note = recipe_diagnostic(target_verified=True)
+        if recipe_note:
+            evidence += " " + recipe_note
         result.append(RefreshTarget(github, repository, recipe_link, recipe.name,
                                     recipe.recipe_text, entry.self_link, branch, head, imported,
                                     archive, series_link, state, head_date,
@@ -448,7 +481,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                                                    "never" if history_complete and last is None and not published.version else
                                                    "no_success" if history_complete and success is None else
                                                    "successful" if success is not None else "incomplete"),
-                                    recipe_check="base_target_confirmed" if branch and head and imported else "unverified"))
+                                    recipe_check=recipe_check))
     _check(cancelled)
     return tuple(result)
 

@@ -315,8 +315,14 @@ def project_recipe_check(row):
     target = row[5]
     if row[4] == "recipe_error":
         return "Rezept prüfen"
-    if target and target.recipe_check == "base_target_confirmed":
-        return "Basis / Ziel bestätigt"
+    if target:
+        return {
+            "base_target_confirmed": "Basis / Ziel bestätigt",
+            "base_ref_unverified": "Basis-Ref offen",
+            "github_ref_unverified": "GitHub-Ref offen",
+            "launchpad_ref_unverified": "Import-Ref offen",
+            "target_unverified": "Zielprüfung offen",
+        }.get(target.recipe_check, "Nicht bestätigt")
     return "Nicht bestätigt" if row[7] else "—"
 
 

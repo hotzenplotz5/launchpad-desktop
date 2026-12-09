@@ -372,3 +372,39 @@ class ProjectMonitorSelectionTests(unittest.TestCase):
         refs = ("alice/core",)
         self.assertEqual(project_monitor_sources(refs, observed(target)), refs)
         self.assertEqual(project_monitor_sources(refs, observed(replace(target, requested_build_state="Failed to build"))), ())
+
+
+class ProjectReadProgressTests(unittest.TestCase):
+    def test_worker_emits_real_phases_and_sequential_source_results(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.application import fetch_detail
+        from launchpad_desktop.repository_links import report_package_progress
+        from launchpad_desktop.package_refresh import RepositoryComparison, _read_package_phase
+        refs = ("alice/core", "alice/other")
+        hint = DetailRow(("core-daily",), recipe_link="recipe")
+        def inventory(*args):
+            report_package_progress("Rezeptliste lesen")
+            return {"alice/core": (hint,)}, True, ""
+        def compare(*args, **kwargs):
+            _read_package_phase("GitHub-Branch", Event(), lambda: None)
+            report_package_progress("Binärpublikationen lesen")
+            return RepositoryComparison("recipe", DetailPage("Test", (), (), 0, False), "unknown")
+        events = []
+        with patch("launchpad_desktop.repository_links.project_recipe_inventory", side_effect=inventory), \
+             patch("launchpad_desktop.package_refresh.compare_team_recipe", side_effect=compare):
+            fetch_detail("home_project", "alice", ("p", refs), 0, "", "", Event(), lambda kind, data: events.append((kind, data)))
+        kinds = [k for k, _ in events]
+        self.assertEqual(kinds[0], "home_project_start")
+        active = [i for i,k in enumerate(kinds) if k == "home_project_active"]
+        done = [i for i,k in enumerate(kinds) if k == "home_project_review"]
+        self.assertLess(active[0], done[0])
+        self.assertLess(done[0], active[1])
+        self.assertLess(active[1], done[1])
+        phases = [d[1] for k,d in events if k == "home_project_phase"]
+        self.assertTrue(any("Rezeptbestand · Rezeptliste lesen" in p for p in phases))
+        self.assertTrue(any("alice/core" in p and "core-daily" in p and "GitHub-Branch" in p for p in phases))
+        self.assertTrue(any("Binärpublikationen lesen" in p for p in phases))
+        count = len(events)
+        report_package_progress("outside worker")
+        self.assertEqual(len(events), count)

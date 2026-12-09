@@ -13,7 +13,7 @@ from .launchpad import PAGE_SIZE, Cancelled, DetailPage, DetailRow, RecipeChange
 from .operations import request_recipe_build
 from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
-from .repository_links import repository_recipes, account_recipe_matches, HEADERS
+from .repository_links import repository_recipes, account_recipe_matches, HEADERS, report_package_progress
 from .publication_chain import PublishedSourceEvidence, published_source_evidence
 from .build_management import FailedBuild, failed_build_reference, read_build
 
@@ -115,6 +115,7 @@ def _read_package_phase(phase, cancelled, reader):
     """Retry a transient gateway failure once, only for idempotent reads."""
     for attempt in range(2):
         _check(cancelled)
+        report_package_progress(phase + (" · erneuter Leseversuch" if attempt else " lesen"))
         try:
             return reader()
         except (Cancelled, RecipeChanged):
@@ -544,6 +545,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
         # Avoid downloading source archives when they cannot prove currency.
         verify = bool(not active and head and head == imported)
         def publication(name):
+            report_package_progress(series_name + " · Quellpaket " + name + " im PPA lesen")
             args = (archive_object, series_object, name, _repo_aliases(repo), head, cancelled)
             return published_source_evidence(*args) if verify else published_source_evidence(*args, verify_commit=False)
 
@@ -560,6 +562,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
             if published.sha:
                 built_sha = published.sha
             elif success is not None:
+                report_package_progress(series_name + " · Commit im letzten erfolgreichen Build-Log prüfen")
                 built_sha, log_note = _last_built_sha(github, repo, branch, success, cancelled)
             if built_sha and built_sha != head:
                 try:
@@ -793,6 +796,7 @@ def observe_requested_build(target, cancelled):
         return replace(target, requested_build_note="Paketstand bestätigt; einzelner Auftrag nicht erneut gelesen.")
     try:
         _check(cancelled)
+        report_package_progress("Angeforderten Recipe-Build lesen")
         details = read_build(_api_link(link), "recipe", cancelled)
         if (details.link != link or details.kind != "recipe" or details.archive != target.archive
                 or details.series != target.series.rstrip("/").rsplit("/", 1)[-1]):

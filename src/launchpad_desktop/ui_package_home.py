@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QBrush, QPalette
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication,
-                               QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox)
+                               QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox, QProgressBar)
 from .i18n import tr
 from .package_overview import overview_counts
 from .package_refresh import COMPARISON_LABELS
@@ -137,6 +137,9 @@ class PackageHome(QWidget):
         self.project = None
         self.project_identity = None
         self.project_reviews = {}
+        self.project_check_refs = ()
+        self.project_check_done = set()
+        self.project_check_active = ""
         self.workspace = QWidget()
         column = QVBoxLayout(self.workspace)
         column.setContentsMargins(0, 0, 0, 0)
@@ -164,6 +167,10 @@ class PackageHome(QWidget):
         self.project_note.setWordWrap(True)
         self.project_note.setTextFormat(Qt.TextFormat.PlainText)
         column.addWidget(self.project_note)
+        self.project_progress = QProgressBar()
+        self.project_progress.setTextVisible(True)
+        self.project_progress.hide()
+        column.addWidget(self.project_progress)
         monitor_row = QHBoxLayout()
         self.project_monitor = QComboBox()
         for label, seconds in (("Paketverfolgung: aus", 0), ("Paketverfolgung: 60 s", 60),
@@ -242,6 +249,10 @@ class PackageHome(QWidget):
         self.project_identity = identity
         if changed:
             self.project_reviews.clear()
+            self.project_check_refs = ()
+            self.project_check_done.clear()
+            self.project_check_active = ""
+            self.project_progress.hide()
             self.picker.hide()
         self.project_title.setText(project.name if project else tr("Projekt auswählen"))
         self.project_add.setVisible(project is not None)
@@ -307,10 +318,54 @@ class PackageHome(QWidget):
             self.picker.hide()
             self.window.add_project_sources(self.project, choices)
 
+    def begin_project_check(self, refs):
+        self.project_check_refs = tuple(ref.casefold() for ref in refs)
+        self.project_check_done.clear()
+        self.project_check_active = ""
+        self.project_progress.setRange(0, len(refs))
+        self.project_progress.setValue(0)
+        self.project_progress.setFormat(tr("Geprüfte GitHub-Quellen") + " %v/%m")
+        self.project_progress.show()
+        self.update_project_check_rows()
+
+    def set_project_check_active(self, name):
+        self.project_check_active = name.casefold()
+        self.update_project_check_rows()
+
+    def update_project_check_rows(self):
+        for index in range(self.project_table.rowCount()):
+            item = self.project_table.item(index, 0)
+            if item is None:
+                continue
+            identity = item.data(Qt.ItemDataRole.UserRole)
+            if not identity:
+                continue
+            name, original = identity
+            if not original:
+                continue
+            key = name.casefold()
+            active = key == self.project_check_active
+            pending = key in self.project_check_refs and key not in self.project_check_done
+            suffix = " · " + tr("wird geprüft …") if active else " · " + tr("wartet") if pending else ""
+            item.setText(original + suffix)
+            font = item.font()
+            font.setBold(active)
+            item.setFont(font)
+
+    def finish_project_check(self, cancelled=False):
+        self.project_check_refs = ()
+        self.project_check_active = ""
+        if cancelled:
+            self.project_progress.setFormat(tr("Abgebrochen") + " · %v/%m")
+        self.update_project_check_rows()
+
     def receive_project_review(self, name, reviews, done, total):
         from .package_overview import merge_project_reviews
         key = name.casefold()
         self.project_reviews[key] = merge_project_reviews(self.project_reviews.get(key, ()), reviews)
+        self.project_check_done.add(key)
+        self.project_check_active = ""
+        self.project_progress.setValue(done)
         self.project_note.setText(f"{done}/{total} · " + tr("GitHub-Quellen auf Launchpad-Pakete geprüft"))
         self.render_project_packages()
 
@@ -457,6 +512,8 @@ class PackageHome(QWidget):
                 for col, value in enumerate((shown_repo, name, series, tr(diagnostic))):
                     item = QTableWidgetItem(value)
                     item.setToolTip(repo + "\n" + note)
+                    if col == 0:
+                        item.setData(Qt.ItemDataRole.UserRole, (repo, shown_repo))
                     self.project_table.setItem(index, col, item)
                 if correction:
                     correction_button = QPushButton(tr(diagnostic if recipe_link else
@@ -496,6 +553,7 @@ class PackageHome(QWidget):
                 details.setToolTip(note)
                 self.project_table.setCellWidget(index, 5, details)
                 self.project_table.setRowHeight(index, max(36, button.sizeHint().height() + 4))
+        self.update_project_check_rows()
 
     def apply_appearance(self, dark):
         self.dark = dark

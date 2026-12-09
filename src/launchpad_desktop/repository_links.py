@@ -3,9 +3,30 @@ from dataclasses import replace
 import re
 from time import monotonic
 from threading import Lock
+from contextvars import ContextVar
+from contextlib import contextmanager
 
 from .launchpad import Cancelled, DetailRow, PAGE_SIZE, _api_link, _page, _text, public_session
 from .project_overview import github_source_name
+
+
+_package_progress = ContextVar("package_read_progress", default=None)
+
+
+@contextmanager
+def package_read_progress(callback):
+    """Report actual read phases in the current worker; other callers unchanged."""
+    token = _package_progress.set(callback)
+    try:
+        yield
+    finally:
+        _package_progress.reset(token)
+
+
+def report_package_progress(message):
+    callback = _package_progress.get()
+    if callback is not None:
+        callback(message)
 
 
 def _check(cancelled):
@@ -94,8 +115,11 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False, *, 
         return (cached[1] if project_scan else cached[1].get(source_key, ())), True, "Rezeptindex (lokal zwischengespeichert)."
 
     deadline = monotonic() + _RECIPE_LOOKUP_SECONDS
+    report_package_progress("Launchpad-Verbindung öffnen")
     lp = public_session()
+    report_package_progress("Launchpad-Konto lesen: " + account)
     person = lp.people[account]
+    report_package_progress("Rezeptliste des Kontos öffnen")
     recipes = person.recipes
     candidates, seen = [], set()
     errors = []
@@ -111,6 +135,7 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False, *, 
         if monotonic() >= deadline:
             complete = False
             break
+        report_package_progress(f"Rezeptliste lesen · ab Eintrag {offset + 1}")
         batch = recipes[offset:offset + PAGE_SIZE + 1]
         for recipe in batch[:PAGE_SIZE]:
             _check(cancelled)
@@ -151,6 +176,7 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False, *, 
                     # One load per unique candidate. Record failure too so
                     # that duplicate recipes don't repeat a failed request.
                     bases[base] = ""
+                    report_package_progress(f"Basisrepository {len(bases)}/{min(len({r.repository_link for r in candidates}), _RECIPE_LOOKUP_BASE_LIMIT)} · {row.cells[0]}")
                     repo = lp.load(_api_link(base))
                     if repo.self_link != base:
                         raise ValueError("Repository identity mismatch")
@@ -159,6 +185,7 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False, *, 
                         if monotonic() >= deadline:
                             complete = False
                             break
+                        report_package_progress("Git-Import-Zuordnung lesen · " + row.cells[0])
                         entry = lp.load(_api_link(repo.code_import_link))
                         if entry.git_repository_link != base:
                             raise ValueError("Import back-reference mismatch")

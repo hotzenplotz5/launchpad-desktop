@@ -144,6 +144,8 @@ def _read_manifest(record, aliases, cancelled):
             _manifest_cache.move_to_end(key)
             return cached
     _source_check(cancelled)
+    from .repository_links import report_package_progress
+    report_package_progress("Dateiliste des veröffentlichten Quellpakets lesen")
     urls = tuple(record.sourceFileUrls())
     # Prefer the small Debian tarball; native source packages use a single
     # tarball. Never download an orig tarball.
@@ -154,6 +156,7 @@ def _read_manifest(record, aliases, cancelled):
     if len(candidates) != 1 or not _source_url(candidates[0]):
         return ""
     deadline = monotonic() + 15
+    report_package_progress("Quellpaket-Manifest herunterladen und prüfen")
     with urlopen(candidates[0], timeout=10) as response:
         if not _source_url(response.geturl()):
             return ""
@@ -193,6 +196,8 @@ def binary_publication_coverage(record, builds, cancelled):
     try:
         # Keep the query bounded; the normal exact publication list remains
         # pageable through the existing detail adapter.
+        from .repository_links import report_package_progress
+        report_package_progress("Binärpublikationen im Ziel-PPA lesen")
         binaries = tuple(record.getPublishedBinaries(active_binaries_only=False)[:201])
         _source_check(cancelled)
         if len(binaries) > 200:
@@ -262,6 +267,8 @@ def published_source_evidence(archive, series, source_name, aliases, head, cance
         if sha != head:
             return PublishedSourceEvidence(sha, version, note="Git-Commit aus veröffentlichtem Quellpaket-Manifest.", source_link=link, source_name=source_name)
         _source_check(cancelled)
+        from .repository_links import report_package_progress
+        report_package_progress("Binär-Builds zum veröffentlichten Quellcommit lesen")
         builds = tuple(record.getBuilds()[:51])
         states = {b.buildstate for b in builds}
         if len(builds) > 50 or not states:

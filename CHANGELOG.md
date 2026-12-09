@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.135
+
+- Gerätefeedback 0.1.134: sichtbarer Projekt-Prüffortschritt 0/N bis N/N; aktive GitHub-Quelle in der Tabelle hervorgehoben, übrige ungeprüfte Auftragsquellen als wartend markiert. Geprüfte Ergebnisse erscheinen weiterhin sofort.
+- Konkrete tatsächlich begonnene Leseschritte auch während der initialen Rezeptinventur (Kontoliste, Basisrepository, Importzuordnung), später GitHub-Branch, Import-Ref, PPA/Ubuntu-Ziel, Buildhistorie, Quellmanifest und Binärpublikation. Wartender Worker und Abbruch getrennt.
+- Keine zusätzlichen API-Aufrufe oder künstlichen Fortschrittsprozente; Laufzeit auf dem Nutzergerät noch nicht gemessen. Regression ergänzt; CI/Live-Abnahme offen.
+
 ## 0.1.134
 
 - Persistenter Build-Auftragsbeleg erhält getrennten aktuellen API-Stand des tatsächlich angeforderten Recipe-Builds: bekannte exakte Beobachtung wiederverwenden, sonst gezielt dessen bestätigten Link lesen. Zielidentität prüfen; ältere Fehler nicht als Ergebnis des neuen Auftrags ausgeben.

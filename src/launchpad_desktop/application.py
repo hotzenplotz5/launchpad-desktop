@@ -111,17 +111,19 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             return
         if mode == "home_project":
             from .package_overview import project_repository_reviews
-            from .repository_links import project_recipe_inventory
+            from .repository_links import project_recipe_inventory, package_read_progress
             identity, refs = target[:2]
             known_index = target[2] if len(target) == 3 else None
             if cancelled.is_set():
                 return
+            publish("home_project_start", (identity, refs))
             if known_index is not None:
                 discovery = (known_index, False, "Bekannte Rezeptziele erneut geprüft.")
             else:
                 publish("home_project_phase", (identity, "Launchpad-Rezeptbestand wird einmalig geladen …"))
                 try:
-                    discovery = project_recipe_inventory(account, refs, cancelled)
+                    with package_read_progress(lambda message: publish("home_project_phase", (identity, "Rezeptbestand · " + message)) if not cancelled.is_set() else None):
+                        discovery = project_recipe_inventory(account, refs, cancelled)
                 except Cancelled:
                     return
                 except Exception as exc:
@@ -129,12 +131,21 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             for index, github in enumerate(refs, 1):
                 if cancelled.is_set():
                     return
-                def phase(recipe=""):
+                publish("home_project_active", (identity, github, index, len(refs)))
+                current_recipe = ""
+                def detail(message):
                     if not cancelled.is_set():
-                        message = f"{index}/{len(refs)} · {github}" + (" · Rezept: " + recipe if recipe else " · Zuordnung prüfen")
-                        publish("home_project_phase", (identity, message))
+                        prefix = f"{index}/{len(refs)} · {github}"
+                        if current_recipe:
+                            prefix += " · Rezept: " + current_recipe
+                        publish("home_project_phase", (identity, prefix + " · " + message))
+                def phase(recipe=""):
+                    nonlocal current_recipe
+                    current_recipe = recipe
+                    detail("Rezept prüfen" if recipe else "Zuordnung prüfen")
                 phase()
-                reviews = project_repository_reviews(account, github, cancelled, cache, discovery=discovery, progress=phase, known_only=known_index is not None)
+                with package_read_progress(detail):
+                    reviews = project_repository_reviews(account, github, cancelled, cache, discovery=discovery, progress=phase, known_only=known_index is not None)
                 if not cancelled.is_set():
                     publish("home_project_review", (identity, github, reviews, index, len(refs)))
             return

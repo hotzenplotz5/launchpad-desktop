@@ -897,7 +897,8 @@ class MainWindow(QMainWindow):
                 self.job.cancelled.set()
             return
         self.home_pending = False
-        self.home_panel.project_note.setText(tr("Launchpad-Pakete werden gesucht und geprüft …"))
+        self.home_panel.begin_project_check(refs)
+        self.home_panel.project_note.setText(tr("Paketprüfung wartet auf freien Worker …"))
         self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
         self.enqueue_detail("home_project", request)
 
@@ -913,7 +914,8 @@ class MainWindow(QMainWindow):
         if not refs:
             return
         self.home_pending = False
-        self.home_panel.project_note.setText(tr("Paketstand wird erneut geprüft …") + " · " + ", ".join(refs))
+        self.home_panel.begin_project_check(refs)
+        self.home_panel.project_note.setText(tr("Paketprüfung wartet auf freien Worker …") + " · " + ", ".join(refs))
         self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
         request = (project.id, refs)
         if known:
@@ -4270,6 +4272,15 @@ class MainWindow(QMainWindow):
                 self.show_log(*data)
             self.status.setText("Build-Log geladen.")
             return
+        if kind in ("home_project_start", "home_project_active"):
+            identity = data[0]
+            if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
+                    and self.project_profiles.selected and self.project_profiles.selected.id == identity):
+                if kind == "home_project_start":
+                    self.home_panel.begin_project_check(data[1])
+                else:
+                    self.home_panel.set_project_check_active(data[1])
+            return
         if kind == "home_project_phase":
             identity, message = data
             if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
@@ -4463,6 +4474,7 @@ class MainWindow(QMainWindow):
                     self.project_monitor_timer.setInterval(seconds * self.project_monitor_backoff * 1000)
             if self.pending is None or self.pending[4] != "home_project":
                 self.home_panel.project_refresh.setText(tr("Paketstände prüfen"))
+                self.home_panel.finish_project_check(self.job.cancelled.is_set())
                 if self.job.cancelled.is_set() and self.view_mode == "home" and self.project_profiles.selected and self.project_profiles.selected.id == self.job.ppa[0]:
                     self.home_panel.project_note.setText(tr("Prüfung abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
         if self.job is not None and self.job.mode == "home_preview":

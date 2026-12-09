@@ -1894,3 +1894,7 @@ Nach manifestbestätigtem aktuellem Quellpaket und erfolgreichen Binär-Builds b
 ### 0.1.134 – Exakter Build-Auftrag und Readback (IMPLEMENTED)
 
 Lokaler angenommener Build-Beleg wird anhand der exakten Linkidentität mit beobachteter Recipe-Historie verbunden, sonst gezielt im vorhandenen read_build-Adapter gelesen (Archiv/Serie prüfen). Aktueller Remote-Stand und ursprünglicher Auftrag bleiben getrennt. Paketkette öffnet den angeforderten Build. Ältere Fehler beenden nicht fälschlich die Beobachtung neuer Aufträge. CI/Live-Abnahme offen; keine automatische Mutation. 0.1.131 Windows/Linux PASS, 0.1.132 Linux PASS. 0.1.130 Android ARM64 erneut Maven Central HTTP 429; Host/x86-64 PASS.
+
+### 0.1.135 – Sichtbarer Prüfverlauf (IMPLEMENTED)
+
+Gerätefeedback 0.1.134: neun Zeilen wirken während der initialen Rezeptinventur inaktiv. Tatsächliche Leseschritte bereits in der Inventur und anschließend pro Quelle/Rezept/Ziel über bestehenden Worker-Signalpfad ausgeben. Fortschrittsbalken zählt vollständig bearbeitete Quellen; aktive und wartende Zeilen sichtbar. Keine zusätzliche Netzabfrage, kein Parallelscan, keine Remote-Mutation. Regression für Reihenfolge und scoped Phase-Events. Konkrete Wartezeit und Windows-Live-Abnahme offen.

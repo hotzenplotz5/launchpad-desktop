@@ -792,6 +792,13 @@ class MainWindow(QMainWindow):
         self.project_monitor_timer.timeout.connect(self.monitor_project_packages)
         self.home_panel.project_monitor.currentIndexChanged.connect(self.configure_project_monitor)
         self.configure_project_monitor()
+        self.setup_jobs_account = None
+        self.setup_jobs_known = False
+        self.setup_jobs_active = False
+        self.setup_timer = QTimer(self)
+        self.setup_timer.timeout.connect(self.poll_setup_jobs)
+        self.home_panel.setup_interval.currentIndexChanged.connect(self.configure_setup_timer)
+        self.configure_setup_timer()
         if self.account.text().strip():
             # Initialize the account and queue I/O before the first navigation event.
             self.refresh(startup_home=startup_home)
@@ -1378,6 +1385,10 @@ class MainWindow(QMainWindow):
             self.auth_label.setText(tr("Launchpad: Anmeldung wird geprüft …"))
             self.auth_mark.set_state("pending")
         if account != self.active_account:
+            self.setup_jobs_account = None
+            self.setup_jobs_known = False
+            self.setup_jobs_active = False
+            self.home_panel.set_setup_jobs(())
             self.project_profiles.set_account(account)
         self.active_account = account
         self.home_identity_changed()
@@ -1822,7 +1833,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -3715,6 +3726,33 @@ class MainWindow(QMainWindow):
         self.enqueue_detail(mode, target, self.detail_offset, name, state)
 
     @Slot()
+    def configure_setup_timer(self):
+        seconds = self.home_panel.setup_interval.currentData()
+        self.settings.setValue("package_setup_seconds", seconds)
+        self.setup_timer.start(seconds * 1000)
+
+    @Slot()
+    def poll_setup_jobs(self, force=False):
+        if (self.closing or not self.active_account or self.job is not None
+                or self.pending is not None or self.pending_account is not None):
+            return
+        dialog = self.project_assistant_dialog
+        if dialog is not None and (not getattr(dialog, "job_id", "") or dialog.running):
+            return
+        if not force and self.setup_jobs_known and not self.setup_jobs_active:
+            return
+        if not force and self.setup_jobs_known and not self.authenticated:
+            return
+        # The existing serialized worker is the only execution owner.
+        self.enqueue_detail("project_assistant_setup_tick",
+                            (bool(self.authenticated), self.home_panel.setup_interval.currentData()))
+
+    def setup_job_action(self, action, job_id):
+        if not self.active_account or self.write_in_progress():
+            return
+        self.enqueue_detail("project_assistant_setup_" + action, job_id)
+
+    @Slot()
     def configure_project_monitor(self):
         seconds = self.home_panel.project_monitor.currentData()
         self.settings.setValue("project_monitor_seconds", seconds)
@@ -4000,6 +4038,26 @@ class MainWindow(QMainWindow):
                 self.status.setText(data.message)
                 if dialog is not None:
                     dialog.show_progress(data)
+            elif kind == "package_setup_tick":
+                prior = {job.progress.job_id: job.progress.state for job in self.home_panel.setup_jobs}
+                self.setup_jobs_account = self.active_account
+                self.setup_jobs_known = True
+                self.setup_jobs_active = any(job.progress.state not in ("complete", "cancelled", "conflict") for job in data)
+                self.home_panel.set_setup_jobs(data)
+                if dialog is not None:
+                    current = next((job.progress for job in data
+                                    if job.progress.job_id == getattr(dialog, "job_id", "")), None)
+                    if current is not None:
+                        dialog.show_progress(current)
+                if self.job.mode.endswith("_tick"):
+                    completed = tuple(dict.fromkeys(job.github for job in data
+                        if job.progress.state == "complete" and prior.get(job.progress.job_id) not in (None, "complete")))
+                    selected = self.project_profiles.selected
+                    if self.view_mode == "home" and selected:
+                        sources = tuple(github for github in completed if github in selected.repositories)
+                        if sources:
+                            self.project_correction_readback = (self.home_panel.project_identity, sources, False)
+                    self.status.setText(tr("Paketierungsaufträge aktualisiert."))
             elif kind == "source_error":
                 self.status.setText(str(data))
                 if dialog is not None:
@@ -4110,6 +4168,9 @@ class MainWindow(QMainWindow):
             return
         if kind == "auth_status":
             self.authenticated = bool(data)
+            if hasattr(self, "setup_timer"):
+                self.setup_jobs_known = False
+                QTimer.singleShot(0, self.poll_setup_jobs)
             self.auth_label.setText("Launchpad: " + self.active_account + " · angemeldet" if data else tr("Launchpad: nicht angemeldet"))
             self.auth_mark.set_state("connected" if data else "missing")
             if self.job is not None and self.job.mode in ("login", "logout"):

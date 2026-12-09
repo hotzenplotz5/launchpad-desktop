@@ -11,6 +11,9 @@ def error_summary(exc: Exception) -> str:
     # Do not expose HTTP bodies, OAuth URLs or credentials in GUI diagnostics.
     from .auth import CredentialStoreUnavailable
     from .package_refresh import PackageReadError
+    from .project_assistant import PackageSetupValidation
+    if isinstance(exc, PackageSetupValidation):
+        return str(exc)
     if isinstance(exc, PackageReadError):
         return str(exc)
     if isinstance(exc, CredentialStoreUnavailable):
@@ -193,24 +196,31 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = (preview_repository if mode == "repository_delete_preview" else delete_repository)(account, target, cancelled)
         elif mode.startswith("project_assistant_setup_"):
             from .project_assistant import (package_setup_choices, review_package_setup,
-                                            confirm_package_setup, advance_package_setup,
-                                            PackageSetupProgress)
+                                            start_package_setup, run_package_setup, poll_package_setups,
+                                            package_setup_jobs, PackageSetupProgress)
             action = mode.removeprefix("project_assistant_setup_")
             if action == "options":
                 data = package_setup_choices(account, target, cancelled)
             elif action == "review":
                 data = review_package_setup(account, *target, cancelled)
             elif action == "confirm":
-                data = confirm_package_setup(account, target, cache, cancelled)
+                data = start_package_setup(account, target, cache, cancelled)
             elif action == "advance":
-                data = advance_package_setup(account, target, cache, cancelled)
+                data = run_package_setup(account, target, cache, cancelled)
+            elif action == "tick":
+                authorized, interval = target
+                data = poll_package_setups(account, cache, cancelled, interval, authorized=authorized)
             elif action == "cancel":
                 cache.cancel_package_setup(account, target)
-                data = PackageSetupProgress(target, "cancelled", "Paketierungsauftrag angehalten.", ())
+                jobs = package_setup_jobs(account, cache)
+                data = next((job.progress for job in jobs if job.progress.job_id == target),
+                            PackageSetupProgress(target, "cancelled", "Kein Auftrag vorhanden.", ()))
             else:
                 raise ValueError("Unknown package setup operation")
             if not cancelled.is_set():
                 publish("package_setup_" + action, data)
+                if action in ("confirm", "advance", "cancel"):
+                    publish("package_setup_tick", package_setup_jobs(account, cache))
             return
         elif mode == "project_assistant_inspect":
             from .project_assistant import inspect_project

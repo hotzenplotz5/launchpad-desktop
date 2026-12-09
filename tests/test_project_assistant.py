@@ -278,3 +278,38 @@ class ProjectAssistantTests(TestCase):
             self.assertEqual(advance_package_setup("lp", setup.job_id, cache, self.cancel).state, "unconfirmed")
             self.create_recipe.assert_called_once()
             self.assertEqual(cache.load_package_setup("lp", setup.job_id)["steps"]["recipe"]["state"], "unconfirmed")
+
+
+    def test_setup_scheduler_resumes_one_due_job_with_backoff(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from dataclasses import asdict
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.project_assistant import (
+            PackagingSource, PackageSetupPlan, PackageSetupProgress, poll_package_setups)
+        source = PackagingSource("owner/repo", "main", "a" * 40, "repo", "1.0", ())
+        recipe = CreateRecipe("package", recipe_template("lp", self.plan, "main"), BASE+"ppa",
+                              RecipeSettings("", False, (BASE+"ubuntu/noble",)))
+        setup = PackageSetupPlan("lp", self.plan, source, ("Title","Summary",""),
+                                 "", "", "", recipe, "ppa", ((BASE+"ubuntu/noble","noble"),), False)
+        advance = self.mock("advance_package_setup", return_value=PackageSetupProgress(
+            setup.job_id, "waiting", "Import pending", ()))
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory)/"cache.sqlite")
+            cache.create_package_setup("lp", setup.job_id, asdict(setup))
+            self.assertEqual(poll_package_setups("other", cache, self.cancel, now=1000), ())
+            self.assertEqual(len(poll_package_setups("lp", cache, self.cancel, authorized=False, now=1000)), 1)
+            advance.assert_not_called()
+            poll_package_setups("lp", cache, self.cancel, now=1000)
+            advance.assert_called_once()
+            self.assertEqual(cache.load_package_setup("lp", setup.job_id)["next_check"], 1030)
+            cache = Cache(Path(directory)/"cache.sqlite")
+            poll_package_setups("lp", cache, self.cancel, now=1029)
+            self.assertEqual(advance.call_count, 1)
+            poll_package_setups("lp", cache, self.cancel, now=1030)
+            self.assertEqual(advance.call_count, 2)
+            self.assertEqual(cache.load_package_setup("lp", setup.job_id)["next_check"], 1090)
+            cache.cancel_package_setup("lp", setup.job_id)
+            result = poll_package_setups("lp", cache, self.cancel, now=2000)
+            self.assertEqual(result[0].progress.state, "cancelled")
+            self.assertEqual(advance.call_count, 2)

@@ -292,6 +292,10 @@ def execute_project_step(account, target, cancelled):
     raise ValueError("Unknown setup step")
 
 
+class PackageSetupValidation(ValueError):
+    """A local, user-correctable packaging-plan diagnostic."""
+
+
 @dataclass(frozen=True)
 class PackagingSource:
     github: str
@@ -316,12 +320,12 @@ def inspect_packaging_source(plan, branch, cancelled):
     data = _public_repo(plan, cancelled)
     branch = branch or _text(data.get("default_branch"))
     if not branch or any(c.isspace() for c in branch):
-        raise ValueError("GitHub-Quellbranch fehlt oder ist ungültig.")
+        raise PackageSetupValidation("GitHub-Quellbranch fehlt oder ist ungültig.")
     path = _repo_path(plan.full_name)
     ref, _ = _github_get(path + "/branches/" + quote(branch, safe=""), cancelled)
     head = _text((ref.get("commit") or {}).get("sha"))
     if ref.get("name") != branch or not re.fullmatch(r"[a-fA-F0-9]{40}", head):
-        raise ValueError("GitHub-Branch oder Commit nicht bestätigt.")
+        raise PackageSetupValidation("GitHub-Branch oder Commit nicht bestätigt.")
     files = {}
     issues = []
     for name in ("control", "changelog", "rules"):
@@ -340,7 +344,7 @@ def inspect_packaging_source(plan, branch, cancelled):
         try:
             raw = b64decode("".join(item["content"].split()), validate=True)
             if not raw or len(raw) != item.get("size"):
-                raise ValueError("File size mismatch")
+                raise PackageSetupValidation("File size mismatch")
             files[name] = raw.decode("utf-8")
         except (KeyError, TypeError, ValueError):
             issues.append("debian/" + name + " ist leer oder nicht lesbar.")
@@ -375,7 +379,7 @@ def observe_packaging_import(account, plan, source, cancelled):
     """Confirm import identity, successful import and selected exact Git ref."""
     _validate(plan)
     if source.github.casefold() != plan.full_name.casefold() or not source.ready:
-        raise ValueError("Packaging source does not match the confirmed plan")
+        raise PackageSetupValidation("Packaging source does not match the confirmed plan")
     _check(cancelled)
     lp = public_session()
     repo, matches, _ = _import_state(lp, account, plan)
@@ -448,18 +452,18 @@ def review_package_setup(account, plan, branch, version, project_payload,
     """Prepare a concrete plan; this function never performs a remote write."""
     source = inspect_packaging_source(plan, branch, cancelled)
     if not source.ready:
-        raise ValueError("\n".join(source.issues))
+        raise PackageSetupValidation("\n".join(source.issues))
     lp = public_session()
     person = lp.people[account]
     options = _options(lp, account, cancelled)
     target = _api_link(target)
     archive = next((a for a in options.archives if a.link == target), None)
     if archive is None:
-        raise ValueError("Ziel-PPA nicht bestätigt.")
+        raise PackageSetupValidation("Ziel-PPA nicht bestätigt.")
     selected = _series_links(series)
     series_names = tuple((item.link, item.name) for item in options.series if item.link in selected)
     if not selected or {link for link, _ in series_names} != set(selected):
-        raise ValueError("Ubuntu-Serien nicht bestätigt.")
+        raise PackageSetupValidation("Ubuntu-Serien nicht bestätigt.")
     desired = CreateRecipe(plan.recipe_name, recipe_template(account, plan, source.branch, version),
                            target, RecipeSettings(description, bool(daily), selected))
     project = _project_or_none(lp, plan.project)
@@ -467,14 +471,14 @@ def review_package_setup(account, plan, branch, version, project_payload,
     payload = tuple(value.strip() for value in project_payload)
     if not project_link and (len(payload) != 3 or not payload[0] or not payload[1]
                              or not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", plan.project)):
-        raise ValueError("Für das neue Launchpad-Projekt Name, Titel und Kurzbeschreibung angeben.")
+        raise PackageSetupValidation("Für das neue Launchpad-Projekt Name, Titel und Kurzbeschreibung angeben.")
     imported, matches, _ = _import_state(lp, account, plan)
     if imported is not None and not matches:
-        raise ValueError("Vorhandener Git-Import hat eine andere Quelle.")
+        raise PackageSetupValidation("Vorhandener Git-Import hat eine andere Quelle.")
     import_link = _api_link(imported.self_link) if imported is not None else ""
     recipe = _get_recipe(person, plan.recipe_name)
     if recipe is not None and not _same_recipe(recipe, person, import_link, desired):
-        raise ValueError("Vorhandenes Rezept weicht vom Plan ab. Bitte vorhandenes Rezept prüfen.")
+        raise PackageSetupValidation("Vorhandenes Rezept weicht vom Plan ab. Bitte vorhandenes Rezept prüfen.")
     recipe_link = _api_link(recipe.self_link) if recipe is not None else ""
     _check(cancelled)
     return PackageSetupPlan(account, plan, source, payload, project_link, import_link,
@@ -493,11 +497,10 @@ def confirm_package_setup(account, plan, cache, cancelled):
     """Called only after the client has presented and confirmed this exact plan."""
     _check(cancelled)
     if account.casefold() != plan.account.casefold() or not plan.source.ready:
-        raise ValueError("Paketierungsplan gehört nicht zum gewählten Konto.")
+        raise PackageSetupValidation("Paketierungsplan gehört nicht zum gewählten Konto.")
     if cache is None:
-        raise ValueError("Paketierungsauftrag kann nicht gespeichert werden.")
-    cache.create_package_setup(account, plan.job_id, asdict(plan))
-    return advance_package_setup(account, plan.job_id, cache, cancelled)
+        raise PackageSetupValidation("Paketierungsauftrag kann nicht gespeichert werden.")
+    return start_package_setup(account, plan, cache, cancelled)
 
 
 def advance_package_setup(account, job_id, cache, cancelled):
@@ -509,10 +512,10 @@ def advance_package_setup(account, job_id, cache, cancelled):
     _check(cancelled)
     record = cache.load_package_setup(account, job_id)
     if record is None:
-        raise ValueError("Kein bestätigter Paketierungsauftrag für dieses Konto.")
+        raise PackageSetupValidation("Kein bestätigter Paketierungsauftrag für dieses Konto.")
     setup = PackageSetupPlan.from_payload(record["plan"])
     if setup.job_id != job_id or setup.account.casefold() != account.casefold():
-        raise ValueError("Paketierungsauftrag stimmt nicht mit seiner Identität überein.")
+        raise PackageSetupValidation("Paketierungsauftrag stimmt nicht mit seiner Identität überein.")
     plan = setup.project
 
     def snapshot(state, message):
@@ -703,3 +706,91 @@ def package_setup_summary(setup):
         setup.recipe.text,
         "Keine GitHub-Änderungen. Keine Löschungen. Build-Erfolg und Veröffentlichung separat prüfen.",
     ))
+
+
+@dataclass(frozen=True)
+class PackageSetupJob:
+    github: str
+    branch: str
+    archive: str
+    progress: PackageSetupProgress
+
+
+def _setup_progress(record, job_id, state, message):
+    return PackageSetupProgress(job_id, state, message, tuple(
+        (key, value["state"], value.get("link", "")) for key, value in record["steps"].items()))
+
+
+def package_setup_jobs(account, cache):
+    """Local journal projection; not a remote inventory."""
+    result = []
+    for job_id, record in cache.list_package_setups(account):
+        setup = PackageSetupPlan.from_payload(record["plan"])
+        if setup.job_id != job_id or setup.account.casefold() != account.casefold():
+            continue
+        state = ("cancelled" if record.get("cancelled") else "complete" if record.get("complete")
+                 else record.get("last_state", "waiting"))
+        message = record.get("last_message", "Bestätigter Auftrag · Remote-Zustand noch prüfen.")
+        if state == "cancelled":
+            message = "Paketierungsauftrag angehalten; vorhandene Ressourcen bleiben erhalten."
+        result.append(PackageSetupJob(setup.source.github, setup.source.branch, setup.recipe.target,
+                                     _setup_progress(record, job_id, state, message)))
+    return tuple(result)
+
+
+def run_package_setup(account, job_id, cache, cancelled, interval=30, now=None):
+    """Observe/advance an authorized job once and persist bounded backoff."""
+    from time import time
+    from .application import error_summary
+    now = time() if now is None else now
+    before = cache.load_package_setup(account, job_id)
+    if before is None:
+        raise PackageSetupValidation("Kein bestätigter Paketierungsauftrag für dieses Konto.")
+    try:
+        progress = advance_package_setup(account, job_id, cache, cancelled)
+    except Cancelled:
+        raise
+    except Exception as exc:
+        after = cache.load_package_setup(account, job_id)
+        if after is None:
+            raise
+        progress = _setup_progress(after, job_id, "error", "Paketierungsauftrag: " + error_summary(exc))
+    _check(cancelled)
+    current = cache.load_package_setup(account, job_id)
+    if current is None:
+        raise PackageSetupValidation("Paketierungsauftrag nicht mehr vorhanden.")
+    if current.get("cancelled"):
+        return _setup_progress(current, job_id, "cancelled", "Paketierungsauftrag angehalten.")
+    unchanged = before.get("steps") == current.get("steps") and before.get("last_state") == progress.state
+    attempts = min(4, int(before.get("attempts", 0)) + 1) if unchanged else 0
+    delay = min(900, max(30, int(interval)) * 2 ** attempts)
+    desired = dict(current, last_state=progress.state, last_message=progress.message,
+                   attempts=attempts, next_check=now + delay)
+    cache.update_package_setup(account, job_id, current, desired)
+    return progress
+
+
+def start_package_setup(account, setup, cache, cancelled, interval=30):
+    """Persist the exact confirmed plan before any automatic operation."""
+    _check(cancelled)
+    if account.casefold() != setup.account.casefold() or not setup.source.ready:
+        raise PackageSetupValidation("Paketierungsplan gehört nicht zum gewählten Konto.")
+    cache.create_package_setup(account, setup.job_id, asdict(setup))
+    return run_package_setup(account, setup.job_id, cache, cancelled, interval)
+
+
+def poll_package_setups(account, cache, cancelled, interval=30, *, authorized=True, now=None):
+    """At most one due job per pass; no sleep, no network on an empty journal."""
+    from time import time
+    now = time() if now is None else now
+    _check(cancelled)
+    if authorized:
+        due = [(float(record.get("next_check", 0)), job_id)
+               for job_id, record in cache.list_package_setups(account)
+               if not record.get("complete") and not record.get("cancelled")
+               and record.get("last_state") != "conflict"
+               and float(record.get("next_check", 0)) <= now]
+        if due:
+            _, job_id = min(due)
+            run_package_setup(account, job_id, cache, cancelled, interval, now)
+    return package_setup_jobs(account, cache)

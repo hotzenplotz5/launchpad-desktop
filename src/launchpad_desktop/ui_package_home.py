@@ -334,6 +334,42 @@ class PackageHome(QWidget):
         setup_row.addLayout(left, 1)
         setup_row.addLayout(right, 1)
         column.addWidget(self.setup_panel)
+        self.setup_jobs = ()
+        self.setup_job_panel = QWidget()
+        job_layout = QVBoxLayout(self.setup_job_panel)
+        job_layout.setContentsMargins(0, 0, 0, 0)
+        job_bar = QHBoxLayout()
+        job_bar.addWidget(QLabel(tr("Paketierungsaufträge")))
+        self.setup_interval = QComboBox()
+        for seconds in (30, 60, 120, 300):
+            self.setup_interval.addItem(str(seconds) + " s", seconds)
+        interval = self.window.settings.value("package_setup_seconds", 30, type=int)
+        self.setup_interval.setCurrentIndex(max(0, self.setup_interval.findData(interval)))
+        self.setup_interval.setToolTip(tr("Intervall der automatischen Fortsetzung; bei Wartezeit oder Fehlern Backoff."))
+        job_bar.addWidget(self.setup_interval)
+        refresh_jobs = QPushButton(tr("Aufträge laden"))
+        refresh_jobs.clicked.connect(lambda: self.window.poll_setup_jobs(force=True))
+        job_bar.addWidget(refresh_jobs)
+        job_layout.addLayout(job_bar)
+        self.setup_job_list = QListWidget()
+        self.setup_job_list.setMaximumHeight(95)
+        job_layout.addWidget(self.setup_job_list)
+        self.setup_job_status = QLabel()
+        self.setup_job_status.setWordWrap(True)
+        self.setup_job_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.setup_job_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        job_layout.addWidget(self.setup_job_status)
+        job_actions = QHBoxLayout()
+        self.setup_job_check = QPushButton(tr("Fortsetzen / erneut prüfen"))
+        self.setup_job_cancel = QPushButton(tr("Auftrag anhalten"))
+        self.setup_job_check.clicked.connect(lambda: self.setup_job_action("advance"))
+        self.setup_job_cancel.clicked.connect(lambda: self.setup_job_action("cancel"))
+        job_actions.addWidget(self.setup_job_check)
+        job_actions.addWidget(self.setup_job_cancel)
+        job_layout.addLayout(job_actions)
+        self.setup_job_list.currentRowChanged.connect(self.show_setup_job)
+        column.addWidget(self.setup_job_panel)
+        self.set_setup_jobs(())
         self.package_heading = QLabel(tr("Launchpad-Pakete"))
         font = self.package_heading.font()
         font.setPointSize(15)
@@ -382,6 +418,7 @@ class PackageHome(QWidget):
         self.package_heading.setVisible(has_sources)
         self.project_table.setVisible(has_sources)
         self.setup_panel.setVisible(has_sources)
+        self.setup_job_panel.setVisible(bool(project))
         self.render_setup_choices()
         if not project:
             self.project_note.setText(tr("Wähle oben eine Projektkachel oder lege ein neues Projekt an."))
@@ -390,6 +427,41 @@ class PackageHome(QWidget):
         elif changed:
             self.project_note.setText(tr("Launchpad-Pakete zu den ausgewählten GitHub-Quellen"))
         self.render_project_packages()
+
+    def set_setup_jobs(self, jobs):
+        item = self.setup_job_list.currentItem()
+        previous = item.data(Qt.ItemDataRole.UserRole) if item else None
+        self.setup_jobs = tuple(jobs)
+        self.setup_job_list.clear()
+        labels = {"waiting": "Wartet", "error": "Fehler", "unconfirmed": "Unbestätigt",
+                  "conflict": "Konflikt", "complete": "Einrichtung bestätigt", "cancelled": "Angehalten"}
+        for job in self.setup_jobs:
+            progress = job.progress
+            item = QListWidgetItem(job.github + " · " + job.branch + " · " + tr(labels.get(progress.state, progress.state)))
+            item.setData(Qt.ItemDataRole.UserRole, progress.job_id)
+            self.setup_job_list.addItem(item)
+            if progress.job_id == previous:
+                self.setup_job_list.setCurrentItem(item)
+        if self.setup_job_list.count() and self.setup_job_list.currentRow() < 0:
+            self.setup_job_list.setCurrentRow(0)
+        self.show_setup_job(self.setup_job_list.currentRow())
+
+    def show_setup_job(self, index):
+        job = self.setup_jobs[index] if 0 <= index < len(self.setup_jobs) else None
+        active = bool(job and job.progress.state not in ("complete", "cancelled"))
+        self.setup_job_check.setEnabled(active)
+        self.setup_job_cancel.setEnabled(active)
+        if job is None:
+            self.setup_job_status.setText(tr("Keine bestätigten Paketierungsaufträge geladen."))
+        else:
+            self.setup_job_status.setText(job.archive + "\n" + job.progress.message + "\n" +
+                "\n".join(step + " · " + state + (" · " + link if link else "")
+                          for step, state, link in job.progress.steps))
+
+    def setup_job_action(self, action):
+        index = self.setup_job_list.currentRow()
+        if 0 <= index < len(self.setup_jobs):
+            self.window.setup_job_action(action, self.setup_jobs[index].progress.job_id)
 
     def set_setup_archives(self, account, archives):
         self.setup_archive_account = account

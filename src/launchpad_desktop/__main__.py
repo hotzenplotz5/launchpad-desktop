@@ -2195,7 +2195,7 @@ class MainWindow(QMainWindow):
             elif mode == "team_repositories" and selected.repository_link:
                 self.open_import_details()
             elif mode == "team_recipes" and selected.recipe_link:
-                self.request_detail("team_package_status", (self.detail_query[1], selected.recipe_link), 0)
+                self.request_detail("team_package_status", self.recipe_project_selection(self.detail_query[1], selected), 0)
             return
         if self.navigation.currentRow() not in GIT_SCOPES:
             return
@@ -2588,6 +2588,12 @@ class MainWindow(QMainWindow):
             if selected:
                 self.enqueue_detail("package_refresh_batch_write", (owner, selected))
 
+    def recipe_project_selection(self, owner, row):
+        selection = (owner, row.recipe_link)
+        if self.detail_query and self.detail_query[2].startswith("project:") and row.archive_link:
+            selection += (row.archive_link,)
+        return selection
+
     def package_row_key(self, row):
         return row.recipe_link if self.detail_query and self.detail_query[0] == "team_recipes" else row.github_name
 
@@ -2616,7 +2622,7 @@ class MainWindow(QMainWindow):
                 continue
             if not review and cached and not cached[2] and not package_status_stale(cached[0], cached[1]):
                 continue
-            selections.append((owner, key) if mode == "team_recipes" else package_selection(row, source))
+            selections.append(self.recipe_project_selection(owner, row) if mode == "team_recipes" else package_selection(row, source))
         if selections:
             self.enqueue_detail("team_compare_batch" if mode == "team_recipes" else "repository_compare_batch", tuple(selections[:PAGE_SIZE]))
         else:
@@ -2683,6 +2689,7 @@ class MainWindow(QMainWindow):
             return
         review = self.repo_inline_reviews.get(github)
         if mode == "team_recipes":
+            selection = self.recipe_project_selection(owner, next(r for r in self.detail_rows if r.recipe_link == github))
             if review and review.single and self.authenticated:
                 before = review.single.reviewed
                 if QMessageBox.question(self, "Paket aktualisieren", before.target + "\nGitHub-Branch: " + before.branch) == QMessageBox.StandardButton.Yes:
@@ -2690,9 +2697,9 @@ class MainWindow(QMainWindow):
                     self.repo_cached_statuses.pop(github, None)
                     self.enqueue_detail("package_refresh_write", (owner, before))
             elif review and review.page.rows:
-                self.request_detail("team_package_status", (owner, github), 0)
+                self.request_detail("team_package_status", selection, 0)
             else:
-                self.enqueue_detail("team_compare_inline", (owner, github))
+                self.enqueue_detail("team_compare_inline", selection)
             return
         source = read_association(self.settings, (self.active_account, owner, github))
         if review and review.page.repository_link:
@@ -3082,7 +3089,7 @@ class MainWindow(QMainWindow):
 
     def open_project_recipes(self, selected):
         if selected and selected.recipes and self.active_account and not self.write_in_progress():
-            scope = "project:" + json.dumps([selected.name, selected.recipes], ensure_ascii=False)
+            scope = "project:" + json.dumps([selected.name, selected.recipes, selected.ppas], ensure_ascii=False)
             self.request_detail("team_recipes", self.active_account, 0, scope)
             self.home_check_pending = True
 
@@ -3092,7 +3099,13 @@ class MainWindow(QMainWindow):
         if selected.recipes:
             self.open_project_recipes(selected)
             return
-        self.open_project_github(selected)
+        if selected.repositories:
+            self.open_project_github(selected)
+        elif len(selected.ppas) == 1:
+            self.open_profile_resource("ppa", selected.ppas[0])
+        else:
+            self.set_view("dashboard")
+            self.detail_title.setText(selected.name)
 
     def open_project_github(self, selected):
         if not selected or not selected.repositories or not self.active_account or self.write_in_progress():

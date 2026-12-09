@@ -73,6 +73,8 @@ class Request:
     package_push: str | None = None
     package_owner: str = ""
     project_recipe_refs: tuple[str, ...] = ()
+    project_ppas: tuple[str, ...] = ()
+    expected_archive: str = ""
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -416,7 +418,7 @@ def read_page(request, cancelled, cache=None):
         if view == "team_packages":
             if request.project_recipe_refs:
                 from launchpad_desktop.package_overview import project_recipe_page
-                return project_recipe_page(value, request.repository_profile_name, request.project_recipe_refs, offset, cancelled, cache=cache)
+                return project_recipe_page(value, request.repository_profile_name, request.project_recipe_refs, offset, cancelled, cache=cache, ppas=request.project_ppas)
             page = list_public_recipes(value, offset, cancelled)
             label = "Meine Pakete" if value.casefold() == request.lp_account.casefold() else "Teampakete"
             return with_cached_team_statuses(cache, value, replace(page, title=value + " · " + label))
@@ -439,9 +441,11 @@ def read_page(request, cancelled, cache=None):
             return readers[view](value, offset, cancelled)
     if kind == "recipe":
         if view == "team_compare_inline":
-            return compare_team_recipe(request.package_owner, value, cancelled, cache=cache)
+            return compare_team_recipe(request.package_owner, value, cancelled, cache=cache,
+                                       **({"expected_archive": request.expected_archive} if request.expected_archive else {}))
         if view == "team_package_status":
-            return team_recipe_status(request.package_owner, value, cancelled, cache=cache)
+            return team_recipe_status(request.package_owner, value, cancelled, cache=cache,
+                                      **({"expected_archive": request.expected_archive} if request.expected_archive else {}))
         if view == "recipe_builds":
             return list_public_recipe_builds(value, offset, cancelled)
         if view == "project_overview":
@@ -636,7 +640,8 @@ class ReadJob(QThread):
                     view = "team_compare_inline" if self.request.package_owner else "package_compare_inline"
                     return self.reader(replace(self.request, view=view, value=github,
                                                refresh_repository=source, package_batch=(),
-                                               package_push=selection[2] if len(selection) == 3 else None), self.cancelled)
+                                               package_push=selection[2] if len(selection) == 3 and not self.request.package_owner else None,
+                                               expected_archive=selection[2] if len(selection) == 3 and self.request.package_owner else ""), self.cancelled)
                 for result in iter_repository_comparisons(self.request.package_batch, self.cancelled, compare):
                     self.completed.emit(self, result, "")
                 return
@@ -906,7 +911,7 @@ class RemoteViews(QObject):
             return False
         self._history.clear()
         self._submit(Request("account", actor, "team_packages", lp_account=actor, package_owner=actor,
-                             repository_scope="project:" + identity, project_recipe_refs=profile.recipes,
+                             repository_scope="project:" + identity, project_recipe_refs=profile.recipes, project_ppas=profile.ppas,
                              repository_profile_name=profile.name))
         return True
 
@@ -1286,7 +1291,7 @@ class RemoteViews(QObject):
             self._package_reviews.pop(key, None)
             self._package_command_results[key] = "\n".join(message for _, message in values)
             if team:
-                selections.append((row.cells[0], key))
+                selections.append(self._recipe_project_selection(row))
             else:
                 repositories = {target.repository for target, _ in values}
                 selections.append(package_selection(row, next(iter(repositories)) if len(repositories) == 1 else ""))
@@ -1344,7 +1349,7 @@ class RemoteViews(QObject):
                 or not isinstance(self._page, DetailPage)):
             return False
         scope = (request.lp_account, request.kind, request.value,
-                 request.package_owner, request.repository_scope, request.offset, request.repository_refs, request.project_recipe_refs)
+                 request.package_owner, request.repository_scope, request.offset, request.repository_refs, request.project_recipe_refs, request.project_ppas)
         now = monotonic()
         # A failed/cancelled batch must not trigger another on every navigation.
         self._initial_package_checks = {key: when for key, when in self._initial_package_checks.items()
@@ -1365,6 +1370,12 @@ class RemoteViews(QObject):
         self._initial_package_checks.pop(scope, None)
         return False
 
+    def _recipe_project_selection(self, row):
+        selection = (row.cells[0], row.recipe_link)
+        if self._request.project_recipe_refs and row.archive_link:
+            selection += (row.archive_link,)
+        return selection
+
     def _saved_repository_association(self, row):
         request = self._request
         if not request or not request.lp_account or not request.github_account or not row.github_clone_url:
@@ -1384,7 +1395,7 @@ class RemoteViews(QObject):
             if row is None or not self._package_key(row):
                 continue
             previous = self._package_reviews.get(self._package_key(row))
-            selections.append((row.cells[0], row.recipe_link) if self._is_team_package_list() else
+            selections.append(self._recipe_project_selection(row) if self._is_team_package_list() else
                               package_selection(row, previous.page.repository_link if previous and previous.page.repository_link else self._saved_repository_association(row)))
         selections = tuple(dict.fromkeys(selections))[:PAGE_SIZE]
         if not selections:
@@ -1422,7 +1433,8 @@ class RemoteViews(QObject):
         previous = self._package_reviews.get(self._package_key(row))
         if self._is_team_package_list():
             self._start_inline_read(Request("recipe", row.recipe_link, "team_compare_inline",
-                                           lp_account=self._request.lp_account, package_owner=self._request.package_owner))
+                                           lp_account=self._request.lp_account, package_owner=self._request.package_owner,
+                                           expected_archive=row.archive_link if self._request.project_recipe_refs else ""))
             return True
         self._package_reviews.pop(self._package_key(row), None)
         target = Request("github", self._package_key(row), "package_compare_inline",
@@ -1474,7 +1486,8 @@ class RemoteViews(QObject):
         self._history.append(self._request)
         if self._is_team_package_list():
             target = Request("recipe", row.recipe_link, "team_package_status",
-                             lp_account=self._request.lp_account, package_owner=self._request.package_owner)
+                             lp_account=self._request.lp_account, package_owner=self._request.package_owner,
+                             expected_archive=row.archive_link if self._request.project_recipe_refs else "")
         else:
             target = Request("github", row.github_name, "package_refresh",
                              lp_account=self._request.lp_account, github_account=self._request.github_account,

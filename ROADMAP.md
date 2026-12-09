@@ -1795,3 +1795,8 @@ Maintainer-Auftrag: Projekte als primärer Einstieg, frei ausgewählte GitHub-Re
 ### 0.1.112 – Explizite Projektrezepte
 
 Projektprofil um optionales, rückwärtskompatibles recipe-Link-Feld erweitert. Eigene Rezepte direkt im Projekt öffnen; echte Referenzen statt Namensvergleich. PPA-Ressourcen per Auswahl speichern, getrennt von GitHub-Übersicht. Desktop-Sammelprüfung für reine Rezeptzeilen korrigiert (kein leerer GitHub-Schlüssel). 0.1.111 Windows 48249420545 und Linux 48249420507 success, Android bei Prüfung laufend. API/Web nicht zugänglich, Container-DNS-Auflösung fehlgeschlagen. Keine realen Paketstände behauptet. Zielserienfilter, Mockup- und Geräteabnahme offen.
+
+
+### 0.1.113 – Exakte PPA-Eingrenzung
+
+Ausgewählte Projektarchive filtern eigene explizite Rezepte anhand vollständiger kanonischer Archivlinks; Abweichungen sind sichtbar. Kein alter kontoweiter Cache als Projekt-Aktualitätsnachweis. Lesende Projektvergleiche halten das beobachtete Archiv bis zum Review fest; beim Schreibauftrag bleibt die vorhandene Identitätsprüfung maßgeblich. Android Projektwechsel und scrollbarerer Editor, Desktop PPA-Einstieg. Einzelne Serien bleiben per vorhandener Zielansicht auswählbar. Live-/Mockup-/Geräteabnahme offen.

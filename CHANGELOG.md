@@ -22,6 +22,13 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.113
+
+- Ausgewählte PPAs begrenzen die Projektrezeptliste auf exakte Archive. Abweichende Rezeptziele werden mit Grund gemeldet. Die projektbezogene Prüfung beginnt mit einem frischen Vergleich und prüft das beobachtete Ziel erneut, bevor eine Aktualisierung möglich ist.
+- Android: direkte GitHub-/Launchpad-Wechsel im Projekt; scrollbarer Projektdialog auch auf kleineren Displays.
+- PPA-only-Projekte auf Desktop öffnen das eindeutige PPA direkt. Einzelne Ubuntu-Serien weiterhin in vorhandener Zielansicht auswählbar.
+- Realer Status und Mockup-Abnahme weiterhin nicht bestätigt.
+
 ## 0.1.112
 
 - Projektprofile speichern jetzt explizite eigene Launchpad-Rezeptreferenzen; Projektöffnung verwendet diese direkt, GitHub-Übersicht bleibt separat erreichbar.

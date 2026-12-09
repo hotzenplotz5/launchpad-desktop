@@ -121,12 +121,13 @@ def read_overview(account, github, team, cache, cancelled, authenticated=False, 
     return result
 
 
-def project_recipe_page(account, name, recipes, offset, cancelled, cache=None):
+def project_recipe_page(account, name, recipes, offset, cancelled, cache=None, ppas=()):
     """Exact selected own recipe links, independent of the GitHub inventory."""
     from .application import error_summary
     from .launchpad import Cancelled, DetailPage, PAGE_SIZE, public_session, _api_link, recipe_list_row
-    from .package_refresh import with_cached_team_statuses
     prefix = "https://api.launchpad.net/devel/~" + account.casefold() + "/+recipe/"
+    archives = {"https://api.launchpad.net/devel/~" + owner + "/+archive/ubuntu/" + ppa
+                for owner, ppa in (value.split("/", 1) for value in ppas)}
     refs = tuple(dict.fromkeys(recipes))
     rows, errors = [], []
     if cancelled.is_set():
@@ -142,7 +143,11 @@ def project_recipe_page(account, name, recipes, offset, cancelled, cache=None):
             recipe = lp.load(_api_link(ref))
             if recipe.self_link != ref or recipe.owner_link != person.self_link:
                 raise ValueError("Recipe identity changed")
-            rows.append(recipe_list_row(recipe))
+            row = recipe_list_row(recipe)
+            if archives and row.archive_link not in archives:
+                errors.append(row.cells[0] + ": Ziel-PPA nicht in der Projektauswahl")
+                continue
+            rows.append(row)
         except Cancelled:
             raise
         except Exception as exc:
@@ -152,7 +157,9 @@ def project_recipe_page(account, name, recipes, offset, cancelled, cache=None):
     page = DetailPage(name + " · Launchpad", ("Rezept", "Daily-Ziel-PPA", "Daily", "Versionsmuster", "Geändert"),
                       tuple(rows), offset, offset + PAGE_SIZE < len(refs),
                       "Ausgewählte Projektrezepte" + ("\n" + "\n".join(errors) if errors else ""))
-    return with_cached_team_statuses(cache, account, page)
+    # An account-wide cached recipe state may refer to a previous archive.
+    # The scoped list starts with fresh read-only comparisons.
+    return page
 
 
 def project_launchpad_choices(page, owner):

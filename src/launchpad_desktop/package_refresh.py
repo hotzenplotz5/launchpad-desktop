@@ -754,7 +754,7 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
                       repository_link=repository)
 
 
-def team_recipe_status(owner, recipe_link, cancelled, cache=None):
+def team_recipe_status(owner, recipe_link, cancelled, cache=None, expected_archive=""):
     """Start from an existing team-owned recipe, not a GitHub organization."""
     _check(cancelled)
     lp = _read_package_phase("Launchpad-Verbindung", cancelled, public_session)
@@ -762,6 +762,9 @@ def team_recipe_status(owner, recipe_link, cancelled, cache=None):
     person = _read_package_phase("Launchpad-Konto", cancelled, lambda: lp.people[owner])
     if recipe.owner_link != person.self_link:
         raise RecipeChanged("Recipe owner does not match selected team")
+    if expected_archive and str(recipe.daily_build_archive_link or "") != expected_archive:
+        return DetailPage(recipe.name + " · Paketstatus", (), (), 0, False,
+                          "Ziel-PPA hat sich geändert. Projektliste neu laden und Zuordnung prüfen.")
     repository = str(recipe.base_git_repository_link or "")
     github = ""
     if repository:
@@ -774,7 +777,10 @@ def team_recipe_status(owner, recipe_link, cancelled, cache=None):
     if not github:
         return DetailPage(recipe.name + " · Paketstatus", (), (), 0, False,
                           "Kein unterstützter GitHub-Import für dieses Rezept nachgewiesen. Rezept und Builds bleiben verfügbar.")
-    return refresh_page(owner, (repository, github), cancelled, recipe_link, cache=cache)
+    page = refresh_page(owner, (repository, github), cancelled, recipe_link, cache=cache)
+    if expected_archive and any(isinstance(row, RefreshRow) and row.reviewed and row.reviewed.archive != expected_archive for row in page.rows):
+        return replace(page, rows=(), summary="Ziel-PPA hat sich während der Prüfung geändert. Projektliste neu laden.")
+    return page
 
 
 def team_cache_key(recipe_link):
@@ -799,9 +805,9 @@ def with_cached_team_statuses(cache, owner, page):
         return replace(page, summary=page.summary + "\nPaketstatus-Cache nicht lesbar: " + type(exc).__name__)
 
 
-def compare_team_recipe(owner, recipe_link, cancelled, cache=None):
+def compare_team_recipe(owner, recipe_link, cancelled, cache=None, expected_archive=""):
     """Use the recipe identity for the list result, never the source GitHub name."""
-    page = team_recipe_status(owner, recipe_link, cancelled, cache=cache)
+    page = team_recipe_status(owner, recipe_link, cancelled, cache=cache, **({"expected_archive": expected_archive} if expected_archive else {}))
     _check(cancelled)
     result = comparison_from_page(recipe_link, page)
     result = replace(result, state="unknown" if result.state == "unmapped" else result.state,

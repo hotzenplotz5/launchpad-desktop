@@ -1071,3 +1071,6 @@ The existing project_profiles store remains the single owner of explicit project
 
 
 0.1.112: project_profiles adds optional exact recipe links without changing legacy profile identity. project_recipe_page uses existing public Launchpad session and verifies the recipe owner and canonical link before rendering the existing team recipe/package DTO. Selected PPAs are resource shortcuts, not an implicit change of recipe build target. No new mutation path. Existing comparison and readback remain authoritative. Picker reads metadata only; per-recipe comparisons run in existing workers.
+
+
+0.1.113: exact selected project archive identities constrain the recipe list without mutating remote configuration. A scoped recipe read preserves its observed archive through single and batch comparisons, including mobile readback, and rejects changed archive observations. Project list starts with fresh evidence rather than the unscoped recipe cache. Existing reviewed write flow remains the only mutation owner.

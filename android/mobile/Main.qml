@@ -1908,6 +1908,22 @@ ApplicationWindow {
                         visible: remote.repositoryScope.startsWith("project:")
                         Layout.fillWidth: true
                         ActionButton {
+                            text: "GitHub"
+                            visible: !!workspace.selectedProject.repositories
+                            enabled: !remote.commandBusy
+                            onClicked: root.openProjectGithub(workspace.selectedProject.id)
+                        }
+                        ActionButton {
+                            text: "Launchpad"
+                            visible: !!workspace.selectedProject.recipes
+                            enabled: !remote.commandBusy
+                            onClicked: root.openProjectPackages(workspace.selectedProject.id)
+                        }
+                    }
+                    RowLayout {
+                        visible: remote.repositoryScope.startsWith("project:")
+                        Layout.fillWidth: true
+                        ActionButton {
                             text: root.tr("Edit project", "Projekt bearbeiten")
                             enabled: !remote.commandBusy && !!workspace.selectedProject.id
                             onClicked: { editor.editingId = workspace.selectedProject.id; editor.open() }
@@ -3056,7 +3072,12 @@ ApplicationWindow {
             ppas.text = p.ppas || ""
             recipeRefs.text = p.recipes || ""
         }
-        contentItem: ColumnLayout {
+        height: Math.min(root.height - 32, 800)
+        contentItem: ScrollView {
+            clip: true
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: editor.availableWidth
             TextField {
                 id: projectName
                 Layout.fillWidth: true
@@ -3179,7 +3200,7 @@ ApplicationWindow {
                     }
                 }
             }
-            TextArea { id: recipeRefs; visible: false }
+            TextArea { id: recipeRefs; Layout.fillWidth: true; Layout.preferredHeight: 52; placeholderText: root.tr("Selected recipe references", "Ausgewählte Rezeptreferenzen") }
             TextArea {
                 id: lpProjects
                 Layout.fillWidth: true
@@ -3208,6 +3229,7 @@ ApplicationWindow {
                         : workspace.addProject(projectName.text, repos.text, lpProjects.text, ppas.text, editor.pendingLogo, recipeRefs.text)
                     if (ok) { editor.close(); root.openProjectPackages(workspace.selectedProject.id) }
                 }
+            }
             }
         }
     }

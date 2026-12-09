@@ -56,3 +56,23 @@ class PackageOverviewTests(unittest.TestCase):
         self.assertEqual(merge_recipe_preview(page, first).rows, (a, b))
         with patch("launchpad_desktop.launchpad.list_public_recipes", return_value=first):
             self.assertTrue(read_recipe_inventory("owner", None, Event(), max_pages=1).has_next)
+
+
+class ProjectRecipeScopeTests(unittest.TestCase):
+    def test_exact_archive_filter(self):
+        from types import SimpleNamespace
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.package_overview import project_recipe_page
+        prefix = "https://api.launchpad.net/devel/~alice"
+        recipe = SimpleNamespace(self_link=prefix + "/+recipe/core", owner_link=prefix,
+            name="core", daily_build_archive_link=prefix + "/+archive/ubuntu/daily",
+            build_daily=True, deb_version_template="{time}", date_last_modified="")
+        lp = SimpleNamespace(people={"alice": SimpleNamespace(self_link=prefix)}, load=lambda _: recipe)
+        with patch("launchpad_desktop.launchpad.public_session", return_value=lp):
+            page = project_recipe_page("alice", "Project", (recipe.self_link,), 0, Event(), ppas=("alice/daily",))
+            excluded = project_recipe_page("alice", "Project", (recipe.self_link,), 0, Event(), ppas=("other/daily",))
+        self.assertEqual(len(page.rows), 1)
+        self.assertEqual(page.rows[0].archive_link, recipe.daily_build_archive_link)
+        self.assertFalse(excluded.rows)
+        self.assertIn("Ziel-PPA", excluded.summary)

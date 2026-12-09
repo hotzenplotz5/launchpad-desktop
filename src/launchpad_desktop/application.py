@@ -167,12 +167,14 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "team_compare_batch":
             from .package_refresh import compare_team_recipe, iter_repository_comparisons
             for result in iter_repository_comparisons(target, cancelled,
-                    lambda selection: compare_team_recipe(selection[0], selection[1], cancelled, cache=cache)):
+                    lambda selection: compare_team_recipe(selection[0], selection[1], cancelled, cache=cache,
+                        **({"expected_archive": selection[2]} if len(selection) == 3 else {}))):
                 publish("repository_compared_inline", result)
             return
         elif mode == "team_compare_inline":
             from .package_refresh import compare_team_recipe
-            data = compare_team_recipe(target[0], target[1], cancelled, cache=cache)
+            data = compare_team_recipe(target[0], target[1], cancelled, cache=cache,
+                                       **({"expected_archive": target[2]} if len(target) == 3 else {}))
         elif mode == "repository_compare_inline":
             from .package_refresh import compare_repository
             data = compare_repository(account, target, cancelled, cache=cache)
@@ -270,8 +272,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             if source_name.startswith("project:"):
                 import json
                 from .package_overview import project_recipe_page
-                name, refs = json.loads(source_name.removeprefix("project:"))
-                data = project_recipe_page(target, name, refs, offset, cancelled, cache=cache)
+                name, refs, ppas = json.loads(source_name.removeprefix("project:"))
+                data = project_recipe_page(target, name, refs, offset, cancelled, cache=cache, ppas=ppas)
                 if not cancelled.is_set():
                     publish("detail", data)
                 return
@@ -282,7 +284,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = with_cached_team_statuses(cache, target, replace(data, title=target + " · " + title))
         elif mode == "team_package_status":
             from .package_refresh import team_recipe_status
-            data = team_recipe_status(target[0], target[1], cancelled, cache=cache)
+            data = team_recipe_status(target[0], target[1], cancelled, cache=cache,
+                                      **({"expected_archive": target[2]} if len(target) == 3 else {}))
         elif mode == "team_github":
             actor, owner = target
             data = (github_repositories(owner, offset, cancelled, organization_actor=actor) if actor

@@ -1068,9 +1068,12 @@ def with_cached_team_statuses(cache, owner, page):
         return replace(page, summary=page.summary + "\nPaketstatus-Cache nicht lesbar: " + type(exc).__name__)
 
 
-def compare_team_recipe(owner, recipe_link, cancelled, cache=None, expected_archive=""):
-    """Use the recipe identity for the list result, never the source GitHub name."""
-    page = team_recipe_status(owner, recipe_link, cancelled, cache=cache, **({"expected_archive": expected_archive} if expected_archive else {}))
+def compare_team_recipe(owner, recipe_link, cancelled, cache=None, expected_archive="", *, known_selection=None):
+    """Use recipe identity; a known base still receives full review_recipe validation."""
+    if known_selection and not expected_archive:
+        page = refresh_page(owner, known_selection, cancelled, recipe_link, cache=cache)
+    else:
+        page = team_recipe_status(owner, recipe_link, cancelled, cache=cache, **({"expected_archive": expected_archive} if expected_archive else {}))
     _check(cancelled)
     result = comparison_from_page(recipe_link, page)
     result = replace(result, state="unknown" if result.state == "unmapped" else result.state,

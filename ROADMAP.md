@@ -1898,3 +1898,7 @@ Lokaler angenommener Build-Beleg wird anhand der exakten Linkidentität mit beob
 ### 0.1.135 – Sichtbarer Prüfverlauf (IMPLEMENTED)
 
 Gerätefeedback 0.1.134: neun Zeilen wirken während der initialen Rezeptinventur inaktiv. Tatsächliche Leseschritte bereits in der Inventur und anschließend pro Quelle/Rezept/Ziel über bestehenden Worker-Signalpfad ausgeben. Fortschrittsbalken zählt vollständig bearbeitete Quellen; aktive und wartende Zeilen sichtbar. Keine zusätzliche Netzabfrage, kein Parallelscan, keine Remote-Mutation. Regression für Reihenfolge und scoped Phase-Events. Konkrete Wartezeit und Windows-Live-Abnahme offen.
+
+### 0.1.136 – Messbarer Prüfverlauf und vermiedene Doppelabrufe (IMPLEMENTED)
+
+Lokale Laufzeit des Schritts und Gesamtauftrags einschließlich Worker-Wartezeit sichtbar; keine Schätzung. Vorhandener bestätigter Basisbezug der Projekt-Inventur führt direkt zu refresh_page/review_recipe ohne doppelten team_recipe_status-Vorlauf; eigentliche Identitätsprüfung bleibt erhalten. Regressionen ergänzt. Live-Laufzeit und CI offen.

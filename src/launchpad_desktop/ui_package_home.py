@@ -1,5 +1,6 @@
 """Native package-centric landing page; no provider I/O in widgets."""
-from PySide6.QtCore import Qt
+from time import monotonic
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QBrush, QPalette
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication,
@@ -171,6 +172,11 @@ class PackageHome(QWidget):
         self.project_progress.setTextVisible(True)
         self.project_progress.hide()
         column.addWidget(self.project_progress)
+        self.project_phase_text = ""
+        self.project_phase_started = self.project_check_started = 0.0
+        self.project_phase_timer = QTimer(self)
+        self.project_phase_timer.setInterval(1000)
+        self.project_phase_timer.timeout.connect(self.update_project_phase_clock)
         monitor_row = QHBoxLayout()
         self.project_monitor = QComboBox()
         for label, seconds in (("Paketverfolgung: aus", 0), ("Paketverfolgung: 60 s", 60),
@@ -253,6 +259,7 @@ class PackageHome(QWidget):
             self.project_check_done.clear()
             self.project_check_active = ""
             self.project_progress.hide()
+            self.project_phase_timer.stop()
             self.picker.hide()
         self.project_title.setText(project.name if project else tr("Projekt auswählen"))
         self.project_add.setVisible(project is not None)
@@ -326,7 +333,25 @@ class PackageHome(QWidget):
         self.project_progress.setValue(0)
         self.project_progress.setFormat(tr("Geprüfte GitHub-Quellen") + " %v/%m")
         self.project_progress.show()
+        self.project_check_started = monotonic()
+        self.set_project_phase(tr("Paketprüfung vorbereitet …"))
+        self.project_phase_timer.start()
         self.update_project_check_rows()
+
+    def set_project_phase(self, message):
+        self.project_phase_text = message
+        self.project_phase_started = monotonic()
+        self.update_project_phase_clock()
+
+    def update_project_phase_clock(self):
+        if not self.project_check_refs:
+            return
+        now = monotonic()
+        phase_seconds = max(0, int(now - self.project_phase_started))
+        total_seconds = max(0, int(now - self.project_check_started))
+        # Measured time only, no guessed remaining time or percentage.
+        self.project_note.setText(self.project_phase_text + f" · {phase_seconds} s " +
+                                  tr("Schritt") + f" / {total_seconds} s " + tr("gesamt"))
 
     def set_project_check_active(self, name):
         self.project_check_active = name.casefold()
@@ -355,6 +380,7 @@ class PackageHome(QWidget):
     def finish_project_check(self, cancelled=False):
         self.project_check_refs = ()
         self.project_check_active = ""
+        self.project_phase_timer.stop()
         if cancelled:
             self.project_progress.setFormat(tr("Abgebrochen") + " · %v/%m")
         self.update_project_check_rows()
@@ -366,7 +392,13 @@ class PackageHome(QWidget):
         self.project_check_done.add(key)
         self.project_check_active = ""
         self.project_progress.setValue(done)
-        self.project_note.setText(f"{done}/{total} · " + tr("GitHub-Quellen auf Launchpad-Pakete geprüft"))
+        message = f"{done}/{total} · " + tr("GitHub-Quellen auf Launchpad-Pakete geprüft")
+        if done == total:
+            self.project_phase_timer.stop()
+            seconds = max(0, int(monotonic() - self.project_check_started)) if self.project_check_started else 0
+            self.project_note.setText(message + f" · {seconds} s " + tr("gesamt"))
+        else:
+            self.set_project_phase(message)
         self.render_project_packages()
 
     def edit_project_policy(self):

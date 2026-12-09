@@ -408,3 +408,18 @@ class ProjectReadProgressTests(unittest.TestCase):
         count = len(events)
         report_package_progress("outside worker")
         self.assertEqual(len(events), count)
+
+
+    def test_worker_passes_verified_base_identity_to_comparison(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.package_overview import project_repository_reviews
+        from launchpad_desktop.package_refresh import RepositoryComparison
+        hint = DetailRow(("daily",), recipe_link="recipe", repository_link="base")
+        review = RepositoryComparison("recipe", DetailPage("Test", (), (), 0, False), "unknown")
+        cancelled = Event()
+        with patch("launchpad_desktop.package_refresh.compare_team_recipe", return_value=review) as check:
+            project_repository_reviews("alice", "alice/core", cancelled,
+                discovery=({"alice/core": (hint,)}, True, ""))
+        check.assert_called_once_with("alice", "recipe", cancelled, cache=None,
+                                      known_selection=("base", "alice/core"))

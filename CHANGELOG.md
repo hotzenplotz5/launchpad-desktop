@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.136
+
+- Prüfverlauf zeigt gemessene Dauer des aktuellen Schritts und des gesamten Auftrags einschließlich Wartezeit auf den Worker; Gesamtzeit bleibt nach Abschluss sichtbar. Keine geschätzte Restzeit.
+- Projektprüfung übergibt bereits nachgewiesene Basisrepository-/GitHub-Identitäten direkt an vorhandene vollständige Rezeptprüfung. Doppelter vorangestellter Konto-/Rezept-/Repository-/Import-Abruf entfällt bei bekannten Zuordnungen. Alle Identitäts- und Zielprüfungen im eigentlichen Review bleiben bestehen.
+- Regression für direkten Vergleich und unveränderte Fehlerfortsetzung ergänzt; CI/Live-Abnahme offen. Konkreter Zeitgewinn noch nicht gemessen.
+
 ## 0.1.135
 
 - Gerätefeedback 0.1.134: sichtbarer Projekt-Prüffortschritt 0/N bis N/N; aktive GitHub-Quelle in der Tabelle hervorgehoben, übrige ungeprüfte Auftragsquellen als wartend markiert. Geprüfte Ergebnisse erscheinen weiterhin sofort.

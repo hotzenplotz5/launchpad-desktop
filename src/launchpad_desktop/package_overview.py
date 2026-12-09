@@ -241,7 +241,12 @@ def project_repository_reviews(account, github, cancelled, cache=None, *, discov
             try:
                 if progress is not None:
                     progress(hints[key].cells[0] if hints[key].cells else key.rsplit("/", 1)[-1])
-                result = compare_team_recipe(account, key, cancelled, cache=cache)
+                # Discovery already supplied the exact base and GitHub identity.
+                # review_recipe validates both again, so the preliminary team
+                # metadata read would only duplicate those provider requests.
+                selection = ((hints[key].repository_link, github) if hints[key].repository_link else None)
+                result = compare_team_recipe(account, key, cancelled, cache=cache,
+                    **({"known_selection": selection} if selection else {}))
                 if any(row.reviewed.github.casefold() != github.casefold() for row in result.page.rows
                        if isinstance(row, RefreshRow) and row.reviewed):
                     reviews.append(unknown("Rezeptzuordnung hat sich geändert.", hints[key], "recipe_error"))

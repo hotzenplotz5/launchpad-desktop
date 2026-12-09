@@ -898,7 +898,7 @@ class MainWindow(QMainWindow):
             return
         self.home_pending = False
         self.home_panel.begin_project_check(refs)
-        self.home_panel.project_note.setText(tr("Paketprüfung wartet auf freien Worker …"))
+        self.home_panel.set_project_phase(tr("Paketprüfung wartet auf freien Worker …"))
         self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
         self.enqueue_detail("home_project", request)
 
@@ -913,10 +913,6 @@ class MainWindow(QMainWindow):
         refs = tuple(r for r in project.repositories if r in githubs and not r.endswith("/*"))
         if not refs:
             return
-        self.home_pending = False
-        self.home_panel.begin_project_check(refs)
-        self.home_panel.project_note.setText(tr("Paketprüfung wartet auf freien Worker …") + " · " + ", ".join(refs))
-        self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
         request = (project.id, refs)
         if known:
             from .package_overview import project_known_recipe_index
@@ -925,6 +921,10 @@ class MainWindow(QMainWindow):
                 request += (index,)
             elif monitor:
                 return
+        self.home_pending = False
+        self.home_panel.begin_project_check(refs)
+        self.home_panel.set_project_phase(tr("Paketprüfung wartet auf freien Worker …") + " · " + ", ".join(refs))
+        self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
         self.enqueue_detail("home_project", request, source_name="project_monitor" if monitor else "")
 
     def open_project_package_batch(self):
@@ -4277,7 +4277,10 @@ class MainWindow(QMainWindow):
             if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
                     and self.project_profiles.selected and self.project_profiles.selected.id == identity):
                 if kind == "home_project_start":
-                    self.home_panel.begin_project_check(data[1])
+                    # Preserve the measured queue wait from the UI request.
+                    if self.home_panel.project_check_refs != tuple(ref.casefold() for ref in data[1]):
+                        self.home_panel.begin_project_check(data[1])
+                    self.home_panel.set_project_phase(tr("Prüfauftrag gestartet"))
                 else:
                     self.home_panel.set_project_check_active(data[1])
             return
@@ -4285,7 +4288,7 @@ class MainWindow(QMainWindow):
             identity, message = data
             if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
                     and self.project_profiles.selected and self.project_profiles.selected.id == identity):
-                self.home_panel.project_note.setText(message)
+                self.home_panel.set_project_phase(message)
             return
         if kind == "home_project_review":
             if self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set():

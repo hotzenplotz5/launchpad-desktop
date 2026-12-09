@@ -631,3 +631,22 @@ class PackageChainTrackingTests(unittest.TestCase):
             self.assertIn("stimmt nicht", wrong.requested_build_note)
             read.side_effect = TimeoutError()
             self.assertIn("nicht bestätigt", observe_requested_build(target, Event()).requested_build_note)
+
+
+class KnownRecipeSelectionTests(unittest.TestCase):
+    def test_known_selection_avoids_preliminary_team_lookup(self):
+        from launchpad_desktop.package_refresh import compare_team_recipe
+        selection = ("repo", "owner/project")
+        target = PackageRefreshTests.target(self, "build_available")
+        page = DetailPage("Test", (), (RefreshRow((), reviewed=target),), 0, False)
+        cancelled = Event()
+        with patch("launchpad_desktop.package_refresh.refresh_page", return_value=page) as refresh, \
+             patch("launchpad_desktop.package_refresh.team_recipe_status") as lookup:
+            result = compare_team_recipe("owner", "recipe", cancelled, known_selection=selection)
+            refresh.assert_called_once_with("owner", selection, cancelled, "recipe", cache=None)
+            lookup.assert_not_called()
+            self.assertEqual(result.github, "recipe")
+            self.assertEqual(result.state, "available")
+        with patch("launchpad_desktop.package_refresh.refresh_page", side_effect=RecipeChanged("Import source changed")):
+            with self.assertRaises(RecipeChanged):
+                compare_team_recipe("owner", "recipe", cancelled, known_selection=selection)

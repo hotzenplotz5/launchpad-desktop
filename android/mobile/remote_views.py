@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import (QFile, QIODevice, QObject, Property, QThread,
-                            QStandardPaths, QUrl, Signal, Slot)
+                            QStandardPaths, QUrl, Signal, Slot, QTimer)
 from PySide6.QtGui import QGuiApplication
 
 from launchpad_desktop.git_discovery import (github_branches, github_repositories, owned_projects, personal_repositories,
@@ -40,8 +40,9 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
                                                refresh_package_batch, package_list_category, package_target_summary, package_history_targets,
                                                recipe_review_observations, package_read_error, package_source_states)
-from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
-from launchpad_desktop.project_assistant import ProjectPlan
+from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
+                         assistant_template, automatic_setup_inputs, setup_jobs_page)
+from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
 
 
@@ -75,6 +76,8 @@ class Request:
     project_recipe_refs: tuple[str, ...] = ()
     project_ppas: tuple[str, ...] = ()
     expected_archive: str = ""
+    setup_inputs: tuple = ()
+    setup_preferred: tuple = ()
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -652,7 +655,7 @@ class ReadJob(QThread):
             pass
         except Exception as exc:
             if not self.cancelled.is_set():
-                self.completed.emit(self, None, package_read_error(exc))
+                self.completed.emit(self, None, str(exc) if isinstance(exc, PackageSetupValidation) else package_read_error(exc))
 
 
 class CommandJob(QThread):
@@ -731,6 +734,51 @@ class RemoteViews(QObject):
             auth.identityChanged.connect(self._sync_memberships)
         workspace.changed.connect(self._sync_memberships)
         self._sync_memberships()
+        self._setup_jobs_known = False
+        self._setup_jobs_active = False
+        self._setup_account = ""
+        self._setup_timer = QTimer(self)
+        self._setup_timer.setInterval(30000)
+        self._setup_timer.timeout.connect(self.pollSetupJobs)
+        if cache is not None and auth is not None:
+            self._setup_timer.start()
+
+    @Slot()
+    def pollSetupJobs(self):
+        account = self.workspace.account
+        if not account or self.cache is None or self._job or self._pending or self.commandBusy:
+            return
+        authorized = account == self._actors()[0]
+        if self._setup_account != account:
+            self._setup_account = account
+            self._setup_jobs_known = False
+        if self._setup_jobs_known and (not self._setup_jobs_active or not authorized):
+            return
+        request = Request("account", account, "setup_jobs", lp_account=account)
+        def reader(req, cancelled):
+            return poll_package_setups(req.lp_account, self.cache, cancelled, authorized=authorized)
+        # Reuse the existing worker and command slot: no concurrent setup or
+        # manual provider command while the confirmed plan advances.
+        job = ReadJob(request, reader, self)
+        self._command = job
+        job.completed.connect(self._setup_poll_received)
+        job.finished.connect(self._command_finished)
+        job.start()
+        self.changed.emit()
+
+    @Slot(object, object, str)
+    def _setup_poll_received(self, job, jobs, error):
+        if job is not self._command or job.request.lp_account != self.workspace.account:
+            return
+        if error:
+            self._command_message = error
+        else:
+            self._setup_jobs_known = True
+            self._setup_jobs_active = any(item.progress.state not in ("complete", "cancelled", "conflict") for item in jobs)
+            if self._request == job.request:
+                self._page = setup_jobs_page(job.request.lp_account, jobs)
+                self._revision += 1
+        self.changed.emit()
 
     @Slot()
     def _sync_memberships(self):
@@ -1451,6 +1499,37 @@ class RemoteViews(QObject):
                          (review.state == "unknown" and not review.page.rows and review.page.repository_link)))
 
     @Slot(int, int, result=bool)
+    def openAutomaticSetup(self, index, revision):
+        if self.busy or self.commandBusy or revision != self._revision or not self._is_repository_list():
+            return False
+        row = self._command_row(index)
+        account = self._request.lp_account
+        if row is None or not row.github_name or not row.github_clone_url or not account:
+            return False
+        owner, repository = row.github_name.split("/", 1)
+        name = re.sub(r"[^a-z0-9.+-]", "-", repository.lower()).strip(".+-")
+        if not name:
+            return False
+        project, recipe = name, name
+        preferred = ("", (), "")
+        if self._request.repository_scope.startswith("project:"):
+            profile = self.workspace.repository_profile(self._request.repository_scope.removeprefix("project:"))
+            if profile:
+                if len(profile.projects) == 1:
+                    project = profile.projects[0]
+                from launchpad_desktop.project_profiles import load_package_expectations
+                from launchpad_desktop.package_overview import project_assistant_defaults
+                suggested, archive, series, branch = project_assistant_defaults(
+                    load_package_expectations(self.workspace.settings, account, profile), row.github_name)
+                recipe = suggested or name
+                preferred = (archive, series, branch)
+        plan = ProjectPlan(owner, repository, project, name, recipe)
+        self._history.append(self._request)
+        self._submit(Request("assistant", account, "setup_options", lp_account=account,
+                             plan=plan, package_setup=True, setup_preferred=preferred))
+        return True
+
+    @Slot(int, int, result=bool)
     def openPackageSetup(self, index, revision):
         if (self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision or not self._is_package_list():
             return False
@@ -1535,6 +1614,7 @@ class RemoteViews(QObject):
                      and self._package_key(row)),
                  "packageHasTargets": self._package_has_targets(row),
                  "packageCanSetup": self._package_can_setup(row),
+                 "packageCanAutoSetup": bool(self._is_repository_list() and row.github_name and row.github_clone_url and self._request.lp_account),
                  "packageCanCompare": bool(self._is_package_list() and self._package_key(row) and self._request.lp_account and self._request.repository_scope not in ("organization", "team_public")),
                  "teamPackage": self._is_team_package_list(),
                  "packageReadyDuringBatch": self._batch_result_ready(index),
@@ -1731,6 +1811,18 @@ class RemoteViews(QObject):
                 self.changed.emit()
                 return False
         row = self._command_row(index, action)
+        if action == "assistant_setup_review":
+            try:
+                plan, payload = automatic_setup_inputs(row, inputs)
+            except (ValueError, TypeError):
+                self._command_message = "Bitte Branch, Ziel-PPA und Ubuntu-Serien auswählen."
+                self.changed.emit()
+                return False
+            self._history.append(self._request)
+            self._submit(Request("assistant", self.workspace.account, "setup_review",
+                                 lp_account=self.workspace.account, plan=plan,
+                                 package_setup=True, setup_inputs=payload))
+            return True
         if action == "inspect_project":
             try:
                 plan = assistant_plan(row, inputs)
@@ -1770,7 +1862,13 @@ class RemoteViews(QObject):
         actor = command_actor(job.command, job.row, lp_actor, github_actor)
         self._command_message = message if actor == job.actor else ""
         if self._request == job.request and actor == job.actor:
-            if job.command == "package_refresh" and self._is_package_list():
+            if job.command.startswith("assistant_setup_"):
+                self._setup_jobs_known = False
+                if job.command == "assistant_setup_confirm" and success:
+                    self._submit(Request("account", job.actor, "setup_jobs", lp_account=job.actor))
+                elif not self.busy:
+                    self._submit(self._request, preserve=True)
+            elif job.command == "package_refresh" and self._is_package_list():
                 self._queue_package_readback(((job.row.reviewed, message),))
             elif not self.busy:
                 if success and job.command == "delete_repo" and self._history:
@@ -1811,6 +1909,8 @@ class RemoteViews(QObject):
     def clear(self):
         self._reset_export()
         self._command_message = ""
+        if hasattr(self, "_setup_jobs_known"):
+            self._setup_jobs_known = False
         self._request = self._pending = self._page = None
         self._package_reviews.clear()
         self._package_errors.clear()
@@ -1907,7 +2007,7 @@ class RemoteViews(QObject):
 
     @Slot(str, result=bool)
     def openAccount(self, view):
-        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories", "ppa_create", "recipe_create", "copy_history", "project_assistant", "teams"):
+        if not self.workspace.account or view not in ("archives", "recipes", "owned_projects", "personal_repositories", "ppa_create", "recipe_create", "copy_history", "project_assistant", "teams", "setup_jobs"):
             return False
         self._history.clear()
         self._submit(Request("account", self.workspace.account, view, lp_account=self.workspace.account))
@@ -2161,6 +2261,7 @@ class RemoteViews(QObject):
             self._submit(replace(self._request, offset=offset))
 
     def shutdown(self):
+        self._setup_timer.stop()
         for job in tuple(self._membership_running):
             job.cancelled.set()
         for job in tuple(self._membership_running):

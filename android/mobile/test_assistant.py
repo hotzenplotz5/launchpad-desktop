@@ -80,3 +80,40 @@ class AssistantTests(unittest.TestCase):
         commands = [c for r in result.rows for c in r.commands]
         self.assertEqual(commands, ["inspect_project", "assistant_import"])
         self.assertEqual(admin_options(req, result.rows[3], "", "alice"), [])
+
+
+    def test_mobile_automatic_plan_uses_shared_adapter_and_one_confirmation(self):
+        from admin_forms import admin_page, automatic_setup_inputs
+        from launchpad_desktop.project_assistant import PackageSetupChoices, PackageSetupPlan, PackagingSource
+        from launchpad_desktop.recipe_admin import RecipeOptions, RecipeSettings, CreateRecipe
+        from launchpad_desktop.launchpad import RecipeTarget
+        from dataclasses import replace
+        p = ProjectPlan("alice", "repo", "repo", "repo", "repo")
+        archive = "https://api.launchpad.net/devel/~lp-user/+archive/ubuntu/ppa"
+        series = "https://api.launchpad.net/devel/ubuntu/noble"
+        request = Request("assistant", "lp-user", "setup_options", lp_account="lp-user", plan=p,
+                          setup_preferred=(archive, ("noble",), "main"))
+        cancel = Event()
+        choices = PackageSetupChoices("main", ("main",), False,
+            RecipeOptions((RecipeTarget("ppa", archive),), (RecipeTarget("noble", series),)))
+        with patch("admin_forms.package_setup_choices", return_value=choices):
+            config = admin_page(request, cancel).rows[0]
+        values = {spec["key"]: spec["value"] for spec in form_fields(config, "assistant_setup_review")}
+        plan, payload = automatic_setup_inputs(config, json.dumps(values))
+        self.assertEqual(plan, p)
+        self.assertEqual(payload[4:6], (archive, (series,)))
+        setup = PackageSetupPlan("lp-user", p, PackagingSource("alice/repo", "main", "a"*40, "repo", "1", ()),
+                                 ("repo", "repo", ""), "", "", "",
+                                 CreateRecipe("repo", recipe_template("lp-user", p, "main"), archive,
+                                              RecipeSettings("", False, (series,))),
+                                 "ppa", ((series, "noble"),), False)
+        review_request = replace(request, view="setup_review", setup_inputs=payload)
+        with patch("admin_forms.review_package_setup", return_value=setup) as review, \
+                patch("admin_forms.start_package_setup", return_value=SimpleNamespace(message="waiting")) as start:
+            entry = admin_page(review_request, cancel).rows[0]
+            review.assert_called_once_with("lp-user", p, *payload, cancel)
+            start.assert_not_called()
+            self.assertIn("alice/repo", entry.target)
+            self.assertEqual(admin_options(review_request, entry, "", "alice"), [])
+            self.assertEqual(execute_admin(review_request, entry, "assistant_setup_confirm", "lp-user", "", cancel, "cache"), "waiting")
+            start.assert_called_once_with("lp-user", setup, "cache", cancel)

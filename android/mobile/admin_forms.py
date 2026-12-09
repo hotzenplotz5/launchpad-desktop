@@ -12,7 +12,9 @@ from launchpad_desktop.recipe_admin import (
 from launchpad_desktop.operations import (save_recipe_text, request_recipe_build, read_choices, CopyRequest,
                                           compare_publications, check_copy, remove_publication)
 from launchpad_desktop.copy_workflow import batch_requests, copy_batch, submit_copy
-from launchpad_desktop.project_assistant import ProjectPlan, inspect_project, recipe_template, execute_project_step
+from launchpad_desktop.project_assistant import (ProjectPlan, inspect_project, recipe_template, execute_project_step,
+    package_setup_choices, review_package_setup, package_setup_summary, start_package_setup,
+    run_package_setup, package_setup_jobs)
 
 
 @dataclass(frozen=True)
@@ -87,8 +89,45 @@ def row(name, value, reviewed=None, commands=(), target="", dependency=None):
     return AdminRow((name, str(value)), reviewed=reviewed, commands=commands, target=target, dependency=dependency)
 
 
+@dataclass(frozen=True)
+class AutomaticSetupReview:
+    plan: ProjectPlan
+    choices: object
+    preferred: tuple = ()
+
+
+def setup_jobs_page(account, jobs):
+    rows = []
+    for job in jobs:
+        progress = job.progress
+        active = progress.state not in ("complete", "cancelled")
+        detail = "\n".join((job.archive, progress.message,
+                           *(step + " · " + state + (" · " + link if link else "")
+                             for step, state, link in progress.steps)))
+        rows.append(row(job.github + " · " + job.branch, detail, job,
+                        ("assistant_setup_advance", "assistant_setup_cancel") if active else (),
+                        job.github + "\n" + job.archive + "\n" + detail))
+    return page(account + " · Package setup jobs", rows,
+                "Confirmed setup jobs / Bestätigte Paketierungsaufträge · Import, recipe and build status are separate.")
+
+
 def admin_page(request, cancelled, cache=None):
     kind, view, value = request.kind, request.view, request.value
+    if kind == "account" and view == "setup_jobs":
+        return setup_jobs_page(value, package_setup_jobs(value, cache))
+    if kind == "assistant" and request.plan and view == "setup_options":
+        choices = package_setup_choices(value, request.plan, cancelled)
+        return page(request.plan.full_name + " · Package setup", [
+            row("Configuration", "Select source, PPA and Ubuntu series / Quelle, PPA und Ubuntu-Serien auswählen",
+                AutomaticSetupReview(request.plan, choices, request.setup_preferred),
+                ("assistant_setup_review",), request.plan.full_name)],
+            "Read-only configuration / Lesende Konfiguration; no changes yet.")
+    if kind == "assistant" and request.plan and view == "setup_review":
+        setup = review_package_setup(value, request.plan, *request.setup_inputs, cancelled)
+        summary = package_setup_summary(setup)
+        return page(request.plan.full_name + " · Review setup plan", [
+            row("Package setup plan", summary, setup, ("assistant_setup_confirm",), summary)],
+            "Review the complete plan; one confirmation starts automatic setup / Einmal bestätigen.")
     if kind == "account" and view == "project_assistant":
         return page(value + " · Project assistant", [row("Project chain", value, commands=("inspect_project",), target=value)],
                     "Inspect first; every creation/build step requires explicit confirmation.")
@@ -201,7 +240,7 @@ def admin_page(request, cancelled, cache=None):
 def admin_options(request, row, actor, github_actor=""):
     if not isinstance(row, AdminRow):
         return []
-    public = [c for c in ("compare_copy", "inspect_project") if c in row.commands]
+    public = [c for c in ("compare_copy", "inspect_project", "assistant_setup_review") if c in row.commands]
     if ("assistant_repository" in row.commands and github_actor
             and github_actor.casefold() == row.reviewed.plan.github_owner.casefold()):
         public.append("assistant_repository")
@@ -227,6 +266,29 @@ def form_fields(row, command):
     if not isinstance(row, AdminRow):
         return []
     b = row.reviewed
+    if command == "assistant_setup_review":
+        p, choices = b.plan, b.choices
+        archive, series, branch = b.preferred or ("", (), "")
+        from launchpad_desktop.package_overview import archive_policy_name
+        target = next((a.link for a in choices.options.archives if a.link == archive or
+                       archive_policy_name(a.link) == archive), "")
+        selected = [s.link for s in choices.options.series if s.link in series or s.name in series]
+        branches = tuple(dict.fromkeys((choices.default_branch, *choices.branches)))
+        selected_branch = branch or choices.default_branch
+        return [field("branch", "Source branch", "Quellbranch", "select",
+                      selected_branch if selected_branch in branches else "",
+                      [(v, v) for v in branches] + [("", "Other / Anderer Branch")]),
+                field("branch_other", "Exact other branch (optional)", "Anderer exakter Branch (optional)",
+                      value=selected_branch if selected_branch not in branches else ""),
+                field("project", "Launchpad project", "Launchpad-Projekt", value=p.project),
+                field("archive", "Target PPA", "Ziel-PPA", "select", target,
+                      [("", "Select / Auswählen"), *options(choices.options.archives)]),
+                field("series", "Ubuntu series", "Ubuntu-Serien", "multi", selected, options(choices.options.series)),
+                field("daily", "Daily builds", "Daily-Builds", "bool", False),
+                field("first_build", "Request first builds", "Erste Builds anfordern", "bool", False),
+                field("recipe", "Recipe name", "Rezeptname", value=p.recipe_name),
+                field("import_name", "Import name", "Importname", value=p.import_name),
+                field("version", "Version template", "Versionsmuster", value="{debupstream}-0~{revtime}")]
     if command == "inspect_project":
         if isinstance(b, ProjectPlan):
             return [field("project", "Launchpad project", "Launchpad-Projekt", value=b.project),
@@ -363,11 +425,30 @@ def assistant_plan(row, inputs):
                        v["import_name"].strip(), v["recipe"].strip())
 
 
+def automatic_setup_inputs(row, inputs):
+    v = validated_fields(row, "assistant_setup_review", inputs)
+    before = row.reviewed.plan
+    plan = ProjectPlan(before.github_owner, before.repository, v["project"].strip(),
+                       v["import_name"].strip(), v["recipe"].strip())
+    branch = v["branch_other"].strip() or v["branch"]
+    if not branch or not v["archive"] or not v["series"]:
+        raise ValueError("Source branch, PPA and series required")
+    return plan, (branch, v["version"].strip(), (plan.project, plan.repository, ""), "",
+                  v["archive"], tuple(v["series"]), v["daily"], v["first_build"])
+
+
 def execute_admin(request, row, command, actor, inputs, cancelled, cache=None):
     if command not in admin_options(request, row, actor, actor):
         raise ValueError("Invalid reviewed administration command")
     v = validated_fields(row, command, inputs)
     b = row.reviewed
+    if command == "assistant_setup_confirm":
+        return start_package_setup(actor, b, cache, cancelled).message
+    if command == "assistant_setup_advance":
+        return run_package_setup(actor, b.progress.job_id, cache, cancelled).message
+    if command == "assistant_setup_cancel":
+        cache.cancel_package_setup(actor, b.progress.job_id)
+        return "Paketierungsauftrag angehalten; vorhandene Ressourcen bleiben erhalten."
     if command.startswith("assistant_"):
         step = command.removeprefix("assistant_")
         if step == "repository":

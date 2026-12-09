@@ -162,3 +162,7 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.108: direct repository/recipe navigation and source evidence retained when later PPA reads fail; bounded same-base multiple-recipe review. Live/device acceptance pending.
+
+### LPD.8.DND automatic package setup
+
+Android: repository-card Add to Launchpad entry uses the existing native QML form, a read-only shared PackageSetupPlan review, one concrete confirmation and the shared journal/adapter execution. Package setup jobs page supports progress, manual continuation and cancellation; foreground timer uses the existing worker and shared persisted backoff. Touch drag is not implemented; equivalent button path is available. Tests added, Android runtime and LIVE-LAUNCHPAD NOT_VERIFIED.

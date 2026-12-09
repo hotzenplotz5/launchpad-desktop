@@ -423,6 +423,10 @@ ApplicationWindow {
             assistant_import: tr("Create Git import", "Git-Import erstellen"),
             assistant_recipe: tr("Create recipe", "Rezept erstellen"),
             assistant_build: tr("Request build", "Build anfordern"),
+            assistant_setup_review: tr("Configure package setup", "Paketierung konfigurieren"),
+            assistant_setup_confirm: tr("Start automatic package setup", "Automatische Paketierung starten"),
+            assistant_setup_advance: tr("Continue / check setup", "Paketierung fortsetzen / prüfen"),
+            assistant_setup_cancel: tr("Pause setup job", "Paketierungsauftrag anhalten"),
             copy_review: tr("Copy or compare source", "Quelle kopieren oder vergleichen"),
             copy_package: tr("Submit package copy", "Kopierauftrag senden"),
             copy_batch: tr("Copy multiple packages", "Mehrere Pakete kopieren"),
@@ -1553,6 +1557,13 @@ ApplicationWindow {
                             }
                         }
                         ActionButton {
+                            text: root.tr("Package setup jobs", "Paketierungsaufträge")
+                            visible: !workspace.ownerContext.team
+                            onClicked: {
+                                if (remote.openAccount("setup_jobs")) { root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2 }
+                            }
+                        }
+                        ActionButton {
                             text: root.tr("More teams", "Weitere Teams")
                             onClicked: { if (remote.openAccount("teams")) { root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2 } }
                         }
@@ -2362,6 +2373,21 @@ ApplicationWindow {
                             onClicked: resultCard.packageDetails = !resultCard.packageDetails
                         }
                     }
+                    ActionButton {
+                        objectName: "automaticSetup_" + resultCard.rowData.index
+                        Layout.fillWidth: true
+                        visible: !!resultCard.rowData.packageCanAutoSetup
+                        text: root.tr("Add to Launchpad", "Zu Launchpad hinzufügen")
+                        enabled: !remote.busy && !remote.commandBusy
+                        onClicked: {
+                            const index = resultCard.rowData.index
+                            const revision = resultCard.rowData.revision
+                            if (remote.openAutomaticSetup(index, revision)) {
+                                root.remoteSearch = ""
+                                Qt.callLater(root.resetScroll)
+                            }
+                        }
+                    }
                     Secondary {
                         visible: resultCard.packageListRow && ["unknown", "unmapped", "choose"].includes(resultCard.rowData.packageState) &&
                                  !!resultCard.rowData.packageEvidence && !resultCard.packageDetails
@@ -2786,11 +2812,17 @@ ApplicationWindow {
             templateError.text = ""
         }
         contentItem: ColumnLayout {
-            Label {
+            ScrollView {
                 Layout.fillWidth: true
-                text: commandDialog.targetText
-                textFormat: Text.PlainText
-                wrapMode: Text.WrapAnywhere
+                Layout.preferredHeight: Math.min(commandTargetLabel.implicitHeight + 8, root.height * 0.46)
+                contentWidth: availableWidth
+                Label {
+                    id: commandTargetLabel
+                    width: parent.width
+                    text: commandDialog.targetText
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WrapAnywhere
+                }
             }
             TextField {
                 id: workflowRef
@@ -2961,7 +2993,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: commandDialog.action === "copy_batch"
                     ? (commandDialog.formValues.packages || []).length + " · " + root.tr("Submit copy orders", "Kopieraufträge senden")
-                    : commandDialog.action === "inspect_project" ? root.tr("Check configuration", "Konfiguration prüfen")
+                    : ["inspect_project", "assistant_setup_review"].includes(commandDialog.action) ? root.tr("Check configuration", "Konfiguration prüfen")
                     : root.tr("Confirm command", "Auftrag bestätigen")
                 enabled: !remote.commandBusy
                          && (commandDialog.action !== "copy_batch" ||

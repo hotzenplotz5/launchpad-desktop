@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.141
+
+- Windows-Update-Erkennung: Projektquellen-Auswahltest an den bestehenden `resume_wait=False`-Vertrag von 0.1.140 angepasst. Windows 0.1.140 (48294929854): 416/417 Regressionen, Start/Upgrade/Neustart PASS, Ready-Marker übersprungen.
+- Windows-Workflow meldet fehlgeschlagene Regressionen nach der getrennten Paketierung und den Smoke-Tests als Fehler statt als Gesamterfolg. Bestehende Update-Freigabebedingung, Artefakte und Installer-Verifikation unverändert. Neue CI und Geräteupdate offen.
+
 ## 0.1.140
 
 - Projektstart mit ausgewählten GitHub-Quellen lädt den vollständigen öffentlichen PPA-Kontobestand nicht mehr vorab. Bestehende Launchpad-/GitHub-Anmeldungsprüfung bleibt erhalten; PPA-Liste bei Bedarf in PPA-Ansichten oder explizit über Konten aktualisieren. Kein zusätzlicher Worker und keine parallelen Vollscans.

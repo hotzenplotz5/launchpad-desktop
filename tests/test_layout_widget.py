@@ -167,7 +167,7 @@ class LayoutWidgetTests(TestCase):
                 self.assertTrue(home.picker_save.isEnabled())
                 with patch.object(window, "refresh_selected_project") as refresh:
                     home.save_project_choices()
-                    refresh.assert_called_once_with(cancel_if_running=False)
+                    refresh.assert_called_once_with(cancel_if_running=False, resume_wait=False)
                 self.assertEqual(window.project_profiles.selected.repositories, ("alice/core",))
                 self.assertEqual(home.project_table.rowCount(), 1)
             finally:

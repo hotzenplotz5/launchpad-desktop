@@ -1918,3 +1918,7 @@ Gerätefeedback: nach etwa 200 Sekunden Prüfung erneuter Start. Nachgelagerte G
 ### 0.1.140 – Projektstart ohne vollständiges PPA-Inventar (IMPLEMENTED)
 
 Gerätefeedback: lange Wartezeit auf freien Worker. Produktstart mit ausgewählten Projektquellen trennt nichtinteraktives Launchpad-Resume von der kontoweiten PPA-Liste; PPA-Liste erst bei Bedarf oder explizitem Refresh. GitHub-Identität weiterhin prüfen, Auftrag beim tatsächlichen Dispatch mit bestätigtem Actor versehen. Warteschritt konkret benennen und protokollieren, wartenden Auftrag abbrechbar. Bestehender Einzelworker/Adapter, keine parallelen Abfragen oder Remote-Mutation. CI und reale Laufzeit offen.
+
+### 0.1.141 – Windows-Update-Erkennung und korrekter CI-Status (IMPLEMENTED)
+
+Windows 0.1.140, Run 48294929854, Head 054f4ce: 416/417 Regressionen; Start/Upgrade/Neustart und Profilerhalt PASS. Test der Projektquellen-Auswahl erwartete den alten Aufruf ohne resume_wait=False; Fixture an tatsächlichen Vertrag angepasst. Bestehende getrennte Paketierung und Smoke-Tests laufen weiterhin, der abschließende Bericht meldet einen echten Regressionstestfehler als Workflow-Fehler. Keine Änderung der Ready-Marker-Bedingung oder Installer-Verifikation. Neue CI und Geräteupdate offen.

@@ -17,6 +17,7 @@ class ProjectProfilesPanel(QWidget):
         super().__init__(parent)
         self.settings, self.open_resource = settings, open_resource
         self.account, self.profiles, self.selected = "", (), None
+        self.home_mode = False
         self.repository_choices = lambda: ()
         self.request_repository_choices = lambda: None
         self.request_launchpad_choices = lambda: None
@@ -24,7 +25,7 @@ class ProjectProfilesPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         head = QHBoxLayout()
         head.addWidget(QLabel(tr("Meine Projekte")), 1)
-        self.add = QPushButton(tr("+ Projekt hinzufügen"))
+        self.add = QPushButton(tr("+ Neues Projekt"))
         self.edit = QPushButton(tr("Projekt bearbeiten"))
         self.remove = QPushButton(tr("Projektkachel entfernen"))
         self.left = QPushButton("←")
@@ -41,7 +42,10 @@ class ProjectProfilesPanel(QWidget):
             button.clicked.connect(callback)
             head.addWidget(button)
         layout.addLayout(head)
-        scroll = QScrollArea()
+        self.empty_hint = QLabel(tr("Noch kein Projekt angelegt. Mit + Neues Projekt GitHub-Repositories und Launchpad-Rezepte zusammenfassen."))
+        self.empty_hint.setWordWrap(True)
+        layout.addWidget(self.empty_hint)
+        scroll = self.project_scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setMaximumHeight(144)
         self.tiles = QWidget()
@@ -49,7 +53,9 @@ class ProjectProfilesPanel(QWidget):
         self.tile_layout.setContentsMargins(0, 0, 0, 0)
         scroll.setWidget(self.tiles)
         layout.addWidget(scroll)
-        row = QHBoxLayout()
+        self.resource_row = QWidget()
+        row = QHBoxLayout(self.resource_row)
+        row.setContentsMargins(0, 0, 0, 0)
         self.resources = QComboBox()
         row.addWidget(self.resources, 1)
         self.open = QPushButton(tr("Ressource öffnen"))
@@ -61,9 +67,20 @@ class ProjectProfilesPanel(QWidget):
         row.addWidget(self.open)
         row.addWidget(self.actions)
         row.addWidget(self.chain)
-        layout.addLayout(row)
+        layout.addWidget(self.resource_row)
         self.resources.currentIndexChanged.connect(self.update_buttons)
         self.render()
+
+    def set_home_mode(self, enabled):
+        self.home_mode = enabled
+        self.update_visibility()
+
+    def update_visibility(self):
+        self.project_scroll.setVisible(bool(self.profiles))
+        self.empty_hint.setVisible(self.home_mode and not self.profiles)
+        self.resource_row.setVisible(not self.home_mode and self.selected is not None)
+        for control in (self.edit, self.remove, self.left, self.right):
+            control.setVisible(self.selected is not None and not self.home_mode)
 
     def set_account(self, account):
         self.account = account or ""
@@ -108,6 +125,7 @@ class ProjectProfilesPanel(QWidget):
         if index >= 0:
             self.resources.setCurrentIndex(index)
         self.update_buttons()
+        self.update_visibility()
 
     def select(self, value):
         self.selected = value if value in self.profiles else None

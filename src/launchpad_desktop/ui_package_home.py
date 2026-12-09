@@ -26,10 +26,10 @@ class PackageHome(QWidget):
         font.setBold(True)
         heading.setFont(font)
         top.addWidget(heading, 1)
-        check = QPushButton(tr("Eigene Pakete prüfen"))
+        check = QPushButton(tr("Pakete prüfen"))
         check.setObjectName("overviewPrimary")
         self.check_button = check
-        check.setToolTip(tr("Offene Paketstände der geladenen persönlichen Rezeptseite prüfen"))
+        check.setToolTip(tr("Eigene Paketstände direkt hier prüfen; größere Bestände in der Paketliste prüfen."))
         check.clicked.connect(window.check_home_packages)
         top.addWidget(check)
         update = QPushButton(tr("Aktualisieren"))
@@ -69,6 +69,7 @@ class PackageHome(QWidget):
         self.full_inventory.clicked.connect(window.load_full_home_inventory)
         layout.addWidget(self.full_inventory)
         self.tables = {}
+        self.cards = {}
         for kind, title, glyph, action in (
                 ("github", "GitHub-Repositories · Meine Projekte", 7, window.open_personal_package_tasks),
                 ("recipes", "Meine Launchpad-Pakete", 2, window.open_home_recipes),
@@ -104,9 +105,19 @@ class PackageHome(QWidget):
             for i in range(1, 5):
                 table.horizontalHeader().setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
             table.setMinimumHeight(80)
+            font = table.font()
+            font.setPointSize(max(10, font.pointSize()))
+            table.setFont(font)
+            table.horizontalHeader().setStretchLastSection(False)
+            for i, width in ((1, 150), (2, 150), (3, 210), (4, 110)):
+                table.horizontalHeader().setSectionResizeMode(i, QHeaderView.ResizeMode.Interactive)
+                table.setColumnWidth(i, width)
             column.addWidget(table)
             layout.addWidget(card)
             self.tables[kind] = (status, table)
+            self.cards[kind] = card
+            if kind == "team":
+                card.hide()
         self.team_bar = QHBoxLayout()
         layout.addLayout(self.team_bar)
         layout.addStretch()
@@ -191,15 +202,21 @@ class PackageHome(QWidget):
             if group and kind == "github":
                 text += " · " + tr("Eigene freigegebene Repositories" if group.get("authenticated") else "Nur öffentliche Repositories")
             status.setText(text)
+            if kind == "team":
+                self.cards[kind].setVisible(bool(rows or group.get("error")))
             table.setRowCount(len(rows))
             for i, entry in enumerate(rows):
                 state = entry["state"]
                 label = tr(COMPARISON_LABELS.get(state, ("", "Ungeprüft"))[1])
+                if not entry["stale"]:
+                    label = {"package_current": "✓ ", "available": "↑ ", "failed": "✗ ", "building": "↻ "}.get(state, "") + label
                 if entry["stale"]:
                     label += " · " + tr("veraltet")
                 name = entry["name"] + (" · " + tr("Privat") if entry.get("private") else "")
                 for col, value in enumerate((name, entry["ppa"] or "—", entry["checked"] or "—", label)):
                     item = QTableWidgetItem(value)
+                    if col == 3:
+                        item.setToolTip(entry.get("evidence", label))
                     if col == 3 and not entry["stale"]:
                         item.setData(Qt.ItemDataRole.UserRole, state)
                         color = status_color(state, self.dark)
@@ -212,8 +229,9 @@ class PackageHome(QWidget):
                 else:
                     button.clicked.connect(lambda _, owner=owner, key=entry["key"]: self.window.open_home_recipe(owner, key))
                 table.setCellWidget(i, 4, button)
-                table.setRowHeight(i, max(36, button.sizeHint().height() + 2))
-            table.setMaximumHeight(max(80, table.horizontalHeader().height() + sum(table.rowHeight(i) for i in range(len(rows))) + 8))
+                table.setRowHeight(i, max(38, button.sizeHint().height() + 2))
+            height = max(80, table.horizontalHeader().height() + sum(table.rowHeight(i) for i in range(len(rows))) + 8)
+            table.setFixedHeight(min(height, 320))
         while self.team_bar.count():
             item = self.team_bar.takeAt(0)
             if item.widget():

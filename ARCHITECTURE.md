@@ -1083,3 +1083,6 @@ The existing project_profiles store remains the single owner of explicit project
 
 
 0.1.117: Existing project resource actions retain their ordering and provider identities; explicit project package overview is offered for exact repository selections, legacy wildcard owner profiles retain owner navigation. Clearing the project context returns to PackageHome. No update-discovery eligibility or installer verification changes.
+
+
+0.1.118: PackageHome reuses the existing home_preview worker and compare_team_recipe for a bounded automatic read of the loaded own recipe page. Incremental results update the same home model; no navigation or new source of truth. Explicit project profiles remain independent of account-level recipe inventory. No automatic remote mutations.

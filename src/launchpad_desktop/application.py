@@ -110,12 +110,25 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 publish("project_repository_inventory", page)
             return
         if mode == "home_preview":
-            from .package_overview import read_overview
+            from .package_overview import read_overview, home_recipe_checks, home_recipe_observation
+            from .package_refresh import compare_team_recipe, iter_repository_comparisons
             github, team, authenticated = target
             data = read_overview(account, github, team, cache, cancelled, authenticated=authenticated,
-                                 full_inventory=source_name == "full_inventory")
-            if not cancelled.is_set():
-                publish("home_preview", data)
+                                 full_inventory=source_name == "full_inventory", expanded=True)
+            if cancelled.is_set():
+                return
+            publish("home_preview", data)
+            if source_name in ("auto_check", "check"):
+                selections = home_recipe_checks(data, limit=8, force=source_name == "check")
+                group = next((g for g in data if g["kind"] == "recipes" and not g["error"]), None)
+                if group is not None and selections:
+                    publish("home_check_progress", (0, len(selections)))
+                    for index, result in enumerate(iter_repository_comparisons(
+                            selections, cancelled, lambda selection: compare_team_recipe(
+                                selection[0], selection[1], cancelled, cache=cache)), 1):
+                        group = home_recipe_observation(group, result)
+                        publish("home_preview", [group])
+                        publish("home_check_progress", (index, len(selections)))
             return
         if mode == "ppa_architectures":
             from .ppa_build_config import read_architectures

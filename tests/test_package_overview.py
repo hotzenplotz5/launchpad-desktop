@@ -76,3 +76,27 @@ class ProjectRecipeScopeTests(unittest.TestCase):
         self.assertEqual(page.rows[0].archive_link, recipe.daily_build_archive_link)
         self.assertFalse(excluded.rows)
         self.assertIn("Ziel-PPA", excluded.summary)
+
+
+class HomeRecipeChecksTests(unittest.TestCase):
+    def test_selects_own_unchecked_recipes_with_bound(self):
+        from launchpad_desktop.package_overview import home_recipe_checks
+        rows = [dict(key=str(i), stale=False, state="unchecked") for i in range(10)]
+        rows[0]["state"] = "package_current"
+        groups = [dict(kind="recipes", owner="alice", error="", entries=rows),
+                  dict(kind="team", owner="team", error="", entries=rows)]
+        self.assertEqual(home_recipe_checks(groups), tuple(("alice", str(i)) for i in range(1, 9)))
+        self.assertEqual(home_recipe_checks(groups, limit=2, force=True), (("alice", "0"), ("alice", "1")))
+        groups[0]["error"] = "timeout"
+        self.assertEqual(home_recipe_checks(groups), ())
+
+    def test_actual_review_updates_existing_row_and_count(self):
+        from launchpad_desktop.package_overview import home_recipe_observation
+        from launchpad_desktop.package_refresh import RepositoryComparison
+        group = dict(kind="recipes", owner="alice", more=False, entries=[
+            dict(key="recipe", state="unchecked", category="unknown", stale=False, checked="")])
+        review = RepositoryComparison("recipe", DetailPage("Test", (), (), 0, False), "package_current", "now")
+        result = home_recipe_observation(group, review)
+        self.assertEqual(result["entries"][0]["state"], "package_current")
+        self.assertEqual(result["counts"]["package_current"], 1)
+        self.assertEqual(group["entries"][0]["state"], "unchecked")

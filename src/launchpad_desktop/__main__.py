@@ -193,6 +193,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.home_panel)
         self.home_pending = False
         self.home_check_pending = False
+        self.home_auto_checked = set()
         # A wide contextual toolbar must not resize the native window off-screen.
         self.content_scroll = QScrollArea()
         self.content_scroll.setWidgetResizable(True)
@@ -784,6 +785,7 @@ class MainWindow(QMainWindow):
         self.navigation.setCurrentRow(-1)
         self.navigation.blockSignals(blocked)
         self.home_panel.layout().insertWidget(0, self.project_profiles)
+        self.project_profiles.set_home_mode(True)
         self.project_profiles.show()
         self.content_stack.setCurrentWidget(self.home_panel)
         self.home_identity_changed()
@@ -813,7 +815,8 @@ class MainWindow(QMainWindow):
         self.home_pending = False
         scope = self.home_preview_scope()
         self.home_panel.begin(scope)
-        self.enqueue_detail("home_preview", scope[1:])
+        mode = "" if scope in self.home_auto_checked else "auto_check"
+        self.enqueue_detail("home_preview", scope[1:], source_name=mode)
 
     @Slot()
     def load_full_home_inventory(self):
@@ -877,9 +880,12 @@ class MainWindow(QMainWindow):
     def check_home_packages(self):
         if self.write_in_progress() or not self.active_account:
             return
-        self.open_home_recipes()
-        if self.detail_query and self.detail_query[:2] == ("team_recipes", self.active_account):
-            self.home_check_pending = True
+        if self.job is not None and self.job.mode == "home_preview":
+            self.job.cancelled.set()
+            self.home_panel.note.setText(tr("Paketprüfung wird abgebrochen …"))
+            return
+        scope = self.home_preview_scope()
+        self.enqueue_detail("home_preview", scope[1:], source_name="check")
 
     def show_owner_context(self):
         context = load_owner_workspace(self.settings, self.active_account)
@@ -1221,6 +1227,7 @@ class MainWindow(QMainWindow):
 
     def set_view(self, mode):
         self.home_button.setChecked(False)
+        self.project_profiles.set_home_mode(False)
         if self.project_profiles.parentWidget() is self.home_panel:
             self.profile_layout.insertWidget(self.profile_layout.indexOf(self.dashboard_panel), self.project_profiles)
         self.home_pending = False
@@ -3834,6 +3841,12 @@ class MainWindow(QMainWindow):
             self.show_log(*data)
             self.status.setText("Build-Log geladen.")
             return
+        if kind == "home_check_progress":
+            if self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set():
+                done, total = data
+                self.home_panel.note.setText(f"{done}/{total} · " + tr("Paketstände geprüft"))
+                self.home_panel.check_button.setText(tr("Prüfung abbrechen") if done < total else tr("Pakete prüfen"))
+            return
         if kind == "home_preview":
             if (self.view_mode == "home" and self.job is not None
                     and self.home_preview_scope() == (self.job.account, *self.job.ppa)):
@@ -3970,6 +3983,10 @@ class MainWindow(QMainWindow):
                          and self.table.item(self.table.currentRow(), 0) is not None)
         if self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch") and self.job.cancelled.is_set() and self.pending is None:
             self.status.setText(tr("Vergleich abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
+        if self.job is not None and self.job.mode == "home_preview":
+            if not self.job.cancelled.is_set() and self.view_mode == "home":
+                self.home_auto_checked.add((self.job.account, *self.job.ppa))
+            self.home_panel.check_button.setText(tr("Pakete prüfen"))
         self.job = None
         if self.closing:
             QTimer.singleShot(0, self.close)

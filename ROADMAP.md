@@ -1818,3 +1818,7 @@ Maintainer-Screenshot 0.1.108: schwarze Überschriften auf dunklem Grund, weiße
 ### 0.1.117 – Windows-Update-Erkennung / Projektregression
 
 0.1.116 Windows 48255430199 (8ad3ba2), Job 148135850915: Workflow success, aber tatsächliche Regression FAIL (373/375); test_project_context_and_sort_order_persist erwartet alten Dashboard-Einstieg statt neuer Startseite, test_project_resources_menu_works_in_other_views zeigt verschobene Altaktionen. Start und Upgrade 0.1.108 -> 0.1.116 mit Einstellungen PASS. Ready-Marker fehlt, daher korrekte Nicht-Erkennung durch integrierten Updater. Ressourcenaktionen wieder zuerst, Wildcard-Owner-Navigation wieder erreichbar, Regression für beauftragte Home-Rückkehr angepasst. Keine Änderung der vorhandenen Update-Freigabe. 0.1.117 CI und Geräteabnahme offen.
+
+### 0.1.118 – Desktop-Einstieg nach Gerätefeedback
+
+Screenshot 0.1.117: leere Projektfläche, unnötige Ressourcenleiste, Vierer-Vorschau, keine automatische Paketprüfung im Home. Kompakter Projektbereich, vollständige geladene erste Seiten, leere Teamkarte ausgeblendet. Bounded read-only Home-Vergleich (8 eigene Rezepte pro Einstieg, einmal je Sitzung/Kontext; bestehender Adapter und Worker, inkrementelle Ergebnisse). Kein zusätzlicher Provider- oder Schreibpfad. Weitere Seiten über vorhandene Listen. Tests für Auswahl/Ergebnismerge ergänzt; CI und Windows-Geräteabnahme offen. Projektweite Statusaggregate, persistente Zielserien und Mockup-Abgleich noch offen.

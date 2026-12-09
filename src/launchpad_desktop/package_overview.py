@@ -82,7 +82,7 @@ def merge_recipe_preview(previous, fresh):
                    package_statuses=fresh.package_statuses + statuses)
 
 
-def read_overview(account, github, team, cache, cancelled, authenticated=False, full_inventory=False):
+def read_overview(account, github, team, cache, cancelled, authenticated=False, full_inventory=False, expanded=False):
     """Normally one page per group; explicit recipe inventory is bounded."""
     from .application import error_summary
     from .git_discovery import github_repositories, launchpad_teams
@@ -107,7 +107,7 @@ def read_overview(account, github, team, cache, cancelled, authenticated=False, 
         try:
             page = reader()
             entries = ([dict(key=row.project_name, name=row.project_name) for row in page.rows if row.project_name]
-                       if kind == "memberships" else overview_entries(page, kind))
+                       if kind == "memberships" else overview_entries(page, kind, limit=None if expanded else 4))
             more = page.has_next or len(page.rows) > len(entries)
             result.append(dict(kind=kind, owner=owner, entries=entries, more=more, error="",
                                authenticated=kind == "github" and authenticated,
@@ -176,3 +176,26 @@ def project_launchpad_choices(page, owner):
                 ppa = parts[0] + "/" + parts[3]
         result.append(dict(key=row.recipe_link, name=row.cells[0], ppa=ppa))
     return result
+
+
+def home_recipe_checks(groups, limit=8, force=False):
+    """Bounded selection from actual loaded own recipes; no team-wide scan."""
+    group = next((g for g in groups if g["kind"] == "recipes" and not g["error"]), None)
+    if group is None:
+        return ()
+    return tuple((group["owner"], entry["key"]) for entry in group["entries"]
+                 if force or entry["stale"] or entry["state"] in ("unchecked", "unknown"))[:limit]
+
+
+def home_recipe_observation(group, review):
+    """Merge a real comparison result without inventing target evidence."""
+    from .package_refresh import package_source_states
+    entries = []
+    for entry in group["entries"]:
+        if entry["key"] == review.github:
+            entries.append(dict(entry, state=review.state, checked=review.checked_at or entry["checked"],
+                                category=package_list_category(review.state), stale=not bool(review.checked_at),
+                                evidence=review.page.summary, targets=package_source_states(review)))
+        else:
+            entries.append(entry)
+    return dict(group, entries=entries, counts=dict(overview_counts(entries), partial=group["more"]))

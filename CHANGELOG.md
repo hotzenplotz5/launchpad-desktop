@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.118
+
+- Desktop-Startseite: leere Projektfläche und Ressourcenleiste entfernt; kompakter Projekt-Einstieg, keine leere Teamtabelle. Alle geladenen Einträge statt Vierer-Vorschau, besser lesbare Tabellen.
+- Eigene Paketstände werden direkt auf der Startseite einmal je Sitzung/Kontext für bis zu acht ungeprüfte oder veraltete Rezepte automatisch geprüft. Manueller erneuter Vergleich und Abbruch bleiben direkt erreichbar. Ergebnisse erscheinen einzeln, keine produktive Mutation.
+- Projektübergreifende Statusaggregation und vollständiger Mockup-Abgleich weiterhin offen.
+
 ## 0.1.117
 
 - Desktop-Projektmenü: bisherige Ressourcenaktionen bleiben direkt erreichbar; globale Projektübersicht und Bearbeiten ergänzen das Menü. Legacy-Owner-Profile öffnen wieder die vorhandene Repository-Navigation.

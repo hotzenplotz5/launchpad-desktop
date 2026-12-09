@@ -1042,3 +1042,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.101: inline review results keep a page-local read-only observation. Failed reads invalidate the actionable DTO, preserve the last observation as stale and report the row-specific error. Recipe status derived from already reviewed exact recipe targets is shared with the personal preview and public recipe cache; no additional provider reads.
+
+
+0.1.102: shared package read phases wrap idempotent provider reads only; one bounded cancellable retry on 502/503/504 and sanitized phase-specific error propagated through desktop and mobile. No retry of remote writes. Android quick filters count the loaded page and retain advanced scope/filter options.

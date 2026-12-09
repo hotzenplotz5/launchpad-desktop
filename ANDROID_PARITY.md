@@ -141,3 +141,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.101: preserve last status across failed inline checks, explicit per-row read error; share reviewed recipe observations with personal overview. New CI and actual device/live acceptance pending.
+
+
+0.1.102: package list compact filters/actions and stage-specific read errors. CI, final APK payload and live/device acceptance pending.

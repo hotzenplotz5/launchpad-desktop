@@ -1750,3 +1750,8 @@ Gerätescreenshots 0.1.98 bestätigen GitHub-Owner-Navigation, jedoch fehlende S
 ### 0.1.101 – Ergebnisbindung statt Statusverlust
 
 Einzel-/Sammelvergleich übernimmt bestätigte Beobachtungen in die geladene Seite; bei Fehlschlag bleibt vorheriger Stand als stale erhalten, alte Schreib-DTOs werden verworfen. Konkrete Fehler inline. Bereits verifizierte Recipe-IDs aus GitHub-Vergleich aktualisieren eigene Rezeptvorschau und öffentlichen Rezeptstatuscache; keine Zusatzabfragen. Neue Regressionen für HTTP-504-Statusverlust und isolierte Recipe-Statusübernahme. Keine Live-API-Evidenz, CI und Geräteabnahme offen. 0.1.100 Android 48236133195 bei Prüfung laufend.
+
+
+### 0.1.102 – API-Phasen und kompakte Paketfilter
+
+0.1.101 Linux 48236466902, Windows 48236467048 success, Android Host 148072833338 success, APK-Jobs bei Prüfung laufend. 0.1.100 Android durch neueren Stand abgebrochen. Paketlesephasen mit gezielter HTTP-Diagnose und einmaligem, abbrechbarem Gateway-Retry (502/503/504); keine Wiederholung von Schreiboperationen. Android Suchfeld vor Verwaltungsoptionen, Seitenfilter mit geladenen Anzahlen, Detailaktion in derselben Zeile. Live-Aufrufe des Launchpad-Kontos/PPA/Recipe-Liste aus der Entwicklungsumgebung nicht erreichbar; Ursache des Geräte-504 nicht live identifiziert. Kein produktiver Schreibtest. Neue CI, APK-Inhaltsnachweis, exakter Mockup-Abgleich und reale Paketabnahme offen.

@@ -71,6 +71,44 @@ class RefreshRow(DetailRow):
     reviewed: RefreshTarget | None = None
 
 
+class PackageReadError(Exception):
+    """Sanitized, phase-specific diagnostic for a failed read."""
+    def __init__(self, phase, status):
+        self.phase, self.code = phase, status
+        super().__init__(phase + ": HTTP " + str(status))
+
+
+def package_read_error(exc):
+    if isinstance(exc, PackageReadError):
+        return str(exc)
+    status = getattr(exc, "code", None)
+    if status is None:
+        status = getattr(getattr(exc, "response", None), "status", None)
+    return "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
+
+
+def _read_package_phase(phase, cancelled, reader):
+    """Retry a transient gateway failure once, only for idempotent reads."""
+    for attempt in range(2):
+        _check(cancelled)
+        try:
+            return reader()
+        except Cancelled:
+            raise
+        except Exception as exc:
+            _check(cancelled)
+            status = getattr(exc, "code", None)
+            if status is None:
+                status = getattr(getattr(exc, "response", None), "status", None)
+            if not str(status).isdigit():
+                raise
+            if str(status) in ("502", "503", "504") and attempt == 0:
+                if cancelled.wait(0.75):
+                    raise Cancelled()
+                continue
+            raise PackageReadError(phase, int(status)) from exc
+
+
 def recipe_branch(text, repo):
     """Recognize the base branch, also in recipes with additional packaging.
 
@@ -260,15 +298,15 @@ def _source_name_from_control(github, head, cancelled):
 
 def review_recipe(account, github, repository, recipe_link, cancelled):
     _check(cancelled)
-    lp = public_session()
-    repo = lp.load(_api_link(repository))
-    recipe = lp.load(_api_link(recipe_link))
-    person = lp.people[account]
+    lp = _read_package_phase("Launchpad-Verbindung", cancelled, public_session)
+    repo = _read_package_phase("Launchpad-Git-Repository", cancelled, lambda: lp.load(_api_link(repository)))
+    recipe = _read_package_phase("Launchpad-Rezept", cancelled, lambda: lp.load(_api_link(recipe_link)))
+    person = _read_package_phase("Launchpad-Konto", cancelled, lambda: lp.people[account])
     if (repo.self_link != repository or recipe.self_link != recipe_link
             or recipe.base_git_repository_link != repository
             or recipe.owner_link != person.self_link or not repo.code_import_link):
         raise RecipeChanged("Recipe/import association or owner not confirmed")
-    entry = lp.load(_api_link(repo.code_import_link))
+    entry = _read_package_phase("Launchpad-Git-Import", cancelled, lambda: lp.load(_api_link(repo.code_import_link)))
     if (entry.git_repository_link != repository
             or github_source_name(entry.url).casefold() != github.casefold()
             or entry.review_status != "Reviewed"):
@@ -276,29 +314,35 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     branch = recipe_branch(recipe.recipe_text, repo)
     head = imported = comparison = head_date = ""
     if branch:
-        response, _ = _github_get(_repo_path(github) + "/branches/" + quote(branch, safe=""), cancelled)
+        response, _ = _read_package_phase("GitHub-Branch", cancelled,
+            lambda: _github_get(_repo_path(github) + "/branches/" + quote(branch, safe=""), cancelled))
         head = _sha((response.get("commit") or {}).get("sha")) if response.get("name") == branch else ""
         if head:
             head_date = str((((response.get("commit") or {}).get("commit") or {}).get("committer") or {}).get("date") or "")
-        ref = repo.getRefByPath(path="refs/heads/" + branch)
+        ref = _read_package_phase("Launchpad-Ref", cancelled,
+                                  lambda: repo.getRefByPath(path="refs/heads/" + branch))
         if ref is not None:
             imported = _sha(ref.commit_sha1)
         if head and imported and head != imported:
-            response, _ = _github_get(_repo_path(github) + "/compare/" + imported + "..." + head,
-                                      cancelled, {"per_page": 1})
+            response, _ = _read_package_phase("GitHub-Importvergleich", cancelled,
+                lambda: _github_get(_repo_path(github) + "/compare/" + imported + "..." + head,
+                                    cancelled, {"per_page": 1}))
             comparison = response.get("status", "")
     archive = str(recipe.daily_build_archive_link or "")
     series = tuple(sorted(set(str(getattr(s, "self_link", s)) for s in recipe.distroseries)))
     if not archive or not series:
         return ()
     archive_name = archive.rstrip("/").rsplit("/", 1)[-1]
-    archive_object = person.getPPAByName(name=archive_name)
+    archive_object = _read_package_phase("Launchpad-Ziel-PPA", cancelled,
+                                         lambda: person.getPPAByName(name=archive_name))
     if archive_object.self_link != archive:
         raise RecipeChanged("Configured PPA is not owned by selected account")
-    pending = tuple(recipe.pending_builds[:51])
+    pending = _read_package_phase("Launchpad-laufende Builds", cancelled,
+                                   lambda: tuple(recipe.pending_builds[:51]))
     if len(pending) > 50:
         raise ValueError("Pending build list exceeds bounded review")
-    latest = tuple(recipe.completed_builds[:51])
+    latest = _read_package_phase("Launchpad-Buildhistorie", cancelled,
+                                  lambda: tuple(recipe.completed_builds[:51]))
     history_complete = len(latest) <= 50
     latest = latest[:50]
     result = []
@@ -307,7 +351,8 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     for series_link in series:
         _check(cancelled)
         series_name = series_link.rstrip("/").rsplit("/", 1)[-1]
-        series_object = lp.distributions["ubuntu"].getSeries(name_or_version=series_name)
+        series_object = _read_package_phase("Launchpad-Ubuntu-Serie", cancelled,
+            lambda: lp.distributions["ubuntu"].getSeries(name_or_version=series_name))
         if series_object.self_link != series_link:
             raise RecipeChanged("Configured Ubuntu series does not match")
         active = any(b.archive_link == archive and b.distro_series_link == series_link
@@ -335,8 +380,9 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
             elif success is not None:
                 built_sha, log_note = _last_built_sha(github, repo, branch, success, cancelled)
             if built_sha and built_sha != head:
-                response, _ = _github_get(_repo_path(github) + "/compare/" + built_sha + "..." + head,
-                                          cancelled, {"per_page": 1})
+                response, _ = _read_package_phase("GitHub-Buildvergleich", cancelled,
+                    lambda: _github_get(_repo_path(github) + "/compare/" + built_sha + "..." + head,
+                                        cancelled, {"per_page": 1}))
                 built_comparison = response.get("status", "")
         state, evidence = _build_state(head, imported, comparison, recipe.is_stale, active,
                                       failed, head_date, success, history_complete, built_sha, built_comparison)
@@ -559,8 +605,7 @@ def iter_repository_comparisons(selections, cancelled, reader):
             raise
         except Exception as exc:
             _check(cancelled)
-            status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
-            error = "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
+            error = package_read_error(exc)
             page = DetailPage(github + " · Paketstatus", HEADERS, (), 0, False,
                               "Paketvergleich fehlgeschlagen: " + error)
             result = RepositoryComparison(github, page, "unknown")
@@ -573,14 +618,16 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
     if not account or not github:
         raise ValueError("Launchpad workspace and GitHub repository required")
     if not recipe_link:
-        page = repository_recipes(selection, 0, cancelled, account)
+        page = _read_package_phase("Launchpad-Rezeptzuordnung", cancelled,
+                                   lambda: repository_recipes(selection, 0, cancelled, account))
         owned = [r for r in page.rows if r.recipe_link and len(r.cells) >= 3
                  and r.cells[1].rstrip("/").rsplit("/", 1)[-1] == "~" + account
                  and r.cells[2] == "Basisrepository"]
         if not repository and (not page.repository_link or not owned):
             # Search the actual owned recipe base references on explicit
             # comparison, not another guessed recipe name.
-            owned, complete, note = account_recipe_matches(account, github, cancelled)
+            owned, complete, note = _read_package_phase("Launchpad-Rezeptbestand", cancelled,
+                lambda: account_recipe_matches(account, github, cancelled))
             links = {r.repository_link for r in owned}
             mapped = next(iter(links)) if len(links) == 1 else (page.repository_link if not links else "")
             page = DetailPage(github + " · Paketstatus", HEADERS, tuple(owned), 0, False,
@@ -629,16 +676,19 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
 def team_recipe_status(owner, recipe_link, cancelled, cache=None):
     """Start from an existing team-owned recipe, not a GitHub organization."""
     _check(cancelled)
-    lp = public_session()
-    recipe = lp.load(_api_link(recipe_link))
-    if recipe.owner_link != lp.people[owner].self_link:
+    lp = _read_package_phase("Launchpad-Verbindung", cancelled, public_session)
+    recipe = _read_package_phase("Launchpad-Rezept", cancelled, lambda: lp.load(_api_link(recipe_link)))
+    person = _read_package_phase("Launchpad-Konto", cancelled, lambda: lp.people[owner])
+    if recipe.owner_link != person.self_link:
         raise RecipeChanged("Recipe owner does not match selected team")
     repository = str(recipe.base_git_repository_link or "")
     github = ""
     if repository:
-        repo = lp.load(_api_link(repository))
+        repo = _read_package_phase("Launchpad-Git-Repository", cancelled,
+                                   lambda: lp.load(_api_link(repository)))
         if repo.code_import_link:
-            entry = lp.load(_api_link(repo.code_import_link))
+            entry = _read_package_phase("Launchpad-Git-Import", cancelled,
+                                        lambda: lp.load(_api_link(repo.code_import_link)))
             github = github_source_name(entry.url)
     if not github:
         return DetailPage(recipe.name + " · Paketstatus", (), (), 0, False,

@@ -303,6 +303,10 @@ ApplicationWindow {
                 {key: "builds", glyph: "build", label: tr("Builds", "Builds")},
                 {key: "accounts", glyph: "account", label: tr("Accounts", "Konten")}]
     }
+    function pageStatusCount(category) {
+        return remote.rows.filter(r => r.packageState !== "" &&
+            (category === "all" || r.packageCategory === category)).length
+    }
     function checkOutstanding() {
         const ids = remote.rows.filter(r => r.packageCanCompare && r.packageNeedsCheck).map(r => r.index)
         if (ids.length) remote.comparePackages(ids, remote.revision)
@@ -1738,8 +1742,37 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 16
                     SectionTitle { text: remote.repositoryScope !== "" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + root.personalGithubOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
+                    TextField {
+                        id: search
+                        objectName: "localPageFilter"
+                        visible: !remote.isLog
+                        Layout.fillWidth: true
+                        text: root.remoteSearch
+                        onTextEdited: root.remoteSearch = text
+                        placeholderText: remote.isPackageList ? root.tr("Search package or repository", "Paket oder Repository suchen") : root.tr("Filter this page", "Diese Seite filtern")
+                    }
+                    RowLayout {
+                        visible: remote.isPackageList
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Repeater {
+                            model: [{key: "all", label: root.tr("All", "Alle")},
+                                    {key: "available", label: root.tr("Updates", "Updates")},
+                                    {key: "failed", label: root.tr("Errors", "Fehler")}]
+                            delegate: ActionButton {
+                                required property var modelData
+                                objectName: "quickPackageFilter_" + modelData.key
+                                Layout.minimumHeight: 34
+                                padding: 3
+                                horizontalPadding: 4
+                                primaryAction: root.packageFilter === modelData.key
+                                text: modelData.label + " (" + root.pageStatusCount(modelData.key) + ")"
+                                onClicked: root.packageFilter = modelData.key
+                            }
+                        }
+                    }
                     ColumnLayout {
-                        visible: remote.repositoryScope !== ""
+                        visible: remote.repositoryScope !== "" && root.showRepositoryTools
                         Layout.fillWidth: true
                         Secondary { text: root.tr("Show repositories from", "Repositories anzeigen aus") }
                         ComboBox {
@@ -1795,7 +1828,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         visible: remote.isPackageList
-                        text: root.tr("Package check: GitHub source → Launchpad import → PPA build.", "Paketprüfung: GitHub-Quellstand → Launchpad-Import → PPA-Build.")
+                        text: root.tr("GitHub source → Launchpad import → PPA build", "GitHub-Quellstand → Launchpad-Import → PPA-Build")
                     }
                     ActionButton {
                         objectName: "compareVisiblePackages"
@@ -1914,7 +1947,7 @@ ApplicationWindow {
                     }
                     ComboBox {
                         objectName: "packageStatusFilter"
-                        visible: remote.isPackageList
+                        visible: remote.isPackageList && root.showRepositoryTools
                         Layout.fillWidth: true
                         model: root.packageFilters
                         textRole: "label"
@@ -1934,15 +1967,7 @@ ApplicationWindow {
                         currentIndex: root.packageSort
                         onActivated: root.packageSort = currentIndex
                     }
-                    TextField {
-                        id: search
-                        objectName: "localPageFilter"
-                        visible: !remote.isLog
-                        Layout.fillWidth: true
-                        text: root.remoteSearch
-                        onTextEdited: root.remoteSearch = text
-                        placeholderText: remote.isPackageList ? root.tr("Search package or repository", "Paket oder Repository suchen") : root.tr("Filter this page", "Diese Seite filtern")
-                    }
+
                     Label {
                         visible: !remote.isLog && remote.loaded && mainScroll.visibleRows.length === 0
                         text: remote.rows.length === 0
@@ -2111,6 +2136,7 @@ ApplicationWindow {
                             objectName: "inlinePackage_" + resultCard.rowData.index
                             Layout.fillWidth: true
                             Layout.minimumHeight: 34
+                            Layout.preferredHeight: 36
                             padding: 4
                             primaryAction: false
                             updateAvailable: resultCard.rowData.packageState === "available" && !resultCard.rowData.packageCached
@@ -2162,7 +2188,7 @@ ApplicationWindow {
                             }
                         }
                         ActionButton {
-                            visible: !resultCard.rowData.packageCached && resultCard.rowData.packageState !== "" && resultCard.rowData.packageState !== "unchecked" &&
+                            visible: !resultCard.rowData.packageCached && resultCard.rowData.packageHasTargets &&
                                      resultCard.rowData.packageState !== "checking" && resultCard.rowData.packageState !== "queued"
                             Layout.preferredWidth: 100
                             Layout.minimumHeight: 34
@@ -2170,6 +2196,12 @@ ApplicationWindow {
                             text: root.tr("Recheck", "Erneut prüfen")
                             enabled: !remote.busy && !remote.commandBusy && resultCard.rowData.packageCanCompare
                             onClicked: remote.comparePackage(resultCard.rowData.index, resultCard.rowData.revision, "")
+                        }
+                        ToolButton {
+                            objectName: "packageDetails_" + resultCard.rowData.index
+                            Layout.preferredWidth: 70
+                            text: resultCard.packageDetails ? root.tr("Less", "Weniger") : root.tr("Details ›", "Details ›")
+                            onClicked: resultCard.packageDetails = !resultCard.packageDetails
                         }
                     }
                     Secondary {
@@ -2192,7 +2224,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         visible: resultCard.rowData.packageTargets !== "" || resultCard.rowData.packageDailyPpa !== ""
-                        text: resultCard.rowData.packageTargets || (root.tr("Daily target: ", "Daily-Ziel: ") + resultCard.rowData.packageDailyPpa)
+                        text: "PPA: " + (resultCard.rowData.packageTargets || resultCard.rowData.packageDailyPpa)
                     }
                     Secondary {
                         visible: resultCard.rowData.packageCheckedAt !== ""
@@ -2200,18 +2232,12 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "packageHistory_" + resultCard.rowData.index
-                        visible: resultCard.packageListRow && resultCard.rowData.actions.includes("recipe_builds")
+                        visible: resultCard.packageListRow && resultCard.packageDetails && resultCard.rowData.actions.includes("recipe_builds")
                         text: root.tr("Build history", "Build-Historie")
                         enabled: !remote.busy && !remote.commandBusy
                         onClicked: root.followResult(resultCard.rowData.index, "recipe_builds", resultCard.rowData.revision)
                     }
-                    ToolButton {
-                        objectName: "packageDetails_" + resultCard.rowData.index
-                        visible: resultCard.packageListRow
-                        Layout.alignment: Qt.AlignRight
-                        text: resultCard.packageDetails ? root.tr("Hide details", "Details ausblenden") : root.tr("Details ›", "Details ›")
-                        onClicked: resultCard.packageDetails = !resultCard.packageDetails
-                    }
+
                     ActionButton {
                         visible: !resultCard.rowData.teamPackage && resultCard.packageDetails && (resultCard.rowData.packageCanSetup || (resultCard.rowData.packageState === "unknown" && !resultCard.rowData.packageHasTargets))
                         text: root.tr("Choose existing Launchpad import", "Vorhandenen Launchpad-Import zuordnen")

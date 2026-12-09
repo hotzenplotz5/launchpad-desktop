@@ -9,6 +9,9 @@ from .launchpad import Cancelled, list_public_archives, list_public_sources
 def error_summary(exc: Exception) -> str:
     # Do not expose HTTP bodies, OAuth URLs or credentials in GUI diagnostics.
     from .auth import CredentialStoreUnavailable
+    from .package_refresh import PackageReadError
+    if isinstance(exc, PackageReadError):
+        return str(exc)
     if isinstance(exc, CredentialStoreUnavailable):
         return "System-Anmeldeinformationsspeicher nicht verfügbar (Windows Credential Locker / Linux Secret Service). Öffentliche Daten bleiben lesbar."
     status = getattr(getattr(exc, "response", None), "status", None)

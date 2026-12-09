@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.102
+
+- Paketprüfung: konkrete fehlerhafte API-Phase anzeigen; temporäre HTTP-502/503/504-Leseabfrage einmal wiederholen, abbrechbar. Keine automatische Wiederholung von Schreiboperationen.
+- Android: Suchfeld vor Verwaltungsoptionen, kompakte Seitenfilter mit tatsächlich geladenen Anzahlen, Details neben der Paketaktion, Build-Historie in Details.
+
 ## 0.1.101
 
 - Fehlgeschlagene Paketprüfung behält den letzten bekannten Stand mit Veraltet-Kennzeichnung; Fehler separat am betroffenen Paket, keine alte Schreibfreigabe.

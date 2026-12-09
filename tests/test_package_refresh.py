@@ -433,3 +433,30 @@ class PackageRefreshTests(unittest.TestCase):
             self.assertEqual(with_cached_team_statuses(cache, "owner", listing).package_statuses,
                              ((target.recipe, "available", result.checked_at, False),))
             self.assertEqual(with_cached_team_statuses(cache, "other", listing).package_statuses, ())
+
+
+    def test_gateway_read_retry_is_bounded_and_phase_specific(self):
+        from unittest.mock import Mock
+        from urllib.error import HTTPError
+        from launchpad_desktop.package_refresh import _read_package_phase, PackageReadError
+        from launchpad_desktop.launchpad import Cancelled
+        error = HTTPError("https://example.invalid", 504, "Gateway timeout", {}, None)
+        cancel = Mock()
+        cancel.is_set.return_value = False
+        cancel.wait.return_value = False
+        reader = Mock(side_effect=[error, "observed"])
+        self.assertEqual(_read_package_phase("Launchpad-Rezept", cancel, reader), "observed")
+        self.assertEqual(reader.call_count, 2)
+        reader = Mock(side_effect=error)
+        with self.assertRaisesRegex(PackageReadError, "Launchpad-Rezept: HTTP 504"):
+            _read_package_phase("Launchpad-Rezept", cancel, reader)
+        self.assertEqual(reader.call_count, 2)
+        reader = Mock(side_effect=HTTPError("https://example.invalid", 403, "Forbidden", {}, None))
+        with self.assertRaisesRegex(PackageReadError, "GitHub-Branch: HTTP 403"):
+            _read_package_phase("GitHub-Branch", cancel, reader)
+        self.assertEqual(reader.call_count, 1)
+        cancel.wait.return_value = True
+        reader = Mock(side_effect=error)
+        with self.assertRaises(Cancelled):
+            _read_package_phase("Launchpad-Rezept", cancel, reader)
+        self.assertEqual(reader.call_count, 1)

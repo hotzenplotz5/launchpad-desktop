@@ -37,7 +37,7 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                compare_repository, iter_repository_comparisons,
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
                                                refresh_package_batch, package_list_category, package_target_summary, package_history_targets,
-                                               recipe_review_observations)
+                                               recipe_review_observations, package_read_error)
 from admin_forms import AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan, assistant_template
 from launchpad_desktop.project_assistant import ProjectPlan
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
@@ -631,9 +631,7 @@ class ReadJob(QThread):
             pass
         except Exception as exc:
             if not self.cancelled.is_set():
-                status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
-                error = "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
-                self.completed.emit(self, None, error)
+                self.completed.emit(self, None, package_read_error(exc))
 
 
 class CommandJob(QThread):

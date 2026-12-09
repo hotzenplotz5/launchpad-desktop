@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.139
+
+- Gerätebefund 0.1.137: nach ungefähr 200 s erneute Vollprüfung. Verzögerte GitHub-Verbindungsprobe darf bereits geprüfte Projektquellen bei Wechsel von anonym zu bestätigt nicht zurücksetzen; echte Wechsel eines bestätigten Kontos bleiben getrennt. Startprobe möglichst vor dem automatischen Projektauftrag, erneutes Öffnen desselben beobachteten Projekts ohne Vollscan.
+- Aufklappbares kopierbares Prüfprotokoll mit gemessener Schritt-/Gesamtzeit, Worker-Wartezeit, API-Phasen, HTTP-Fehlern und Ergebnissen je Ziel. Lokaler begrenzter Sitzungsspeicher, keine Tokens, Rohlogs oder HTTP-Bodies. Keine neuen Netzwerkabfragen.
+- Manifest-Verbindungsaufbau, Antwort und Auswertung getrennt sichtbar. Regressionen für verzögerte Probe und Wiederöffnung. CI/Windows-Live-Abnahme offen.
+
 ## 0.1.138
 
 - Windows-Update-Erkennung: zwei seit der kontextbezogenen Buildfehler-Navigation veraltete Desktop-Testfixtures auf den produktiven DashboardBuildContext-Vertrag aktualisiert. Tests prüfen weiterhin exakte Fehlerlog-/Build-Auswahl sowie Projektkontext und dessen Verwerfung bei Projektwechsel.

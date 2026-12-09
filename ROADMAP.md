@@ -1910,3 +1910,7 @@ Gerätebefund: direkte Launchpad-Konto-/Rezept-/Import-/Build-API und GitHub-Ver
 ### 0.1.138 – Windows-Update-Freigabe: Regression korrigiert (IMPLEMENTED)
 
 Maintainer meldet fehlendes Windows-Update. Runs 48288192699 (0.1.135), 48288596332 (0.1.136), 48291583551 (0.1.137) jeweils Installer vorhanden, Regression FAIL (zwei veraltete Desktop-Failure-Navigation-Fixtures), Start/Upgrade PASS, Ready-Marker übersprungen. 0.1.137 413 Tests. Fixtures bilden tatsächlichen Projekt-/Rezept-/Archiv-/Serien-/Build-Kontext ab; prüfen exakte Weitergabe und Verwerfung bei Projektwechsel. Keine Änderung der bestehenden Freigabebedingung. CI und Geräteupdate offen.
+
+### 0.1.139 – Wiederholte Vollprüfung und Prüfprotokoll (IMPLEMENTED)
+
+Gerätefeedback: nach etwa 200 Sekunden Prüfung erneuter Start. Nachgelagerte GitHub-Probe kann bislang home_pending setzen und die Projektidentität ändern. Anonyme Beobachtungen bleiben bei späterer Bestätigung erhalten; Wechsel bestätigter Konten bleiben isoliert. Wiederöffnung eines bereits beobachteten Projekts ohne Vollscan, Startprobe vor Projektauftrag sofern Worker frei. Sichtbares kopierbares begrenztes Sitzungsprotokoll mit gemessenen Phasen, API-Fehlern und Zielergebnissen. Keine zusätzlichen API-Aufrufe, keine Remote-Mutation. CI/Live-Abnahme offen.

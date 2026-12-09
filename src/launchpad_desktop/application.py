@@ -1,6 +1,7 @@
 """PPA refresh use case, independent of Qt and safe for offline reads."""
 from datetime import datetime, timezone
 from threading import Event
+from time import monotonic
 
 from .cache import Cache, Snapshot
 from .launchpad import Cancelled, list_public_archives, list_public_sources
@@ -121,14 +122,15 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             if known_index is not None:
                 discovery = (known_index, False, "Bekannte Rezeptziele erneut geprüft.")
             else:
-                publish("home_project_phase", (identity, "Launchpad-Rezeptbestand wird einmalig geladen …"))
+                publish("home_project_phase", (identity, "Launchpad-Rezeptbestand wird einmalig geladen …", monotonic()))
                 try:
-                    with package_read_progress(lambda message: publish("home_project_phase", (identity, "Rezeptbestand · " + message)) if not cancelled.is_set() else None):
+                    with package_read_progress(lambda message: publish("home_project_phase", (identity, "Rezeptbestand · " + message, monotonic())) if not cancelled.is_set() else None):
                         discovery = project_recipe_inventory(account, refs, cancelled)
                 except Cancelled:
                     return
                 except Exception as exc:
                     discovery = ({}, False, "Rezeptbestand: " + error_summary(exc))
+                    publish("home_project_phase", (identity, discovery[2], monotonic()))
             for index, github in enumerate(refs, 1):
                 if cancelled.is_set():
                     return
@@ -139,7 +141,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                         prefix = f"{index}/{len(refs)} · {github}"
                         if current_recipe:
                             prefix += " · Rezept: " + current_recipe
-                        publish("home_project_phase", (identity, prefix + " · " + message))
+                        publish("home_project_phase", (identity, prefix + " · " + message, monotonic()))
                 def phase(recipe=""):
                     nonlocal current_recipe
                     current_recipe = recipe

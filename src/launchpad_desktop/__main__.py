@@ -825,11 +825,21 @@ class MainWindow(QMainWindow):
         verified = bool(actor and self.github_connection.state.state == "connected")
         return (self.active_account, github, context.launchpad, verified)
 
-    def home_identity_changed(self):
+    def home_identity_changed(self, *, probe=False):
         scope = self.home_preview_scope() if self.active_account else None
         if scope != self.home_panel.scope:
             self.home_panel.begin(scope)
             if self.view_mode == "home" and self.active_account:
+                identity = self.home_panel.project_identity
+                project = self.project_profiles.selected
+                if probe and identity and project and identity[1:] == (project.id, project.repositories):
+                    previous = identity[0]
+                    # A late connection probe can upgrade anonymous evidence,
+                    # but must not expose observations from another authenticated actor.
+                    if previous and previous[0] == scope[0] and (
+                            not previous[3] or (scope[3] and previous[1].casefold() == scope[1].casefold())):
+                        self.home_panel.project_identity = (scope, project.id, project.repositories)
+                        return
                 self.home_pending = True
 
     def load_home_preview(self):
@@ -842,7 +852,11 @@ class MainWindow(QMainWindow):
             return
         scope = self.home_preview_scope() if self.active_account else None
         identity = (scope, project.id, project.repositories) if project else None
+        already_observed = (identity is not None and identity == self.home_panel.project_identity and
+                            bool(self.home_panel.project_reviews or self.home_panel.project_check_refs))
         self.home_panel.show_project(project, identity)
+        if already_observed:
+            return
         if not project:
             return
         if not project.repositories:
@@ -3823,7 +3837,7 @@ class MainWindow(QMainWindow):
             if (self.job is not None and self.job.mode == "github_connection_status"
                     and self.job.generation == generation and not self.job.cancelled.is_set()):
                 self.github_connection.receive(data)
-                self.home_identity_changed()
+                self.home_identity_changed(probe=True)
                 self.updates.connection_changed()
             return
         if kind == "update_notes":
@@ -4283,14 +4297,16 @@ class MainWindow(QMainWindow):
                     if self.home_panel.project_check_refs != tuple(ref.casefold() for ref in data[1]):
                         self.home_panel.begin_project_check(data[1])
                     self.home_panel.set_project_phase(tr("Prüfauftrag gestartet"))
+                    self.status.setText(tr("Projektprüfung läuft …"))
                 else:
                     self.home_panel.set_project_check_active(data[1])
             return
         if kind == "home_project_phase":
-            identity, message = data
+            identity, message = data[:2]
+            timestamp = data[2] if len(data) > 2 else None
             if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
                     and self.project_profiles.selected and self.project_profiles.selected.id == identity):
-                self.home_panel.set_project_phase(message)
+                self.home_panel.set_project_phase(message, timestamp)
             return
         if kind == "home_project_review":
             if self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set():
@@ -4403,6 +4419,8 @@ class MainWindow(QMainWindow):
                 self.count.setText(str(data) + suffix)
             else:
                 self.status.setText(str(data) + suffix)
+                if self.job is not None and self.job.mode == "home_project" and self.view_mode == "home":
+                    self.home_panel.set_project_phase("Prüfauftrag: " + str(data))
             return
         self.data_stamp = data.fetched_at
         previous_ppa = self.table.item(self.table.currentRow(), 0)
@@ -4480,6 +4498,8 @@ class MainWindow(QMainWindow):
             if self.pending is None or self.pending[4] != "home_project":
                 self.home_panel.project_refresh.setText(tr("Paketstände prüfen"))
                 self.home_panel.finish_project_check(self.job.cancelled.is_set())
+                if self.view_mode == "home" and not self.job.cancelled.is_set():
+                    self.status.setText(tr("Projektprüfung beendet"))
                 if self.job.cancelled.is_set() and self.view_mode == "home" and self.project_profiles.selected and self.project_profiles.selected.id == self.job.ppa[0]:
                     self.home_panel.project_note.setText(tr("Prüfung abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
         if self.job is not None and self.job.mode == "home_preview":
@@ -4507,7 +4527,11 @@ class MainWindow(QMainWindow):
                     if self.view_mode == "home" and self.home_panel.project_identity == identity:
                         self.refresh_project_sources(githubs, known=known)
                 if self.job is None and self.home_pending and self.view_mode == "home":
-                    self.load_home_preview()
+                    # Resolve the startup identity first instead of running a
+                    # long anonymous project scan before the queued probe.
+                    self.github_connection.tick()
+                    if self.job is None:
+                        self.load_home_preview()
                 elif self.job is None and self.home_check_pending:
                     self.home_check_pending = False
                     self.compare_repository_page()

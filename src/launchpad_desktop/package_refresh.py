@@ -147,7 +147,9 @@ def _read_package_phase(phase, cancelled, reader):
         _check(cancelled)
         report_package_progress(phase + (" · erneuter Leseversuch" if attempt else " lesen"))
         try:
-            return reader()
+            value = reader()
+            report_package_progress(phase + " · OK")
+            return value
         except (Cancelled, RecipeChanged):
             raise
         except Exception as exc:
@@ -156,7 +158,9 @@ def _read_package_phase(phase, cancelled, reader):
             if status is None:
                 status = getattr(getattr(exc, "response", None), "status", None)
             if not str(status).isdigit():
+                report_package_progress(phase + " · " + type(exc).__name__)
                 raise PackageReadError(phase, type(exc).__name__) from exc
+            report_package_progress(phase + " · HTTP " + str(status))
             if str(status) in ("502", "503", "504") and attempt == 0:
                 if cancelled.wait(0.75):
                     raise Cancelled()

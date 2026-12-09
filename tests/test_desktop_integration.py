@@ -145,3 +145,41 @@ class DesktopTests(TestCase):
         self.assertEqual(MainWindow.current_dashboard_build_context(window), context)
         window.home_panel.project_identity = ("scope", "other", ())
         self.assertIsNone(MainWindow.current_dashboard_build_context(window))
+
+
+    def test_late_github_probe_does_not_restart_completed_project(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.__main__ import MainWindow
+        project = SimpleNamespace(id="p", repositories=("alice/core",))
+        old = ("lp", "alice", "lp", False)
+        new = ("lp", "alice", "lp", True)
+        panel = SimpleNamespace(scope=old, project_identity=(old, project.id, project.repositories),
+                                begin=Mock(), project_reviews={"alice/core": ("observed",)})
+        window = SimpleNamespace(active_account="lp", home_preview_scope=lambda: new,
+                                 home_panel=panel, view_mode="home", home_pending=False,
+                                 project_profiles=SimpleNamespace(selected=project))
+        MainWindow.home_identity_changed(window, probe=True)
+        self.assertFalse(window.home_pending)
+        self.assertEqual(panel.project_identity, (new, project.id, project.repositories))
+        self.assertEqual(panel.project_reviews, {"alice/core": ("observed",)})
+        panel.scope = new
+        window.home_preview_scope = lambda: ("lp", "other", "lp", True)
+        MainWindow.home_identity_changed(window, probe=True)
+        self.assertTrue(window.home_pending)
+
+    def test_reopening_observed_project_does_not_repeat_scan(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.__main__ import MainWindow
+        project = SimpleNamespace(id="p", repositories=("alice/core",))
+        scope = ("lp", "alice", "lp", True)
+        panel = SimpleNamespace(project_identity=(scope, project.id, project.repositories),
+                                project_reviews={"alice/core": ("observed",)}, project_check_refs=(),
+                                show_project=Mock())
+        window = SimpleNamespace(active_account="lp", home_preview_scope=lambda: scope,
+                                 home_panel=panel, write_in_progress=lambda: False,
+                                 refresh_selected_project=Mock())
+        MainWindow.show_home_project(window, project)
+        panel.show_project.assert_called_once_with(project, panel.project_identity)
+        window.refresh_selected_project.assert_not_called()

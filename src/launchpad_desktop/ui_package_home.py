@@ -1,10 +1,12 @@
 """Native package-centric landing page; no provider I/O in widgets."""
 from time import monotonic
+from collections import deque
+import re
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QBrush, QPalette
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication,
-                               QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox, QProgressBar)
+                               QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox, QProgressBar, QPlainTextEdit)
 from .i18n import tr
 from .package_overview import overview_counts
 from .package_refresh import COMPARISON_LABELS
@@ -160,6 +162,9 @@ class PackageHome(QWidget):
         self.project_refresh = QPushButton(tr("Paketstände prüfen"))
         self.project_refresh.clicked.connect(self.window.refresh_selected_project)
         heading.addWidget(self.project_refresh)
+        self.project_log_button = QPushButton(tr("Prüfprotokoll"))
+        self.project_log_button.setCheckable(True)
+        heading.addWidget(self.project_log_button)
         self.project_update = QPushButton(tr("Pakete aktualisieren"))
         self.project_update.clicked.connect(self.window.open_project_package_batch)
         heading.addWidget(self.project_update)
@@ -172,6 +177,21 @@ class PackageHome(QWidget):
         self.project_progress.setTextVisible(True)
         self.project_progress.hide()
         column.addWidget(self.project_progress)
+        self.project_log_lines = deque(maxlen=1500)
+        self.project_log_box = QWidget()
+        log_layout = QVBoxLayout(self.project_log_box)
+        log_layout.setContentsMargins(0, 0, 0, 0)
+        self.project_log = QPlainTextEdit()
+        self.project_log.setReadOnly(True)
+        self.project_log.setMaximumHeight(210)
+        self.project_log.document().setMaximumBlockCount(1500)
+        log_layout.addWidget(self.project_log)
+        copy_log = QPushButton(tr("Prüfprotokoll kopieren"))
+        copy_log.clicked.connect(lambda: QApplication.clipboard().setText("\n".join(self.project_log_lines)))
+        log_layout.addWidget(copy_log)
+        column.addWidget(self.project_log_box)
+        self.project_log_box.hide()
+        self.project_log_button.toggled.connect(self.project_log_box.setVisible)
         self.project_phase_text = ""
         self.project_phase_started = self.project_check_started = 0.0
         self.project_phase_timer = QTimer(self)
@@ -260,11 +280,16 @@ class PackageHome(QWidget):
             self.project_check_active = ""
             self.project_progress.hide()
             self.project_phase_timer.stop()
+            self.project_log_lines.clear()
+            self.project_log.clear()
+            self.project_phase_text = ""
             self.picker.hide()
         self.project_title.setText(project.name if project else tr("Projekt auswählen"))
         self.project_add.setVisible(project is not None)
         self.project_refresh.setVisible(bool(project and project.repositories))
         has_sources = bool(project and any(not ref.endswith("/*") for ref in project.repositories))
+        self.project_log_button.setVisible(has_sources)
+        self.project_log_box.setVisible(has_sources and self.project_log_button.isChecked())
         self.project_policy.setVisible(has_sources)
         self.project_update.setVisible(has_sources)
         self.project_monitor.setVisible(has_sources)
@@ -275,7 +300,7 @@ class PackageHome(QWidget):
             self.project_note.setText(tr("Wähle oben eine Projektkachel oder lege ein neues Projekt an."))
         elif not has_sources:
             self.project_note.setText(tr("Noch keine GitHub-Quellen hinzugefügt."))
-        else:
+        elif changed:
             self.project_note.setText(tr("Launchpad-Pakete zu den ausgewählten GitHub-Quellen"))
         self.render_project_packages()
 
@@ -334,13 +359,30 @@ class PackageHome(QWidget):
         self.project_progress.setFormat(tr("Geprüfte GitHub-Quellen") + " %v/%m")
         self.project_progress.show()
         self.project_check_started = monotonic()
+        self.project_phase_text = ""
+        self.append_project_log(f"--- Neuer Prüfauftrag · {len(refs)} Quellen ---")
         self.set_project_phase(tr("Paketprüfung vorbereitet …"))
         self.project_phase_timer.start()
         self.update_project_check_rows()
 
-    def set_project_phase(self, message):
+    def append_project_log(self, line):
+        self.project_log_lines.append(line)
+        self.project_log.appendPlainText(line)
+
+    def close_project_phase(self, timestamp=None):
+        if not self.project_phase_text:
+            return
+        now = monotonic() if timestamp is None else timestamp
+        elapsed = max(0, now - self.project_check_started)
+        duration = max(0, now - self.project_phase_started)
+        self.append_project_log(f"+{elapsed:7.2f} s | {duration:6.2f} s | {self.project_phase_text}")
+        self.project_phase_text = ""
+
+    def set_project_phase(self, message, timestamp=None):
+        now = monotonic() if timestamp is None else timestamp
+        self.close_project_phase(now)
         self.project_phase_text = message
-        self.project_phase_started = monotonic()
+        self.project_phase_started = now
         self.update_project_phase_clock()
 
     def update_project_phase_clock(self):
@@ -381,6 +423,8 @@ class PackageHome(QWidget):
         self.project_check_refs = ()
         self.project_check_active = ""
         self.project_phase_timer.stop()
+        self.close_project_phase()
+        self.append_project_log("--- " + tr("Abgebrochen" if cancelled else "Prüfauftrag beendet") + " ---")
         if cancelled:
             self.project_progress.setFormat(tr("Abgebrochen") + " · %v/%m")
         self.update_project_check_rows()
@@ -392,6 +436,17 @@ class PackageHome(QWidget):
         self.project_check_done.add(key)
         self.project_check_active = ""
         self.project_progress.setValue(done)
+        self.close_project_phase()
+        from .package_refresh import RefreshRow
+        for review in reviews:
+            targets = [row.reviewed for row in review.page.rows if isinstance(row, RefreshRow) and row.reviewed]
+            if not targets:
+                self.append_project_log(f"ERGEBNIS | {name} | {review.state}")
+            for target in targets:
+                # Only bounded status values and sanitized error classes, not
+                # remote log contents, URLs, credentials or arbitrary bodies.
+                codes = ", ".join(dict.fromkeys(re.findall(r"HTTP [1-5][0-9]{2}|TimeoutError|URLError|Anfragelimit erreicht", target.evidence)))
+                self.append_project_log(f"ERGEBNIS | {name} | {target.name} | {target.series.rsplit('/', 1)[-1]} | {target.state}" + (f" | {codes}" if codes else ""))
         message = f"{done}/{total} · " + tr("GitHub-Quellen auf Launchpad-Pakete geprüft")
         if done == total:
             self.project_phase_timer.stop()

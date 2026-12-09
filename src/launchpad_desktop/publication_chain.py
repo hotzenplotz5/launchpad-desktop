@@ -158,6 +158,7 @@ def _read_manifest(record, aliases, cancelled):
     deadline = monotonic() + 15
     report_package_progress("Quellpaket-Manifest herunterladen und prüfen")
     with urlopen(candidates[0], timeout=10) as response:
+        report_package_progress("Quellpaket-Manifest · HTTP-Antwort erhalten")
         if not _source_url(response.geturl()):
             return ""
         length = response.headers.get("Content-Length")
@@ -172,6 +173,7 @@ def _read_manifest(record, aliases, cancelled):
             if not chunk:
                 break
             data.extend(chunk)
+    report_package_progress(f"Quellpaket-Manifest auswerten · {len(data)} Bytes")
     sha = _archive_manifest(bytes(data), aliases, cancelled)
     if sha:
         with _manifest_lock:
@@ -291,4 +293,6 @@ def published_source_evidence(archive, series, source_name, aliases, head, cance
     except Exception as exc:
         _source_check(cancelled)
         status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+        from .repository_links import report_package_progress
+        report_package_progress("Quellpaketprüfung fehlgeschlagen · " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__))
         return PublishedSourceEvidence(sha=sha, version=version, note="Quellpaket nicht vollständig lesbar: " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__), source_link=link, source_name=source_name if link else "")

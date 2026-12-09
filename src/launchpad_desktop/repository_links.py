@@ -112,6 +112,7 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False, *, 
     with _recipe_index_lock:
         cached = _recipe_index.get(key) if full_inventory else (_recipe_index.get(target_key) or _recipe_index.get(key))
     if cached and monotonic() - cached[0] < _RECIPE_INDEX_TTL:
+        report_package_progress("Rezeptindex aus lokalem Cache")
         return (cached[1] if project_scan else cached[1].get(source_key, ())), True, "Rezeptindex (lokal zwischengespeichert)."
 
     deadline = monotonic() + _RECIPE_LOOKUP_SECONDS
@@ -223,6 +224,7 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False, *, 
         note += " Teilprüfung: " + ", ".join(dict.fromkeys(errors)) + "."
     elif not complete:
         note += " Teilprüfung: automatische Suche begrenzt; weitere Rezepte oder Importe möglich. Vorhandenen Launchpad-Import gezielt zuordnen."
+    report_package_progress(f"Rezeptinventur beendet · {sum(len(v) for v in frozen.values())} Zuordnungen · " + ("vollständig" if complete else "Teilprüfung"))
     return (frozen if project_scan else frozen.get(source_key, ())), complete, note
 
 

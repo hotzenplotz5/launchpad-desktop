@@ -1156,7 +1156,9 @@ ApplicationWindow {
                                 spacing: 3
                                 OverviewGlyph { kind: "git"; Layout.alignment: Qt.AlignHCenter }
                                 Label { Layout.fillWidth: true; color: root.ink; horizontalAlignment: Text.AlignHCenter; font.weight: Font.DemiBold; text: "GitHub"; wrapMode: Text.Wrap }
-                                Secondary { horizontalAlignment: Text.AlignHCenter; text: { const group = remote.personalResources.find(g => g.provider === "github"); return group && group.loaded ? String(group.entryCount) + (group.morePages ? "+" : "") + root.tr(" repositories", " Repositories") : (root.personalGithubOwner || root.tr("Repositories", "Repositories")) }; wrapMode: Text.WrapAnywhere }
+                                Secondary { horizontalAlignment: Text.AlignHCenter; text: { const group = remote.personalResources.find(g => g.provider === "github"); return group && group.loaded ? String(group.entryCount) + (group.morePages ? "+" : "") + root.tr(" repositories", " Repositories") : (root.personalGithubOwner || root.tr("Repositories", "Repositories")) }
+                                    wrapMode: Text.WrapAnywhere
+                                }
                             }
                             onClicked: root.openOwnedGithubRepositories()
                         }

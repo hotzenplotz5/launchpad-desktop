@@ -8,10 +8,69 @@ from .dashboard_metrics import COUNTERS, theme_preference
 from .ui_help import set_help
 
 
+def desktop_palette(dark):
+    """Complete, paired foreground/background roles independent of the OS style."""
+    palette = QPalette()
+    role = QPalette.ColorRole
+    colors = {
+        role.Window: "#151d29" if dark else "#f4f6fa",
+        role.WindowText: "#edf2f8" if dark else "#172334",
+        role.Base: "#1d2938" if dark else "#ffffff",
+        role.AlternateBase: "#253346" if dark else "#edf2f8",
+        role.Text: "#edf2f8" if dark else "#172334",
+        role.Button: "#2c3b50" if dark else "#e4ebf5",
+        role.ButtonText: "#edf2f8" if dark else "#172334",
+        role.ToolTipBase: "#253346" if dark else "#ffffff",
+        role.ToolTipText: "#edf2f8" if dark else "#172334",
+        role.Highlight: "#145aab" if dark else "#1264cf",
+        role.HighlightedText: "#ffffff",
+        role.PlaceholderText: "#a9b9cd" if dark else "#526378",
+        role.Link: "#8abaff" if dark else "#0757b9",
+        role.LinkVisited: "#c5b2ff" if dark else "#6545a4",
+        role.Light: "#465972" if dark else "#ffffff",
+        role.Midlight: "#3d5067" if dark else "#d2dce9",
+        role.Mid: "#465972" if dark else "#b1bfce",
+        role.Dark: "#101722" if dark else "#8998aa",
+        role.Shadow: "#080e16" if dark else "#526378",
+        role.BrightText: "#ffffff" if dark else "#9a1925",
+    }
+    for key, color in colors.items():
+        palette.setColor(key, QColor(color))
+    disabled = QColor("#a0aec0" if dark else "#5c6b7b")
+    for key in (role.WindowText, role.Text, role.ButtonText, role.PlaceholderText):
+        palette.setColor(QPalette.ColorGroup.Disabled, key, disabled)
+    return palette
+
+
+def refresh_theme_palette(value):
+    app = QApplication.instance()
+    dark = value == "dark" or (value == "system" and
+                               app.styleHints().colorScheme() == Qt.ColorScheme.Dark)
+    app.setPalette(desktop_palette(dark))
+    return dark
+
+
 def apply_theme(value):
+    value = theme_preference(value)
+    app = QApplication.instance()
+    # Windows native style may paint tables/buttons using OS colors despite
+    # a widget's palette. Use Qt's native-widget Fusion renderer consistently.
+    if app.style().objectName().casefold() != "fusion":
+        app.setStyle("Fusion")
     scheme = {"system": Qt.ColorScheme.Unknown, "light": Qt.ColorScheme.Light,
-              "dark": Qt.ColorScheme.Dark}[theme_preference(value)]
-    QApplication.instance().styleHints().setColorScheme(scheme)
+              "dark": Qt.ColorScheme.Dark}[value]
+    app.styleHints().setColorScheme(scheme)
+    return refresh_theme_palette(value)
+
+
+def status_color(state, dark):
+    return ({
+        "available": "#91c5ff", "package_current": "#72dda5",
+        "failed": "#ff9ba2", "building": "#f8ca75",
+    } if dark else {
+        "available": "#0757b9", "package_current": "#136d3d",
+        "failed": "#aa2531", "building": "#805000",
+    }).get(state, "")
 
 
 # Original monochrome 24-unit glyphs: one visual language, no brand assets.

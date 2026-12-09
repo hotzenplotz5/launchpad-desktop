@@ -1077,3 +1077,6 @@ The existing project_profiles store remains the single owner of explicit project
 
 
 0.1.114: public package diagnosis runs the production recipe inventory and compare_team_recipe adapters with anonymous Launchpad access, a disposable HTTP cache and no stored credentials. It reports source/import/build/publication evidence independently and isolates read errors per recipe. The optional GitHub workflow is independent of release jobs; no gate or remote mutation.
+
+
+0.1.116: ui_appearance is the owner of the complete desktop light/dark palette and semantic status colors. Fusion renders the existing Qt widgets consistently across platform styles. PackageHome applies paired palette colors to its existing cards, headers, rows and actions; theme changes recolor existing observations without provider calls. System color-scheme changes update the palette when the preference is System. No data or credential changes.

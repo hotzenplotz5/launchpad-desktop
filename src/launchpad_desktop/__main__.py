@@ -24,7 +24,7 @@ from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
 from .repository_preferences import read_association, save_association, forget_association
 from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, GIT_SCOPES, apply_help, dynamic_help, set_help
 from .dashboard_metrics import THEMES, theme_preference
-from .ui_appearance import DashboardPanel, ConnectionMark, NavigationList, apply_theme, decorate_navigation, navigation_icon
+from .ui_appearance import DashboardPanel, ConnectionMark, NavigationList, apply_theme, refresh_theme_palette, decorate_navigation, navigation_icon
 from .ui_package_home import PackageHome
 from .ui_layout import WindowLayout, status_item
 from .ui_tables import ResultTable
@@ -232,6 +232,7 @@ class MainWindow(QMainWindow):
         heading_row.setContentsMargins(0, 0, 0, 0)
         outer.insertWidget(0, header, 0)
         self.change_theme()
+        QApplication.instance().styleHints().colorSchemeChanged.connect(self.system_theme_changed)
 
         self.settings_dialog = QDialog(self)
         self.settings_dialog.setWindowTitle(tr("Launchpad App · Einstellungen"))
@@ -1080,8 +1081,15 @@ class MainWindow(QMainWindow):
     def change_theme(self):
         value = theme_preference(self.theme_choice.currentData())
         self.settings.setValue("appearance/theme", value)
-        apply_theme(value)
+        dark = apply_theme(value)
+        self.home_panel.apply_appearance(dark)
         decorate_navigation(self.navigation)
+
+    @Slot()
+    def system_theme_changed(self):
+        if self.theme_choice.currentData() == "system":
+            self.home_panel.apply_appearance(refresh_theme_palette("system"))
+            decorate_navigation(self.navigation)
 
     def clear_details(self):
         self.desktop.tracker.reset()

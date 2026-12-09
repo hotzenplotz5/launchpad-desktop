@@ -1,12 +1,12 @@
 """Native package-centric landing page; no provider I/O in widgets."""
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QBrush, QPalette
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
-                               QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget)
+                               QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication)
 from .i18n import tr
 from .package_overview import overview_counts
 from .package_refresh import COMPARISON_LABELS
-from .ui_appearance import navigation_icon, NAV_GLYPHS
+from .ui_appearance import navigation_icon, NAV_GLYPHS, status_color
 
 
 class PackageHome(QWidget):
@@ -14,9 +14,8 @@ class PackageHome(QWidget):
         super().__init__()
         self.window = window
         self.setObjectName("packageHome")
-        self.setStyleSheet("QFrame#overviewCard { border: 1px solid palette(midlight); border-radius: 9px; }"
-                           "QPushButton#overviewPrimary { background: #1264cf; color: white; border-radius: 7px; padding: 9px 16px; }"
-                           "QTableWidget { gridline-color: palette(midlight); }")
+        self.dark = False
+        self.header_icons = []
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(12)
@@ -29,7 +28,7 @@ class PackageHome(QWidget):
         top.addWidget(heading, 1)
         check = QPushButton(tr("Eigene Pakete prüfen"))
         check.setObjectName("overviewPrimary")
-        check.setIcon(navigation_icon("M20 7A9 9 0 1 0 21 15 M20 3V8H15", self.palette()))
+        self.check_button = check
         check.setToolTip(tr("Offene Paketstände der geladenen persönlichen Rezeptseite prüfen"))
         check.clicked.connect(window.check_home_packages)
         top.addWidget(check)
@@ -54,8 +53,7 @@ class PackageHome(QWidget):
             font.setBold(True)
             font.setPointSize(19)
             value.setFont(font)
-            if color:
-                value.setStyleSheet("color:" + color)
+
             column.addWidget(value)
             caption = QLabel(tr(title))
             caption.setWordWrap(True)
@@ -80,7 +78,7 @@ class PackageHome(QWidget):
             column = QVBoxLayout(card)
             row = QHBoxLayout()
             icon = QLabel()
-            icon.setPixmap(navigation_icon(NAV_GLYPHS[glyph], self.palette()).pixmap(24, 24))
+            self.header_icons.append((icon, glyph))
             row.addWidget(icon)
             label = QLabel(tr(title))
             label.setWordWrap(True)
@@ -114,6 +112,43 @@ class PackageHome(QWidget):
         layout.addStretch()
         self.scope = None
         self.groups = {}
+        self.apply_appearance(QApplication.instance().palette().color(QPalette.ColorRole.Window).lightness() < 128)
+
+    def apply_appearance(self, dark):
+        self.dark = dark
+        palette = QApplication.instance().palette()
+        def c(role):
+            return palette.color(role).name()
+        r = QPalette.ColorRole
+        window, ink = c(r.Window), c(r.WindowText)
+        base, alternate, text = c(r.Base), c(r.AlternateBase), c(r.Text)
+        border, button, button_text = c(r.Midlight), c(r.Button), c(r.ButtonText)
+        disabled = palette.color(QPalette.ColorGroup.Disabled, r.ButtonText).name()
+        self.setStyleSheet(
+            f"QWidget#packageHome {{ background: {window}; color: {ink}; }}"
+            f"QFrame#overviewCard {{ background: {base}; border: 1px solid {border}; border-radius: 9px; }}"
+            f"QLabel {{ color: {ink}; }}"
+            f"QTableWidget {{ background: {base}; alternate-background-color: {alternate}; color: {text}; "
+            f"gridline-color: {border}; selection-background-color: {c(r.Highlight)}; selection-color: {c(r.HighlightedText)}; }}"
+            f"QHeaderView::section {{ background: {button}; color: {button_text}; border: 0; padding: 6px; }}"
+            f"QPushButton {{ background: {button}; color: {button_text}; border: 1px solid {border}; border-radius: 6px; padding: 5px 9px; }}"
+            f"QPushButton:disabled {{ color: {disabled}; }}"
+            f"QPushButton:hover:enabled {{ border-color: {c(r.Link)}; }}"
+            "QPushButton#overviewPrimary { background: #1264cf; color: #ffffff; border-radius: 7px; padding: 9px 16px; }"
+        )
+        for key, label in self.values.items():
+            label.setStyleSheet("color:" + (status_color(key, dark) or ink))
+        for icon, glyph in self.header_icons:
+            icon.setPixmap(navigation_icon(NAV_GLYPHS[glyph], palette).pixmap(24, 24))
+        primary_palette = QPalette(palette)
+        primary_palette.setColor(r.Text, QColor("#ffffff"))
+        self.check_button.setIcon(navigation_icon("M20 7A9 9 0 1 0 21 15 M20 3V8H15", primary_palette))
+        for _, table in self.tables.values():
+            for i in range(table.rowCount()):
+                item = table.item(i, 3)
+                if item:
+                    color = status_color(item.data(Qt.ItemDataRole.UserRole), dark)
+                    item.setForeground(QBrush(QColor(color or text)))
 
     def begin(self, scope):
         if scope != self.scope:
@@ -166,7 +201,8 @@ class PackageHome(QWidget):
                 for col, value in enumerate((name, entry["ppa"] or "—", entry["checked"] or "—", label)):
                     item = QTableWidgetItem(value)
                     if col == 3 and not entry["stale"]:
-                        color = {"available":"#b66a14", "package_current":"#18834b", "failed":"#c63741", "building":"#b66a14"}.get(state)
+                        item.setData(Qt.ItemDataRole.UserRole, state)
+                        color = status_color(state, self.dark)
                         if color:
                             item.setForeground(QColor(color))
                     table.setItem(i, col, item)

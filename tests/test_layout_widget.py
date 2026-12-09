@@ -93,3 +93,51 @@ class LayoutWidgetTests(TestCase):
                     self.assertEqual(window.width(), before)
             finally:
                 window.close()
+
+
+    def test_dashboard_theme_switch_pairs_text_and_surface(self):
+        from PySide6.QtGui import QPalette, QColor
+        from PySide6.QtWidgets import QPushButton
+        from launchpad_desktop.__main__ import MainWindow
+        from launchpad_desktop.ui_appearance import status_color, apply_theme
+        def luminance(color):
+            rgb = color.getRgbF()[:3]
+            linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in rgb]
+            return sum(a * b for a, b in zip(linear, (.2126, .7152, .0722)))
+        def contrast(a, b):
+            x, y = sorted((luminance(a), luminance(b)))
+            return (y + .05) / (x + .05)
+        with TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+            settings.setValue("appearance/theme", "dark")
+            window = MainWindow(None, settings)
+            try:
+                window.open_home()
+                window.show()
+                home = window.home_panel
+                home.render([dict(kind="github", owner="example", error="", entries=[
+                    dict(name="example/core", state="package_current", stale=False, ppa="daily",
+                         checked="today", key="example/core")])])
+                for theme in ("dark", "light", "dark"):
+                    window.theme_choice.setCurrentIndex(window.theme_choice.findData(theme))
+                    self.app.processEvents()
+                    dark = theme == "dark"
+                    palette = self.app.palette()
+                    r = QPalette.ColorRole
+                    self.assertEqual(home.dark, dark)
+                    self.assertEqual(palette.color(r.Base).lightness() < 128, dark)
+                    for fg, bg in ((r.WindowText, r.Window), (r.Text, r.Base),
+                                   (r.Text, r.AlternateBase), (r.ButtonText, r.Button)):
+                        self.assertGreaterEqual(contrast(palette.color(fg), palette.color(bg)), 4.5)
+                    table = home.tables["github"][1]
+                    self.assertEqual(table.item(0, 0).text(), "example/core")
+                    self.assertEqual(table.item(0, 3).foreground().color(), QColor(status_color("package_current", dark)))
+                    self.assertIn(palette.color(r.Base).name(), home.styleSheet())
+                    self.assertIsInstance(table.cellWidget(0, 4), QPushButton)
+                    for state in ("package_current", "available", "building", "failed"):
+                        for bg in (r.Base, r.AlternateBase):
+                            self.assertGreaterEqual(contrast(QColor(status_color(state, dark)), palette.color(bg)), 4.5)
+                    self.assertFalse(home.grab().isNull())
+            finally:
+                window.close()
+                apply_theme("system")

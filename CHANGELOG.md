@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.116
+
+- Desktop: vollständige helle/dunkle Qt-Palette mit konsistenter Fusion-Darstellung, explizit kontrastierenden Dashboard-Tabellen, Überschriften, Aktionsbuttons und Statusfarben. Farbwechsel ohne Neuladen der Paketdaten.
+- Android: QML-Syntaxfehler der GitHub-Kachel behoben.
+- Kontrast-/Theme-Wechsel-Regressionsprüfung ergänzt; visuelle Geräteabnahme offen.
+
 ## 0.1.115
 
 - Paketziele zeigen ihren individuellen PPA-/Ubuntu-Status, auch bei gemischten Buildfehlern und verfügbaren Updates. Projektwechsel auf dem Desktop direkt, mobile GitHub-Kachel öffnet eigene öffentliche und private Repositories.

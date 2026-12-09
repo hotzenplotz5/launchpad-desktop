@@ -1055,7 +1055,13 @@ ApplicationWindow {
                                 spacing: 3
                                 OverviewGlyph { kind: "package"; strokeColor: root.warningColor; Layout.alignment: Qt.AlignHCenter }
                                 Label { Layout.fillWidth: true; color: root.ink; horizontalAlignment: Text.AlignHCenter; font.weight: Font.DemiBold; text: "Launchpad" }
-                                Secondary { horizontalAlignment: Text.AlignHCenter; text: root.tr("My PPAs / builds", "Eigene PPAs / Builds") }
+                                Secondary {
+                                    objectName: "homeRecipeCount"
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: remote.personalSummary.loaded
+                                        ? String(remote.personalSummary.total) + (remote.personalSummary.partial ? "+" : "") + root.tr(" recipes", " Rezepte")
+                                        : root.tr("My PPAs / builds", "Eigene PPAs / Builds")
+                                }
                             }
                             onClicked: {
                                 const c = workspace.ownerContext
@@ -1791,7 +1797,12 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        text: remote.authenticated ? root.tr("Signed-in GitHub", "Angemeldetes GitHub")
+                        objectName: "remoteScopeSummary"
+                        text: remote.repositoryScope === "public" || remote.repositoryScope === "team_public"
+                            ? root.tr("Public repositories", "Öffentliche Repositories")
+                            : remote.repositoryScope === "own" ? root.tr("My repositories", "Meine Repositories")
+                            : remote.repositoryScope === "shared" ? root.tr("All accessible repositories", "Alle freigegebenen Repositories")
+                            : remote.authenticated ? root.tr("Signed-in GitHub", "Angemeldetes GitHub")
                               : root.tr("Public data", "Öffentliche Daten")
                         Layout.fillWidth: true
                     }
@@ -1955,6 +1966,7 @@ ApplicationWindow {
                         onActivated: root.packageFilter = root.packageFilters[currentIndex].key
                     }
                     ToolButton {
+                        objectName: "repositoryToolsToggle"
                         visible: remote.isPackageList
                         text: root.showRepositoryTools ? root.tr("Fewer options", "Weniger Optionen") : root.tr("More options", "Weitere Optionen")
                         onClicked: root.showRepositoryTools = !root.showRepositoryTools

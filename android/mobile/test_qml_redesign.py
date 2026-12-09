@@ -254,14 +254,19 @@ def scenario():
             assert requests[-1].view == "repositories"
             assert requests[-1].repository_scope == "public" and requests[-1].value == "example"
             selector = item("repositoryScopeSelector")
-            assert selector is not None and selector.isVisible()
+            assert selector is not None and not selector.isVisible()
+            assert item("remoteScopeSummary").property("text") in ("Public repositories", "Öffentliche Repositories")
+            assert item("quickPackageFilter_all").property("text").endswith("(2)")
+            assert QMetaObject.invokeMethod(item("repositoryToolsToggle"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: selector.isVisible())
             assert selector.property("count") == 4
             assert selector.property("currentValue") == "public"
             item("mobileScroll").setProperty("contentY", 0.0)
             wait(lambda: item("packageUpdateStatus_0") is not None and item("packageUpdateStatus_0").isVisible())
             assert item("packageUpdateStatus_0").property("text") in ("Unchecked", "Noch nicht geprüft")
-            root.setProperty("packageFilter", "available")
+            assert QMetaObject.invokeMethod(item("quickPackageFilter_available"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: item("mobileScroll").property("count") == 0)
+            assert root.property("packageFilter") == "available"
             assert item("compareVisiblePackages").isEnabled()
             wait(lambda: item("clearPackageFilter") is not None and item("clearPackageFilter").isVisible())
             selector.setProperty("currentIndex", 1)

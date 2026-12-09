@@ -767,6 +767,10 @@ class RemoteViews(QObject):
             self.membershipChanged.emit()
             return
         if isinstance(page, DetailPage):
+            # A normal preview refresh must not discard a previously loaded
+            # wider inventory while its first page is unchanged.
+            if provider == "launchpad_preview" and job.request.view == "personal_preview":
+                page = merge_recipe_preview(self._membership_pages.get(provider), page)
             self._membership_pages[provider] = page
         self._membership_errors[provider] = error
         if provider == "github_preview" and isinstance(page, DetailPage):

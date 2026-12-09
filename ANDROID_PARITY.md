@@ -144,3 +144,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.102: package list compact filters/actions and stage-specific read errors. CI, final APK payload and live/device acceptance pending.
+
+
+0.1.103: compact navigation regression updated to exercise actual controls, actual recipe count on tile, preserved wider inventory; native overview import and APK bytecode diagnostics added. New CI/live/device evidence pending.

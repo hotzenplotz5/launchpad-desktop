@@ -18,7 +18,7 @@ from remote_views import RemoteViews
 from mobile_auth import MobileAuth, SessionStore
 from android_credentials import AndroidCredentialStore
 from mobile_updates import MobileUpdates, AndroidInstaller, read_build
-from launchpad_desktop import __version__
+from launchpad_desktop import __version__, package_overview
 from launchpad_desktop.auth import configure_credential_store
 from launchpad_desktop.cache import Cache
 
@@ -75,6 +75,8 @@ def main():
     app.setApplicationVersion(__version__)
     qInfo("LPD_AND_MOBILE_BUILD " + commit + " QML " + payload)
     qInfo("LPD_AND_MOBILE_PACKAGE " + (native_version or "host") + " " + ("match" if package_match else "mismatch"))
+    # The import above is from the actual running package, not the host tree.
+    qInfo("LPD_AND_MOBILE_OVERVIEW_IMPORT_OK " + str(callable(package_overview.overview_page_counts)))
     https_context = None
     if QSysInfo.productType() == "android":
         try:

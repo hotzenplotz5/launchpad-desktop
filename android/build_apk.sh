@@ -91,17 +91,26 @@ try:
                 return payload.extractfile(matches[0]).read()
             packaged = json.loads(read("build-info.json"))
             digest = hashlib.sha256(read("Main.qml")).hexdigest()
-            overview = read("package_overview.py")
-            if overview != (stage / "launchpad_desktop/package_overview.py").read_bytes():
-                print("::warning::Mobile APK package_overview.py MISMATCH")
+            # p4a may ship compiled Python bytecode instead of source.
+            names = [pathlib.PurePosixPath(m.name) for m in payload.getmembers() if m.isfile()]
+            overview = [p for p in names if "launchpad_desktop" in p.parts and
+                        (p.name == "package_overview.py" or
+                         (p.name.startswith("package_overview.") and p.suffix == ".pyc"))]
+            if any(p.name == "package_overview.py" for p in overview):
+                if read("package_overview.py") == (stage / "launchpad_desktop/package_overview.py").read_bytes():
+                    print("Mobile APK package_overview.py MATCH")
+                else:
+                    print("::warning::Mobile APK package_overview.py MISMATCH")
+            elif overview:
+                print("Mobile APK package_overview bytecode PRESENT; import verified separately at runtime")
             else:
-                print("Mobile APK package_overview.py MATCH")
+                print("::warning::Mobile APK package_overview NOT_FOUND in private.tar")
     if packaged != expected or digest != expected["qml_sha256"]:
         print("::warning::Mobile APK payload identity MISMATCH")
     else:
         print("Mobile APK payload identity MATCH:", packaged["commit"], digest)
 except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exc:
-    print("::warning::Mobile APK payload identity NOT_VERIFIED:", type(exc).__name__)
+    print("::warning::Mobile APK payload identity NOT_VERIFIED:", type(exc).__name__, str(exc))
 PY
   "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
   badging_all="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk")"

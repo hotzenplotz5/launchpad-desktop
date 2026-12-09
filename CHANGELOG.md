@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.103
+
+- Android: gewählter GitHub-Bereich bleibt bei eingeklappten Optionen sichtbar; echte Rezeptanzahl auf der Launchpad-Kachel. Aktualisierung des persönlichen Auszugs erhält einen zuvor geladenen größeren Bestand.
+- UI-Regression prüft das Öffnen der eingeklappten Optionen und die neuen Schnellfilter. APK-Diagnose unterscheidet Python-Quelltext und Bytecode; zusätzlicher Importnachweis beim nativen Start.
+
 ## 0.1.102
 
 - Paketprüfung: konkrete fehlerhafte API-Phase anzeigen; temporäre HTTP-502/503/504-Leseabfrage einmal wiederholen, abbrechbar. Keine automatische Wiederholung von Schreiboperationen.

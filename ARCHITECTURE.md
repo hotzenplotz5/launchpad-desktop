@@ -1045,3 +1045,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.102: shared package read phases wrap idempotent provider reads only; one bounded cancellable retry on 502/503/504 and sanitized phase-specific error propagated through desktop and mobile. No retry of remote writes. Android quick filters count the loaded page and retain advanced scope/filter options.
+
+
+0.1.103: native overview import is explicitly logged; final APK diagnostic distinguishes source and bytecode without conflating module source absence with QML identity. Personal preview refresh merges unchanged first page into existing larger observed inventory. Scope summary remains visible with collapsed advanced controls.

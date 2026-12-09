@@ -117,3 +117,15 @@ class ProjectDashboardTests(unittest.TestCase):
         rows = project_package_rows(("alice/core", "alice/other"), {"alice/core": results})
         self.assertEqual([r[0] for r in rows], ["alice/core", "alice/core", "alice/other"])
         self.assertEqual(rows[-1][4], "unchecked")
+
+    def test_partial_lookup_is_not_absence(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.package_overview import project_repository_reviews
+        from launchpad_desktop.package_refresh import RepositoryComparison
+        review = RepositoryComparison("alice/core", DetailPage("Test", (), (), 0, False), "unmapped")
+        with patch("launchpad_desktop.repository_links.account_recipe_matches", return_value=((), False, "Timeout")), \
+             patch("launchpad_desktop.package_refresh.compare_repository", return_value=review):
+            result = project_repository_reviews("alice", "alice/core", Event())
+        self.assertEqual(result[0].state, "unknown")
+        self.assertIn("Timeout", result[0].page.summary)

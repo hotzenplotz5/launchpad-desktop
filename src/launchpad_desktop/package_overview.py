@@ -216,7 +216,10 @@ def project_repository_reviews(account, github, cancelled, cache=None):
         if cancelled.is_set():
             raise Cancelled()
         if not matches:
-            return (compare_repository(account, ("", github), cancelled, cache=cache),)
+            result = compare_repository(account, ("", github), cancelled, cache=cache)
+            if not complete and result.state == "unmapped":
+                return (unknown(note + " · Paketzuordnung nicht vollständig geprüft."),)
+            return (result,)
         reviews = []
         keys = tuple(dict.fromkeys(r.recipe_link for r in matches if r.recipe_link))
         for key in keys[:PAGE_SIZE]:
@@ -247,6 +250,8 @@ def project_package_rows(repositories, observations):
     from .package_refresh import RefreshRow, ACTIONABLE
     rows = []
     for repo in repositories:
+        if repo.endswith("/*"):
+            continue
         reviews = observations.get(repo.casefold())
         if reviews is None:
             rows.append((repo, "—", "—", "—", "unchecked", None, ""))

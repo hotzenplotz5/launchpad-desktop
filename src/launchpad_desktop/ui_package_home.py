@@ -221,7 +221,7 @@ class PackageHome(QWidget):
         self.project_title.setText(project.name if project else tr("Projekt auswählen"))
         self.project_add.setVisible(project is not None)
         self.project_refresh.setVisible(bool(project and project.repositories))
-        has_sources = bool(project and project.repositories)
+        has_sources = bool(project and any(not ref.endswith("/*") for ref in project.repositories))
         self.package_heading.setVisible(has_sources)
         self.project_table.setVisible(has_sources)
         if not project:

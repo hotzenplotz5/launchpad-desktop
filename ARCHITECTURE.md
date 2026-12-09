@@ -1089,3 +1089,5 @@ The existing project_profiles store remains the single owner of explicit project
 
 
 0.1.119: PackageHome is project-first; ProjectProfilesPanel creates a named local profile and exposes inline source selection from the verified GitHub inventory. A project-scoped read-only worker reuses account_recipe_matches and compare_team_recipe, isolates errors per observed recipe and renders individual targets from RefreshTarget, not inferred names or mocked counts. Direct update action delegates to the existing verified write owner; account-level administration stays in the existing navigation. No new persistent data store.
+
+0.1.120: Project read cancellation is scoped to the entire selected membership. Package action results and errors in PackageHome do not consume legacy detail-query state. Incomplete mapping remains unknown; wildcard identities are not package candidates.

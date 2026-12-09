@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.120
+
+- Desktop-Projektprüfung: neue Quellen während laufender Prüfung starten die aktualisierte Auswahl, ohne die neue Prüfung versehentlich abzubrechen. Schreib-Rückmeldung bleibt im Projekt und löst den erneuten Vergleich aus. Unvollständige Rezeptzuordnung wird nicht als fehlendes Paket interpretiert.
+
 ## 0.1.119
 
 - Desktop-Dashboard gemäß handschriftlichem Maintainer-Entwurf: ausschließlich Projektkacheln und gewähltes Projekt. Name-only-Anlage; GitHub-Quellen direkt darunter aus angemeldetem Konto per Checkbox hinzufügen.

@@ -830,10 +830,10 @@ class MainWindow(QMainWindow):
             if pick_empty:
                 self.open_project_picker(project)
             return
-        if any(ref.endswith("/*") for ref in project.repositories):
+        if not any(not ref.endswith("/*") for ref in project.repositories):
             self.home_panel.project_note.setText(tr("Einzelne GitHub-Repositories für die automatische Paketprüfung hinzufügen."))
             return
-        self.refresh_selected_project()
+        self.refresh_selected_project(cancel_if_running=False)
 
     def open_project_picker(self, project, reload=False):
         if not project or self.write_in_progress():
@@ -865,20 +865,22 @@ class MainWindow(QMainWindow):
                                      for p in self.project_profiles.profiles], updated)
         self.show_home_project(updated)
 
-    def refresh_selected_project(self):
+    def refresh_selected_project(self, checked=False, *, cancel_if_running=True):
         project = self.project_profiles.selected
         if not project or not project.repositories or self.write_in_progress():
-            return
-        if self.job is not None and self.job.mode == "home_project" and self.job.ppa[0] == project.id:
-            self.job.cancelled.set()
             return
         refs = tuple(r for r in project.repositories if not r.endswith("/*"))
         if not refs:
             return
+        request = (project.id, refs)
+        if self.job is not None and self.job.mode == "home_project" and self.job.ppa == request and not self.job.cancelled.is_set():
+            if cancel_if_running:
+                self.job.cancelled.set()
+            return
         self.home_pending = False
         self.home_panel.project_note.setText(tr("Launchpad-Pakete werden gesucht und geprüft …"))
         self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
-        self.enqueue_detail("home_project", (project.id, refs))
+        self.enqueue_detail("home_project", request)
 
     def open_project_package_target(self, github, target, state):
         if self.write_in_progress() or not self.active_account:
@@ -3791,8 +3793,10 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
-            if self.job is not None and self.job.mode == "home_project":
+            if self.view_mode == "home" and self.job is not None and self.job.mode in ("home_project", "package_refresh_write"):
                 self.home_panel.project_note.setText(str(data))
+                self.status.setText(str(data))
+                return
             if self.job is not None and self.job.mode == "project_launchpad_inventory":
                 self.project_profiles.launchpad_inventory_changed.emit([], [], True, str(data))
             if self.job is not None and self.job.mode == "project_repository_inventory":
@@ -3896,6 +3900,10 @@ class MainWindow(QMainWindow):
         if kind == "package_refresh_written":
             if self.view_mode == "home":
                 self.home_pending = True
+                self.home_panel.project_note.setText(data)
+                self.status.setText(data)
+                QMessageBox.information(self, "Paket aktualisieren", data)
+                return
             if self.detail_query and self.detail_query[0] == "team_recipes":
                 key = self.job.ppa[1].recipe
                 self.repo_cached_statuses.pop(key, None)
@@ -4072,9 +4080,10 @@ class MainWindow(QMainWindow):
         if self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch") and self.job.cancelled.is_set() and self.pending is None:
             self.status.setText(tr("Vergleich abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
         if self.job is not None and self.job.mode == "home_project":
-            self.home_panel.project_refresh.setText(tr("Paketstände prüfen"))
-            if self.job.cancelled.is_set() and self.view_mode == "home":
-                self.home_panel.project_note.setText(tr("Prüfung abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
+            if self.pending is None or self.pending[4] != "home_project":
+                self.home_panel.project_refresh.setText(tr("Paketstände prüfen"))
+                if self.job.cancelled.is_set() and self.view_mode == "home" and self.project_profiles.selected and self.project_profiles.selected.id == self.job.ppa[0]:
+                    self.home_panel.project_note.setText(tr("Prüfung abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
         if self.job is not None and self.job.mode == "home_preview":
             if not self.job.cancelled.is_set() and self.view_mode == "home":
                 self.home_auto_checked.add((self.job.account, *self.job.ppa))

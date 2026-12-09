@@ -1882,3 +1882,7 @@ Gezielt beim Laden des vorhandenen Rezepteditors Format-/Versionskopf und zusät
 ### 0.1.131 – Paketkette und persistenter Build-Auftragsbeleg (IMPLEMENTED)
 
 Pro Ziel getrennte Nachweise für GitHub, Import, beobachteten Recipe-Build, Basiscommit, Quellpublikation und Binär-Build. Lokaler Buildbeleg im bestehenden SQLite-Cache pro exakter Identität; kein Erfolgsnachweis und keine erneute automatische Mutation. Paketketten-Dialog bietet gezielte Prüfung und bestehende Detailansichten einschließlich exakt beobachteter Binärpublikationen im eigenen PPA. Automatische gezielte Beobachtung, vollständiger Binärpublikationsnachweis und Android-Parität offen. CI/Live-Abnahme offen. 0.1.130 Windows 48281535956/Linux 48281536204 erfolgreich; Android 48281535663 ARM64 fehlgeschlagen, x86-64/Host erfolgreich.
+
+### 0.1.132 – Optionale gezielte Paketverfolgung (IMPLEMENTED)
+
+Projekt-Dashboard bietet aus/60/120/300 s, standardmäßig aus. Je Tick eine bekannte GitHub-Quelle mit laufendem Import/Build bzw. offenem lokalem Buildbeleg, fair rotierend; vorhandener Worker/Recipe-Index, keine erneute Kontoinventarsuche und keine Mutation. Unvollständige Prüfung erhöht Intervall, UI-/Account-Wechsel und laufende Aufträge respektiert. Regression der Kandidatenauswahl ergänzt. Persistente lokale Belege sind kein Beweis des Remote-Erfolgs. Vollständiger Binärpublikationsnachweis, weitere tatsächliche Fehlerdiagnose und Android-Projektparität offen. CI und Live-Abnahme offen.

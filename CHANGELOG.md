@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.132
+
+- Optionale Paketverfolgung im sichtbaren Projekt-Dashboard (aus/60/120/300 Sekunden). Nur Quellen mit laufenden oder angeforderten Vorgängen und bereits beobachteten Rezeptreferenzen werden zyklisch erneut gelesen, eine Quelle pro Tick.
+- Kein erneuter Kontoinventarscan, keine automatischen Import- oder Build-Schreibaufträge. Bei belegten unvollständigen Prüfungen längere Intervalle, bis zu achtfach; keine Überlagerung laufender Aufträge, Dialoge oder anderer Ansichten.
+- Auswahl der beobachtbaren Quellen im gemeinsamen Präsentationsmodell; Regression ergänzt. CI und Live-Abnahme offen.
+
 ## 0.1.131
 
 - Paketkette direkt je Dashboard-Ziel: GitHub-Commit, Import-Ref, zuletzt beobachteter Recipe-Build, Basiscommit, Quellpublikation und Binär-Build-Nachweis getrennt. Gezielte Nachprüfung, Rezepteditor, Build-Historie und exakte Binärpublikationsliste des eigenen PPA erreichbar.

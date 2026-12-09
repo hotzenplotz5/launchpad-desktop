@@ -164,6 +164,19 @@ class PackageHome(QWidget):
         self.project_note.setWordWrap(True)
         self.project_note.setTextFormat(Qt.TextFormat.PlainText)
         column.addWidget(self.project_note)
+        monitor_row = QHBoxLayout()
+        self.project_monitor = QComboBox()
+        for label, seconds in (("Paketverfolgung: aus", 0), ("Paketverfolgung: 60 s", 60),
+                               ("Paketverfolgung: 120 s", 120), ("Paketverfolgung: 300 s", 300)):
+            self.project_monitor.addItem(tr(label), seconds)
+        interval = self.window.settings.value("project_monitor_seconds", 0, type=int)
+        self.project_monitor.setCurrentIndex(max(0, self.project_monitor.findData(interval)))
+        self.project_monitor.setToolTip(tr("Nur laufende oder bereits angeforderte Paketziele des sichtbaren Projekts lesen. Keine automatische Build-Anforderung."))
+        monitor_row.addWidget(self.project_monitor)
+        self.project_monitor_note = QLabel()
+        self.project_monitor_note.setWordWrap(True)
+        monitor_row.addWidget(self.project_monitor_note, 1)
+        column.addLayout(monitor_row)
         self.policy_summary = QLabel()
         self.policy_summary.setTextFormat(Qt.TextFormat.PlainText)
         self.policy_summary.setWordWrap(True)
@@ -236,6 +249,8 @@ class PackageHome(QWidget):
         has_sources = bool(project and any(not ref.endswith("/*") for ref in project.repositories))
         self.project_policy.setVisible(has_sources)
         self.project_update.setVisible(has_sources)
+        self.project_monitor.setVisible(has_sources)
+        self.project_monitor_note.setVisible(has_sources)
         self.package_heading.setVisible(has_sources)
         self.project_table.setVisible(has_sources)
         if not project:
@@ -398,6 +413,9 @@ class PackageHome(QWidget):
         count = len(project_actionable_targets(self.project.repositories if self.project else (), self.project_reviews))
         self.project_update.setText(tr("Pakete aktualisieren") + f" ({count})")
         self.project_update.setEnabled(bool(count))
+        from .package_overview import project_monitor_sources
+        monitored = len(project_monitor_sources(self.project.repositories if self.project else (), self.project_reviews))
+        self.project_monitor_note.setText(str(monitored) + " · " + tr("GitHub-Quellen mit laufenden oder angeforderten Paketvorgängen"))
         groups = project_package_groups(entries)
         recipes, ppas = project_package_counts(entries)
         if self.project and hasattr(self.window, "project_profiles"):

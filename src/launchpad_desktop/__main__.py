@@ -787,6 +787,10 @@ class MainWindow(QMainWindow):
         self.build_timer.timeout.connect(self.monitor_builds)
         self.build_interval.currentIndexChanged.connect(self.configure_build_monitor)
         self.configure_build_monitor()
+        self.project_monitor_timer = QTimer(self)
+        self.project_monitor_timer.timeout.connect(self.monitor_project_packages)
+        self.home_panel.project_monitor.currentIndexChanged.connect(self.configure_project_monitor)
+        self.configure_project_monitor()
         if self.account.text().strip():
             # Initialize the account and queue I/O before the first navigation event.
             self.refresh()
@@ -900,7 +904,7 @@ class MainWindow(QMainWindow):
     def refresh_project_repository(self, github):
         self.refresh_project_sources((github,))
 
-    def refresh_project_sources(self, githubs, *, known=False):
+    def refresh_project_sources(self, githubs, *, known=False, monitor=False):
         project = self.project_profiles.selected
         if (self.view_mode != "home" or not self.active_account or not project
                 or self.write_in_progress()):
@@ -917,7 +921,9 @@ class MainWindow(QMainWindow):
             index = project_known_recipe_index(refs, self.home_panel.project_reviews)
             if index is not None:
                 request += (index,)
-        self.enqueue_detail("home_project", request)
+            elif monitor:
+                return
+        self.enqueue_detail("home_project", request, source_name="project_monitor" if monitor else "")
 
     def open_project_package_batch(self):
         if self.view_mode != "home" or self.write_in_progress():
@@ -3572,6 +3578,41 @@ class MainWindow(QMainWindow):
         self.enqueue_detail(mode, target, self.detail_offset, name, state)
 
     @Slot()
+    def configure_project_monitor(self):
+        seconds = self.home_panel.project_monitor.currentData()
+        self.settings.setValue("project_monitor_seconds", seconds)
+        self.project_monitor_backoff = 1
+        self.project_monitor_cursor = 0
+        self.project_monitor_scope = None
+        self.project_monitor_timer.stop()
+        if seconds:
+            self.project_monitor_timer.start(seconds * 1000)
+
+    @Slot()
+    def monitor_project_packages(self):
+        if (self.view_mode != "home" or not self.isVisible() or self.isMinimized() or self.closing
+                or self.job is not None or self.pending is not None or self.pending_account is not None
+                or self.project_assistant_dialog is not None or QApplication.activeModalWidget() is not None
+                or self.home_panel.picker.isVisible() or not self.home_panel.project_monitor.currentData()):
+            return
+        project = self.project_profiles.selected
+        if not project or self.home_panel.project is None or self.home_panel.project.id != project.id:
+            return
+        if self.project_monitor_scope != self.home_panel.project_identity:
+            self.project_monitor_scope = self.home_panel.project_identity
+            self.project_monitor_cursor = 0
+            self.project_monitor_backoff = 1
+            self.project_monitor_timer.setInterval(self.home_panel.project_monitor.currentData() * 1000)
+        from .package_overview import project_monitor_sources
+        refs = project_monitor_sources(project.repositories, self.home_panel.project_reviews)
+        if not refs:
+            return
+        github = refs[self.project_monitor_cursor % len(refs)]
+        self.project_monitor_cursor += 1
+        self.project_monitor_failed = False
+        self.refresh_project_sources((github,), known=True, monitor=True)
+
+    @Slot()
     def open_build_details(self):
         row = self.selected_detail()
         if row is None or not row.build_link:
@@ -4050,6 +4091,8 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
+            if getattr(self.job, "source_name", "") == "project_monitor":
+                self.project_monitor_failed = True
             context = self.current_dashboard_build_context()
             if context is not None and self.job.mode == "log":
                 self.home_panel.project_note.setText(tr("Log nicht abrufbar: ") + str(data) + " · " + tr("Build-Details werden geladen."))
@@ -4229,6 +4272,13 @@ class MainWindow(QMainWindow):
             if self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set():
                 identity, name, reviews, done, total = data
                 if self.project_profiles.selected and self.project_profiles.selected.id == identity:
+                    if getattr(self.job, "source_name", "") == "project_monitor":
+                        from .package_refresh import RefreshRow
+                        self.project_monitor_failed = any(
+                            r.state in ("unknown", "recipe_error") or any(
+                                isinstance(row, RefreshRow) and row.reviewed and
+                                row.reviewed.recipe_check != "base_target_confirmed" for row in r.page.rows)
+                            for r in reviews)
                     self.home_panel.receive_project_review(name, reviews, done, total)
             return
         if kind == "home_check_progress":
@@ -4396,6 +4446,12 @@ class MainWindow(QMainWindow):
         if self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch") and self.job.cancelled.is_set() and self.pending is None:
             self.status.setText(tr("Vergleich abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
         if self.job is not None and self.job.mode == "home_project":
+            if (getattr(self.job, "source_name", "") == "project_monitor"
+                    and not self.job.cancelled.is_set()):
+                seconds = self.home_panel.project_monitor.currentData()
+                if seconds:
+                    self.project_monitor_backoff = min(8, self.project_monitor_backoff * 2) if self.project_monitor_failed else 1
+                    self.project_monitor_timer.setInterval(seconds * self.project_monitor_backoff * 1000)
             if self.pending is None or self.pending[4] != "home_project":
                 self.home_panel.project_refresh.setText(tr("Paketstände prüfen"))
                 if self.job.cancelled.is_set() and self.view_mode == "home" and self.project_profiles.selected and self.project_profiles.selected.id == self.job.ppa[0]:

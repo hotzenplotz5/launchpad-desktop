@@ -306,6 +306,24 @@ def merge_project_reviews(previous, fresh):
     return tuple(result)
 
 
+def project_monitor_sources(repositories, observations):
+    """Only known sources with ongoing or requested work; never a discovery scan."""
+    refs = []
+    for row in project_package_rows(repositories, observations):
+        github, _, _, _, _, target, _, _ = row
+        if not target or target.state in ("package_current", "failed", "diverged"):
+            continue
+        receipt = target.build_receipt
+        terminal_attempt = target.observed_recipe_state in (
+            "Failed to build", "Failed to upload", "Chroot problem", "Dependency wait", "Cancelled build")
+        pending = (target.state in ("import_waiting", "building") or
+                   target.binary_build_state == "building" or
+                   (bool(receipt) and receipt[0] in ("accepted", "unconfirmed") and not terminal_attempt))
+        if pending and github not in refs and project_known_recipe_index((github,), observations) is not None:
+            refs.append(github)
+    return tuple(refs)
+
+
 def project_actionable_targets(repositories, observations):
     from .package_refresh import ACTIONABLE
     return tuple(dict.fromkeys(row[5] for row in project_package_rows(repositories, observations)

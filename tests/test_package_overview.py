@@ -311,3 +311,28 @@ class ProjectAssistantDefaultsTests(unittest.TestCase):
                          ("daily", "alice/test", ("noble", "resolute"), "main"))
         self.assertEqual(project_assistant_defaults((a, c), "alice/core"), ("", "", (), ""))
         self.assertEqual(project_assistant_defaults((a,), "alice/other"), ("", "", (), ""))
+
+
+class ProjectMonitorSelectionTests(unittest.TestCase):
+    def test_only_known_inflight_sources_are_polled(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, RepositoryComparison
+        from launchpad_desktop.package_overview import project_monitor_sources
+        base = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                             "head", "head", "archive", "noble", "building")
+        def observe(target, hint=True):
+            return (RepositoryComparison(target.recipe, DetailPage("Test", (), (
+                RefreshRow((), reviewed=target),), 0, False), target.state,
+                recipe_hint=DetailRow(("daily",), recipe_link=target.recipe) if hint else None),)
+        current = replace(base, github="alice/current", state="package_current",
+                          build_receipt=("accepted", "build", "Needs building", "now"))
+        failed = replace(base, github="alice/failed", state="failed")
+        waiting = replace(base, github="alice/waiting", state="import_waiting")
+        receipt = replace(base, github="alice/receipt", state="unknown",
+                          build_receipt=("unconfirmed", "", "", "now"))
+        missing = replace(base, github="alice/nohint")
+        values = {t.github: observe(t) for t in (base, current, failed, waiting, receipt)}
+        values[missing.github] = observe(missing, hint=False)
+        self.assertEqual(project_monitor_sources(tuple(values), values),
+                         ("alice/core", "alice/waiting", "alice/receipt"))
+        self.assertEqual(project_monitor_sources(("alice/unchecked",), {}), ())

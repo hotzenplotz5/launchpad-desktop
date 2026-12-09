@@ -92,9 +92,9 @@ class RefreshJob(QRunnable):
                 except Exception as exc:
                     publish("warning", "Kopieraufträge konnten nicht gelesen werden: " + type(exc).__name__)
                 refresh_archives(self.account, self.cache, self.cancelled, publish)
-                if not self.cancelled.is_set():
+                if not self.cancelled.is_set() and self.source_name != "deferred":
                     account_action("resume", self.account, self.cancelled, publish)
-            elif self.mode in ("login", "logout"):
+            elif self.mode in ("resume", "login", "logout"):
                 account_action(self.mode, self.account, self.cancelled, publish)
             elif self.mode == "github_connection_status":
                 from .github_connection import connection_action
@@ -120,7 +120,7 @@ class RefreshJob(QRunnable):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, cache, settings):
+    def __init__(self, cache, settings, *, startup_home=False):
         super().__init__()
         self.cache = cache
         self.settings = settings
@@ -129,6 +129,7 @@ class MainWindow(QMainWindow):
         self.job = None
         self.pending = None
         self.pending_account = None
+        self.deferred_archives = None
         self.generation = 0
         self.active_account = None
         self.authenticated = False
@@ -793,7 +794,7 @@ class MainWindow(QMainWindow):
         self.configure_project_monitor()
         if self.account.text().strip():
             # Initialize the account and queue I/O before the first navigation event.
-            self.refresh()
+            self.refresh(startup_home=startup_home)
 
     @Slot()
     def open_home(self):
@@ -817,6 +818,32 @@ class MainWindow(QMainWindow):
         self.home_pending = True
         if self.job is None and self.pending is None and self.pending_account is None:
             self.load_home_preview()
+        else:
+            project = self.project_profiles.selected
+            if project:
+                identity = (self.home_preview_scope(), project.id, project.repositories)
+                self.home_panel.show_project(project, identity)
+                refs = tuple(r for r in project.repositories if not r.endswith("/*"))
+                if refs and not self.home_panel.project_reviews and not self.home_panel.project_check_refs:
+                    self.home_panel.begin_project_check(refs)
+                    self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
+                    self.home_panel.set_project_phase(self.project_worker_wait_text())
+
+    def project_worker_wait_text(self):
+        mode = self.job.mode if self.job is not None else ""
+        label = {
+            "archives": "PPA-Bestand wird geladen",
+            "resume": "Launchpad-Anmeldung wird überprüft",
+            "login": "Launchpad-Anmeldung läuft",
+            "logout": "Launchpad-Abmeldung läuft",
+            "github_connection_status": "GitHub-Zugang wird überprüft",
+            "updates_check": "Update-Suche läuft",
+            "updates_download": "Installer wird heruntergeladen",
+            "home_project": "Vorherige Projektprüfung wird beendet",
+        }.get(mode)
+        if label:
+            return tr("Paketprüfung wartet: ") + tr(label)
+        return tr("Paketprüfung wird gestartet …") if not mode else tr("Paketprüfung wartet: laufende Abfrage") + " (" + mode + ")"
 
     def home_preview_scope(self):
         context = load_owner_workspace(self.settings, self.active_account)
@@ -843,16 +870,17 @@ class MainWindow(QMainWindow):
                 self.home_pending = True
 
     def load_home_preview(self):
+        resume_wait = bool(self.home_pending and self.home_panel.project_check_refs)
         self.home_pending = False
         project = self.project_profiles.selected
-        self.show_home_project(project, pick_empty=False)
+        self.show_home_project(project, pick_empty=False, resume_wait=resume_wait)
 
-    def show_home_project(self, project, pick_empty=True):
+    def show_home_project(self, project, pick_empty=True, *, resume_wait=False):
         if self.write_in_progress():
             return
         scope = self.home_preview_scope() if self.active_account else None
         identity = (scope, project.id, project.repositories) if project else None
-        already_observed = (identity is not None and identity == self.home_panel.project_identity and
+        already_observed = (not resume_wait and identity is not None and identity == self.home_panel.project_identity and
                             bool(self.home_panel.project_reviews or self.home_panel.project_check_refs))
         self.home_panel.show_project(project, identity)
         if already_observed:
@@ -866,7 +894,7 @@ class MainWindow(QMainWindow):
         if not any(not ref.endswith("/*") for ref in project.repositories):
             self.home_panel.project_note.setText(tr("Einzelne GitHub-Repositories für die automatische Paketprüfung hinzufügen."))
             return
-        self.refresh_selected_project(cancel_if_running=False)
+        self.refresh_selected_project(cancel_if_running=False, resume_wait=resume_wait)
 
     def open_project_picker(self, project, reload=False):
         if not project or self.write_in_progress():
@@ -898,7 +926,7 @@ class MainWindow(QMainWindow):
                                      for p in self.project_profiles.profiles], updated)
         self.show_home_project(updated)
 
-    def refresh_selected_project(self, checked=False, *, cancel_if_running=True):
+    def refresh_selected_project(self, checked=False, *, cancel_if_running=True, resume_wait=False):
         project = self.project_profiles.selected
         if not project or not project.repositories or self.write_in_progress():
             return
@@ -910,9 +938,19 @@ class MainWindow(QMainWindow):
             if cancel_if_running:
                 self.job.cancelled.set()
             return
+        if cancel_if_running and (self.home_pending or (self.pending is not None and
+                self.pending[4] == "home_project" and self.pending[2][0] == project.id)):
+            self.home_pending = False
+            if self.pending is not None and self.pending[4] == "home_project" and self.pending[2][0] == project.id:
+                self.pending = None
+            self.home_panel.finish_project_check(True)
+            self.home_panel.project_refresh.setText(tr("Paketstände prüfen"))
+            self.home_panel.project_note.setText(tr("Prüfung abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
+            return
         self.home_pending = False
-        self.home_panel.begin_project_check(refs)
-        self.home_panel.set_project_phase(tr("Paketprüfung wartet auf freien Worker …"))
+        if not resume_wait or self.home_panel.project_check_refs != tuple(r.casefold() for r in refs):
+            self.home_panel.begin_project_check(refs)
+        self.home_panel.set_project_phase(self.project_worker_wait_text())
         self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
         self.enqueue_detail("home_project", request, build_state=actor)
@@ -938,7 +976,7 @@ class MainWindow(QMainWindow):
                 return
         self.home_pending = False
         self.home_panel.begin_project_check(refs)
-        self.home_panel.set_project_phase(tr("Paketprüfung wartet auf freien Worker …") + " · " + ", ".join(refs))
+        self.home_panel.set_project_phase(self.project_worker_wait_text() + " · " + ", ".join(refs))
         self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
         self.enqueue_detail("home_project", request, source_name="project_monitor" if monitor else "", build_state=actor)
@@ -1304,7 +1342,7 @@ class MainWindow(QMainWindow):
         self.set_view("dashboard")
         if self.table.currentRow() >= 0:
             self.open_dashboard()
-        else:
+        elif not self.load_deferred_archives():
             self.clear_details()
             self.status.setText(tr("Bitte eine PPA auswählen."))
 
@@ -1315,7 +1353,7 @@ class MainWindow(QMainWindow):
         self.settings_dialog.activateWindow()
 
     @Slot()
-    def refresh(self):
+    def refresh(self, *, startup_home=False):
         if self.write_in_progress():
             return
         account = self.account.text().strip().removeprefix("~").lower()
@@ -1347,8 +1385,12 @@ class MainWindow(QMainWindow):
         self.clear_details()
         self.set_view("sources")
         self.cache_warning = None
-        self.status.setText(tr("Aktualisiere öffentliche PPA-Daten …"))
-        self.pending = (self.generation, account, None, 0, "archives", "", "")
+        project = self.project_profiles.selected
+        defer = bool(startup_home and project and any(not r.endswith("/*") for r in project.repositories))
+        self.deferred_archives = account if defer else None
+        mode = "resume" if defer else "archives"
+        self.status.setText(tr("Launchpad-Anmeldung wird überprüft …" if defer else "Aktualisiere öffentliche PPA-Daten …"))
+        self.pending = (self.generation, account, None, 0, mode, "", "")
         if self.job is not None:
             if not self.account_job_active(("login", "logout")):
                 self.job.cancelled.set()
@@ -1696,6 +1738,8 @@ class MainWindow(QMainWindow):
         elif mode == "recipes":
             self.request_detail("recipes", None, 0)
         elif self.table.currentRow() < 0:
+            if self.load_deferred_archives():
+                return
             self.generation += 1
             self.pending = None
             if self.job is not None and not self.account_job_active():
@@ -1710,6 +1754,14 @@ class MainWindow(QMainWindow):
             self.open_binaries()
         else:
             self.open_builds()
+
+    def load_deferred_archives(self):
+        if not self.active_account or self.deferred_archives != self.active_account:
+            return False
+        self.deferred_archives = None
+        self.clear_details()
+        self.enqueue_detail("archives", None, source_name="deferred")
+        return True
 
     def request_sources(self, ppa, offset):
         self.request_detail("sources", ppa, offset)
@@ -1745,13 +1797,14 @@ class MainWindow(QMainWindow):
                         mode, source_name, build_state)
         # Account-wide work survives navigation within the same account.
         bootstrapping = self.account_job_active()
-        authenticating = self.account_job_active(("login", "logout")) or self.pending_account is not None
+        authenticating = self.account_job_active(("resume", "login", "logout")) or self.pending_account is not None
         self.status.setText("Kontozugriff läuft · Ansicht vorgemerkt …" if authenticating else
                             "Kontodaten werden geladen · Ansicht vorgemerkt …" if bootstrapping else
                             "GitHub-Abfrage läuft …" if mode.startswith("github_") else "Launchpad-Abfrage läuft …")
         self.update_page_buttons()
         if self.job is not None:
-            if not bootstrapping and self.job.mode != "updates_download":
+            if not bootstrapping and self.job.mode != "updates_download" and not (
+                    mode == "home_project" and self.job.mode == "github_connection_status"):
                 self.job.cancelled.set()
         else:
             self.start_pending()
@@ -1768,7 +1821,7 @@ class MainWindow(QMainWindow):
     def sign_in(self):
         self.account_command("login")
 
-    def account_job_active(self, modes=("archives", "login", "logout")):
+    def account_job_active(self, modes=("archives", "resume", "login", "logout")):
         return (self.job is not None and self.job.mode in modes
                 and self.job.account == self.active_account and not self.job.cancelled.is_set())
 
@@ -3531,7 +3584,8 @@ class MainWindow(QMainWindow):
         names = [self.table.item(i, 0).text() for i in range(self.table.rowCount())
                  if self.table.item(i, 0) is not None]
         if not names:
-            self.status.setText("Bitte zuerst die PPA-Liste laden.")
+            if not self.load_deferred_archives():
+                self.status.setText("Bitte zuerst die PPA-Liste laden.")
             return
         previous = self.detail_query if self.detail_query and self.detail_query[0] == "dashboard_multi" else None
         selected = set(previous[1] if previous else names)
@@ -3820,6 +3874,8 @@ class MainWindow(QMainWindow):
         if request is None:
             return
         generation, account, ppa, offset, mode, source_name, build_state = request
+        if mode == "home_project":
+            build_state = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
         job = RefreshJob(generation, account, self.cache, ppa, offset, mode, source_name, build_state)
         job.signals.result.connect(self.on_result, Qt.ConnectionType.QueuedConnection)
         job.signals.finished.connect(self.on_finished, Qt.ConnectionType.QueuedConnection)
@@ -4484,7 +4540,9 @@ class MainWindow(QMainWindow):
         # Never replace an explicitly queued view or resurrect an old account.
         load_selected = (self.account_job_active(("archives",))
                          and self.pending is None and self.detail_query is None
-                         and self.view_mode == "sources"
+                         and (self.view_mode == "sources" or
+                              (getattr(self.job, "source_name", "") == "deferred" and
+                               self.view_mode in ("dashboard", "builds", "binaries")))
                          and self.table.item(self.table.currentRow(), 0) is not None)
         if self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch") and self.job.cancelled.is_set() and self.pending is None:
             self.status.setText(tr("Vergleich abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar."))
@@ -4516,7 +4574,10 @@ class MainWindow(QMainWindow):
                     assistant.after_request()
             if self.job is None:
                 if load_selected:
-                    self.open_packages()
+                    if self.view_mode == "sources":
+                        self.open_packages()
+                    else:
+                        self.open_selected_ppa()
                 else:
                     self.start_pending()
             self.update_page_buttons()
@@ -4532,6 +4593,8 @@ class MainWindow(QMainWindow):
                     self.github_connection.tick()
                     if self.job is None:
                         self.load_home_preview()
+                    elif self.home_panel.project_check_refs:
+                        self.home_panel.set_project_phase(self.project_worker_wait_text())
                 elif self.job is None and self.home_check_pending:
                     self.home_check_pending = False
                     self.compare_repository_page()
@@ -4580,7 +4643,7 @@ def main():
         reset_window_settings(settings)
     directory = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
     configure_public_cache(directory / "anonymous-http")
-    window = MainWindow(Cache(directory / "cache.sqlite3"), settings)
+    window = MainWindow(Cache(directory / "cache.sqlite3"), settings, startup_home=True)
     window.show()
     QTimer.singleShot(0, window.window_layout.ensure_visible)
     window.github_connection.request()

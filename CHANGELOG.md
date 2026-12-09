@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.140
+
+- Projektstart mit ausgewählten GitHub-Quellen lädt den vollständigen öffentlichen PPA-Kontobestand nicht mehr vorab. Bestehende Launchpad-/GitHub-Anmeldungsprüfung bleibt erhalten; PPA-Liste bei Bedarf in PPA-Ansichten oder explizit über Konten aktualisieren. Kein zusätzlicher Worker und keine parallelen Vollscans.
+- Wartender Projektauftrag zeigt den tatsächlich laufenden Worker-Auftrag (Anmeldung, GitHub-Zugang, PPA-Liste, Update usw.), protokolliert die Wartezeit und lässt sich auch vor dem eigentlichen Start abbrechen.
+- Regression für Projektstart und bedarfsgesteuerte PPA-Liste ergänzt; Laufzeit auf dem Nutzergerät und CI offen.
+
 ## 0.1.139
 
 - Gerätebefund 0.1.137: nach ungefähr 200 s erneute Vollprüfung. Verzögerte GitHub-Verbindungsprobe darf bereits geprüfte Projektquellen bei Wechsel von anonym zu bestätigt nicht zurücksetzen; echte Wechsel eines bestätigten Kontos bleiben getrennt. Startprobe möglichst vor dem automatischen Projektauftrag, erneutes Öffnen desselben beobachteten Projekts ohne Vollscan.

@@ -1914,3 +1914,7 @@ Maintainer meldet fehlendes Windows-Update. Runs 48288192699 (0.1.135), 48288596
 ### 0.1.139 – Wiederholte Vollprüfung und Prüfprotokoll (IMPLEMENTED)
 
 Gerätefeedback: nach etwa 200 Sekunden Prüfung erneuter Start. Nachgelagerte GitHub-Probe kann bislang home_pending setzen und die Projektidentität ändern. Anonyme Beobachtungen bleiben bei späterer Bestätigung erhalten; Wechsel bestätigter Konten bleiben isoliert. Wiederöffnung eines bereits beobachteten Projekts ohne Vollscan, Startprobe vor Projektauftrag sofern Worker frei. Sichtbares kopierbares begrenztes Sitzungsprotokoll mit gemessenen Phasen, API-Fehlern und Zielergebnissen. Keine zusätzlichen API-Aufrufe, keine Remote-Mutation. CI/Live-Abnahme offen.
+
+### 0.1.140 – Projektstart ohne vollständiges PPA-Inventar (IMPLEMENTED)
+
+Gerätefeedback: lange Wartezeit auf freien Worker. Produktstart mit ausgewählten Projektquellen trennt nichtinteraktives Launchpad-Resume von der kontoweiten PPA-Liste; PPA-Liste erst bei Bedarf oder explizitem Refresh. GitHub-Identität weiterhin prüfen, Auftrag beim tatsächlichen Dispatch mit bestätigtem Actor versehen. Warteschritt konkret benennen und protokollieren, wartenden Auftrag abbrechbar. Bestehender Einzelworker/Adapter, keine parallelen Abfragen oder Remote-Mutation. CI und reale Laufzeit offen.

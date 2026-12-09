@@ -279,3 +279,34 @@ class StartupNavigationTests(unittest.TestCase):
             window.home_panel.project_identity = ("other",)
             window.open_dashboard_build_action(context, "details")
             enqueue.assert_not_called()
+
+
+    def test_project_start_defers_unrelated_ppa_inventory(self):
+        from launchpad_desktop.__main__ import MainWindow
+        from launchpad_desktop.project_profiles import profile, save_profiles, save_selection
+        p = profile("Core", ("example/core",))
+        save_profiles(self.settings, "example", [p])
+        save_selection(self.settings, "example", p)
+        self.close_window()
+        self.started.clear()
+        self.window = MainWindow(None, self.settings, startup_home=True)
+        window = self.window
+        self.assertEqual(self.started, [("resume", None, 0)])
+        self.assertEqual(window.deferred_archives, "example")
+        window.open_home()
+        self.assertIn("Launchpad-Anmeldung", window.home_panel.project_note.text())
+        self.assertTrue(window.home_pending)
+        bootstrap = window.job
+        window.on_result(bootstrap.generation, "auth_status", True)
+        window.on_finished(bootstrap.generation)
+        self.assertEqual(self.started[-1], ("home_project", (p.id, p.repositories), 0))
+        self.assertNotIn("archives", [x[0] for x in self.started])
+
+    def test_deferred_ppa_list_loaded_when_requested(self):
+        window = self.window
+        window.job = None
+        window.pending = None
+        window.deferred_archives = "example"
+        window.navigate(1)
+        self.assertEqual(self.started[-1], ("archives", None, 0))
+        self.assertIsNone(window.deferred_archives)

@@ -75,7 +75,7 @@ def invalidate_recipe_matches(account):
                 del _recipe_index[entry]
 
 
-def account_recipe_matches(account, github, cancelled, full_inventory=False):
+def account_recipe_matches(account, github, cancelled, full_inventory=False, *, project_refs=()):
     """Read recipe metadata once, then verify matching base references first.
 
     Names are hints only. Resolve the real import URL and back-reference
@@ -85,11 +85,13 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False):
     _check(cancelled)
     key = account.casefold()
     source_key = github.casefold()
+    project_scan = bool(project_refs)
+    full_inventory = full_inventory or project_scan
     target_key = (key, source_key)
     with _recipe_index_lock:
         cached = _recipe_index.get(key) if full_inventory else (_recipe_index.get(target_key) or _recipe_index.get(key))
     if cached and monotonic() - cached[0] < _RECIPE_INDEX_TTL:
-        return cached[1].get(source_key, ()), True, "Rezeptindex (lokal zwischengespeichert)."
+        return (cached[1] if project_scan else cached[1].get(source_key, ())), True, "Rezeptindex (lokal zwischengespeichert)."
 
     deadline = monotonic() + _RECIPE_LOOKUP_SECONDS
     lp = public_session()
@@ -169,11 +171,10 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False):
             except Exception as exc:
                 error(exc)
 
-    name = source_key.rsplit("/", 1)[-1]
+    names = {ref.casefold().rsplit("/", 1)[-1] for ref in project_refs} if project_scan else {source_key.rsplit("/", 1)[-1]}
     hinted = {row.repository_link for row in candidates
-              if row.repository_link.rstrip("/").rsplit("/", 1)[-1].casefold() == name
-              or row.cells[0].casefold() == name
-              or row.cells[0].casefold().startswith(name + "-")}
+              if row.repository_link.rstrip("/").rsplit("/", 1)[-1].casefold() in names
+              or any(row.cells[0].casefold() == name or row.cells[0].casefold().startswith(name + "-") for name in names)}
     inspect(row for row in candidates if row.repository_link in hinted)
     targeted = bool(matches.get(source_key))
     if full_inventory or not targeted:
@@ -195,7 +196,14 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False):
         note += " Teilprüfung: " + ", ".join(dict.fromkeys(errors)) + "."
     elif not complete:
         note += " Teilprüfung: automatische Suche begrenzt; weitere Rezepte oder Importe möglich. Vorhandenen Launchpad-Import gezielt zuordnen."
-    return frozen.get(source_key, ()), complete, note
+    return (frozen if project_scan else frozen.get(source_key, ())), complete, note
+
+
+def project_recipe_inventory(account, repositories, cancelled):
+    """One bounded discovery per project read, including incomplete observations."""
+    if not repositories:
+        return {}, True, ""
+    return account_recipe_matches(account, repositories[0], cancelled, full_inventory=True, project_refs=repositories)
 
 
 def repository_recipes(selection, offset, cancelled, account=""):

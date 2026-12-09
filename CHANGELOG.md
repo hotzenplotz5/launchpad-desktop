@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.123
+
+- Projektprüfung verwendet einen einmaligen begrenzten Rezeptindex pro Auftrag, auch bei Teilfehlern. Keine wiederholten Kontoscans und Standardpfad-Probes pro ausgewählter Quelle. Alle Projektnamen priorisieren passende Basisimporte; Teilnachweise bleiben sichtbar.
+- Fortschritt zeigt aktuell geprüfte GitHub-Quelle und Rezept statt nur abgeschlossener Quellen. Netzwerkfehler der gemeinsamen Suche werden für alle betroffenen Quellen als unbestätigt gemeldet. PPA-Gruppierung und Soll-Ist bleiben erhalten.
+
 ## 0.1.122
 
 - Optionale lokale Soll-Konfiguration pro Projekt: erwartete Rezept-/PPA-/Ubuntu-Ziele und Branch, bewusst paketfreie GitHub-Quellen. Gefundene bestätigte Ziele können explizit als Vorlage übernommen werden.

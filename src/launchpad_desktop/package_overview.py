@@ -201,7 +201,7 @@ def home_recipe_observation(group, review):
     return dict(group, entries=entries, counts=dict(overview_counts(entries), partial=group["more"]))
 
 
-def project_repository_reviews(account, github, cancelled, cache=None):
+def project_repository_reviews(account, github, cancelled, cache=None, *, discovery=None, progress=None):
     """Reuse exact verified recipe mappings, checking each observed recipe independently."""
     from .application import error_summary
     from dataclasses import replace
@@ -213,10 +213,21 @@ def project_repository_reviews(account, github, cancelled, cache=None):
         return RepositoryComparison(github, DetailPage(github, (), (), 0, False, message), state, recipe_hint=hint)
 
     try:
-        matches, complete, note = account_recipe_matches(account, github, cancelled, full_inventory=True)
+        if discovery is None:
+            matches, complete, note = account_recipe_matches(account, github, cancelled, full_inventory=True)
+        else:
+            index, complete, note = discovery
+            matches = index.get(github.casefold(), ())
         if cancelled.is_set():
             raise Cancelled()
         if not matches:
+            if discovery is not None:
+                # No per-repository full rescan or fallback path probes after
+                # the shared project inventory, even when it was incomplete.
+                state = "unmapped" if complete else "unknown"
+                detail = ("Kein zugeordnetes eigenes Basisrezept im geprüften Kontobestand." if complete
+                          else "Paketzuordnung nicht vollständig geprüft.")
+                return (replace(unknown(note + " · " + detail, state=state), discovery_complete=complete),)
             result = compare_repository(account, ("", github), cancelled, cache=cache)
             if not complete and result.state == "unmapped":
                 return (unknown(note + " · Paketzuordnung nicht vollständig geprüft."),)
@@ -228,6 +239,8 @@ def project_repository_reviews(account, github, cancelled, cache=None):
             if cancelled.is_set():
                 raise Cancelled()
             try:
+                if progress is not None:
+                    progress(hints[key].cells[0] if hints[key].cells else key.rsplit("/", 1)[-1])
                 result = compare_team_recipe(account, key, cancelled, cache=cache)
                 if any(row.reviewed.github.casefold() != github.casefold() for row in result.page.rows
                        if isinstance(row, RefreshRow) and row.reviewed):

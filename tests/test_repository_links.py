@@ -208,3 +208,21 @@ class RepositoryLinksTests(TestCase):
         self.assertIn("Teilprüfung", note)
         self.lp.load.assert_not_called()
         self.assertEqual(_recipe_index, {})
+
+
+    def test_project_inventory_preserves_partial_matches_and_prioritizes_selected_sources(self):
+        from launchpad_desktop.repository_links import project_recipe_inventory
+        _recipe_index.clear()
+        self.addCleanup(_recipe_index.clear)
+        self.recipe.owner_link = BASE + "~owner"
+        self.recipe.name = "source-daily"
+        other = NS(**{**vars(self.recipe), "name": "unrelated", "self_link": BASE+"other-recipe",
+                      "base_git_repository_link": BASE+"unrelated"})
+        self.lp.people = {"owner": NS(self_link=self.recipe.owner_link, recipes=[other, self.recipe])}
+        with patch("launchpad_desktop.repository_links._RECIPE_LOOKUP_BASE_LIMIT", 1):
+            index, complete, note = project_recipe_inventory("owner", ("owner/absent", "owner/source"), self.cancel)
+        self.assertFalse(complete)
+        self.assertIn("Teilprüfung", note)
+        self.assertEqual(index["owner/source"][0].recipe_link, self.recipe.self_link)
+        self.assertEqual(self.lp.load.call_count, 2)
+        self.assertEqual(_recipe_index, {})

@@ -3934,6 +3934,12 @@ class MainWindow(QMainWindow):
             self.show_log(*data)
             self.status.setText("Build-Log geladen.")
             return
+        if kind == "home_project_phase":
+            identity, message = data
+            if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
+                    and self.project_profiles.selected and self.project_profiles.selected.id == identity):
+                self.home_panel.project_note.setText(message)
+            return
         if kind == "home_project_review":
             if self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set():
                 identity, name, reviews, done, total = data

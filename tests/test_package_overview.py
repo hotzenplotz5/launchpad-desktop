@@ -180,3 +180,43 @@ class ProjectDashboardTests(unittest.TestCase):
         self.assertEqual(project_policy_results((replace(rule, branch="dev"),), observations)[0][1], "ok")
         self.assertEqual(observed_package_expectations(project_package_rows(("alice/core",), observations)), (replace(rule, branch="dev"),))
         self.assertEqual(project_policy_results((PackageExpectation("alice/core", "github_only"),), observations)[0][1], "abweichung")
+
+
+    def test_project_worker_reuses_one_partial_inventory(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.application import fetch_detail
+        from launchpad_desktop.package_refresh import RepositoryComparison
+        refs = ("alice/absent", "alice/core", "alice/other")
+        hint = DetailRow(("core-daily",), recipe_link="recipe")
+        snapshot = ({"alice/core": (hint,)}, False, "Teilprüfung: Timeout")
+        result = RepositoryComparison("recipe", DetailPage("Test", (), (), 0, False), "unknown")
+        events = []
+        with patch("launchpad_desktop.repository_links.project_recipe_inventory", return_value=snapshot) as inventory, \
+             patch("launchpad_desktop.repository_links.account_recipe_matches") as rescan, \
+             patch("launchpad_desktop.package_refresh.compare_repository") as fallback, \
+             patch("launchpad_desktop.package_refresh.compare_team_recipe", return_value=result) as compare:
+            fetch_detail("home_project", "alice", ("p", refs), 0, "", "", Event(), lambda kind, data: events.append((kind, data)))
+        inventory.assert_called_once()
+        rescan.assert_not_called()
+        fallback.assert_not_called()
+        compare.assert_called_once()
+        results = [data for kind, data in events if kind == "home_project_review"]
+        self.assertEqual([r[1] for r in results], list(refs))
+        self.assertEqual([r[3] for r in results], [1, 2, 3])
+        self.assertTrue(all(not r[2][0].discovery_complete for r in results))
+        self.assertTrue(any("core-daily" in data[1] for kind, data in events if kind == "home_project_phase"))
+
+    def test_project_worker_inventory_failure_finishes_all_sources_as_unknown(self):
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.application import fetch_detail
+        events = []
+        refs = ("alice/core", "alice/other")
+        with patch("launchpad_desktop.repository_links.project_recipe_inventory", side_effect=TimeoutError), \
+             patch("launchpad_desktop.package_refresh.compare_repository") as fallback:
+            fetch_detail("home_project", "alice", ("p", refs), 0, "", "", Event(), lambda kind, data: events.append((kind, data)))
+        fallback.assert_not_called()
+        results = [data for kind, data in events if kind == "home_project_review"]
+        self.assertEqual([r[2][0].state for r in results], ["unknown", "unknown"])
+        self.assertIn("TimeoutError", results[0][2][0].page.summary)

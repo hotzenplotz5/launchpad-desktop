@@ -111,11 +111,26 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             return
         if mode == "home_project":
             from .package_overview import project_repository_reviews
+            from .repository_links import project_recipe_inventory
             identity, refs = target
+            if cancelled.is_set():
+                return
+            publish("home_project_phase", (identity, "Launchpad-Rezeptbestand wird einmalig geladen …"))
+            try:
+                discovery = project_recipe_inventory(account, refs, cancelled)
+            except Cancelled:
+                return
+            except Exception as exc:
+                discovery = ({}, False, "Rezeptbestand: " + error_summary(exc))
             for index, github in enumerate(refs, 1):
                 if cancelled.is_set():
                     return
-                reviews = project_repository_reviews(account, github, cancelled, cache)
+                def phase(recipe=""):
+                    if not cancelled.is_set():
+                        message = f"{index}/{len(refs)} · {github}" + (" · Rezept: " + recipe if recipe else " · Zuordnung prüfen")
+                        publish("home_project_phase", (identity, message))
+                phase()
+                reviews = project_repository_reviews(account, github, cancelled, cache, discovery=discovery, progress=phase)
                 if not cancelled.is_set():
                     publish("home_project_review", (identity, github, reviews, index, len(refs)))
             return

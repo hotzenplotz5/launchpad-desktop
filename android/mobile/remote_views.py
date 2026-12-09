@@ -72,6 +72,7 @@ class Request:
     package_batch: tuple[tuple[str, ...], ...] = ()
     package_push: str | None = None
     package_owner: str = ""
+    project_recipe_refs: tuple[str, ...] = ()
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -413,6 +414,9 @@ def read_page(request, cancelled, cache=None):
                           "" if before.allowed else "Deletion unavailable / Löschen nicht möglich")
     if kind == "account":
         if view == "team_packages":
+            if request.project_recipe_refs:
+                from launchpad_desktop.package_overview import project_recipe_page
+                return project_recipe_page(value, request.repository_profile_name, request.project_recipe_refs, offset, cancelled, cache=cache)
             page = list_public_recipes(value, offset, cancelled)
             label = "Meine Pakete" if value.casefold() == request.lp_account.casefold() else "Teampakete"
             return with_cached_team_statuses(cache, value, replace(page, title=value + " · " + label))
@@ -889,6 +893,23 @@ class RemoteViews(QObject):
                            "error": self._membership_errors.get(provider, "")})
         return result
 
+    @Property("QVariantList", notify=membershipChanged)
+    def projectRecipeChoices(self):
+        from launchpad_desktop.package_overview import project_launchpad_choices
+        return project_launchpad_choices(self._membership_pages.get("launchpad_preview"), self.workspace.account)
+
+    @Slot(str, result=bool)
+    def openProjectRecipes(self, identity):
+        profile = self.workspace.repository_profile(identity)
+        actor = self.workspace.account
+        if not actor or not profile or not profile.recipes or self.commandBusy:
+            return False
+        self._history.clear()
+        self._submit(Request("account", actor, "team_packages", lp_account=actor, package_owner=actor,
+                             repository_scope="project:" + identity, project_recipe_refs=profile.recipes,
+                             repository_profile_name=profile.name))
+        return True
+
     @Slot()
     def loadGithubInventory(self):
         account = self._membership_accounts["github_preview"]
@@ -1323,7 +1344,7 @@ class RemoteViews(QObject):
                 or not isinstance(self._page, DetailPage)):
             return False
         scope = (request.lp_account, request.kind, request.value,
-                 request.package_owner, request.repository_scope, request.offset, request.repository_refs)
+                 request.package_owner, request.repository_scope, request.offset, request.repository_refs, request.project_recipe_refs)
         now = monotonic()
         # A failed/cancelled batch must not trigger another on every navigation.
         self._initial_package_checks = {key: when for key, when in self._initial_package_checks.items()
@@ -1882,6 +1903,8 @@ class RemoteViews(QObject):
     @Property(str, notify=changed)
     def repositoryScope(self):
         r = self._request
+        if r and r.project_recipe_refs and self._is_team_package_list():
+            return r.repository_scope
         return r.repository_scope if self._is_repository_list() and r.github_account and r.github_account.casefold() == r.value.casefold() else ""
 
     @Slot(result=bool)
@@ -2087,7 +2110,7 @@ class RemoteViews(QObject):
             if page is not None:
                 self._page = page
                 request = job.request
-                if (isinstance(page, DetailPage) and request.view == "team_packages" and request.offset == 0
+                if (isinstance(page, DetailPage) and request.view == "team_packages" and not request.project_recipe_refs and request.offset == 0
                         and request.lp_account == self._actors()[0]):
                     key = (request.lp_account, request.package_owner)
                     if request.lp_account == request.package_owner:

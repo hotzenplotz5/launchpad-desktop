@@ -165,7 +165,7 @@ class Workspace(QObject):
         if p is None:
             return {}
         return {"id": p.id, "name": p.name, "repositories": "\n".join(p.repositories),
-                "projects": "\n".join(p.projects), "ppas": "\n".join(p.ppas),
+                "projects": "\n".join(p.projects), "ppas": "\n".join(p.ppas), "recipes": "\n".join(p.recipes),
                 "icon": p.icon, "logo": self._logo_url(p.icon)}
 
     @Property(bool, notify=changed)
@@ -203,16 +203,17 @@ class Workspace(QObject):
 
     @Slot(str, str, str, str, result=bool)
     @Slot(str, str, str, str, QUrl, result=bool)
-    def addProject(self, name, repositories, projects, ppas, logo=None):
+    @Slot(str, str, str, str, QUrl, str, result=bool)
+    def addProject(self, name, repositories, projects, ppas, logo=None, recipes=""):
         if not self._account:
             self._set_error("invalid_account")
             return False
         try:
             created = profile(name, repositories.splitlines(), projects.splitlines(),
-                              ppas.splitlines())
+                              ppas.splitlines(), recipes=recipes.splitlines())
             if logo is not None and not logo.isEmpty():
                 created = profile(created.name, created.repositories, created.projects,
-                                  created.ppas, self._save_logo(logo), created.id)
+                                  created.ppas, self._save_logo(logo), created.id, created.recipes)
         except (ValueError, OSError):
             self._set_error("invalid_project")
             return False
@@ -223,17 +224,18 @@ class Workspace(QObject):
 
     @Slot(str, str, str, str, str, result=bool)
     @Slot(str, str, str, str, str, QUrl, bool, result=bool)
-    def editProject(self, identity, name, repositories, projects, ppas, logo=None, clear_logo=False):
+    @Slot(str, str, str, str, str, QUrl, bool, str, result=bool)
+    def editProject(self, identity, name, repositories, projects, ppas, logo=None, clear_logo=False, recipes=None):
         existing = next((p for p in self._profiles if p.id == identity), None)
         if existing is None:
             self._set_error("invalid_project")
             return False
         try:
             updated = profile(name, repositories.splitlines(), projects.splitlines(),
-                              ppas.splitlines(), existing.icon, existing.id)
+                              ppas.splitlines(), existing.icon, existing.id, existing.recipes if recipes is None else recipes.splitlines())
             if clear_logo or (logo is not None and not logo.isEmpty()):
                 updated = profile(updated.name, updated.repositories, updated.projects, updated.ppas,
-                                  self._save_logo(logo) if logo is not None and not logo.isEmpty() else "", updated.id)
+                                  self._save_logo(logo) if logo is not None and not logo.isEmpty() else "", updated.id, updated.recipes)
         except (ValueError, OSError):
             self._set_error("invalid_project")
             return False

@@ -11,6 +11,7 @@ class ProjectProfilesPanel(QWidget):
     selection_changed = Signal(object)
     project_opened = Signal(object)
     inventory_changed = Signal(object, bool, str)
+    launchpad_inventory_changed = Signal(object, object, bool, str)
 
     def __init__(self, settings, open_resource, parent=None):
         super().__init__(parent)
@@ -18,6 +19,7 @@ class ProjectProfilesPanel(QWidget):
         self.account, self.profiles, self.selected = "", (), None
         self.repository_choices = lambda: ()
         self.request_repository_choices = lambda: None
+        self.request_launchpad_choices = lambda: None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         head = QHBoxLayout()
@@ -146,13 +148,16 @@ class ProjectProfilesPanel(QWidget):
     def edit_profile(self, existing):
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Projekt bearbeiten") if existing else tr("Projekt hinzufügen"))
-        dialog.resize(700, 600)
+        dialog.resize(760, 760)
         form = QFormLayout(dialog)
         name = QLineEdit(existing.name if existing else "")
         repositories = QPlainTextEdit("\n".join(existing.repositories) if existing else "")
         projects = QPlainTextEdit("\n".join(existing.projects) if existing else "")
         ppas = QPlainTextEdit("\n".join(existing.ppas) if existing else "")
         icon = QLineEdit(existing.icon if existing else "")
+        recipes = QPlainTextEdit("\n".join(existing.recipes) if existing else "")
+        recipes.setMaximumHeight(65)
+        recipes.setPlaceholderText(tr("Ausgewählte Launchpad-Rezepte"))
         repositories.setPlaceholderText("owner/repository\nowner/*")
         projects.setPlaceholderText("launchpad-project")
         ppas.setPlaceholderText("owner/ppa")
@@ -200,6 +205,46 @@ class ProjectProfilesPanel(QWidget):
         form.insertRow(2, picker)
         form.insertRow(3, load_all)
         form.insertRow(4, inventory_status)
+        recipe_picker, ppa_picker = QListWidget(), QListWidget()
+        recipe_picker.setMaximumHeight(110)
+        ppa_picker.setMaximumHeight(85)
+        lp_status = QLabel()
+        lp_status.setWordWrap(True)
+        lp_load = QPushButton(tr("Launchpad-Rezepte und PPAs laden"))
+        def populate_lp(choices, archives, partial, error):
+            for widget, values, field in ((recipe_picker, [(r["key"], r["name"] + " · " + (r["ppa"] or "—")) for r in choices], recipes),
+                                          (ppa_picker, [(v, v) for v in sorted(set(archives) | {r["ppa"] for r in choices if r["ppa"]})], ppas)):
+                widget.blockSignals(True)
+                widget.clear()
+                selected = set(field.toPlainText().splitlines())
+                for key, label in values:
+                    item = QListWidgetItem(label)
+                    item.setData(Qt.ItemDataRole.UserRole, key)
+                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                    item.setCheckState(Qt.CheckState.Checked if key in selected else Qt.CheckState.Unchecked)
+                    widget.addItem(item)
+                widget.blockSignals(False)
+            lp_load.setEnabled(True)
+            lp_status.setText(error or (tr("Weitere Rezepte möglich.") if partial else tr("Launchpad-Ressourcen geladen.")))
+        def toggle_lp(item, field):
+            key = item.data(Qt.ItemDataRole.UserRole)
+            values = [v for v in field.toPlainText().splitlines() if v != key]
+            if item.checkState() == Qt.CheckState.Checked:
+                values.append(key)
+            field.setPlainText("\n".join(values))
+        recipe_picker.itemChanged.connect(lambda item: toggle_lp(item, recipes))
+        ppa_picker.itemChanged.connect(lambda item: toggle_lp(item, ppas))
+        def load_lp():
+            lp_load.setEnabled(False)
+            self.request_launchpad_choices()
+        lp_load.clicked.connect(load_lp)
+        self.launchpad_inventory_changed.connect(populate_lp)
+        dialog.finished.connect(lambda _: self.launchpad_inventory_changed.disconnect(populate_lp))
+        form.addRow(lp_load)
+        form.addRow(lp_status)
+        form.addRow(tr("Rezepte auswählen"), recipe_picker)
+        form.addRow(tr("PPAs auswählen"), ppa_picker)
+        form.addRow(tr("Gespeicherte Rezeptreferenzen"), recipes)
         browse = QPushButton(tr("Logo auswählen"))
         def choose():
             path, _ = QFileDialog.getOpenFileName(dialog, tr("Logo auswählen"), "", "Images (*.png *.svg *.jpg *.ico)")
@@ -215,7 +260,7 @@ class ProjectProfilesPanel(QWidget):
         def save():
             try:
                 value = profile(name.text(), repositories.toPlainText().splitlines(), projects.toPlainText().splitlines(),
-                                ppas.toPlainText().splitlines(), icon.text(), existing.id if existing else None)
+                                ppas.toPlainText().splitlines(), icon.text(), existing.id if existing else None, recipes.toPlainText().splitlines())
             except ValueError as exc:
                 error.setText(str(exc))
                 return

@@ -705,6 +705,7 @@ class MainWindow(QMainWindow):
         self.project_profiles.repository_choices = self.project_repository_choices
         self.project_profiles.request_repository_choices = self.load_project_repository_choices
         self.project_inventory = None
+        self.project_profiles.request_launchpad_choices = self.load_project_launchpad_choices
         self.project_context.currentIndexChanged.connect(self.change_project_context)
         self.profile_layout = layout
         layout.addWidget(self.project_profiles)
@@ -2432,7 +2433,8 @@ class MainWindow(QMainWindow):
             state = review.state if review else cached[0] if cached and not cached[2] and not package_status_stale(cached[0], cached[1]) else "unknown"
             counts[state if state in counts else "unknown"] += 1
         name = json.loads(self.detail_query[2].removeprefix("project:"))[0]
-        self.page_heading.setText(f"{name} · {len(self.detail_rows)} Repositories | ✓ {counts['package_current']} aktuell · ↑ {counts['available']} Updates · ✗ {counts['failed']} Fehler · {counts['building']} Builds · {counts['unknown']} unbestätigt · {counts['unmapped']} ohne Zuordnung")
+        unit = "Rezepte" if self.detail_query[0] == "team_recipes" else "Repositories"
+        self.page_heading.setText(f"{name} · {len(self.detail_rows)} {unit} | ✓ {counts['package_current']} aktuell · ↑ {counts['available']} Updates · ✗ {counts['failed']} Fehler · {counts['building']} Builds · {counts['unknown']} unbestätigt · {counts['unmapped']} ohne Zuordnung")
 
     def filter_git_page(self, *_):
         if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"):
@@ -2607,7 +2609,7 @@ class MainWindow(QMainWindow):
             if not key:
                 continue
             review = self.repo_inline_reviews.get(key)
-            source = (review.page.repository_link if review and review.page.repository_link else
+            source = "" if mode == "team_recipes" else (review.page.repository_link if review and review.page.repository_link else
                       read_association(self.settings, (self.active_account, owner, row.github_name)))
             cached = self.repo_cached_statuses.get(key)
             if review and not package_status_stale(review.state, review.checked_at):
@@ -3012,6 +3014,11 @@ class MainWindow(QMainWindow):
         self.project_context.blockSignals(previous)
         menu = self.project_resource_menu.menu()
         menu.clear()
+        if selected:
+            menu.addAction(tr("GitHub-Übersicht"), lambda: self.open_project_github(selected))
+            if selected.recipes:
+                menu.addAction(tr("Launchpad-Projektrezepte"), lambda: self.open_project_recipes(selected))
+            menu.addAction(tr("Projekt bearbeiten"), lambda: self.project_profiles.edit_profile(selected))
         for label, kind, value in resource_entries(selected):
             if kind == "github":
                 submenu = menu.addMenu(label)
@@ -3067,7 +3074,27 @@ class MainWindow(QMainWindow):
             return
         self.enqueue_detail("project_repository_inventory", identity)
 
+    def load_project_launchpad_choices(self):
+        if self.active_account and not self.write_in_progress():
+            self.enqueue_detail("project_launchpad_inventory", self.active_account)
+        else:
+            self.project_profiles.launchpad_inventory_changed.emit([], [], True, tr("Launchpad-Konto verbinden."))
+
+    def open_project_recipes(self, selected):
+        if selected and selected.recipes and self.active_account and not self.write_in_progress():
+            scope = "project:" + json.dumps([selected.name, selected.recipes], ensure_ascii=False)
+            self.request_detail("team_recipes", self.active_account, 0, scope)
+            self.home_check_pending = True
+
     def open_project_packages(self, selected):
+        if not selected or not self.active_account or self.write_in_progress():
+            return
+        if selected.recipes:
+            self.open_project_recipes(selected)
+            return
+        self.open_project_github(selected)
+
+    def open_project_github(self, selected):
         if not selected or not selected.repositories or not self.active_account or self.write_in_progress():
             return
         if any(ref.endswith("/*") for ref in selected.repositories):
@@ -3607,6 +3634,11 @@ class MainWindow(QMainWindow):
             self.detail_rows = tuple(rows)
             self.status.setText("Daily-Ziel von Launchpad bestätigt: " + target_name)
             return
+        if kind == "project_launchpad_inventory":
+            if self.job is not None and self.job.account == self.active_account:
+                choices, ppas, partial = data
+                self.project_profiles.launchpad_inventory_changed.emit(choices, ppas, partial, "")
+            return
         if kind == "project_repository_inventory":
             if self.job is not None and self.job.ppa == self.project_repository_identity():
                 choices = tuple(row.github_name for row in data.rows if row.github_name)
@@ -3614,6 +3646,8 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode == "project_launchpad_inventory":
+                self.project_profiles.launchpad_inventory_changed.emit([], [], True, str(data))
             if self.job is not None and self.job.mode == "project_repository_inventory":
                 self.project_profiles.inventory_changed.emit(self.project_repository_choices(), True, str(data))
             if self.job is not None and self.job.mode in ("package_refresh_write", "repository_compare_inline") and self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):

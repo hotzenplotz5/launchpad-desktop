@@ -1790,3 +1790,8 @@ Gerätefeedback 0.1.105: sechs eigene Launchpad-Rezepte sichtbar, aber ungeprüf
 ### Projektzentrierte Bedienung (0.1.109–0.1.110, IN_PROGRESS)
 
 Maintainer-Auftrag: Projekte als primärer Einstieg, frei ausgewählte GitHub-Repositories, bestätigte Launchpad-Zuordnung und direkt bedienbare Status-/Update-Aktionen. Bestehende Profile und Paketprüfung bleiben die fachlichen Owner. Die explizite Projektliste liest ausgewählte Mitglieder (statt eines Filters auf nur einer Kontoseite); Projektkacheln und Mehrfachauswahl im Editor sind integriert. Der explizite Picker-Inventarabruf ist paginiert und begrenzt, ohne Paketprüfungen für ungewählte Repositories. Bestätigte öffentliche Importreferenzen werden lokal wiederverwendet. Offen: vollständige projektweite PPA-/Rezeptzielauswahl und Statusaggregate, Live-Provenienz und praktische Abnahme aller Plattformen. Keine produktive Remote-Mutation oder Abnahmebehauptung.
+
+
+### 0.1.112 – Explizite Projektrezepte
+
+Projektprofil um optionales, rückwärtskompatibles recipe-Link-Feld erweitert. Eigene Rezepte direkt im Projekt öffnen; echte Referenzen statt Namensvergleich. PPA-Ressourcen per Auswahl speichern, getrennt von GitHub-Übersicht. Desktop-Sammelprüfung für reine Rezeptzeilen korrigiert (kein leerer GitHub-Schlüssel). 0.1.111 Windows 48249420545 und Linux 48249420507 success, Android bei Prüfung laufend. API/Web nicht zugänglich, Container-DNS-Auflösung fehlgeschlagen. Keine realen Paketstände behauptet. Zielserienfilter, Mockup- und Geräteabnahme offen.

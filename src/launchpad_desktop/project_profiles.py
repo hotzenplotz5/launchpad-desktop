@@ -16,6 +16,7 @@ class ProjectProfile:
     projects: tuple[str, ...] = ()
     ppas: tuple[str, ...] = ()
     icon: str = ""
+    recipes: tuple[str, ...] = ()
 
 def _items(values, pattern):
     result = []
@@ -29,11 +30,12 @@ def _items(values, pattern):
             result.append(value)
     return tuple(result)
 
-def profile(name, repositories=(), projects=(), ppas=(), icon="", identity=None):
+def profile(name, repositories=(), projects=(), ppas=(), icon="", identity=None, recipes=()):
     if not name.strip():
         raise ValueError("Project name required")
     return ProjectProfile(identity or uuid4().hex, name.strip(), _items(repositories, GH),
-                          _items(projects, LP), _items(ppas, LP + "/" + LP), icon)
+                          _items(projects, LP), _items(ppas, LP + "/" + LP), icon,
+                          _items(recipes, r"https://api\.launchpad\.net/devel/~" + LP + r"/\+recipe/" + LP))
 
 def load_profiles(settings, account):
     if not account:
@@ -43,7 +45,7 @@ def load_profiles(settings, account):
         if not isinstance(values, list):
             return ()
         return tuple(profile(v["name"], v.get("repositories", ()), v.get("projects", ()),
-                             v.get("ppas", ()), v.get("icon", ""), v["id"]) for v in values)
+                             v.get("ppas", ()), v.get("icon", ""), v["id"], v.get("recipes", ())) for v in values)
     except (ValueError, KeyError, TypeError, AttributeError):
         return ()
 

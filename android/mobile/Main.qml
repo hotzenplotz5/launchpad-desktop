@@ -255,10 +255,16 @@ ApplicationWindow {
     function tr(en, de) { return german ? de : en }
     readonly property string personalGithubOwner: mobileAuth.githubAccount || mobileAuth.githubStoredAccount || workspace.account
     function openProjectPackages(identity) {
-        if (remote.openRepositoryScope("project:" + identity)) {
+        if (remote.openProjectRecipes(identity) || remote.openRepositoryScope("project:" + identity)) {
             remoteSearch = ""; packageFilter = "all"; remoteReturnPage = 0; page = 2
             checkAfterOpen = 2
         } else page = 1
+    }
+    function openProjectGithub(identity) {
+        if (remote.openRepositoryScope("project:" + identity)) {
+            remoteSearch = ""; packageFilter = "all"; remoteReturnPage = 0; page = 2
+            checkAfterOpen = 2
+        }
     }
     function openPersonalPackages(check, category) {
         if (remote.openHomeRepositories()) {
@@ -1633,6 +1639,7 @@ ApplicationWindow {
                     Layout.margins: 16
                     SectionTitle { text: workspace.selectedName || root.tr("Resources", "Ressourcen"); textFormat: Text.PlainText }
                     ActionButton { text: root.tr("Project packages", "Projektpakete"); visible: !!workspace.selectedProject.id; onClicked: root.openProjectPackages(workspace.selectedProject.id) }
+                    ActionButton { text: root.tr("Project GitHub", "Projekt-GitHub"); visible: !!workspace.selectedProject.repositories; onClicked: root.openProjectGithub(workspace.selectedProject.id) }
                     Label {
                         visible: workspace.resources.length === 0
                         text: root.tr("Select a project with resources.", "Projekt mit Ressourcen auswählen.")
@@ -3047,6 +3054,7 @@ ApplicationWindow {
             repos.text = p.repositories || ""
             lpProjects.text = p.projects || ""
             ppas.text = p.ppas || ""
+            recipeRefs.text = p.recipes || ""
         }
         contentItem: ColumnLayout {
             TextField {
@@ -3123,6 +3131,55 @@ ApplicationWindow {
                 Layout.preferredHeight: 64
                 placeholderText: root.tr("GitHub: owner/repo", "GitHub: eigentümer/repo")
             }
+            ActionButton {
+                Layout.fillWidth: true
+                enabled: !remote.personalSummary.busy
+                text: root.tr("Load Launchpad recipes", "Launchpad-Rezepte laden")
+                onClicked: remote.loadPersonalInventory()
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 105
+                clip: true
+                ColumnLayout {
+                    width: parent.width
+                    Repeater {
+                        model: remote.projectRecipeChoices
+                        delegate: CheckBox {
+                            required property var modelData
+                            text: modelData.name + " · " + (modelData.ppa || "—")
+                            checked: recipeRefs.text.split("\n").includes(modelData.key)
+                            onToggled: {
+                                let refs = recipeRefs.text.split("\n").filter(v => v && v !== modelData.key)
+                                if (checked) refs.push(modelData.key)
+                                recipeRefs.text = refs.join("\n")
+                            }
+                        }
+                    }
+                }
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 72
+                clip: true
+                ColumnLayout {
+                    width: parent.width
+                    Repeater {
+                        model: [...new Set(remote.projectRecipeChoices.map(r => r.ppa).filter(v => !!v))]
+                        delegate: CheckBox {
+                            required property string modelData
+                            text: modelData
+                            checked: ppas.text.split("\n").includes(modelData)
+                            onToggled: {
+                                let refs = ppas.text.split("\n").filter(v => v && v !== modelData)
+                                if (checked) refs.push(modelData)
+                                ppas.text = refs.join("\n")
+                            }
+                        }
+                    }
+                }
+            }
+            TextArea { id: recipeRefs; visible: false }
             TextArea {
                 id: lpProjects
                 Layout.fillWidth: true
@@ -3147,8 +3204,8 @@ ApplicationWindow {
                 onClicked: {
                     if (editor.targetAccount !== workspace.account) { editor.close(); return }
                     const ok = editor.editingId
-                        ? workspace.editProject(editor.editingId, projectName.text, repos.text, lpProjects.text, ppas.text, editor.pendingLogo, editor.clearLogo)
-                        : workspace.addProject(projectName.text, repos.text, lpProjects.text, ppas.text, editor.pendingLogo)
+                        ? workspace.editProject(editor.editingId, projectName.text, repos.text, lpProjects.text, ppas.text, editor.pendingLogo, editor.clearLogo, recipeRefs.text)
+                        : workspace.addProject(projectName.text, repos.text, lpProjects.text, ppas.text, editor.pendingLogo, recipeRefs.text)
                     if (ok) { editor.close(); root.openProjectPackages(workspace.selectedProject.id) }
                 }
             }

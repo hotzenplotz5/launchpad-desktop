@@ -119,3 +119,53 @@ def read_overview(account, github, team, cache, cancelled, authenticated=False, 
             result.append(dict(kind=kind, owner=owner, entries=[], more=False, error=error_summary(exc),
                                authenticated=kind == "github" and authenticated))
     return result
+
+
+def project_recipe_page(account, name, recipes, offset, cancelled, cache=None):
+    """Exact selected own recipe links, independent of the GitHub inventory."""
+    from .application import error_summary
+    from .launchpad import Cancelled, DetailPage, PAGE_SIZE, public_session, _api_link, recipe_list_row
+    from .package_refresh import with_cached_team_statuses
+    prefix = "https://api.launchpad.net/devel/~" + account.casefold() + "/+recipe/"
+    refs = tuple(dict.fromkeys(recipes))
+    rows, errors = [], []
+    if cancelled.is_set():
+        raise Cancelled()
+    lp = public_session()
+    person = lp.people[account]
+    for ref in refs[offset:offset + PAGE_SIZE]:
+        if cancelled.is_set():
+            raise Cancelled()
+        try:
+            if not ref.startswith(prefix) or "/" in ref[len(prefix):]:
+                raise ValueError("Recipe outside selected owner")
+            recipe = lp.load(_api_link(ref))
+            if recipe.self_link != ref or recipe.owner_link != person.self_link:
+                raise ValueError("Recipe identity changed")
+            rows.append(recipe_list_row(recipe))
+        except Cancelled:
+            raise
+        except Exception as exc:
+            errors.append(ref.rsplit("/", 1)[-1] + ": " + error_summary(exc))
+    if cancelled.is_set():
+        raise Cancelled()
+    page = DetailPage(name + " · Launchpad", ("Rezept", "Daily-Ziel-PPA", "Daily", "Versionsmuster", "Geändert"),
+                      tuple(rows), offset, offset + PAGE_SIZE < len(refs),
+                      "Ausgewählte Projektrezepte" + ("\n" + "\n".join(errors) if errors else ""))
+    return with_cached_team_statuses(cache, account, page)
+
+
+def project_launchpad_choices(page, owner):
+    """Only real recipe IDs and their observed canonical archive references."""
+    prefix = "https://api.launchpad.net/devel/~"
+    result = []
+    for row in page.rows if page else ():
+        if not row.recipe_link or not row.cells:
+            continue
+        ppa = ""
+        if row.archive_link.startswith(prefix):
+            parts = row.archive_link[len(prefix):].split("/")
+            if len(parts) == 4 and parts[1:3] == ["+archive", "ubuntu"]:
+                ppa = parts[0] + "/" + parts[3]
+        result.append(dict(key=row.recipe_link, name=row.cells[0], ppa=ppa))
+    return result

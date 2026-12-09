@@ -93,6 +93,15 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
     from .recipe_admin import (recipe_config, recipe_options, save_recipe_settings, create_recipe,
                                list_project_repositories, read_import, read_import_by_path, request_import, create_import, NameAlreadyUsed)
     try:
+        if mode == "project_launchpad_inventory":
+            from .package_overview import read_recipe_inventory, project_launchpad_choices
+            from .launchpad import list_public_archives
+            page = read_recipe_inventory(account, cache, cancelled)
+            choices = project_launchpad_choices(page, account)
+            ppas = tuple(account + "/" + a.name for a in list_public_archives(account, cancelled))
+            if not cancelled.is_set():
+                publish("project_launchpad_inventory", (choices, ppas, page.has_next))
+            return
         if mode == "project_repository_inventory":
             from .git_discovery import repository_inventory
             owner, authenticated = target
@@ -258,6 +267,14 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                               tuple(DetailRow((a.name, a.display_name)) for a in archives[offset:offset+PAGE_SIZE]),
                               offset, len(archives) > offset+PAGE_SIZE)
         elif mode == "team_recipes":
+            if source_name.startswith("project:"):
+                import json
+                from .package_overview import project_recipe_page
+                name, refs = json.loads(source_name.removeprefix("project:"))
+                data = project_recipe_page(target, name, refs, offset, cancelled, cache=cache)
+                if not cancelled.is_set():
+                    publish("detail", data)
+                return
             data = list_public_recipes(target, offset, cancelled)
             from dataclasses import replace
             from .package_refresh import with_cached_team_statuses

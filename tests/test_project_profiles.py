@@ -114,3 +114,13 @@ class ProjectRepositoryReadTests(TestCase):
         self.assertTrue(remember_review_association(settings, identity, review))
         self.assertEqual(read_association(settings, identity), link)
         self.assertEqual(read_association(settings, ("bob", "alice", "alice/core")), "")
+
+    def test_project_recipe_selection_roundtrip(self):
+        settings = Settings()
+        link = "https://api.launchpad.net/devel/~alice/+recipe/core"
+        p = profile("VDR", ["alice/core"], ppas=["alice/daily"], recipes=[link, link])
+        save_profiles(settings, "alice", [p])
+        self.assertEqual(load_profiles(settings, "alice")[0].recipes, (link,))
+        self.assertEqual(load_profiles(settings, "bob"), ())
+        with self.assertRaises(ValueError):
+            profile("VDR", recipes=["https://other.invalid/~alice/+recipe/core"])

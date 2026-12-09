@@ -112,6 +112,7 @@ class DetailRow:
     action_id: int = 0
     action_attempt: int = 0
     action_steps: tuple[str, ...] = ()
+    archive_link: str = ""
 
 
 @dataclass(frozen=True)
@@ -149,20 +150,21 @@ def _page(collection, offset, cancelled, mapper, title, headers):
     return DetailPage(title, headers, tuple(rows[:PAGE_SIZE]), offset, len(rows) > PAGE_SIZE)
 
 
+def recipe_list_row(recipe):
+    return DetailRow((
+        _text(recipe.name), _tail(recipe.daily_build_archive_link),
+        "Ja" if recipe.build_daily else "Nein",
+        _text(recipe.deb_version_template), _text(recipe.date_last_modified),
+    ), recipe_link=_text(recipe.self_link), archive_link=_text(recipe.daily_build_archive_link))
+
+
 def list_public_recipes(account, offset, cancelled):
     if cancelled.is_set():
         raise Cancelled()
     lp = public_session()
     recipes = lp.people[account].recipes
 
-    def row(recipe):
-        return DetailRow((
-            _text(recipe.name), _tail(recipe.daily_build_archive_link),
-            "Ja" if recipe.build_daily else "Nein",
-            _text(recipe.deb_version_template), _text(recipe.date_last_modified),
-        ), recipe_link=_text(recipe.self_link))
-
-    return _page(recipes, offset, cancelled, row, f"{account} · öffentliche Rezepte",
+    return _page(recipes, offset, cancelled, recipe_list_row, f"{account} · öffentliche Rezepte",
                  ("Rezept", "Daily-Ziel-PPA", "Daily", "Versionsmuster", "Geändert"))
 
 

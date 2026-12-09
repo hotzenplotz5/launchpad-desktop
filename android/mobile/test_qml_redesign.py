@@ -148,6 +148,8 @@ def scenario():
     with tempfile.TemporaryDirectory() as directory:
         settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
         workspace = Workspace(settings, Path(directory) / "logos")
+        assert workspace.autoPackageCheck
+        workspace.setAutoPackageCheck(False)
         assert workspace.openWorkspace("example")
         assert workspace.addProject("Example", "example/source", "", "example/test-ppa")
         auth = MobileAuth(workspace, SessionStore())
@@ -455,6 +457,24 @@ def scenario():
             assert dialog.property("action") == "package_refresh"
             assert "main" in dialog.property("targetText")
             assert all(p["owner"] != "example" for p in remote.teamResources)
+            # Exercise automatic entry using the actual dashboard button,
+            # without a manual compare action or live provider.
+            dialog.reject()
+            workspace.setAutoPackageCheck(True)
+            remote.clear()
+            root.setProperty("page", 0)
+            wait(lambda: item("homeAllOwnPackages").isVisible())
+            request_count = len(requests)
+            assert QMetaObject.invokeMethod(item("homeAllOwnPackages"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: not remote.busy and remote.rows and remote.rows[0]["packageState"] == "available")
+            assert [r.view for r in requests[request_count:]] == ["team_packages", "team_compare_inline"]
+            remote.clear()
+            root.setProperty("page", 0)
+            request_count = len(requests)
+            assert QMetaObject.invokeMethod(item("homeAllOwnPackages"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            QTest.qWait(100)
+            assert [r.view for r in requests[request_count:]] == ["team_packages"]
             root.close()
         finally:
             second_release.set()

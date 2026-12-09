@@ -230,7 +230,7 @@ ApplicationWindow {
     }
     property bool showHomeTools: false
     property bool showRepositoryTools: false
-    property bool checkAfterOpen: false
+    property int checkAfterOpen: 0 // 1 explicit page check, 2 bounded initial check
     property string remoteSearch: ""
     property string packageFilter: "all"
     property int packageSort: 0
@@ -247,7 +247,7 @@ ApplicationWindow {
     function resetScroll() {
         mainScroll.positionViewAtBeginning()
     }
-    onPageChanged: { if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = false }; if (page === 0) remote.refreshTeamPreview(); showRepositoryTools = false; Qt.callLater(root.resetScroll) }
+    onPageChanged: { if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = 0 }; if (page === 0) remote.refreshTeamPreview(); showRepositoryTools = false; Qt.callLater(root.resetScroll) }
     property bool pullArmed: false
     property int page: 0
     property int remoteReturnPage: 1
@@ -256,19 +256,19 @@ ApplicationWindow {
     function openPersonalPackages(check, category) {
         if (remote.openHomeRepositories()) {
             remoteSearch = ""; packageFilter = category || "all"; remoteReturnPage = 0; page = 2
-            checkAfterOpen = check
+            checkAfterOpen = check ? 1 : (!category || category === "all" ? 2 : 0)
         } else { page = 3 }
     }
     function openPersonalRecipes(check, category) {
         if (remote.openPersonalRecipePackages()) {
             remoteSearch = ""; packageFilter = category || "all"; remoteReturnPage = 0; page = 2
-            checkAfterOpen = check
+            checkAfterOpen = check ? 1 : (!category || category === "all" ? 2 : 0)
         } else { page = 3 }
     }
     function openTeamArea(owner, view, check) {
         if (remote.openTeamResource(owner, view)) {
             remoteSearch = ""; packageFilter = "all"; remoteReturnPage = view === "archives" ? 4 : 0; page = 2
-            checkAfterOpen = check
+            checkAfterOpen = view === "team_packages" ? (check ? 1 : 2) : 0
         }
     }
     function teamPreview(owner) {
@@ -375,7 +375,7 @@ ApplicationWindow {
     }
     function chooseRepositoryScope(scope) {
         if (scope !== remote.repositoryScope && remote.openRepositoryScope(scope)) {
-            remoteSearch = ""; packageFilter = "all"; checkAfterOpen = false
+            remoteSearch = ""; packageFilter = "all"; checkAfterOpen = 0
             Qt.callLater(resetScroll)
         }
     }
@@ -429,8 +429,14 @@ ApplicationWindow {
         target: remote
         function onChanged() {
             if (root.checkAfterOpen && root.page === 2 && remote.isPackageList && remote.loaded && !remote.busy) {
-                root.checkAfterOpen = false
-                Qt.callLater(root.checkOutstanding)
+                const mode = root.checkAfterOpen
+                const revision = remote.revision
+                root.checkAfterOpen = 0
+                Qt.callLater(function() {
+                    if (root.page !== 2 || remote.revision !== revision || remote.busy) return
+                    if (mode === 1) root.checkOutstanding()
+                    else remote.compareInitialPackages(revision)
+                })
             }
         }
     }
@@ -1970,6 +1976,14 @@ ApplicationWindow {
                         visible: remote.isPackageList
                         text: root.showRepositoryTools ? root.tr("Fewer options", "Weniger Optionen") : root.tr("More options", "Weitere Optionen")
                         onClicked: root.showRepositoryTools = !root.showRepositoryTools
+                    }
+                    CheckBox {
+                        objectName: "autoPackageCheck"
+                        visible: remote.isPackageList && root.showRepositoryTools
+                        Layout.fillWidth: true
+                        text: root.tr("Check up to 3 packages on opening", "Beim Öffnen bis zu 3 Pakete prüfen")
+                        checked: workspace.autoPackageCheck
+                        onToggled: workspace.setAutoPackageCheck(checked)
                     }
                     ComboBox {
                         objectName: "packageSort"

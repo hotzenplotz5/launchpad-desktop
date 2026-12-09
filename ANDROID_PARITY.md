@@ -153,3 +153,6 @@ Desktop und Android: persönliche und Team-Paketnavigation, lokale Status-/Namen
 
 
 0.1.105: shared PPA version display also works with import pending or active build, marking unconfirmed provenance. CI and real provider/device acceptance pending.
+
+
+0.1.106: Android automatic bounded entry check, configurable and without repeated automatic reads on reopening. Desktop equivalent and real device/live comparison pending.

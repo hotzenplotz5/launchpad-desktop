@@ -1054,3 +1054,6 @@ Package comparison responsiveness: account_recipe_matches checks an elapsed sear
 
 
 0.1.105: exact archive/series/source-name publication metadata is available independently of import/build state. Metadata-only mode does not fetch manifests or builds and does not establish provenance; publication version labels explicitly distinguish candidates from manifest-confirmed associations. Optional publication evidence preserves already observed version and SHA on subsequent read failure. Shared target DTO retains published SHA separately from recipe build checkout. No extra write routes.
+
+
+0.1.106: Android explicit home/list entry may start a bounded read batch (up to three stale/unobserved rows, first page only). Per-scope session cooldown of 15 minutes applies only to automatic entry checks; opt-out persisted in existing settings. No timer, additional provider adapter or automatic pagination. Manual compare and write confirmation unchanged; QML deferred entry checks capture revision.

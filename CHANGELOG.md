@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.106
+
+- Android: Beim Öffnen einer persönlichen oder Team-Paketliste werden bis zu drei noch prüfbedürftige Einträge automatisch gelesen. Bestehende bestätigte Cache-Zustände bleiben erhalten; Wiederöffnung innerhalb von 15 Minuten löst im selben Bereich keine weitere automatische Runde aus.
+- Automatische Einstiegsprüfung unter den weiteren Optionen abschaltbar. Manuelle Seitenprüfung weiterhin verfügbar; kein automatischer Kontoscan.
+
 ## 0.1.105
 
 - Gemeinsame Paketprüfung: auch bei laufendem Build oder fehlendem Git-Import die beobachtete PPA-Quellversion auslesen, ohne Quellarchive herunterzuladen. Nicht nachgewiesene Rezeptzuordnung ausdrücklich markieren.

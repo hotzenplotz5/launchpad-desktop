@@ -4,6 +4,7 @@ import re
 import json
 from functools import partial
 from threading import Event
+from time import monotonic
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -695,6 +696,7 @@ class RemoteViews(QObject):
         self._package_errors = {}
         self._package_command_results = {}
         self._package_readback = None
+        self._initial_package_checks = {}
         self._export = None
         self._export_status = self._export_detail = ""
         workspace.changed.connect(self.clear)
@@ -1290,6 +1292,38 @@ class RemoteViews(QObject):
         self._queue_package_readback(results)
         self._command_message = "\n\n".join(target.target + "\n" + message for target, message in results)
         self.changed.emit()
+
+    @Slot(int, result=bool)
+    def compareInitialPackages(self, revision):
+        """One small read batch on explicit entry; never a background scan."""
+        request = self._request
+        if (not self.workspace.autoPackageCheck or revision != self._revision
+                or self.busy or self.commandBusy or not self._is_package_list()
+                or request is None or not request.lp_account or request.offset != 0
+                or request.repository_scope in ("organization", "team_public")
+                or not isinstance(self._page, DetailPage)):
+            return False
+        scope = (request.lp_account, request.kind, request.value,
+                 request.package_owner, request.repository_scope)
+        now = monotonic()
+        # A failed/cancelled batch must not trigger another on every navigation.
+        self._initial_package_checks = {key: when for key, when in self._initial_package_checks.items()
+                                        if now - when < 900}
+        if scope in self._initial_package_checks:
+            return False
+        indices = []
+        for index, row in enumerate(self._page.rows):
+            if self._package_key(row) and self._package_needs_check(row):
+                indices.append(index)
+                if len(indices) == 3:
+                    break
+        if not indices:
+            return False
+        self._initial_package_checks[scope] = now
+        if self.comparePackages(indices, revision):
+            return True
+        self._initial_package_checks.pop(scope, None)
+        return False
 
     @Slot("QVariantList", int, result=bool)
     def comparePackages(self, indices, revision):

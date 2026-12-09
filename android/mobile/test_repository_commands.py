@@ -178,3 +178,26 @@ class RepositoryCommands(unittest.TestCase):
         self.assertEqual(view._start_inline_read.call_args.kwargs, {"preserve_message": True})
         RemoteViews._start_package_readback(view)
         view._start_inline_read.assert_called_once()
+
+
+    def test_initial_comparison_is_bounded_and_scope_throttled(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from remote_views import RemoteViews
+        from launchpad_desktop.launchpad import DetailPage
+        rows = tuple(DetailRow((str(i),), github_name="alice/repo"+str(i)) for i in range(8))
+        view = SimpleNamespace(workspace=SimpleNamespace(autoPackageCheck=True),
+                               _request=Request("github_owner", "alice", "repositories", lp_account="alice"),
+                               _revision=5, busy=False, commandBusy=False, _is_package_list=lambda: True,
+                               _page=DetailPage("Repositories", (), rows, 0, False),
+                               _initial_package_checks={}, _package_key=lambda row: row.github_name,
+                               _package_needs_check=lambda row: row != rows[0], comparePackages=Mock(return_value=True))
+        with patch("remote_views.monotonic", return_value=100):
+            self.assertTrue(RemoteViews.compareInitialPackages(view, 5))
+            view.comparePackages.assert_called_once_with([1, 2, 3], 5)
+            self.assertFalse(RemoteViews.compareInitialPackages(view, 5))
+        with patch("remote_views.monotonic", return_value=1001):
+            self.assertFalse(RemoteViews.compareInitialPackages(view, 4))
+            self.assertTrue(RemoteViews.compareInitialPackages(view, 5))
+        view.workspace.autoPackageCheck = False
+        self.assertFalse(RemoteViews.compareInitialPackages(view, 5))

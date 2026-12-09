@@ -17,6 +17,7 @@ class Workspace(QObject):
     changed = Signal()
     errorChanged = Signal()
     appearanceChanged = Signal()
+    packagePreferencesChanged = Signal()
 
     def __init__(self, settings, logo_dir=None):
         super().__init__()
@@ -41,6 +42,16 @@ class Workspace(QObject):
     def _set_error(self, message):
         self._error = message
         self.errorChanged.emit()
+
+    @Property(bool, notify=packagePreferencesChanged)
+    def autoPackageCheck(self):
+        return self.settings.value("mobile/auto_package_check", True, type=bool)
+
+    @Slot(bool)
+    def setAutoPackageCheck(self, enabled):
+        if enabled != self.autoPackageCheck:
+            self.settings.setValue("mobile/auto_package_check", enabled)
+            self.packagePreferencesChanged.emit()
 
     @Property(str, notify=appearanceChanged)
     def language(self):

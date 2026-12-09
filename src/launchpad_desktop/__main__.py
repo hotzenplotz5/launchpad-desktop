@@ -900,7 +900,8 @@ class MainWindow(QMainWindow):
         self.home_panel.begin_project_check(refs)
         self.home_panel.set_project_phase(tr("Paketprüfung wartet auf freien Worker …"))
         self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
-        self.enqueue_detail("home_project", request)
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        self.enqueue_detail("home_project", request, build_state=actor)
 
     def refresh_project_repository(self, github):
         self.refresh_project_sources((github,))
@@ -925,7 +926,8 @@ class MainWindow(QMainWindow):
         self.home_panel.begin_project_check(refs)
         self.home_panel.set_project_phase(tr("Paketprüfung wartet auf freien Worker …") + " · " + ", ".join(refs))
         self.home_panel.project_refresh.setText(tr("Prüfung abbrechen"))
-        self.enqueue_detail("home_project", request, source_name="project_monitor" if monitor else "")
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        self.enqueue_detail("home_project", request, source_name="project_monitor" if monitor else "", build_state=actor)
 
     def open_project_package_batch(self):
         if self.view_mode != "home" or self.write_in_progress():

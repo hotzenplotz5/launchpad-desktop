@@ -22,6 +22,13 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.137
+
+- Projektpaketprüfungen nutzen die bereits verbundene GitHub-Identität für GitHub-Lesezugriffe. Token nur aus vorhandenem Credential-Store im Worker-Kontext; keine Persistenz, keine neue Anmeldung erforderlich. Ohne Verbindung bleibt öffentliche Prüfung möglich.
+- GitHub 403 mit erschöpftem Rate-Limit, HTTP 429, 401, 403 und Zeitüberschreitungen konkret unterscheiden und im Dashboard anzeigen.
+- Bestätigte Importaktualisierung wird nicht mehr durch einen älteren Recipe-Buildfehler verdeckt. Historie bleibt im Detail erhalten. Gerätebefund vdr-suite-daily: GitHub ahead, 128 Commits, Noble/Resolute, tatsächliche Live-App-Ursache noch offen.
+- Regressionen ergänzt; CI/Live-Abnahme offen.
+
 ## 0.1.136
 
 - Prüfverlauf zeigt gemessene Dauer des aktuellen Schritts und des gesamten Auftrags einschließlich Wartezeit auf den Worker; Gesamtzeit bleibt nach Abschluss sichtbar. Keine geschätzte Restzeit.

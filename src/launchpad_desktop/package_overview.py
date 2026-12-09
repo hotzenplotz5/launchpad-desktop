@@ -371,7 +371,7 @@ def project_package_rows(repositories, observations):
                 state = "available" if t.state in ACTIONABLE else t.state
                 if state == "package_current" and t.binary_publication_state in ("waiting", "unknown"):
                     state = "publishing" if t.binary_publication_state == "waiting" else "publication_unknown"
-                if t.build_history == "failed" and state != "building":
+                if t.build_history == "failed" and state != "building" and t.state not in ("import_available", "import_waiting"):
                     state = "failed"
                 elif t.build_history == "never" and state not in ("package_current", "building", "failed"):
                     state = "not_built"

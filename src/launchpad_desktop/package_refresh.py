@@ -4,11 +4,13 @@ from datetime import datetime, timezone
 from collections import OrderedDict
 from base64 import b64decode
 from threading import Lock
+from contextvars import ContextVar
+from contextlib import contextmanager
 import re
 import sqlite3
 from urllib.parse import quote
 
-from .git_discovery import _github_get, _repo_path
+from .git_discovery import _github_get, _repo_path, _github_token
 from .launchpad import PAGE_SIZE, Cancelled, DetailPage, DetailRow, RecipeChanged, WriteUnconfirmed, _api_link, public_session, read_public_log
 from .operations import request_recipe_build
 from .project_overview import github_source_name, _sha
@@ -16,6 +18,34 @@ from .recipe_admin import read_import, request_import
 from .repository_links import repository_recipes, account_recipe_matches, HEADERS, report_package_progress
 from .publication_chain import PublishedSourceEvidence, published_source_evidence
 from .build_management import FailedBuild, failed_build_reference, read_build
+
+# Only the explicitly selected, verified actor may supply credentials.
+# The token stays in this worker's context, never a request DTO or cache.
+_package_github_token = ContextVar("package_github_token", default=None)
+
+
+@contextmanager
+def package_github_reads(actor):
+    token = None
+    if actor:
+        try:
+            token = _github_token(actor)
+        except Exception:
+            report_package_progress("GitHub-Anmeldung nicht verfügbar · öffentliche Abfragen")
+    scope = _package_github_token.set(token)
+    try:
+        yield
+    finally:
+        _package_github_token.reset(scope)
+
+
+def _package_github_get(path, cancelled, params=None):
+    token = _package_github_token.get()
+    # Existing public-only callers retain their exact transport.
+    if token:
+        return _github_get(path, cancelled, **({"params": params} if params is not None else {}), token=token)
+    return _github_get(path, cancelled, params) if params is not None else _github_get(path, cancelled)
+
 
 ACTIONABLE = ("import_available", "build_available")
 LABELS = {
@@ -95,11 +125,11 @@ class RefreshRow(DetailRow):
 
 class PackageReadError(Exception):
     """Sanitized, phase-specific diagnostic for a failed read."""
-    def __init__(self, phase, status):
+    def __init__(self, phase, status, detail=""):
         self.phase = phase
         self.code = int(status) if str(status).isdigit() else None
         reason = "HTTP " + str(self.code) if self.code is not None else str(status)
-        super().__init__(phase + ": " + reason)
+        super().__init__(phase + ": " + reason + (" · " + detail if detail else ""))
 
 
 def package_read_error(exc):
@@ -131,7 +161,13 @@ def _read_package_phase(phase, cancelled, reader):
                 if cancelled.wait(0.75):
                     raise Cancelled()
                 continue
-            raise PackageReadError(phase, int(status)) from exc
+            headers = getattr(exc, "headers", None)
+            remaining = headers.get("X-RateLimit-Remaining") if headers is not None else None
+            detail = ("Anfragelimit erreicht" if str(status) == "429" or
+                      (phase.startswith("GitHub-") and str(status) == "403" and remaining == "0")
+                      else "Anmeldung nicht bestätigt" if str(status) == "401"
+                      else "Zugriff verweigert" if str(status) == "403" else "")
+            raise PackageReadError(phase, int(status), detail) from exc
 
 
 def recipe_branch(text, repo):
@@ -342,7 +378,7 @@ def _last_built_sha(github, repo, branch, success, cancelled):
         prefix = _checkout_prefix(log.text, aliases, branch)
         if not prefix:
             return "", "Basis-Checkout im Recipe-Build-Log nicht eindeutig."
-        response, _ = _github_get(_repo_path(github) + "/commits/" + prefix, cancelled)
+        response, _ = _package_github_get(_repo_path(github) + "/commits/" + prefix, cancelled)
         sha = _sha(response.get("sha"))
         if not sha.startswith(prefix):
             return "", "Checkout-Commit nicht eindeutig auf GitHub auflösbar."
@@ -410,7 +446,7 @@ def _build_state(head, imported, comparison, stale, pending, last_failed,
 def _source_name_from_control(github, head, cancelled):
     """Fallback for source packages named differently from their repository."""
     try:
-        response, _ = _github_get(_repo_path(github) + "/contents/debian/control",
+        response, _ = _package_github_get(_repo_path(github) + "/contents/debian/control",
                                   cancelled, {"ref": head})
         if response.get("encoding") != "base64" or not 0 < response.get("size", 0) <= 65536:
             return ""
@@ -459,7 +495,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     if branch:
         try:
             response, _ = _read_package_phase("GitHub-Branch", cancelled,
-                lambda: _github_get(_repo_path(github) + "/branches/" + quote(branch, safe=""), cancelled))
+                lambda: _package_github_get(_repo_path(github) + "/branches/" + quote(branch, safe=""), cancelled))
             head = _sha((response.get("commit") or {}).get("sha")) if response.get("name") == branch else ""
             if head:
                 head_date = str((((response.get("commit") or {}).get("commit") or {}).get("committer") or {}).get("date") or "")
@@ -469,7 +505,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                 imported = _sha(ref.commit_sha1)
             if head and imported and head != imported:
                 response, _ = _read_package_phase("GitHub-Importvergleich", cancelled,
-                    lambda: _github_get(_repo_path(github) + "/compare/" + imported + "..." + head,
+                    lambda: _package_github_get(_repo_path(github) + "/compare/" + imported + "..." + head,
                                         cancelled, {"per_page": 1}))
                 comparison = response.get("status", "")
         except PackageReadError as exc:
@@ -567,7 +603,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
             if built_sha and built_sha != head:
                 try:
                     response, _ = _read_package_phase("GitHub-Buildvergleich", cancelled,
-                        lambda: _github_get(_repo_path(github) + "/compare/" + built_sha + "..." + head,
+                        lambda: _package_github_get(_repo_path(github) + "/compare/" + built_sha + "..." + head,
                                             cancelled, {"per_page": 1}))
                     built_comparison = response.get("status", "")
                 except PackageReadError as exc:

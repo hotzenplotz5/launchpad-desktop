@@ -112,6 +112,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         if mode == "home_project":
             from .package_overview import project_repository_reviews
             from .repository_links import project_recipe_inventory, package_read_progress
+            from .package_refresh import package_github_reads
             identity, refs = target[:2]
             known_index = target[2] if len(target) == 3 else None
             if cancelled.is_set():
@@ -144,7 +145,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     current_recipe = recipe
                     detail("Rezept prüfen" if recipe else "Zuordnung prüfen")
                 phase()
-                with package_read_progress(detail):
+                with package_read_progress(detail), package_github_reads(build_state):
                     reviews = project_repository_reviews(account, github, cancelled, cache, discovery=discovery, progress=phase, known_only=known_index is not None)
                 if not cancelled.is_set():
                     publish("home_project_review", (identity, github, reviews, index, len(refs)))

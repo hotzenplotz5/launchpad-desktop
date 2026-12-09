@@ -1902,3 +1902,7 @@ Gerätefeedback 0.1.134: neun Zeilen wirken während der initialen Rezeptinventu
 ### 0.1.136 – Messbarer Prüfverlauf und vermiedene Doppelabrufe (IMPLEMENTED)
 
 Lokale Laufzeit des Schritts und Gesamtauftrags einschließlich Worker-Wartezeit sichtbar; keine Schätzung. Vorhandener bestätigter Basisbezug der Projekt-Inventur führt direkt zu refresh_page/review_recipe ohne doppelten team_recipe_status-Vorlauf; eigentliche Identitätsprüfung bleibt erhalten. Regressionen ergänzt. Live-Laufzeit und CI offen.
+
+### 0.1.137 – GitHub-Lesekonto, HTTP-Diagnose und Importstatus (IMPLEMENTED)
+
+Gerätebefund: direkte Launchpad-Konto-/Rezept-/Import-/Build-API und GitHub-Vergleich erfolgreich; vdr-suite-daily main GitHub 128 Commits voraus, Noble/Resolute bestätigt. Projektworker verwendet vorhandene bestätigte GitHub-Anmeldung für Paket-GitHub-Reads, keine Token-Persistenz, öffentlicher Zugriff weiterhin möglich. HTTP-Limit/Auth-/Timeout-Diagnose sichtbar. Historischer Buildfehler verdeckt bestätigte Importaktualisierung nicht mehr. Kein Nachweis, dass ein Rate-Limit die Geräteprobleme ausgelöst hat. CI und Live-Abnahme offen.

@@ -562,6 +562,22 @@ class PackageHome(QWidget):
                          "github_only": "Nur GitHub", "unmapped": "Keine Zuordnung bestätigt", "unchecked": "Noch nicht geprüft"}.get(state,
                          COMPARISON_LABELS.get(state, ("", "Paketstand unbekannt"))[1])
                 action_state = "details" if state in ("publishing", "publication_unknown") else state
+                if target and target.state == "import_available":
+                    label = "↑ Git-Import aktualisieren"
+                    if target.build_history == "failed":
+                        label += " · alter Buildfehler"
+                    action_state = "available"
+                elif target and target.state == "import_waiting":
+                    label = "Import angefordert · erneut prüfen"
+                elif state == "unknown":
+                    if "Anfragelimit erreicht" in note:
+                        label = "API-Anfragelimit erreicht"
+                    elif "HTTP 403" in note:
+                        label = "API-Zugriff verweigert"
+                    elif "HTTP 401" in note:
+                        label = "API-Anmeldung fehlgeschlagen"
+                    elif "HTTP 504" in note or "TimeoutError" in note:
+                        label = "API-Zeitüberschreitung"
                 if state in ("not_built", "no_success") and target and target.state in ("import_available", "build_available"):
                     label += " · ↑ Aktualisieren"
                     action_state = "available"

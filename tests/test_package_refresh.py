@@ -650,3 +650,34 @@ class KnownRecipeSelectionTests(unittest.TestCase):
         with patch("launchpad_desktop.package_refresh.refresh_page", side_effect=RecipeChanged("Import source changed")):
             with self.assertRaises(RecipeChanged):
                 compare_team_recipe("owner", "recipe", cancelled, known_selection=selection)
+
+
+class PackageGitHubReadTests(unittest.TestCase):
+    def test_scoped_verified_actor_token_and_public_fallback(self):
+        from launchpad_desktop.package_refresh import package_github_reads, _package_github_get
+        cancelled = Event()
+        with patch("launchpad_desktop.package_refresh._github_token", return_value="test-token") as token, \
+             patch("launchpad_desktop.package_refresh._github_get", return_value=({}, False)) as read:
+            with package_github_reads("alice"):
+                _package_github_get("/repos/alice/core/branches/main", cancelled)
+            token.assert_called_once_with("alice")
+            read.assert_called_once_with("/repos/alice/core/branches/main", cancelled, token="test-token")
+            read.reset_mock()
+            _package_github_get("/repos/alice/core/branches/main", cancelled)
+            read.assert_called_once_with("/repos/alice/core/branches/main", cancelled)
+            token.side_effect = LookupError()
+            read.reset_mock()
+            with package_github_reads("alice"):
+                _package_github_get("/repos/alice/core/branches/main", cancelled)
+            read.assert_called_once_with("/repos/alice/core/branches/main", cancelled)
+
+    def test_rate_limit_is_not_a_generic_forbidden_result(self):
+        from urllib.error import HTTPError
+        from launchpad_desktop.package_refresh import _read_package_phase, PackageReadError
+        for code, headers, expected in ((403, {"X-RateLimit-Remaining": "0"}, "Anfragelimit erreicht"),
+                                        (403, {}, "Zugriff verweigert"),
+                                        (429, {}, "Anfragelimit erreicht")):
+            def read():
+                raise HTTPError("https://api.github.com", code, "", headers, None)
+            with self.assertRaisesRegex(PackageReadError, expected):
+                _read_package_phase("GitHub-Branch", Event(), read)

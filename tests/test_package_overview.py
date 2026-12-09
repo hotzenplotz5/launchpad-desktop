@@ -423,3 +423,17 @@ class ProjectReadProgressTests(unittest.TestCase):
                 discovery=({"alice/core": (hint,)}, True, ""))
         check.assert_called_once_with("alice", "recipe", cancelled, cache=None,
                                       known_selection=("base", "alice/core"))
+
+
+class ImportStatusPriorityTests(unittest.TestCase):
+    def test_older_failed_build_does_not_hide_new_import(self):
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, RepositoryComparison
+        from launchpad_desktop.package_overview import project_package_rows
+        target = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                               "new", "old", "archive", "noble", "import_available",
+                               import_comparison="ahead", build_history="failed")
+        review = RepositoryComparison("recipe", DetailPage("Test", (), (
+            RefreshRow((), reviewed=target),), 0, False), "available")
+        rows = project_package_rows(("alice/core",), {"alice/core": (review,)})
+        self.assertEqual(rows[0][4], "available")
+        self.assertEqual(rows[0][5].build_history, "failed")

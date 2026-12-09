@@ -2,11 +2,11 @@
 import sys
 import json
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import Event
 
-from PySide6.QtCore import QObject, QRunnable, QSettings, QStandardPaths, QThreadPool, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import QRegularExpression, QObject, QRunnable, QSettings, QStandardPaths, QThreadPool, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor, QPalette
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
@@ -20,6 +20,7 @@ from .application import refresh_archives, fetch_sources, fetch_detail, account_
 from .cache import Cache
 from .launchpad import PAGE_SIZE, configure_public_cache
 from .operations import CopyRequest
+from .build_management import FailedBuild
 from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
 from .repository_preferences import read_association, save_association, forget_association
 from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, GIT_SCOPES, apply_help, dynamic_help, set_help
@@ -38,9 +39,22 @@ from .ui_project_profiles import ProjectProfilesPanel
 from .project_profiles import resource_entries, single_navigation_resource, load_owner_workspace, save_owner_workspace, owner_workspace
 
 
+LOG_ERROR_PATTERN = r"(?i)\b(error|fatal|failed|failure|undefined reference|traceback)\b"
+
+
+@dataclass(frozen=True)
+class DashboardBuildContext:
+    identity: tuple
+    github: str
+    recipe: str
+    archive: str
+    series: str
+    build: FailedBuild
+
+
 class LogHighlighter(QSyntaxHighlighter):
     def highlightBlock(self, text):
-        match = re.search(r"(?i)\b(error|fatal|failed|failure|undefined reference|traceback)\b", text)
+        match = re.search(LOG_ERROR_PATTERN, text)
         if match:
             fmt = QTextCharFormat()
             fmt.setBackground(QColor("#f8d7da"))
@@ -955,10 +969,12 @@ class MainWindow(QMainWindow):
                 if not ok:
                     return
                 selected = failures[labels.index(label)]
+            context = DashboardBuildContext(self.home_panel.project_identity, github, target.recipe,
+                                            target.archive, target.series, selected)
             if selected.log_url:
-                self.enqueue_detail("log", selected.log_url)
+                self.enqueue_detail("log", selected.log_url, source_name=context)
             else:
-                self.enqueue_detail("build_details", (selected.link, selected.kind))
+                self.enqueue_detail("build_details", (selected.link, selected.kind), source_name=context)
         elif state == "available" and self.authenticated:
             if QMessageBox.question(self, tr("Paket aktualisieren"), target.target + "\nGitHub-Branch: " + target.branch,
                                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -966,6 +982,30 @@ class MainWindow(QMainWindow):
                 self.enqueue_detail("package_refresh_write", (self.active_account, target))
         else:
             self.open_home_recipe(self.active_account, target.recipe)
+
+    def current_dashboard_build_context(self):
+        context = getattr(self.job, "source_name", None)
+        if (isinstance(context, DashboardBuildContext) and self.view_mode == "home"
+                and context.identity == self.home_panel.project_identity):
+            return context
+        return None
+
+    def open_dashboard_build_action(self, context, action):
+        if (self.view_mode != "home" or context.identity != self.home_panel.project_identity
+                or self.write_in_progress()):
+            self.status.setText(tr("Projektkontext hat sich geändert oder Auftrag läuft."))
+            return
+        if action == "details":
+            self.enqueue_detail("build_details", (context.build.link, context.build.kind), source_name=context)
+        elif action == "recipe":
+            self.enqueue_detail("recipe_details", context.recipe)
+        elif action == "github":
+            self.open_home_repository(context.github)
+        elif action == "ppa":
+            from .package_overview import archive_policy_name
+            name = archive_policy_name(context.archive)
+            if name:
+                self.open_profile_resource("ppa", name)
 
     @Slot()
     def load_full_home_inventory(self):
@@ -3469,7 +3509,7 @@ class MainWindow(QMainWindow):
             return
         self.enqueue_detail("build_details", (row.build_link, row.build_kind))
 
-    def show_build_details(self, details):
+    def show_build_details(self, details, project_context=None):
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Build-Details"))
         dialog.resize(780, 480)
@@ -3489,6 +3529,17 @@ class MainWindow(QMainWindow):
             "Dauer: " + details.duration, "Build-Link: " + details.web_link,
         )))
         layout.addWidget(fields, 1)
+        if project_context is not None:
+            hint = QLabel(project_context.github + "\n" + project_context.recipe)
+            hint.setTextFormat(Qt.TextFormat.PlainText)
+            hint.setWordWrap(True)
+            layout.addWidget(hint)
+            actions = QHBoxLayout()
+            for label, code in (("Rezept bearbeiten", 5), ("GitHub-Repository", 6), ("PPA öffnen", 7)):
+                button = QPushButton(tr(label))
+                button.clicked.connect(lambda _, value=code: dialog.done(value))
+                actions.addWidget(button)
+            layout.addLayout(actions)
         notice = QLabel("Launchpad entscheidet über die Berechtigung. Retry kann bisherige Build-Logs und Historie ersetzen.")
         notice.setWordWrap(True)
         layout.addWidget(notice)
@@ -3496,6 +3547,9 @@ class MainWindow(QMainWindow):
         retry = buttons.addButton("Build wiederholen", QDialogButtonBox.ButtonRole.ActionRole)
         cancel = buttons.addButton("Build abbrechen", QDialogButtonBox.ButtonRole.ActionRole)
         copy = buttons.addButton("Build-Link kopieren", QDialogButtonBox.ButtonRole.ActionRole)
+        log = buttons.addButton(tr("Log öffnen"), QDialogButtonBox.ButtonRole.ActionRole)
+        log.setEnabled(bool(details.log_url))
+        log.clicked.connect(lambda: dialog.done(4))
         retry.setEnabled(self.authenticated and details.can_retry)
         cancel.setEnabled(self.authenticated and details.can_cancel)
         copy.clicked.connect(lambda: QApplication.clipboard().setText(details.web_link))
@@ -3506,7 +3560,11 @@ class MainWindow(QMainWindow):
         choice = dialog.exec()
         if choice in (2, 3):
             action = "retry" if choice == 2 else "cancel"
-            self.enqueue_detail("change_build", (details, action))
+            self.enqueue_detail("change_build", (details, action), source_name=project_context or "")
+        elif choice == 4 and details.log_url:
+            self.enqueue_detail("log", details.log_url, source_name=project_context or "")
+        elif choice in (5, 6, 7) and project_context is not None:
+            self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
 
     @Slot()
     def open_log(self):
@@ -3525,7 +3583,7 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText(row.log_url)
         self.status.setText("Log-Link kopiert.")
 
-    def show_log(self, url, preview, github_target=None):
+    def show_log(self, url, preview, github_target=None, project_context=None):
         dialog = QDialog(self)
         if github_target is not None:
             if self.github_log_dialog is not None:
@@ -3537,12 +3595,30 @@ class MainWindow(QMainWindow):
         dialog.resize(1000, 700)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Vorschau begrenzt auf 2 MiB" if preview.truncated else "Vollständiger geladener Log"))
+        if project_context is not None:
+            build = project_context.build
+            context_label = QLabel("\n".join((project_context.github,
+                project_context.archive + " · " + project_context.series.rstrip("/").rsplit("/", 1)[-1],
+                ("Binär-Build" if build.kind == "binary" else "Rezept-Build") +
+                (" · " + build.architecture if build.architecture else "") + " · Beobachtet: " + build.state)))
+            context_label.setTextFormat(Qt.TextFormat.PlainText)
+            context_label.setWordWrap(True)
+            layout.addWidget(context_label)
+            actions = QHBoxLayout()
+            for label, action in (("Build-Details / Retry", "details"), ("Rezept bearbeiten", "recipe"),
+                                  ("GitHub-Repository", "github"), ("PPA öffnen", "ppa")):
+                button = QPushButton(tr(label))
+                button.clicked.connect(lambda _, value=action: self.open_dashboard_build_action(project_context, value))
+                actions.addWidget(button)
+            layout.addLayout(actions)
         search = QLineEdit()
         search.setPlaceholderText("Im angezeigten Log suchen")
         search_row = QHBoxLayout()
         search_row.addWidget(search, 1)
         next_match = QPushButton("Weiter suchen")
         search_row.addWidget(next_match)
+        next_error = QPushButton(tr("Fehlerstelle suchen"))
+        search_row.addWidget(next_error)
         layout.addLayout(search_row)
         editor = QPlainTextEdit()
         editor.setReadOnly(True)
@@ -3561,8 +3637,21 @@ class MainWindow(QMainWindow):
                     return
             next_match.setText("Weiter suchen")
             search.setToolTip("")
+        def find_error():
+            pattern = QRegularExpression(LOG_ERROR_PATTERN)
+            cursor = editor.document().find(pattern, editor.textCursor())
+            if cursor.isNull():
+                cursor = editor.document().find(pattern)
+            if cursor.isNull():
+                next_error.setToolTip(tr("Keine typischen Fehlerbegriffe in der geladenen Vorschau gefunden."))
+                next_error.setText(tr("Keine Fehlerstelle gefunden"))
+                return
+            editor.setTextCursor(cursor)
+            editor.ensureCursorVisible()
+            next_error.setText(tr("Nächste Fehlerstelle"))
         search.returnPressed.connect(find)
         next_match.clicked.connect(find)
+        next_error.clicked.connect(find_error)
         copy_button = QPushButton("Angezeigten Log kopieren")
         copy_button.clicked.connect(lambda: QApplication.clipboard().setText(editor.toPlainText()))
         layout.addWidget(copy_button)
@@ -3885,6 +3974,15 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
+            context = self.current_dashboard_build_context()
+            if context is not None and self.job.mode == "log":
+                self.home_panel.project_note.setText(tr("Log nicht abrufbar: ") + str(data) + " · " + tr("Build-Details werden geladen."))
+                self.enqueue_detail("build_details", (context.build.link, context.build.kind), source_name=context)
+                return
+            if context is not None and self.job.mode == "change_build":
+                self.home_panel.project_note.setText(str(data))
+                self.status.setText(str(data))
+                return
             if self.view_mode == "home" and self.job is not None and self.job.mode in ("home_project", "package_refresh_write", "package_refresh_batch_write"):
                 self.home_panel.project_note.setText(str(data))
                 self.status.setText(str(data))
@@ -3927,9 +4025,18 @@ class MainWindow(QMainWindow):
             return
         if kind == "build_details":
             self.status.setText("Build-Details geladen.")
-            self.show_build_details(data)
+            context = self.current_dashboard_build_context()
+            if context is not None:
+                self.show_build_details(data, project_context=context)
+            else:
+                self.show_build_details(data)
             return
         if kind == "build_changed":
+            if self.current_dashboard_build_context() is not None:
+                message = "Build-Zustand von Launchpad bestätigt: " + data.state
+                self.home_panel.project_note.setText(message)
+                self.status.setText(message)
+                return
             rows = list(self.detail_rows)
             for index, row in enumerate(rows):
                 if row.build_link == data.link:
@@ -4029,7 +4136,11 @@ class MainWindow(QMainWindow):
             self.status.setText("GitHub-Job-Log geladen.")
             return
         if kind == "log":
-            self.show_log(*data)
+            context = self.current_dashboard_build_context()
+            if context is not None:
+                self.show_log(*data, project_context=context)
+            else:
+                self.show_log(*data)
             self.status.setText("Build-Log geladen.")
             return
         if kind == "home_project_phase":
@@ -4179,6 +4290,10 @@ class MainWindow(QMainWindow):
                 githubs = (self.job.ppa[1].github,)
             elif mode == "package_refresh_batch_write":
                 githubs = tuple(dict.fromkeys(t.github for t in self.job.ppa[1]))
+            elif mode == "change_build":
+                context = self.current_dashboard_build_context()
+                if context is not None:
+                    githubs = (context.github,)
             elif mode in ("recipe_save", "recipe_text"):
                 link = self.job.ppa[0]
                 from .package_overview import project_package_rows

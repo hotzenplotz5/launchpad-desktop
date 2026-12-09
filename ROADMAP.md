@@ -1865,3 +1865,8 @@ Bestätigte Zuordnungslücke → bestehender Paketassistent mit exakter Dashboar
 ### 0.1.127 – Projekt-Sammelaktualisierung und gezielter Readback (IMPLEMENTED)
 
 Sammelaktion aus vorhandenen bestätigten Zielständen mit bestehender Mehrfachauswahl/Batch-Owner; nach Einzel- oder Sammelschreibversuch bekannte Rezeptidentitäten gezielt erneut lesen, bei Neueinrichtung weiter Kontoinventar verwenden. Teilinventar bewahrt vorherige Rezeptziele explizit veraltet ohne alte Schreibfreigabe. Regressionen für Known-Index und Veraltet-Merge ergänzt. Windows/Linux/Android CI und Live-Abnahme offen. 0.1.124 Android ARM64 Job 148197166303: Maven Central HTTP 429 bei Gradle-Abhängigkeiten; x86-64/Host erfolgreich. Keine neue CI-Sperre und keine ungeprüfte Mirror-Umstellung.
+
+
+### 0.1.128 – Kontextbezogene Buildfehler-Korrektur (IMPLEMENTED)
+
+Tatsächlicher Fehlerlog → Kontext (Quelle, PPA, Serie, Architektur), Fehlerstellen-Suche, vorhandene Build-Details/Retry, Rezepteditor, GitHub- und PPA-Navigation. Falls Log nicht abrufbar, einmaliger lesender Fallback auf den beobachteten Build. Expliziter Retry/Abbruch bleibt im bestehenden Change-Build-Owner; nach Versuch gezielter Rezept-Readback. Keine behauptete Ursachenklassifizierung. Regression für exakte Build-Identität und Projektkontext ergänzt. Weitere Rezeptbestandteile, Soll-Prefill, dauerhafter Publikationsverlauf und Android-Projektparität offen. CI und Live-Abnahme offen. 0.1.126 Linux 48278926224: 393 Regressionstests PASS, Paketbau und installierter Fenster-Smoke PASS.

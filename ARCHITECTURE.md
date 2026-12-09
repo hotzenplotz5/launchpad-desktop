@@ -1107,3 +1107,6 @@ The existing project_profiles store remains the single owner of explicit project
 
 
 0.1.127: home_project optionally receives an in-memory index of previously observed recipe identities for a scoped readback only, with discovery completeness false. merge_project_reviews preserves previous targets on incomplete reads as stale, nonactionable observations. Project batch selection delegates to the existing refresh_package_batch owner and readback reuses the same project worker. No new persistence, API or remote mutation path.
+
+
+0.1.128: DashboardBuildContext carries the observed exact failed build and source/target identities through existing log/build-details/change-build worker jobs as UI-only context (ignored by providers). Contextual actions reuse existing owners and do not infer diagnoses. Retry readback schedules the existing scoped project read. Log keyword search and highlighting remain purely local.

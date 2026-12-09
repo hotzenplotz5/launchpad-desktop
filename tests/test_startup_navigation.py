@@ -249,3 +249,33 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertFalse(load_owner_workspace(self.settings, "example").team)
         self.assertEqual(window.pending[4], "team_recipes")
         self.assertEqual(window.pending[2], "example")
+
+
+    def test_dashboard_failed_build_keeps_exact_context_for_correction(self):
+        from launchpad_desktop.__main__ import DashboardBuildContext
+        from launchpad_desktop.package_refresh import RefreshTarget
+        from launchpad_desktop.build_management import FailedBuild
+        window = self.window
+        window.view_mode = "home"
+        window.home_panel.project_identity = ("scope", "project", ("example/core",))
+        failure = FailedBuild("binary", "observed-failed-build", "failed-log",
+                              "Failed to build", "amd64")
+        archive = "https://api.launchpad.net/devel/~example/+archive/ubuntu/daily"
+        target = RefreshTarget("example/core", "repo", "recipe", "daily", "", "import", "main",
+                               "head", "head", archive, "noble", "failed",
+                               last_build_link="previous-success", failed_builds=(failure,))
+        with patch.object(window, "enqueue_detail") as enqueue:
+            window.open_project_package_target("example/core", target, "failed")
+            self.assertEqual(enqueue.call_args.args, ("log", "failed-log"))
+            context = enqueue.call_args.kwargs["source_name"]
+            self.assertIsInstance(context, DashboardBuildContext)
+            self.assertEqual(context.build, failure)
+            self.assertEqual((context.recipe, context.archive, context.series), ("recipe", archive, "noble"))
+            window.open_dashboard_build_action(context, "details")
+            enqueue.assert_called_with("build_details", ("observed-failed-build", "binary"), source_name=context)
+            window.open_dashboard_build_action(context, "recipe")
+            enqueue.assert_called_with("recipe_details", "recipe")
+            enqueue.reset_mock()
+            window.home_panel.project_identity = ("other",)
+            window.open_dashboard_build_action(context, "details")
+            enqueue.assert_not_called()

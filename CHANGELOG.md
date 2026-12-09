@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.128
+
+- Dashboard-Fehlerlog enthält beobachteten GitHub-/PPA-/Serien-/Architekturkontext und direkte Aktionen zu Build-Details/Retry, Rezepteditor, GitHub und PPA. Log-Suche springt zu tatsächlichen typischen Fehlerbegriffen; keine automatische Ursachendiagnose.
+- Bei nicht abrufbarem Fehlerlog wird einmalig der beobachtete Build-Detaildatensatz geladen. Build-Details bieten einen direkten Log-Einstieg.
+- Expliziter Build-Retry/Abbruch nutzt unverändert die vorhandene Launchpad-Operation mit Readback. Im Dashboard folgt die gezielte Nachprüfung der betroffenen Rezeptquelle. Keine neue Remote-Schreiboperation. Regression ergänzt; CI/Live-Gerät offen.
+
 ## 0.1.127
 
 - Projekt-Dashboard: vorhandene Sammelaktualisierung direkt erreichbar, bestätigte aktualisierbare Ziele auswählen (bis zu 50 pro Auftrag, vorhandenes Limit), Einzelresultate und anschließende Prüfung nur betroffener Quellen.

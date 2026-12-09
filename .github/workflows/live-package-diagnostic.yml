@@ -1,0 +1,42 @@
+name: Public package diagnostic (read only)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-package-diagnostic.yml'
+      - 'scripts/live_package_diagnostic.py'
+  workflow_dispatch:
+    inputs:
+      account:
+        description: Public Launchpad account (blank uses repository owner)
+        type: string
+        required: false
+      limit:
+        description: Maximum number of own recipes to inspect (1–20)
+        type: string
+        default: '10'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  public-package-diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      PYTHONPATH: src
+      LP_ACCOUNT: ${{ inputs.account || github.repository_owner }}
+      LP_LIMIT: ${{ inputs.limit || '10' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14.5'
+      - name: Install public API dependency
+        run: python -m pip install 'launchpadlib[keyring]==2.3.0'
+      - name: Read actual recipe and package evidence (no authentication or writes)
+        run: python scripts/live_package_diagnostic.py --account "$LP_ACCOUNT" --limit "$LP_LIMIT"

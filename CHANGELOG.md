@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.114
+
+- Android-Regression: Testfixture für bestehende Beobachtungs-/Fehlerbehandlung an den neuen Zuordnungs-Kontext angepasst; gezielte Prüfung des PPA-Zielvertrags ergänzt.
+- Separater öffentlicher, rein lesender Paketdiagnose-Workflow verwendet den produktiven Vergleichsadapter mit tatsächlichem Launchpad-Rezeptbestand. Kein Pflicht-Gate und kein Schreibzugriff.
+
 ## 0.1.113
 
 - Ausgewählte PPAs begrenzen die Projektrezeptliste auf exakte Archive. Abweichende Rezeptziele werden mit Grund gemeldet. Die projektbezogene Prüfung beginnt mit einem frischen Vergleich und prüft das beobachtete Ziel erneut, bevor eine Aktualisierung möglich ist.

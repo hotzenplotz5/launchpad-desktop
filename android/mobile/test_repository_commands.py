@@ -124,6 +124,8 @@ class RepositoryCommands(unittest.TestCase):
         from launchpad_desktop.package_refresh import RepositoryComparison
         key = "owner/repo"
         view = SimpleNamespace(_package_errors={}, _package_reviews={},
+                               _is_repository_list=lambda: True,
+                               _request=Request("github_owner", "owner", "repositories"),
                                _page=DetailPage("Repositories", (), (), 0, False),
                                _remember_overview_review=Mock())
         review = RepositoryComparison(key, DetailPage("Status", (), (), 0, False),
@@ -201,3 +203,13 @@ class RepositoryCommands(unittest.TestCase):
             self.assertTrue(RemoteViews.compareInitialPackages(view, 5))
         view.workspace.autoPackageCheck = False
         self.assertFalse(RemoteViews.compareInitialPackages(view, 5))
+
+
+    def test_scoped_recipe_request_preserves_expected_archive(self):
+        from remote_views import read_page
+        req = Request("recipe", "recipe", "team_compare_inline", lp_account="alice",
+                      package_owner="alice", expected_archive="archive")
+        with patch("remote_views.compare_team_recipe") as compare:
+            cancel = Event()
+            read_page(req, cancel)
+            compare.assert_called_once_with("alice", "recipe", cancel, cache=None, expected_archive="archive")

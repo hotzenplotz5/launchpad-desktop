@@ -1074,3 +1074,6 @@ The existing project_profiles store remains the single owner of explicit project
 
 
 0.1.113: exact selected project archive identities constrain the recipe list without mutating remote configuration. A scoped recipe read preserves its observed archive through single and batch comparisons, including mobile readback, and rejects changed archive observations. Project list starts with fresh evidence rather than the unscoped recipe cache. Existing reviewed write flow remains the only mutation owner.
+
+
+0.1.114: public package diagnosis runs the production recipe inventory and compare_team_recipe adapters with anonymous Launchpad access, a disposable HTTP cache and no stored credentials. It reports source/import/build/publication evidence independently and isolates read errors per recipe. The optional GitHub workflow is independent of release jobs; no gate or remote mutation.

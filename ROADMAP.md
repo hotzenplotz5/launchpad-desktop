@@ -38,7 +38,7 @@ Installationssperre durch diese Roadmap.
 | LPD.7 | Windows-Integration und Distribution | IN_PROGRESS |
 | LPD.8 | Internationalisierung, Linux, Abnahme und Release 1.0 | IN_PROGRESS |
 | LPD.AND | Android-Client und Plattformparität | IN_PROGRESS |
-| LPD.8.DND | Dashboard Drag & Drop und automatische Paket-/Rezeptanlage | PLANNED |
+| LPD.8.DND | Dashboard Drag & Drop und automatische Paket-/Rezeptanlage | IN_PROGRESS |
 | LPD.AI | Optionaler KI-Assistent für Paketentwicklung und Bedienung | PLANNED |
 | LPD.6 / LPD.AND | GitHub → Launchpad Paketaktualisierung und Publikationsnachweis | IN_PROGRESS |
 
@@ -1574,11 +1574,13 @@ Maintainer-Beispiel vdr-plugin-suiteosd (0.1.73): keine bestätigte Rezeptzuordn
 
 ## LPD.8.DND – Dashboard Drag & Drop: GitHub → Launchpad (beauftragt 2026-12-09)
 
-Status: PLANNED. Ziel: vorhandenes GitHub-Repository auswählen, auf Launchpad bzw. direkt auf eine konkrete PPA ziehen, Einstellungen wählen und einmal den konkreten Paketierungsplan bestätigen. Die App erstellt fehlende Imports und das Build-Rezept automatisch in Launchpad; kein obligatorischer Rezepteditor und keine manuelle Rezeptsyntax. Bestehende manuelle Einzelaktionen bleiben erhalten. Eigenständige Launchpad App, kein VDR-Suite-spezifischer Sonderpfad.
+Status: IN_PROGRESS. Ziel: vorhandenes GitHub-Repository auswählen, auf Launchpad bzw. direkt auf eine konkrete PPA ziehen, Einstellungen wählen und einmal den konkreten Paketierungsplan bestätigen. Die App erstellt fehlende Imports und das Build-Rezept automatisch in Launchpad; kein obligatorischer Rezepteditor und keine manuelle Rezeptsyntax. Bestehende manuelle Einzelaktionen bleiben erhalten. Eigenständige Launchpad App, kein VDR-Suite-spezifischer Sonderpfad.
 
 ### LPD.8.DND.0 – Bestandsaufnahme und fachlicher Vertrag
 - [ ] Aktuellen Stand von Dashboard/PackageHome, Projektprofilen, GitHub-Repository-Auswahl, project_assistant.py, project_assistant_dialog.py, recipe_admin.py und vorhandenen Worker-/Cache-/Readback-Verträgen prüfen. Offizielle GitHub-/Launchpad-API und git-build-recipe-Syntax für Import, Status, Rezept, Ziel-PPA, Serien, Daily und Buildanforderung verifizieren; unterstützte Projektanlage und asynchronen Importabschluss konkret nachweisen.
 - [ ] Ziel: genau ein gemeinsamer produktiver Paketierungsablauf. Bestehenden Assistenten und Adapter erweitern, nicht parallel implementieren. Kein KI-Zwang, kein neuer Server, keine zusätzliche CI- oder Berechtigungssperre.
+
+Zwischenstand 2026-12-09: devel-API und Rezeptformat dokumentiert; gemeinsame lesende Packaging- und Import-Ref-Prüfung in project_assistant ergänzt. Tests hinzugefügt, Ausführung NOT_VERIFIED. UI-/Worker-Anbindung, persistente Ausführung und Live-Abnahme offen. Keine produktive Launchpad-Mutation.
 
 ### LPD.8.DND.1 – Dashboard und Konfiguration (Windows/Linux)
 - [ ] Zwei verständliche Bereiche für GitHub-Quellen und Launchpad-Ziele im bestehenden Dashboard; reale Repository-Auswahl aus verbundenem Konto/Projekt, keine Mockdaten. Repository mit exakter Owner-/Repo-Identität und gewähltem Branch ziehen; Drop auf allgemeine Launchpad-Fläche oder konkrete PPA. PPA-Drop übernimmt das tatsächlich gewählte Ziel. Gleichwertige Aktion „Zu Launchpad hinzufügen“ ohne Drag & Drop.

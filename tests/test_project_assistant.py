@@ -152,3 +152,57 @@ class ProjectAssistantTests(TestCase):
         self.assertEqual(state.recipe_text, self.recipe.recipe_text)
         self.assertTrue(state.recipe_daily)
         self.assertEqual(state.recipe_series, (BASE+"ubuntu/noble",))
+
+
+    def test_packaging_source_pins_three_files_to_selected_commit(self):
+        from base64 import b64encode
+        from launchpad_desktop.project_assistant import inspect_packaging_source
+        head = "a" * 40
+        def file(name, value):
+            data = value.encode()
+            return (dict(type="file", path="debian/" + name, encoding="base64",
+                         size=len(data), content=b64encode(data).decode()), False)
+        self.remote.side_effect = [
+            ({"full_name":"owner/repo", "private":False, "default_branch":"main"}, False),
+            ({"name":"release/test", "commit":{"sha":head}}, False),
+            file("control", "Source: actual-package\n"),
+            file("changelog", "actual-package (1.2-3) unstable; urgency=medium\n"),
+            file("rules", "#!/usr/bin/make -f\n"),
+        ]
+        source = inspect_packaging_source(self.plan, "release/test", self.cancel)
+        self.assertTrue(source.ready)
+        self.assertEqual((source.package, source.version, source.head), ("actual-package", "1.2-3", head))
+        self.assertTrue(self.remote.call_args_list[1].args[0].endswith("/branches/release%2Ftest"))
+        self.assertEqual([c.args[2] for c in self.remote.call_args_list[2:]], [{"ref":head}] * 3)
+        self.create_import.assert_not_called()
+        self.create_recipe.assert_not_called()
+
+    def test_packaging_import_waits_for_exact_ref(self):
+        from launchpad_desktop.project_assistant import PackagingSource, observe_packaging_import
+        source = PackagingSource("owner/repo", "main", "a" * 40, "repo", "1.0", ())
+        self.repo.getRefByPath = Mock(return_value=NS(commit_sha1="b" * 40))
+        self.assertEqual(observe_packaging_import("lp", self.plan, source, self.cancel).state, "waiting")
+        self.repo.getRefByPath.assert_not_called()
+        self.entry.date_last_successful = "2026-12-09"
+        self.assertEqual(observe_packaging_import("lp", self.plan, source, self.cancel).state, "waiting")
+        self.repo.getRefByPath.return_value = NS(commit_sha1=source.head)
+        self.assertEqual(observe_packaging_import("lp", self.plan, source, self.cancel).state, "ready")
+        self.repo.getRefByPath.assert_called_with(path="refs/heads/main")
+        self.create_recipe.assert_not_called()
+
+    def test_packaging_source_private_and_missing(self):
+        from launchpad_desktop.project_assistant import inspect_packaging_source
+        self.remote.return_value = ({"full_name":"owner/repo", "private":True}, False)
+        with self.assertRaises(ValueError):
+            inspect_packaging_source(self.plan, "main", self.cancel)
+        self.assertEqual(self.remote.call_count, 1)
+        self.remote.reset_mock()
+        self.remote.side_effect = [
+            ({"full_name":"owner/repo", "private":False, "default_branch":"main"}, False),
+            ({"name":"main", "commit":{"sha":"a" * 40}}, False),
+            *[HTTPError("https://api.github.com", 404, "Not Found", {}, None) for _ in range(3)]
+        ]
+        source = inspect_packaging_source(self.plan, "main", self.cancel)
+        self.assertFalse(source.ready)
+        self.assertEqual(len(source.issues), 3)
+        self.create_recipe.assert_not_called()

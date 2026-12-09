@@ -1,6 +1,8 @@
 """Project setup using existing read and creation adapters; no implicit writes."""
+from base64 import b64decode
 from dataclasses import dataclass
 from urllib.error import HTTPError
+from urllib.parse import quote
 
 from .git_discovery import _github_get, _repo_path, _verified_token, create_github_repository
 from .launchpad import Cancelled, WriteUnconfirmed, _api_link, _text, public_session
@@ -286,3 +288,105 @@ def execute_project_step(account, target, cancelled):
         link, state = request_recipe_build(account, (recipe.self_link, archive, series), cancelled)
         return "Build angefordert: " + link + " · " + state
     raise ValueError("Unknown setup step")
+
+
+@dataclass(frozen=True)
+class PackagingSource:
+    github: str
+    branch: str
+    head: str
+    package: str
+    version: str
+    issues: tuple[str, ...]
+
+    @property
+    def ready(self):
+        return not self.issues and bool(self.package and self.version)
+
+
+def inspect_packaging_source(plan, branch, cancelled):
+    """Read only the selected public GitHub branch and its three Debian files.
+
+    Pin the contents reads to one observed commit, not a moving branch.
+    A positive result is packaging evidence, not proof that a build succeeds.
+    """
+    _validate(plan)
+    data = _public_repo(plan, cancelled)
+    branch = branch or _text(data.get("default_branch"))
+    if not branch or any(c.isspace() for c in branch):
+        raise ValueError("GitHub-Quellbranch fehlt oder ist ungültig.")
+    path = _repo_path(plan.full_name)
+    ref, _ = _github_get(path + "/branches/" + quote(branch, safe=""), cancelled)
+    head = _text((ref.get("commit") or {}).get("sha"))
+    if ref.get("name") != branch or not re.fullmatch(r"[a-fA-F0-9]{40}", head):
+        raise ValueError("GitHub-Branch oder Commit nicht bestätigt.")
+    files = {}
+    issues = []
+    for name in ("control", "changelog", "rules"):
+        _check(cancelled)
+        try:
+            item, _ = _github_get(path + "/contents/debian/" + name, cancelled, {"ref": head})
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise
+            issues.append("debian/" + name + " fehlt im gewählten Quellbranch.")
+            continue
+        if (not isinstance(item, dict) or item.get("type") != "file"
+                or item.get("path") != "debian/" + name or item.get("encoding") != "base64"):
+            issues.append("debian/" + name + " konnte nicht als Datei bestätigt werden.")
+            continue
+        try:
+            raw = b64decode("".join(item["content"].split()), validate=True)
+            if not raw or len(raw) != item.get("size"):
+                raise ValueError("File size mismatch")
+            files[name] = raw.decode("utf-8")
+        except (KeyError, TypeError, ValueError):
+            issues.append("debian/" + name + " ist leer oder nicht lesbar.")
+    package = version = ""
+    if "control" in files:
+        names = re.findall(r"^Source:[ \t]*([a-z0-9][a-z0-9+.-]+)[ \t]*\r?$",
+                           files["control"], re.MULTILINE)
+        if len(names) == 1:
+            package = names[0]
+        else:
+            issues.append("Debian-Quellpaketname in debian/control nicht eindeutig.")
+    if "changelog" in files:
+        match = re.match(r"^([a-z0-9][a-z0-9+.-]+) \(([^()\s]+)\)[ \t]+\S+;", files["changelog"])
+        if match and package and match.group(1) == package:
+            version = match.group(2)
+        else:
+            issues.append("debian/changelog stimmt nicht eindeutig mit dem Quellpaket überein.")
+    if "rules" in files and not files["rules"].strip():
+        issues.append("debian/rules ist leer.")
+    _check(cancelled)
+    return PackagingSource(plan.full_name, branch, head.lower(), package, version, tuple(issues))
+
+
+@dataclass(frozen=True)
+class PackagingImport:
+    state: str
+    repository: str = ""
+    imported_head: str = ""
+
+
+def observe_packaging_import(account, plan, source, cancelled):
+    """Confirm import identity, successful import and selected exact Git ref."""
+    _validate(plan)
+    if source.github.casefold() != plan.full_name.casefold() or not source.ready:
+        raise ValueError("Packaging source does not match the confirmed plan")
+    _check(cancelled)
+    lp = public_session()
+    repo, matches, _ = _import_state(lp, account, plan)
+    if repo is None:
+        return PackagingImport("missing")
+    link = _api_link(repo.self_link)
+    if not matches:
+        return PackagingImport("conflict", link)
+    entry = lp.load(_api_link(repo.code_import_link))
+    if entry.review_status != "Reviewed" or not entry.date_last_successful:
+        return PackagingImport("waiting", link)
+    _check(cancelled)
+    ref = repo.getRefByPath(path="refs/heads/" + source.branch)
+    imported = _text(getattr(ref, "commit_sha1", "")).lower()
+    _check(cancelled)
+    return PackagingImport("ready" if imported == source.head else "waiting", link, imported)

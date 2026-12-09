@@ -54,6 +54,12 @@ class Cache:
                 "github TEXT NOT NULL, state TEXT NOT NULL, checked_at TEXT NOT NULL, "
                 "pushed_at TEXT NOT NULL, PRIMARY KEY(account, api_version, github))"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS package_setup_v1 ("
+                "account TEXT NOT NULL, api_version TEXT NOT NULL, "
+                "job_id TEXT NOT NULL, payload TEXT NOT NULL, "
+                "PRIMARY KEY(account, api_version, job_id))"
+            )
         except Exception:
             conn.close()
             raise
@@ -205,3 +211,43 @@ class Cache:
                 "DELETE FROM public_package_status_v1 WHERE account = ? AND api_version = ? AND github = ?",
                 (account.casefold(), API_VERSION, github.casefold()),
             )
+
+
+    @staticmethod
+    def _setup_json(value):
+        return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+    def create_package_setup(self, account, job_id, plan):
+        payload = self._setup_json({"plan": plan, "steps": {}, "complete": False, "cancelled": False})
+        with closing(self._connect()) as conn, conn:
+            conn.execute("INSERT OR IGNORE INTO package_setup_v1 VALUES (?, ?, ?, ?)",
+                         (account.casefold(), API_VERSION, job_id, payload))
+
+    def load_package_setup(self, account, job_id):
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT payload FROM package_setup_v1 WHERE account = ? "
+                               "AND api_version = ? AND job_id = ?",
+                               (account.casefold(), API_VERSION, job_id)).fetchone()
+        return json.loads(row[0]) if row is not None else None
+
+    def list_package_setups(self, account):
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT job_id, payload FROM package_setup_v1 "
+                                "WHERE account = ? AND api_version = ?",
+                                (account.casefold(), API_VERSION)).fetchall()
+        return tuple((key, json.loads(payload)) for key, payload in rows)
+
+    def update_package_setup(self, account, job_id, before, desired):
+        """Compare-and-swap; competing workers cannot claim the same step."""
+        with closing(self._connect()) as conn, conn:
+            result = conn.execute("UPDATE package_setup_v1 SET payload = ? "
+                                  "WHERE account = ? AND api_version = ? AND job_id = ? AND payload = ?",
+                                  (self._setup_json(desired), account.casefold(), API_VERSION,
+                                   job_id, self._setup_json(before)))
+            if result.rowcount != 1:
+                raise ValueError("Paketierungsauftrag wurde zwischenzeitlich geändert; erneut lesen.")
+
+    def cancel_package_setup(self, account, job_id):
+        before = self.load_package_setup(account, job_id)
+        if before is not None:
+            self.update_package_setup(account, job_id, before, dict(before, cancelled=True))

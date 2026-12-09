@@ -1,6 +1,8 @@
 """Project setup using existing read and creation adapters; no implicit writes."""
 from base64 import b64decode
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from hashlib import sha256
+import json
 from urllib.error import HTTPError
 from urllib.parse import quote
 
@@ -8,7 +10,7 @@ from .git_discovery import _github_get, _repo_path, _verified_token, create_gith
 from .launchpad import Cancelled, WriteUnconfirmed, _api_link, _text, public_session
 from .operations import _session, request_recipe_build
 from .project_overview import github_source_name
-from .recipe_admin import CreateImport, CreateRecipe, NameAlreadyUsed, _get_recipe, _options, _series_links, create_import, create_recipe
+from .recipe_admin import CreateImport, CreateRecipe, RecipeSettings, NameAlreadyUsed, _settings, _get_recipe, _options, _series_links, create_import, create_recipe
 import re
 
 
@@ -386,7 +388,277 @@ def observe_packaging_import(account, plan, source, cancelled):
     if entry.review_status != "Reviewed" or not entry.date_last_successful:
         return PackagingImport("waiting", link)
     _check(cancelled)
-    ref = repo.getRefByPath(path="refs/heads/" + source.branch)
+    try:
+        ref = repo.getRefByPath(path="refs/heads/" + source.branch)
+    except Exception as exc:
+        if _reason(exc) != "HTTP 404":
+            raise
+        ref = None
     imported = _text(getattr(ref, "commit_sha1", "")).lower()
     _check(cancelled)
     return PackagingImport("ready" if imported == source.head else "waiting", link, imported)
+
+
+@dataclass(frozen=True)
+class PackageSetupPlan:
+    account: str
+    project: ProjectPlan
+    source: PackagingSource
+    project_payload: tuple[str, str, str]
+    project_link: str
+    import_link: str
+    recipe_link: str
+    recipe: CreateRecipe
+    archive_name: str
+    series_names: tuple[tuple[str, str], ...]
+    first_build: bool
+
+    @property
+    def job_id(self):
+        return sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+
+    @classmethod
+    def from_payload(cls, payload):
+        data = dict(payload)
+        data["project"] = ProjectPlan(**data["project"])
+        source = dict(data["source"])
+        source["issues"] = tuple(source["issues"])
+        data["source"] = PackagingSource(**source)
+        recipe = dict(data["recipe"])
+        settings = dict(recipe["settings"])
+        settings["series"] = tuple(settings["series"])
+        recipe["settings"] = RecipeSettings(**settings)
+        data["recipe"] = CreateRecipe(**recipe)
+        data["project_payload"] = tuple(data["project_payload"])
+        data["series_names"] = tuple(tuple(item) for item in data["series_names"])
+        return cls(**data)
+
+
+def _same_recipe(entry, person, imported, desired):
+    return (entry is not None and bool(imported)
+            and entry.owner_link == person.self_link
+            and entry.base_git_repository_link == imported
+            and entry.recipe_text == desired.text
+            and _settings(entry) == desired.settings
+            and _text(entry.daily_build_archive_link) == desired.target)
+
+
+def review_package_setup(account, plan, branch, version, project_payload,
+                         description, target, series, daily, first_build, cancelled):
+    """Prepare a concrete plan; this function never performs a remote write."""
+    source = inspect_packaging_source(plan, branch, cancelled)
+    if not source.ready:
+        raise ValueError("\n".join(source.issues))
+    lp = public_session()
+    person = lp.people[account]
+    options = _options(lp, account, cancelled)
+    target = _api_link(target)
+    archive = next((a for a in options.archives if a.link == target), None)
+    if archive is None:
+        raise ValueError("Ziel-PPA nicht bestätigt.")
+    selected = _series_links(series)
+    series_names = tuple((item.link, item.name) for item in options.series if item.link in selected)
+    if not selected or {link for link, _ in series_names} != set(selected):
+        raise ValueError("Ubuntu-Serien nicht bestätigt.")
+    desired = CreateRecipe(plan.recipe_name, recipe_template(account, plan, source.branch, version),
+                           target, RecipeSettings(description, bool(daily), selected))
+    project = _project_or_none(lp, plan.project)
+    project_link = _api_link(project.self_link) if project is not None else ""
+    payload = tuple(value.strip() for value in project_payload)
+    if not project_link and (len(payload) != 3 or not payload[0] or not payload[1]
+                             or not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", plan.project)):
+        raise ValueError("Für das neue Launchpad-Projekt Name, Titel und Kurzbeschreibung angeben.")
+    imported, matches, _ = _import_state(lp, account, plan)
+    if imported is not None and not matches:
+        raise ValueError("Vorhandener Git-Import hat eine andere Quelle.")
+    import_link = _api_link(imported.self_link) if imported is not None else ""
+    recipe = _get_recipe(person, plan.recipe_name)
+    if recipe is not None and not _same_recipe(recipe, person, import_link, desired):
+        raise ValueError("Vorhandenes Rezept weicht vom Plan ab. Bitte vorhandenes Rezept prüfen.")
+    recipe_link = _api_link(recipe.self_link) if recipe is not None else ""
+    _check(cancelled)
+    return PackageSetupPlan(account, plan, source, payload, project_link, import_link,
+                            recipe_link, desired, archive.name, series_names, bool(first_build))
+
+
+@dataclass(frozen=True)
+class PackageSetupProgress:
+    job_id: str
+    state: str
+    message: str
+    steps: tuple[tuple[str, str, str], ...]
+
+
+def confirm_package_setup(account, plan, cache, cancelled):
+    """Called only after the client has presented and confirmed this exact plan."""
+    _check(cancelled)
+    if account.casefold() != plan.account.casefold() or not plan.source.ready:
+        raise ValueError("Paketierungsplan gehört nicht zum gewählten Konto.")
+    if cache is None:
+        raise ValueError("Paketierungsauftrag kann nicht gespeichert werden.")
+    cache.create_package_setup(account, plan.job_id, asdict(plan))
+    return advance_package_setup(account, plan.job_id, cache, cancelled)
+
+
+def advance_package_setup(account, job_id, cache, cancelled):
+    """One bounded worker pass; all writes use existing adapters.
+
+    The journal claims a step before its first POST. A subsequent pass only
+    reads back an uncertain step; it never replays a possibly accepted POST.
+    """
+    _check(cancelled)
+    record = cache.load_package_setup(account, job_id)
+    if record is None:
+        raise ValueError("Kein bestätigter Paketierungsauftrag für dieses Konto.")
+    setup = PackageSetupPlan.from_payload(record["plan"])
+    if setup.job_id != job_id or setup.account.casefold() != account.casefold():
+        raise ValueError("Paketierungsauftrag stimmt nicht mit seiner Identität überein.")
+    plan = setup.project
+
+    def snapshot(state, message):
+        return PackageSetupProgress(job_id, state, message, tuple(
+            (key, value["state"], value.get("link", "")) for key, value in record["steps"].items()))
+
+    def remember(step, state, link=""):
+        nonlocal record
+        desired = dict(record, steps=dict(record["steps"], **{step: {"state": state, "link": link}}))
+        cache.update_package_setup(account, job_id, record, desired)
+        record = desired
+
+    def can_write(step):
+        _check(cancelled)
+        if step in record["steps"]:
+            return False
+        remember(step, "unconfirmed")
+        return True
+
+    if record.get("cancelled"):
+        return snapshot("cancelled", "Paketierungsauftrag angehalten.")
+    if record.get("complete"):
+        return snapshot("complete", "Paketierungsauftrag abgeschlossen; Paketstatus separat prüfen.")
+
+    # The reviewed source commit is evidence for the selected packaging. A
+    # changed branch must be reviewed again rather than silently approved.
+    _public_repo(plan, cancelled)
+    response, _ = _github_get(_repo_path(plan.full_name) + "/branches/" +
+                              quote(setup.source.branch, safe=""), cancelled)
+    if (response.get("name") != setup.source.branch or
+            _text((response.get("commit") or {}).get("sha")).lower() != setup.source.head):
+        return snapshot("conflict", "GitHub-Quellbranch hat sich geändert. Paketierungsplan erneut prüfen.")
+
+    lp = public_session()
+    person = lp.people[account]
+    project = _project_or_none(lp, plan.project)
+    if project is None:
+        if setup.project_link:
+            return snapshot("conflict", "Bestätigtes Launchpad-Projekt fehlt.")
+        if not can_write("project"):
+            return snapshot("unconfirmed", "Projektanlage unbestätigt; zuerst Remote-Zustand klären.")
+        try:
+            link = create_project(account, plan, setup.project_payload, cancelled)
+        except (NameAlreadyUsed, WriteUnconfirmed):
+            return snapshot("unconfirmed", "Projektanlage noch nicht bestätigt.")
+        remember("project", "confirmed", link)
+        # Re-read with a new session; creation adapters also confirm their result.
+        lp = public_session()
+        person = lp.people[account]
+        project = _project_or_none(lp, plan.project)
+        if project is None:
+            return snapshot("waiting", "Launchpad-Projekt noch nicht lesbar.")
+    project_link = _api_link(project.self_link)
+    if setup.project_link and project_link != setup.project_link:
+        return snapshot("conflict", "Launchpad-Projektidentität geändert.")
+    if not setup.project_link:
+        title, summary, description = setup.project_payload
+        if (project.display_name, project.title, project.summary, _text(project.description),
+                project.registrant_link) != (title, title, summary, description, person.self_link):
+            return snapshot("conflict", "Neu beobachtetes Launchpad-Projekt weicht vom Plan ab.")
+    remember("project", "confirmed", project_link)
+
+    observed = observe_packaging_import(account, plan, setup.source, cancelled)
+    if observed.state == "missing":
+        if setup.import_link:
+            return snapshot("conflict", "Bestätigter Git-Import fehlt.")
+        if not can_write("import"):
+            return snapshot("unconfirmed", "Git-Importanlage unbestätigt; kein erneuter Schreibversuch.")
+        try:
+            result = create_import(account, CreateImport(plan.project, plan.import_name, plan.clone_url), cancelled)
+        except (NameAlreadyUsed, WriteUnconfirmed):
+            return snapshot("unconfirmed", "Git-Importanlage noch nicht bestätigt.")
+        remember("import", "confirmed", _api_link(result.repository))
+        from .repository_links import invalidate_recipe_matches
+        invalidate_recipe_matches(account)
+        return snapshot("waiting", "Git-Import angelegt; warte auf erfolgreichen Import des bestätigten Branches.")
+    if observed.state == "conflict" or (setup.import_link and setup.import_link != observed.repository):
+        return snapshot("conflict", "Git-Import stimmt nicht mit dem bestätigten Plan überein.")
+    remember("import", "confirmed", observed.repository)
+    if observed.state != "ready":
+        return snapshot("waiting", "Git-Import noch nicht abgeschlossen; warte auf bestätigten Branch.")
+    remember("import_ref", "confirmed", observed.repository)
+
+    lp = public_session()
+    person = lp.people[account]
+    entry = _get_recipe(person, plan.recipe_name)
+    if entry is None:
+        if setup.recipe_link:
+            return snapshot("conflict", "Bestätigtes Rezept fehlt.")
+        if not can_write("recipe"):
+            return snapshot("unconfirmed", "Rezeptanlage unbestätigt; kein erneuter Schreibversuch.")
+        try:
+            link = create_recipe(account, setup.recipe, cancelled)
+        except (NameAlreadyUsed, WriteUnconfirmed):
+            return snapshot("unconfirmed", "Rezeptanlage noch nicht bestätigt.")
+        remember("recipe", "confirmed", _api_link(link))
+        from .repository_links import invalidate_recipe_matches
+        invalidate_recipe_matches(account)
+        lp = public_session()
+        person = lp.people[account]
+        entry = _get_recipe(person, plan.recipe_name)
+        if entry is None:
+            return snapshot("waiting", "Rezept erstellt; warte auf lesbaren Remote-Zustand.")
+    if not _same_recipe(entry, person, observed.repository, setup.recipe):
+        return snapshot("conflict", "Vorhandenes Rezept weicht von bestätigtem Rezepttext, PPA oder Serien ab.")
+    recipe_link = _api_link(entry.self_link)
+    if setup.recipe_link and setup.recipe_link != recipe_link:
+        return snapshot("conflict", "Rezeptidentität geändert.")
+    remember("recipe", "confirmed", recipe_link)
+    from .repository_links import invalidate_recipe_matches
+    invalidate_recipe_matches(account)
+
+    if setup.first_build:
+        archive = person.getPPAByName(name=setup.archive_name)
+        if archive.self_link != setup.recipe.target:
+            return snapshot("conflict", "Ziel-PPA-Identität geändert.")
+        pending = tuple(entry.pending_builds[:51])
+        completed = tuple(entry.completed_builds[:51])
+        for series_link, series_name in setup.series_names:
+            _check(cancelled)
+            step = "build:" + series_name
+            if record["steps"].get(step, {}).get("state") in ("accepted", "observed"):
+                continue
+            series = lp.distributions["ubuntu"].getSeries(name_or_version=series_name)
+            if series.self_link != series_link:
+                return snapshot("conflict", "Ubuntu-Serie geändert: " + series_name)
+            existing = next((build for build in (*pending, *completed)
+                             if build.archive_link == setup.recipe.target and
+                             build.distro_series_link == series_link and build.pocket == "Release"), None)
+            if existing is not None:
+                # A daily or previous build satisfies the initial-build request.
+                # It is an observed build, not a claim that this job submitted it.
+                remember(step, "observed", _api_link(existing.self_link))
+                continue
+            if len(pending) > 50 or len(completed) > 50:
+                return snapshot("unconfirmed", "Buildbestand nicht vollständig geprüft: " + series_name)
+            if not can_write(step):
+                return snapshot("unconfirmed", "Buildanforderung unbestätigt: " + series_name)
+            try:
+                link, state = request_recipe_build(account, (recipe_link, setup.archive_name, series_name),
+                                                   cancelled, target_owner=account,
+                                                   expected_archive=setup.recipe.target)
+            except WriteUnconfirmed:
+                return snapshot("unconfirmed", "Buildanforderung noch nicht bestätigt: " + series_name)
+            remember(step, "accepted", _api_link(link))
+    desired = dict(record, complete=True)
+    cache.update_package_setup(account, job_id, record, desired)
+    record = desired
+    return snapshot("complete", "Rezept und Zielkonfiguration bestätigt; Build und Veröffentlichung separat prüfen.")

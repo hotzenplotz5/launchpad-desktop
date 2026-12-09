@@ -206,3 +206,75 @@ class ProjectAssistantTests(TestCase):
         self.assertFalse(source.ready)
         self.assertEqual(len(source.issues), 3)
         self.create_recipe.assert_not_called()
+
+
+    def test_confirmed_setup_waits_then_creates_recipe_once(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.project_assistant import (
+            PackagingSource, PackagingImport, PackageSetupPlan, confirm_package_setup, advance_package_setup)
+        head = "a" * 40
+        self.remote.side_effect = lambda path, *args, **kwargs: (
+            ({"name":"main", "commit":{"sha":head}}, False) if "/branches/" in path else
+            ({"full_name":"owner/repo", "private":False}, False))
+        self.lp.projects["project"].self_link = BASE+"project"
+        self.person.self_link = BASE+"~lp"
+        self.person.getRecipe.return_value = None
+        source = PackagingSource("owner/repo", "main", head, "repo", "1.0", ())
+        recipe = CreateRecipe("package", recipe_template("lp", self.plan, "main"), BASE+"ppa",
+                              RecipeSettings("", False, (BASE+"ubuntu/noble",)))
+        setup = PackageSetupPlan("lp", self.plan, source, ("Title","Summary",""),
+                                 BASE+"project", self.repo.self_link, "", recipe,
+                                 "ppa", ((BASE+"ubuntu/noble","noble"),), False)
+        observe = self.mock("observe_packaging_import", return_value=PackagingImport("waiting", self.repo.self_link))
+        def create(*args):
+            self.person.getRecipe.return_value = NS(
+                self_link=BASE+"recipe", owner_link=self.person.self_link,
+                base_git_repository_link=self.repo.self_link, recipe_text=recipe.text,
+                description="", build_daily=False, distroseries=recipe.settings.series,
+                daily_build_archive_link=recipe.target)
+            return BASE+"recipe"
+        self.create_recipe.side_effect = create
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory)/"cache.sqlite")
+            progress = confirm_package_setup("lp", setup, cache, self.cancel)
+            self.assertEqual(progress.state, "waiting")
+            self.create_recipe.assert_not_called()
+            observe.return_value = PackagingImport("ready", self.repo.self_link, head)
+            # New Cache instance simulates restarting the application.
+            cache = Cache(Path(directory)/"cache.sqlite")
+            progress = advance_package_setup("lp", setup.job_id, cache, self.cancel)
+            self.assertEqual(progress.state, "complete")
+            self.create_recipe.assert_called_once_with("lp", recipe, self.cancel)
+            self.assertEqual(advance_package_setup("lp", setup.job_id, cache, self.cancel).state, "complete")
+            self.assertIsNone(cache.load_package_setup("other", setup.job_id))
+
+    def test_unconfirmed_recipe_is_not_replayed(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.launchpad import WriteUnconfirmed
+        from launchpad_desktop.project_assistant import (
+            PackagingSource, PackagingImport, PackageSetupPlan, confirm_package_setup, advance_package_setup)
+        head = "a" * 40
+        self.remote.side_effect = lambda path, *args, **kwargs: (
+            ({"name":"main", "commit":{"sha":head}}, False) if "/branches/" in path else
+            ({"full_name":"owner/repo", "private":False}, False))
+        self.lp.projects["project"].self_link = BASE+"project"
+        self.person.self_link = BASE+"~lp"
+        self.person.getRecipe.return_value = None
+        source = PackagingSource("owner/repo", "main", head, "repo", "1.0", ())
+        desired = CreateRecipe("package", recipe_template("lp", self.plan, "main"), BASE+"ppa",
+                               RecipeSettings("", False, (BASE+"ubuntu/noble",)))
+        setup = PackageSetupPlan("lp", self.plan, source, ("Title","Summary",""),
+                                 BASE+"project", self.repo.self_link, "", desired, "ppa",
+                                 ((BASE+"ubuntu/noble","noble"),), False)
+        self.mock("observe_packaging_import", return_value=PackagingImport("ready", self.repo.self_link, head))
+        self.create_recipe.side_effect = WriteUnconfirmed()
+        with TemporaryDirectory() as directory:
+            cache = Cache(Path(directory)/"cache.sqlite")
+            self.assertEqual(confirm_package_setup("lp", setup, cache, self.cancel).state, "unconfirmed")
+            self.assertEqual(advance_package_setup("lp", setup.job_id, cache, self.cancel).state, "unconfirmed")
+            self.create_recipe.assert_called_once()
+            self.assertEqual(cache.load_package_setup("lp", setup.job_id)["steps"]["recipe"]["state"], "unconfirmed")

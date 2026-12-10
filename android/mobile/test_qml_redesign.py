@@ -353,6 +353,11 @@ def scenario():
             assert root.property("packageFilter") == "all"
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].repository_scope == "shared"
+            # Scope selection explicitly opened the advanced tools above.
+            # Return to normal mode before testing normal package cards.
+            assert root.property("showRepositoryTools")
+            assert QMetaObject.invokeMethod(item("repositoryToolsToggle"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: not root.property("showRepositoryTools") and not selector.isVisible())
             scroll = item("mobileScroll")
             wait(lambda: scroll.property("count") == 2)
             batch = item("compareVisiblePackages")
@@ -399,7 +404,12 @@ def scenario():
             root.setProperty("remoteSearch", "")
             wait(lambda: scroll.property("count") == 2)
             assert len(requests) == before_filter and remote.viewEpoch == epoch
+            assert QMetaObject.invokeMethod(item("repositoryToolsToggle"), "clicked", Qt.ConnectionType.DirectConnection)
+            scroll.setProperty("contentY", 0.0)
+            wait(lambda: item("advancedImportMapping_0") is not None and item("advancedImportMapping_0").isVisible())
+            assert item("manualSetup_0").isVisible()
             selector = item("repositoryScopeSelector")
+            wait(lambda: selector.isVisible())
             selector.setProperty("currentIndex", 2)
             assert QMetaObject.invokeMethod(selector, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 2))
             wait(lambda: remote.loaded and not remote.busy)

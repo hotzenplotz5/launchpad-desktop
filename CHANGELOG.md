@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.167
+
+- Desktop: Binär-Builds und Binärpakete mit kompakter PPA-Auswahl, eine Aktualisierung direkt bei den Filtern; PPA-Verwaltung unter PPAs / Pakete. Bestehende Filter, PPA-Auswahl und Buildlog-Aktionen bleiben erhalten.
+
 ## 0.1.166
 
 - Desktop: Dashboard-Filter bleibt beim Aktualisieren aktiv; Statusfarben auch in verknüpften PPAs. Navigationstest auf sichtbares Projektressourcen-Menü und Übersicht angepasst, fremde PPA ohne Kontowechsel weiterhin geprüft.

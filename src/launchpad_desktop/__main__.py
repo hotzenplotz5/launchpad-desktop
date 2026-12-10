@@ -457,7 +457,7 @@ class MainWindow(QMainWindow):
         recipes_button = QPushButton(tr("Rezepte"))
         recipes_button.clicked.connect(lambda: self.request_detail("recipes", None, 0))
         build_controls.addWidget(recipes_button)
-        builds_button = QPushButton(tr("Binär-Builds"))
+        builds_button = QPushButton(tr("Builds aktualisieren"))
         builds_button.clicked.connect(self.open_builds)
         build_controls.addWidget(builds_button)
         self.source_filter = QLineEdit()
@@ -600,9 +600,9 @@ class MainWindow(QMainWindow):
         remove = QPushButton(tr("Paket entfernen"))
         remove.clicked.connect(self.open_remove)
         secondary_actions.addWidget(remove)
-        self.binary_refresh = QPushButton(tr("Binärpakete laden"))
+        self.binary_refresh = QPushButton(tr("Binärpakete aktualisieren"))
         self.binary_refresh.clicked.connect(self.open_binaries)
-        row_actions.addWidget(self.binary_refresh)
+        build_controls.addWidget(self.binary_refresh)
         self.order_refresh = QPushButton(tr("Auftrag prüfen"))
         self.order_refresh.clicked.connect(self.check_selected_copy)
         row_actions.addWidget(self.order_refresh)
@@ -1530,7 +1530,7 @@ class MainWindow(QMainWindow):
                         + rows * self.table.verticalHeader().defaultSectionSize()
                         + 2 * self.table.frameWidth() + 4)
         self.table.setMaximumHeight(table_height)
-        compact = getattr(self, "view_mode", "") in ("dashboard", "dashboard_multi")
+        compact = getattr(self, "view_mode", "") in ("dashboard", "dashboard_multi", "builds", "binaries")
         self.ppa_pane.setMaximumHeight(self.ppa_menu.sizeHint().height() + 18 + (0 if compact else table_height))
         self.sync_dashboard_ppa()
 
@@ -1553,7 +1553,7 @@ class MainWindow(QMainWindow):
         row = self.dashboard_ppa.itemData(index)
         if row is not None and 0 <= row < self.table.rowCount():
             self.table.selectRow(row)
-            self.open_dashboard()
+            self.open_selected_ppa()
 
     @Slot()
     def filter_dashboard_rows(self):
@@ -1683,12 +1683,13 @@ class MainWindow(QMainWindow):
         if new_label:
             self.resource_new.setText(tr(new_label))
         self.project_assistant_button.setVisible(new_label is not None or mode in ("dashboard", "dashboard_multi", "repository_recipes"))
-        compact_ppa = mode in ("dashboard", "dashboard_multi")
+        compact_ppa = mode in ("dashboard", "dashboard_multi", "builds", "binaries")
         self.table.setVisible(mode in PPA_MODES and not compact_ppa)
         self.dashboard_ppa_label.setVisible(compact_ppa)
         self.dashboard_ppa_label.setText(tr("Einzel-PPA") if mode == "dashboard_multi" else tr("Ziel-PPA"))
         self.dashboard_ppa.setVisible(compact_ppa)
         self.count.setVisible(mode in PPA_MODES)
+        self.ppa_menu.setVisible(mode == "sources")
         self.window_layout.set_ppa_visible(mode in PPA_MODES)
         dashboard = mode in ("dashboard", "dashboard_multi", "profile_ppa")
         # Project administration belongs to the existing Overview workspace.
@@ -1720,7 +1721,7 @@ class MainWindow(QMainWindow):
         for widget in self.log_actions:
             widget.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds"))
         self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds"))
-        self.build_refresh.setVisible(mode in ("builds", "recipe_builds"))
+        self.build_refresh.setVisible(mode == "recipe_builds")
 
         self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
         self.recipes_button.setText(tr("Rezepte aktualisieren") if mode == "recipes" else tr("Zurück zu Rezepten"))
@@ -1809,7 +1810,7 @@ class MainWindow(QMainWindow):
             "profile_ppa": (),
             "builds": (self.build_details, self.log_actions[0]),
             "recipe_builds": (self.build_details, self.log_actions[0]),
-            "binaries": (self.binary_refresh,),
+            "binaries": (),
             "copies": (self.order_refresh, self.order_details),
             "project_overview": (self.project_refresh,),
             "source_chain_builds": (self.chain_back, self.chain_switch),

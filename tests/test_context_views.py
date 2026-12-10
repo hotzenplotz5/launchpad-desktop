@@ -35,6 +35,44 @@ class ContextViewTests(TestCase):
         window.set_view("sources")
         self.assertFalse(window.table.isHidden())
 
+    def test_build_and_binary_views_use_compact_ppa_and_exact_filters(self):
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QTableWidgetItem
+        w = self.window
+        w.table.setRowCount(2)
+        for index, name in enumerate(("daily", "stable")):
+            w.table.setItem(index, 0, QTableWidgetItem(name))
+        w.table.selectRow(0)
+        for mode, filter_widget, state in (
+                ("builds", w.state_filter, "Failed to build"),
+                ("binaries", w.binary_status, "Published")):
+            w.set_view(mode)
+            self.assertTrue(w.table.isHidden())
+            self.assertFalse(w.dashboard_ppa.isHidden())
+            self.assertFalse(w.ppa_pane.isHidden())
+            self.assertTrue(w.ppa_menu.isHidden())
+            self.assertEqual(w.dashboard_ppa.count(), 2)
+            self.assertTrue(w.build_refresh.isHidden())
+            self.assertEqual(w.binary_refresh.isHidden(), mode != "binaries")
+            w.source_filter.setText("plugin")
+            filter_widget.setCurrentIndex(filter_widget.findData(state))
+            with patch.object(w, "request_detail") as request:
+                w.dashboard_ppa.setCurrentIndex(1)
+                w.dashboard_ppa.activated.emit(1)
+                request.assert_called_once_with(mode, "stable", 0, "plugin", state)
+            self.assertEqual(w.table.currentRow(), 1)
+            w.set_view(mode)
+            self.assertEqual(w.dashboard_ppa.currentData(), 1)
+            w.context_actions.populate()
+            self.assertNotIn(w.build_refresh.text(), [a.text() for a in w.context_actions.menu.actions()])
+        w.set_view("sources")
+        self.assertFalse(w.table.isHidden())
+        self.assertFalse(w.ppa_menu.isHidden())
+        self.assertTrue(w.dashboard_ppa.isHidden())
+        self.assertEqual(w.table.currentRow(), 1)
+        w.set_view("recipe_builds")
+        self.assertIn(w.build_refresh, w.context_actions.overflow)
+
     def test_dashboard_cards_only_on_dashboard(self):
         self.window.set_view("dashboard")
         self.assertFalse(self.window.dashboard_panel.isHidden())

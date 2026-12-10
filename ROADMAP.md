@@ -2084,3 +2084,8 @@ Maintainer genehmigt Entfernung der fünf globalen Schnellbuttons und klarere Da
 #### 0.1.166 – Phase A: Dashboard-Regressionskorrektur
 
 0.1.165 Windows Run 48536069516, Job 149115644280: 440/441 PASS; alter Test test_project_profile_opens_explicit_foreign_ppa_without_account_switch erwartete eingebettete Projektverwaltung sichtbar im Dashboard. Genehmigtes Layout bleibt: Test betätigt sichtbaren Projektressourcen-Menüeintrag für fremde PPA und prüft unverändertes aktives Konto sowie Projektpanel in Übersicht. Zusätzlich korrigiert: set_view desselben Dashboards hebt Filter während Aktualisierung nicht mehr vorübergehend auf; Statusfarben auch in profile_ppa. Regression für Filterstabilität und Status ergänzt. Linux 48536069750 PASS, Android Host PASS, APK-Jobs zuletzt laufend. Neue CI NOT_VERIFIED, Geräteabnahme offen. Keine API-/CI-/Autorisierungsänderung.
+
+
+#### 0.1.167 – Phase A: kompakte PPA-Auswahl und Build-Filter
+
+Desktop Binär-Builds/Binärpakete verwenden die vorhandene kompakte PPA-Auswahl mit der PPA-Tabelle als einzigem Auswahl-Owner. Wechsel öffnet die aktuelle Ansicht mit ihren bestehenden Filtern; PPA-Verwaltung nur in PPAs / Pakete. Eine Aktualisierungsaktion bei den Filtern statt doppelter Build-Aktion. Rezept-Build-Refresh und direkte Buildlogs unverändert. Offscreen-Regression für Filter, PPA-Wechsel, Rückkehr zur Tabelle und kontextbezogene Aktionen ergänzt. CI und Geräteabnahme NOT_VERIFIED; Phase A bleibt offen. Keine API-, Auth- oder Gate-Änderung.

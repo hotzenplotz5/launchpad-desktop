@@ -1194,3 +1194,6 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.165: desktop presentation separates global workspace selection, package-list actions and dashboard filters. Existing PPA table is still selection owner; compact dashboard combo mirrors it. Dashboard filters only the loaded observed rows; aggregate provider counters and read/write workers unchanged. Project administration stays in Overview.
 
 0.1.166: dashboard same-mode transitions preserve local filter until new results arrive. Project-resource menu remains the explicit foreign-PPA navigation surface; Overview owns project administration. Status classification covers profile_ppa.
+
+
+0.1.167: binary build and binary publication views reuse the compact PPA selector; existing table remains the selection owner, and selection dispatches through open_selected_ppa. PPA administration is exposed in sources only. Filter refresh uses existing read handlers; recipe-build refresh retained. No adapter or mutation changes.

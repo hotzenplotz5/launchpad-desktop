@@ -19,6 +19,38 @@ class DesktopTests(TestCase):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_github_loading_hides_old_table_and_keeps_retry_message(self):
+        from types import SimpleNamespace
+        from PySide6.QtWidgets import QLabel, QTableWidget, QWidget, QVBoxLayout
+        from launchpad_desktop.__main__ import MainWindow
+        from launchpad_desktop.ui_tables import ResultTable
+        with TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+            parent = QWidget()
+            layout = QVBoxLayout(parent)
+            table = QTableWidget()
+            message = QLabel()
+            layout.addWidget(table)
+            layout.addWidget(message)
+            parent.show()
+            window = SimpleNamespace(view_mode="github_private_repositories", github_list_message=message, sources=table)
+            renderer = ResultTable(table, settings)
+            renderer.render("sources", ("Quellpaket", "Version"), (("plugin", "1"),), ("plugin",))
+            renderer.clear()
+            self.assertEqual(table.columnCount(), 0)
+            MainWindow.set_github_list_message(window, "GitHub-Repositories werden geladen …")
+            self.assertFalse(table.isVisible())
+            self.assertTrue(message.isVisible())
+            MainWindow.set_github_list_message(window, "HTTP 503 · Aktualisieren")
+            self.assertIn("503", message.text())
+            self.assertFalse(table.isVisible())
+            renderer.render("github_private_repositories", ("Repository",), (("alice/plugin",),), ("alice/plugin",))
+            MainWindow.set_github_list_message(window, "")
+            self.assertTrue(table.isVisible())
+            self.assertFalse(message.isVisible())
+            self.assertEqual(table.horizontalHeaderItem(0).text(), "Repository")
+            parent.close()
+
     def test_project_home_separates_packages_setup_and_jobs(self):
         from types import SimpleNamespace
         from unittest.mock import Mock

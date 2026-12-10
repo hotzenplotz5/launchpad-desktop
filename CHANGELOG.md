@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.161
+
+- Desktop: GitHub-Lade-, Leer- und Fehlerzustände im Inhaltsbereich, keine alten Quellpaket-Spalten. Repository-Auswahlaktionen kompakt im Menü.
+
 ## 0.1.160
 
 - Automatische Einrichtung: erste Builds für ausgewählte Ubuntu-Serien standardmäßig anfordern (Windows/Linux/Android), weiterhin abwählbar. Bestehende Aufträge unverändert; vorhandene Builds werden vom bestehenden Backend berücksichtigt.

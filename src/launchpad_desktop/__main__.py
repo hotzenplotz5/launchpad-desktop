@@ -538,6 +538,14 @@ class MainWindow(QMainWindow):
         self.shared_repositories_button.clicked.connect(self.open_shared_repositories)
         self.shared_repositories_button.hide()
         build_controls.addWidget(self.shared_repositories_button)
+        self.github_repository_menu = button_menu(tr("Repository-Auswahl …"), (), details_pane)
+        self.github_repository_actions = QWidget(details_pane)
+        self.github_repository_actions.hide()
+        for button in (self.exact_repo_button, self.public_repo_button, self.shared_repositories_button):
+            build_controls.removeWidget(button)
+            button.setParent(self.github_repository_actions)
+        self.github_repository_menu.menu().aboutToShow.connect(self.populate_github_repository_menu)
+        build_controls.addWidget(self.github_repository_menu)
         self.git_project = QLineEdit(str(settings.value("git_project", "")))
         self.git_project.setPlaceholderText(tr("Launchpad-Projektname"))
         self.git_project.returnPressed.connect(self.open_git_project)
@@ -770,6 +778,13 @@ class MainWindow(QMainWindow):
         self.package_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.package_empty.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.package_empty, 2)
+        self.github_list_message = QLabel()
+        self.github_list_message.setTextFormat(Qt.TextFormat.PlainText)
+        self.github_list_message.setWordWrap(True)
+        self.github_list_message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.github_list_message.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.github_list_message.hide()
+        layout.addWidget(self.github_list_message, 2)
         self.update_page_buttons()
         self.status = QLabel(tr("Einstellungen öffnen und Launchpad-Konto eingeben."))
         self.status.setWordWrap(False)
@@ -1439,6 +1454,8 @@ class MainWindow(QMainWindow):
         self.detail_offset = 0
         self.detail_has_next = False
         self.result_table.clear()
+        self.github_list_message.clear()
+        self.github_list_message.hide()
         self.description.clear()
         self.description.hide()
         self.set_package_state(tr("PPA auswählen, um veröffentlichte Pakete zu laden."))
@@ -1485,6 +1502,18 @@ class MainWindow(QMainWindow):
         self.package_empty.setText(message)
         if getattr(self, "view_mode", "") == "sources":
             self.package_empty.setVisible(bool(message))
+            self.sources.setVisible(not message)
+
+    def populate_github_repository_menu(self):
+        from .ui_action_menu import fill_menu
+        fill_menu(self.github_repository_menu.menu(), tuple(button for button in
+                  (self.exact_repo_button, self.public_repo_button, self.shared_repositories_button)
+                  if not button.isHidden()))
+
+    def set_github_list_message(self, message):
+        self.github_list_message.setText(message)
+        if self.view_mode in ("github_repositories", "github_private_repositories"):
+            self.github_list_message.setVisible(bool(message))
             self.sources.setVisible(not message)
 
     @Slot(int, int)
@@ -1590,7 +1619,10 @@ class MainWindow(QMainWindow):
         self.fit_ppa_list()
         package_message = mode == "sources" and bool(self.package_empty.text())
         self.package_empty.setVisible(package_message)
-        self.sources.setVisible(not package_message and (not dashboard or bool(self.detail_rows and self.detail_query and self.detail_query[0] == mode)))
+        github_message = (mode in ("github_repositories", "github_private_repositories") and
+                          bool(self.github_list_message.text()) and self.detail_query is not None and self.detail_query[0] == mode)
+        self.github_list_message.setVisible(github_message)
+        self.sources.setVisible(not package_message and not github_message and (not dashboard or bool(self.detail_rows and self.detail_query and self.detail_query[0] == mode)))
         self.multi_dashboard_button.setVisible(mode in ("dashboard", "dashboard_multi"))
         self.single_dashboard_button.setVisible(mode == "dashboard_multi")
         apply_help(vars(self), dynamic_help(mode))
@@ -1638,6 +1670,7 @@ class MainWindow(QMainWindow):
         self.shared_repositories_button.setVisible(mode == "github_private_repositories")
         self.exact_repo_button.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.public_repo_button.setVisible(mode == "github_private_repositories")
+        self.github_repository_menu.setVisible(mode in ("github_repositories", "github_private_repositories"))
         if actions or linked:
             for widget in (self.git_load, self.git_path, self.git_create):
                 widget.hide()
@@ -1806,6 +1839,9 @@ class MainWindow(QMainWindow):
             self.detail_title.setText(tr("Lade neue Ansicht …"))
         if mode == "sources" and not self.source_rows:
             self.set_package_state("Pakete für " + str(target) + " werden geladen …")
+        if mode in ("github_repositories", "github_private_repositories") and not self.detail_rows:
+            self.detail_title.setText(tr("GitHub-Repositories"))
+            self.set_github_list_message(tr("GitHub-Repositories werden geladen …") + "\n" + str(target))
         if mode == "repository_recipes":
             self.repo_mapping_candidate = None
             self.repo_mapping_save.setEnabled(False)
@@ -4364,6 +4400,13 @@ class MainWindow(QMainWindow):
                 for index, row in enumerate(self.detail_rows):
                     if row.github_name == name:
                         self.render_inline_package_button(index, row)
+            if (self.job is not None and self.job.mode in ("github_repositories", "github_private_repositories")
+                    and self.detail_query and self.detail_query[0] == self.job.mode):
+                if not self.detail_rows:
+                    self.detail_title.setText(tr("GitHub-Abfrage fehlgeschlagen"))
+                    self.set_github_list_message(str(data) + "\n\n" + tr("Mit „Aktualisieren“ erneut versuchen."))
+                else:
+                    self.detail_title.setText(tr("Letzter Repository-Stand · Aktualisierung fehlgeschlagen"))
             if self.job is not None and self.job.mode == "sources":
                 if not self.source_rows:
                     self.detail_title.setText("Paketabfrage fehlgeschlagen")
@@ -4588,6 +4631,8 @@ class MainWindow(QMainWindow):
                 self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
                                          [detail_identity(mode, r) for r in data.rows])
             self.sources.setVisible(mode not in ("dashboard", "dashboard_multi", "profile_ppa") or bool(data.rows))
+            if mode in ("github_repositories", "github_private_repositories"):
+                self.set_github_list_message("" if data.rows else tr("Keine Repositories auf dieser Ergebnisseite.") + "\n" + data.summary)
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             if self.navigation.currentRow() in GIT_SCOPES:
                 self.filter_git_page()

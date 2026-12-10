@@ -1182,3 +1182,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.159 Phase A: desktop PackageHome separates existing project table, setup controls and local job journal into tabs; explicit repository picker temporarily replaces tabs. No new state owner, provider reads, mutations or journal changes. Android setup device failure still open.
 
 0.1.160: automatic setup form defaults first_build to true on desktop and mobile, explicit reviewed plan and optional opt-out unchanged. Shared journal/adapter still own exact per-series request and readback. No retroactive mutation.
+
+0.1.161: desktop GitHub list placeholder separates loading/empty/error from the actual result table; clear resets old columns. Existing repository scope buttons grouped in menu, callbacks unchanged. Same-query refresh keeps rows. No provider or scheduler changes.

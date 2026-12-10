@@ -37,6 +37,7 @@ class ResultTable:
         self.schema = None
         self.clear_selection()
         self.table.setRowCount(0)
+        self.table.setColumnCount(0)
 
     def render(self, mode, headers, rows, keys, raw_statuses=None):
         headers, rows, keys = tuple(headers), tuple(rows), tuple(keys)

@@ -387,7 +387,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = create_import(account, target, cancelled)
         elif mode == "dashboard_multi":
             from .multi_dashboard import multi_dashboard
-            data = multi_dashboard(account, target, offset, cancelled, build_state)
+            data = multi_dashboard(account, target, offset, cancelled, build_state,
+                                   current=source_name != "history")
         elif mode == "team_archives":
             from .launchpad import list_public_archives, DetailPage, DetailRow, PAGE_SIZE
             archives = list_public_archives(target, cancelled)
@@ -418,12 +419,12 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     else github_repositories(owner, offset, cancelled))
         elif mode == "profile_ppa":
             owner, ppa = target
-            data = dashboard(owner, ppa, offset, cancelled)
+            data = dashboard(owner, ppa, offset, cancelled, current=source_name != "history")
             from dataclasses import replace
             data = replace(data, title=owner + "/" + data.title,
                            summary="Öffentliche PPA: " + owner + "/" + ppa + " · " + data.summary)
         elif mode == "dashboard":
-            data = dashboard(account, target, offset, cancelled)
+            data = dashboard(account, target, offset, cancelled, current=source_name != "history")
         elif mode == "build_details":
             data = read_build(*target, cancelled)
         elif mode == "change_build":

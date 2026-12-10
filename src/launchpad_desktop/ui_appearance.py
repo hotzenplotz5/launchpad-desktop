@@ -179,6 +179,7 @@ class DashboardPanel(QWidget):
         layout.addWidget(self.context)
         grid = QGridLayout()
         self.values = []
+        self.headings = []
         for index, (_, label, hint) in enumerate(COUNTERS):
             frame = QFrame()
             frame.setFrameShape(QFrame.Shape.StyledPanel)
@@ -199,6 +200,7 @@ class DashboardPanel(QWidget):
             grid.addWidget(frame, 0, index)
             grid.setColumnStretch(index, 1)
             self.values.append(value)
+            self.headings.append(heading)
         layout.addLayout(grid)
         self.metrics = None
         self.clear()
@@ -211,8 +213,16 @@ class DashboardPanel(QWidget):
 
     def show_metrics(self, metrics):
         self.metrics = metrics
-        self.context.setText(f"{metrics.ppa} · Binär-Builds · Stand {metrics.observed_at} · — = unbekannt")
-        for label, value in zip(self.values, metrics.display_values()):
+        scope = "Aktuelle Builds" if metrics.current else "Buildhistorie"
+        self.context.setText(f"{metrics.ppa} · {scope} · Stand {metrics.observed_at} · — = unbekannt")
+        labels = ("Aktuell gesamt", "Wartend / laufend", "Aktuelle Fehler", "Erfolgreich", "Historisch") if metrics.current else tuple(label for _, label, _ in COUNTERS)
+        for index, (heading, label, value) in enumerate(zip(self.headings, self.values, metrics.display_values())):
+            heading.setText(labels[index])
+            hint = ("Nach Paket, PPA, Ubuntu-Serie und Architektur gruppierte Builddaten; bei Teilansicht unbekannt."
+                    if metrics.current else COUNTERS[index][2])
+            set_help(heading, hint)
+            set_help(label, hint)
+            label.setAccessibleName(labels[index])
             label.setText(value)
 
     def mark_stale(self):

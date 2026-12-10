@@ -14,7 +14,7 @@ def _reason(exc):
     return "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
 
 
-def multi_dashboard(account, names, offset, cancelled, state=""):
+def multi_dashboard(account, names, offset, cancelled, state="", *, current=False):
     names = tuple(dict.fromkeys(names))
     if not names or offset < 0 or offset % PAGE_SIZE:
         raise ValueError("Invalid PPA selection or offset")
@@ -38,6 +38,21 @@ def multi_dashboard(account, names, offset, cancelled, state=""):
             errors.append("Archiv: " + _reason(exc))
             archive = None
         _check(cancelled)
+        if current:
+            metric = DashboardMetrics(name, (None,) * 5, observed, current=True)
+            if archive is not None:
+                try:
+                    from .build_management import current_build_snapshot
+                    local_rows, metric, note = current_build_snapshot(archive, name, cancelled, observed)
+                    rows.extend(row for row in local_rows if not state or row.cells[4] == state)
+                    errors.append(note)
+                except Cancelled:
+                    raise
+                except Exception as exc:
+                    errors.append("Build-Liste: " + _reason(exc))
+            metrics.append(metric)
+            notes.append(name + ": " + "; ".join(errors))
+            continue
         if archive is not None:
             try:
                 counters = archive.getBuildCounters(include_needsbuild=True)
@@ -67,7 +82,12 @@ def multi_dashboard(account, names, offset, cancelled, state=""):
     _check(cancelled)
     totals = tuple(sum(column) if all(value is not None for value in column) else None
                    for column in zip(*(metric.values for metric in metrics)))
-    aggregate = DashboardMetrics(f"PPAs {start + 1}–{start + len(group)} von {len(names)}", totals, observed)
+    aggregate = DashboardMetrics(f"PPAs {start + 1}–{start + len(group)} von {len(names)}", totals, observed, current=current)
+    if current:
+        return DetailPage("PPA-übergreifend · Aktuelle Builds", BUILD_HEADERS, tuple(rows), offset,
+                          start + len(group) < len(names),
+                          "Aktueller Buildstand dieser PPA-Gruppe · " + (state or "Alle") + "\n" +
+                          "\n".join(notes), dashboard_metrics=aggregate)
     summary = ("Zähler dieser PPA-Gruppe (nicht des gesamten Kontos): " + " / ".join(label for _, label, _ in COUNTERS)
                + "\n" + "\n".join(notes) + "\nBuild-Vorschau pro PPA · Filter: " + (state or "Alle")
                + " · vollständige Historie in der einzelnen PPA-Ansicht.")

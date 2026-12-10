@@ -770,6 +770,13 @@ class MainWindow(QMainWindow):
         dashboard_heading.setFont(heading_font)
         dashboard_title_row.addWidget(dashboard_heading)
         dashboard_title_row.addStretch()
+        self.dashboard_scope = QComboBox()
+        self.dashboard_scope.setObjectName("dashboardBuildScope")
+        self.dashboard_scope.addItem(tr("Aktuelle Builds"), "current")
+        self.dashboard_scope.addItem(tr("Buildhistorie"), "history")
+        self.dashboard_scope.setToolTip(tr("Aktuelle Paketversion je PPA, Ubuntu-Serie und Architektur oder vollständige Buildhistorie."))
+        self.dashboard_scope.activated.connect(self.change_dashboard_scope)
+        dashboard_title_row.addWidget(self.dashboard_scope)
         self.dashboard_refresh = QPushButton(tr("Aktualisieren"))
         self.dashboard_refresh.clicked.connect(self.refresh_build_view)
         dashboard_title_row.addWidget(self.dashboard_refresh)
@@ -1521,6 +1528,7 @@ class MainWindow(QMainWindow):
                 any(review.actionable for review in self.repo_inline_reviews.values()))
         if hasattr(self, "dashboard_refresh"):
             self.dashboard_refresh.setEnabled(not busy and bool(self.detail_query))
+            self.dashboard_scope.setEnabled(not busy and bool(self.detail_query))
         self.previous_button.setVisible(paged)
         self.next_button.setVisible(paged)
         self.previous_button.setEnabled(not busy and paged and self.detail_offset > 0)
@@ -1580,7 +1588,23 @@ class MainWindow(QMainWindow):
         current = self.sources.currentRow()
         if current >= 0 and self.sources.isRowHidden(current):
             self.result_table.clear_selection()
-        self.dashboard_filter_count.setText(f"{visible}/{len(self.detail_rows)} · " + tr("diese Seite"))
+        metrics = self.dashboard_panel.metrics
+        current = metrics is not None and metrics.current
+        self.dashboard_filter_count.setText(f"{visible}/{len(self.detail_rows)} · " +
+                                            tr("aktuelle Ansicht" if current else "diese Seite"))
+        self.dashboard_filter_count.setToolTip(tr("Filter gilt für den geladenen aktuellen Buildstand." if current else
+                                                  "Filter gilt nur für die geladene Ergebnisseite, nicht für die Gesamtzähler."))
+
+    @Slot(int)
+    def change_dashboard_scope(self, index):
+        if not self.detail_query or self.detail_query[0] not in ("dashboard", "dashboard_multi", "profile_ppa"):
+            return
+        mode, target, _, state = self.detail_query
+        scope = self.dashboard_scope.itemData(index)
+        # Clear the optional history-only server state filter when returning
+        # to current builds; the local status buttons cover the whole group.
+        self.request_detail(mode, target, 0, "history" if scope == "history" else "", 
+                            state if scope == "history" else "")
 
     def set_package_state(self, message):
         self.package_empty.setText(message)
@@ -1936,6 +1960,8 @@ class MainWindow(QMainWindow):
             self.detail_query = query
             self.detail_ppa = target if mode == "sources" else None
             self.detail_title.setText(tr("Lade neue Ansicht …"))
+        if mode in ("dashboard", "dashboard_multi", "profile_ppa"):
+            self.dashboard_scope.setCurrentIndex(1 if source_name == "history" else 0)
         if mode == "sources" and not self.source_rows:
             self.set_package_state("Pakete für " + str(target) + " werden geladen …")
         if mode in ("github_repositories", "github_private_repositories") and not self.detail_rows:
@@ -3836,7 +3862,7 @@ class MainWindow(QMainWindow):
         dialog.setWindowTitle("PPA-übergreifendes Build-Dashboard")
         dialog.resize(640, 500)
         layout = QVBoxLayout(dialog)
-        title = QLabel("Öffentliche PPAs auswählen. Pro Seite fünf PPAs und bis zu zehn Builds je PPA. Zähler beziehen sich auf die angezeigte Gruppe; Statusfilter nur auf die Build-Liste.")
+        title = QLabel("Öffentliche PPAs auswählen. Pro Seite fünf PPAs. Standard: aktuelle Builds je PPA; die Buildhistorie bleibt separat abrufbar.")
         title.setWordWrap(True)
         layout.addWidget(title)
         listing = QListWidget()
@@ -3862,17 +3888,17 @@ class MainWindow(QMainWindow):
             chosen = tuple(listing.item(i).data(Qt.ItemDataRole.UserRole) for i in range(listing.count())
                            if listing.item(i).checkState() == Qt.CheckState.Checked)
             if chosen:
-                self.request_detail("dashboard_multi", chosen, 0, "", filter_choice.currentData())
+                state = filter_choice.currentData()
+                self.request_detail("dashboard_multi", chosen, 0,
+                                    "history" if state else "", state)
             else:
                 self.status.setText("Mindestens eine PPA für die Übersicht auswählen.")
 
     @Slot()
     def refresh_build_view(self):
-        if self.detail_query and self.detail_query[0] == "dashboard_multi":
-            self.request_detail("dashboard_multi", self.detail_query[1], self.detail_offset,
-                                "", self.detail_query[3])
-        elif self.detail_query and self.detail_query[0] == "profile_ppa":
-            self.request_detail("profile_ppa", self.detail_query[1], self.detail_offset)
+        if self.detail_query and self.detail_query[0] in ("dashboard", "dashboard_multi", "profile_ppa"):
+            mode, target, scope, state = self.detail_query
+            self.request_detail(mode, target, self.detail_offset, scope, state)
         elif self.navigation.currentRow() == 0:
             self.open_dashboard()
         elif self.detail_query and self.detail_query[0] == "recipe_builds":
@@ -5231,7 +5257,8 @@ class MainWindow(QMainWindow):
             self.detail_rows = data.rows
             if data.dashboard_metrics is not None and self.job is not None and self.job.mode in ("dashboard", "dashboard_multi", "profile_ppa"):
                 self.dashboard_panel.show_metrics(data.dashboard_metrics)
-                self.description.setText(data.summary if self.job.mode in ("dashboard_multi", "profile_ppa") else "")
+                self.description.setText(data.summary if data.dashboard_metrics.current or
+                                         self.job.mode in ("dashboard_multi", "profile_ppa") else "")
             else:
                 self.description.setText(data.summary)
             self.description.setVisible(bool(self.description.text()))

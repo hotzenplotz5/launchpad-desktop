@@ -59,6 +59,55 @@ class BuildManagementTests(unittest.TestCase):
         self.assertTrue(page.has_next)
         self.assertEqual(page.rows[0].build_link, LINK)
 
+    def test_debian_versions_match_policy(self):
+        from launchpad_desktop.build_management import compare_debian_versions
+        for older, newer in (("1.9", "1.10"), ("1.0~rc1", "1.0"),
+                             ("1.0", "1.0-1"), ("1.0-2", "1.0-10"),
+                             ("99.0", "1:1.0"), ("1.0a", "1.0+"),
+                             ("1.0+git9", "1.0+git10"),
+                             ("1.0-1~ubuntu24.04.1", "1.0-1")):
+            self.assertLess(compare_debian_versions(older, newer), 0)
+            self.assertGreater(compare_debian_versions(newer, older), 0)
+        self.assertEqual(compare_debian_versions("0:1.01-0", "1.1"), 0)
+
+    def test_current_dashboard_resolves_across_history_pages_before_filtering(self):
+        old = build(source_package_version="1.9", self_link=LINK + "old")
+        newer = build("Successfully built", source_package_version="1.10", self_link=LINK + "new")
+        noble = build(source_package_version="1.10", self_link=LINK + "noble",
+                      distro_series_link="https://api.launchpad.net/devel/ubuntu/resolute")
+        arm = build(source_package_version="1.10", self_link=LINK + "arm", arch_tag="arm64")
+        filler = [build("Successfully built", source_package_name="other",
+                        source_package_version=str(i + 1), self_link=LINK + str(i)) for i in range(PAGE_SIZE + 1)]
+        archive = Mock()
+        archive.getBuildRecords.return_value = [old, noble, arm, *filler, newer]
+        client = SimpleNamespace(people={"test": Mock(getPPAByName=Mock(return_value=archive))})
+        with patch("launchpad_desktop.build_management.public_session", return_value=client):
+            page = dashboard("test", "daily", 0, Event(), current=True)
+        self.assertEqual({row.build_link for row in page.rows},
+                         {LINK + "new", LINK + "noble", LINK + "arm", LINK + str(PAGE_SIZE)})
+        self.assertEqual(page.dashboard_metrics.values, (4, 0, 2, 2, PAGE_SIZE + 1))
+        self.assertTrue(page.dashboard_metrics.current)
+        self.assertFalse(page.has_next)
+        archive.getBuildRecords.assert_called_once_with()
+        archive.getBuildCounters.assert_not_called()
+
+    def test_newest_pending_or_failed_remains_current_and_partial_counts_unknown(self):
+        from launchpad_desktop.build_management import current_build_snapshot, CURRENT_BUILD_LIMIT
+        old = build("Successfully built", source_package_version="1", self_link=LINK + "old")
+        new = build("Needs building", source_package_version="2", self_link=LINK + "new")
+        archive = Mock()
+        archive.getBuildRecords.return_value = [old, new]
+        rows, metrics, _ = current_build_snapshot(archive, "daily", Event(), "now")
+        self.assertEqual([row.build_link for row in rows], [LINK + "new"])
+        self.assertEqual(metrics.values, (1, 1, 0, 0, 1))
+        archive.getBuildRecords.return_value = [old, new] + [
+            build("Successfully built", source_package_name="other",
+                  source_package_version=str(i + 1), self_link=LINK + str(i))
+            for i in range(CURRENT_BUILD_LIMIT)]
+        rows, metrics, note = current_build_snapshot(archive, "daily", Event(), "now")
+        self.assertEqual(metrics.values, (None,) * 5)
+        self.assertIn("Teilansicht", note)
+
     def test_recipe_details_distinguish_source_build(self):
         with patch("launchpad_desktop.build_management.public_session",
                    return_value=Mock(load=Mock(return_value=build(kind="recipe")))):

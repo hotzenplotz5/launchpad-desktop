@@ -21,6 +21,7 @@ class DashboardMetrics:
     ppa: str
     values: tuple[int | None, ...]
     observed_at: str
+    current: bool = False
 
     @classmethod
     def from_counters(cls, ppa, counters, observed_at):

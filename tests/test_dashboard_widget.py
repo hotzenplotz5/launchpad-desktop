@@ -29,3 +29,15 @@ class DashboardWidgetTests(TestCase):
         panel.clear()
         self.assertIsNone(panel.metrics)
         self.assertTrue(all(label.text() == "—" for label in panel.values))
+
+    def test_current_metric_labels_differ_from_history(self):
+        from launchpad_desktop.ui_appearance import DashboardPanel
+        panel = DashboardPanel()
+        self.addCleanup(panel.close)
+        panel.show_metrics(DashboardMetrics("daily", (2, 0, 1, 1, 5), "now", current=True))
+        self.assertEqual(panel.headings[2].text(), "Aktuelle Fehler")
+        self.assertEqual(panel.values[2].text(), "1")
+        self.assertIn("Aktuelle Builds", panel.context.text())
+        panel.show_metrics(DashboardMetrics("daily", (7, 0, 6, 1, 0), "now"))
+        self.assertEqual(panel.headings[2].text(), "Fehler / Abhängigkeiten")
+        self.assertEqual(panel.values[2].text(), "6")

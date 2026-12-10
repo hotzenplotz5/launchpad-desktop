@@ -1,10 +1,11 @@
 """Build dashboard and commands; Launchpad objects stay in the worker."""
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+import re
 
 from .dashboard_metrics import DashboardMetrics
 from .launchpad import (
-    BUILD_HEADERS, Cancelled, RecipeChanged, WriteUnconfirmed,
+    BUILD_HEADERS, Cancelled, DetailPage, RecipeChanged, WriteUnconfirmed,
     _api_link, _page, _tail, _text, binary_build_row, public_session,
 )
 
@@ -14,10 +15,155 @@ def _check(cancelled):
         raise Cancelled()
 
 
-def dashboard(account, ppa, offset, cancelled):
+CURRENT_BUILD_LIMIT = 250
+ACTIVE_BUILD_STATES = frozenset(("Needs building", "Currently building", "Gathering build output",
+                                "Uploading build", "Cancelling build"))
+SUPERSEDED_BUILD_STATE = "Build for superseded Source"
+
+
+def _version_parts(value):
+    """Debian Policy 5.6.12: epoch, upstream version, Debian revision."""
+    epoch, sep, version = value.partition(":")
+    if sep:
+        if not re.fullmatch(r"[0-9]+", epoch):
+            raise ValueError("Invalid Debian epoch")
+        epoch = int(epoch)
+    else:
+        version, epoch = epoch, 0
+    upstream, sep, revision = version.rpartition("-")
+    if not sep:
+        upstream, revision = revision, "0"
+    if (not re.fullmatch(r"[0-9][A-Za-z0-9.+:~\-]*", upstream)
+            or not re.fullmatch(r"[A-Za-z0-9+.~]+", revision)):
+        raise ValueError("Invalid Debian version")
+    return epoch, upstream, revision
+
+
+def _version_order(char):
+    if char == "~":
+        return -1
+    if not char or "0" <= char <= "9":
+        return 0
+    return ord(char) if char.isascii() and char.isalpha() else ord(char) + 256
+
+
+def _compare_version_part(left, right):
+    i = j = 0
+    while i < len(left) or j < len(right):
+        while ((i < len(left) and not left[i].isdigit())
+               or (j < len(right) and not right[j].isdigit())):
+            a = _version_order(left[i] if i < len(left) else "")
+            b = _version_order(right[j] if j < len(right) else "")
+            if a != b:
+                return (a > b) - (a < b)
+            if i < len(left):
+                i += 1
+            if j < len(right):
+                j += 1
+        start_i, start_j = i, j
+        while i < len(left) and left[i].isdigit():
+            i += 1
+        while j < len(right) and right[j].isdigit():
+            j += 1
+        a, b = left[start_i:i].lstrip("0"), right[start_j:j].lstrip("0")
+        if len(a) != len(b):
+            return (len(a) > len(b)) - (len(a) < len(b))
+        if a != b:
+            return (a > b) - (a < b)
+    return 0
+
+
+def compare_debian_versions(left, right):
+    a, b = _version_parts(left), _version_parts(right)
+    return ((a[0] > b[0]) - (a[0] < b[0])
+            or _compare_version_part(a[1], b[1])
+            or _compare_version_part(a[2], b[2]))
+
+
+def _build_date(value):
+    try:
+        date = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return date if date.tzinfo else date.replace(tzinfo=timezone.utc)
+    except (ValueError, AttributeError):
+        return None
+
+
+def current_build_snapshot(archive, ppa, cancelled, observed):
+    """One bounded unfiltered collection read, grouped before any status filter.
+
+    Never infer a newer version from dates alone. An ambiguous identity or
+    exhausted read budget makes the aggregate unknown, not zero.
+    """
+    _check(cancelled)
+    records = archive.getBuildRecords()[:CURRENT_BUILD_LIMIT + 1]
+    complete = len(records) <= CURRENT_BUILD_LIMIT
+    rows = []
+    groups = {}
+    unknown = []
+    seen = set()
+    for build in records[:CURRENT_BUILD_LIMIT]:
+        _check(cancelled)
+        row = binary_build_row(build, ppa)
+        if row.build_link and row.build_link in seen:
+            complete = False
+            continue
+        if row.build_link:
+            seen.add(row.build_link)
+        index = len(rows)
+        rows.append(row)
+        name, version, series, arch = row.cells[:4]
+        key = (name, _text(build.distro_series_link), arch)
+        try:
+            _version_parts(version)
+            if not all(key) or not row.build_link:
+                raise ValueError("Incomplete identity")
+        except ValueError:
+            unknown.append(index)
+            complete = False
+            continue
+        groups.setdefault(key, []).append(index)
+    selected = set(unknown)
+    for indices in groups.values():
+        best = [indices[0]]
+        for index in indices[1:]:
+            left, right = rows[index], rows[best[0]]
+            order = compare_debian_versions(left.cells[1], right.cells[1])
+            if order > 0:
+                best = [index]
+            elif order == 0:
+                # A second attempt at the same version is ordered only if
+                # its date is comparable. Preserve unresolved ties.
+                a, b = _build_date(left.cells[5]), _build_date(right.cells[5])
+                if a is not None and b is not None and a > b:
+                    best = [index]
+                elif a is None or b is None or a == b:
+                    best.append(index)
+        if len(best) > 1:
+            complete = False
+        selected.update(index for index in best
+                        if rows[index].cells[4] != SUPERSEDED_BUILD_STATE)
+    current = tuple(row for index, row in enumerate(rows) if index in selected)
+    states = [row.cells[4] for row in current]
+    historical = len(rows) - len(current)
+    counts = (len(current), sum(s in ACTIVE_BUILD_STATES for s in states),
+              sum(s in FAILED_BUILD_STATES and s != "Cancelled build" for s in states),
+              states.count("Successfully built"), historical)
+    metrics = DashboardMetrics(ppa, counts if complete else (None,) * 5, observed, current=True)
+    note = (f"{len(current)} aktuelle Builds · {historical} historische Builds ausgeblendet"
+            if complete else f"Teilansicht: {len(rows)} Builddatensätze geprüft · "
+            "weitere oder nicht eindeutig zuordenbare Builds möglich. Gesamtzähler unbekannt.")
+    return current, metrics, note
+
+
+def dashboard(account, ppa, offset, cancelled, *, current=False):
     _check(cancelled)
     lp = public_session()
     archive = lp.people[account].getPPAByName(name=ppa)
+    if current:
+        observed = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        rows, metrics, note = current_build_snapshot(archive, ppa, cancelled, observed)
+        return DetailPage(f"{ppa} · Aktuelle Builds", BUILD_HEADERS, rows, 0, False,
+                          note, dashboard_metrics=metrics)
     counts = archive.getBuildCounters(include_needsbuild=True)
     _check(cancelled)
     # These are server counters, not a sum of the visible page or recipe builds.

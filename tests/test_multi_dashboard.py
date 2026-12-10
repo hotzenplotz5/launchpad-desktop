@@ -40,6 +40,21 @@ class MultiDashboardTests(TestCase):
             archive.getBuildRecords.assert_called_once_with(build_state="Failed to build")
         self.assertEqual(self.lookup.call_count, 2)
 
+    def test_current_view_filters_after_version_resolution_and_keeps_archives_separate(self):
+        a, b = self.archive("a"), self.archive("b")
+        older = a.getBuildRecords.return_value[0]
+        newer = NS(**vars(older))
+        newer.source_package_version = "2"
+        newer.self_link = "a/build/2"
+        newer.buildstate = "Successfully built"
+        a.getBuildRecords.return_value = [older, newer]
+        page = multi_dashboard("owner", ("a", "b"), 0, self.cancel, "Failed to build", current=True)
+        self.assertEqual([r.build_link for r in page.rows], ["b/build/0"])
+        self.assertEqual(page.dashboard_metrics.values, (2, 0, 1, 1, 1))
+        self.assertTrue(page.dashboard_metrics.current)
+        a.getBuildRecords.assert_called_once_with()
+        b.getBuildRecords.assert_called_once_with()
+
     def test_bounded_groups_and_rows(self):
         names = tuple(str(i) for i in range(7))
         for name in names:

@@ -180,6 +180,30 @@ class StartupNavigationTests(unittest.TestCase):
         window.set_view("sources")
         self.assertFalse(window.table.isHidden())
 
+    def test_dashboard_switches_between_current_and_full_history(self):
+        from launchpad_desktop.launchpad import Archive
+        from launchpad_desktop.cache import Snapshot
+        window = self.window
+        bootstrap = window.job
+        window.on_result(bootstrap.generation, "live",
+                         Snapshot((Archive("ppa", "PPA"),), "2026-12-05"))
+        window.request_detail("dashboard", "ppa", 0)
+        window.on_finished(bootstrap.generation)
+        self.assertEqual(window.dashboard_scope.currentData(), "current")
+        self.assertEqual(window.job.source_name, "")
+        window.on_finished(window.job.generation)
+        window.dashboard_scope.setCurrentIndex(1)
+        window.dashboard_scope.activated.emit(1)
+        self.assertEqual(window.job.source_name, "history")
+        self.assertEqual(window.detail_query, ("dashboard", "ppa", "history", ""))
+        window.on_finished(window.job.generation)
+        window.refresh_build_view()
+        self.assertEqual(window.job.source_name, "history")
+        window.on_finished(window.job.generation)
+        window.dashboard_scope.setCurrentIndex(0)
+        window.dashboard_scope.activated.emit(0)
+        self.assertEqual(window.job.source_name, "")
+
     def test_dashboard_inline_log_opens_exact_build_and_falls_back_to_details(self):
         from unittest.mock import Mock
         from launchpad_desktop.launchpad import Archive, BUILD_HEADERS, DetailPage, DetailRow

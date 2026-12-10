@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.195
+
+- Desktop-Builddashboard startet mit aktuellen Paketversionen je PPA, Ubuntu-Serie und Architektur; Debian-Versionsvergleich vor Statusfilter. Historische Fehler hinter umschaltbarer Buildhistorie, aktuelle Fehlerzähler bei vollständiger Beobachtung. Begrenzte Abfrage bis 250 Builds je PPA, Teilansicht und unbekannte Zähler bei unvollständiger Zuordnung. Einzel-PPA, fremde PPA und PPA-Gruppen verwenden denselben Owner.
+
 ## 0.1.194
 
 - Fehlende oder nicht lesbare Buildlogs beenden die Reparaturanalyse nicht mehr vorzeitig. Exaktes Quellpaket und Konfiguration weiter prüfen; ein verfügbares Fehlerlog eines anderen Builds derselben Quellpublikation nur als KI-Hinweis nutzen. Direkter Einstieg in vorhandene Builddetails mit explizitem Retry. Keine automatische Korrektur ohne eigenen Fehlerbeleg.

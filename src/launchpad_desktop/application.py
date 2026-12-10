@@ -443,10 +443,16 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .package_refresh import advance_repair_followup, package_github_reads
             with package_github_reads(build_state):
                 data = (target.receipt, advance_repair_followup(account, target, cancelled, cache=cache))
+        elif mode == "codex_account":
+            from .chatgpt_auth import account_action as chatgpt_account_action
+            data = chatgpt_account_action(*target, cancelled)
         elif mode == "packaging_analysis":
             from .package_refresh import analyze_failed_packaging, package_github_reads
             with package_github_reads(build_state):
-                data = analyze_failed_packaging(*target, cancelled)
+                data = analyze_failed_packaging(*target[:5], cancelled)
+            if len(target) == 6 and target[5]:
+                from .codex_repair import add_codex_suggestion
+                data = add_codex_suggestion(data, target[5], cancelled)
         elif mode == "log":
             data = (target, read_public_log(target, cancelled))
         else:
@@ -457,7 +463,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             except Exception as exc:
                 publish("warning", "Kopierstatus lokal nicht gespeichert: " + error_summary(exc))
         if not cancelled.is_set():
-            kind = {"repair_followup": "repair_followup", "repair_followup_write": "repair_followup_written",
+            kind = {"codex_account": "codex_account", "repair_followup": "repair_followup", "repair_followup_write": "repair_followup_written",
                     "github_packaging_repair": "packaging_repair_committed", "packaging_analysis": "packaging_analysis", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
                     "copy_choices": "copy_choices", "copy_batch_choices": "copy_batch_choices",
                     "copy_batch": "copy_batch_finished", "build_choices": "build_choices",

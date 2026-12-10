@@ -39,7 +39,7 @@ Installationssperre durch diese Roadmap.
 | LPD.8 | Internationalisierung, Linux, Abnahme und Release 1.0 | IN_PROGRESS |
 | LPD.AND | Android-Client und Plattformparität | IN_PROGRESS |
 | LPD.8.DND | Dashboard Drag & Drop und automatische Paket-/Rezeptanlage | IN_PROGRESS |
-| LPD.AI | Optionaler KI-Assistent für Paketentwicklung und Bedienung | PLANNED |
+| LPD.AI | Optionaler KI-Assistent für Paketentwicklung und Bedienung | IN_PROGRESS |
 | LPD.6 / LPD.AND | GitHub → Launchpad Paketaktualisierung und Publikationsnachweis | IN_PROGRESS |
 
 Statuswerte: PLANNED, IN_PROGRESS, IMPLEMENTED, ACCEPTED, BLOCKED.
@@ -1608,7 +1608,7 @@ Zwischenstand 2026-12-09: devel-API und Rezeptformat dokumentiert; gemeinsame le
 
 ## LPD.AI – Optionaler KI-Assistent (beauftragt 2026-12-08)
 
-Status: PLANNED. Ziel ist kein isolierter Chatbot, sondern eine kontextbezogene Hilfe für die tägliche Paketentwicklung auf Windows, Linux und Android. Die KI ergänzt den vorhandenen Projektassistenten, Paketvergleich und Build-Log-Viewer; sie ersetzt keine bestätigten GitHub-/Launchpad-Daten. Bedienbarkeit und Abnahme der manuellen Kernabläufe bleiben vorrangig.
+Status: IN_PROGRESS. Ziel ist kein isolierter Chatbot, sondern eine kontextbezogene Hilfe für die tägliche Paketentwicklung auf Windows, Linux und Android. Die KI ergänzt den vorhandenen Projektassistenten, Paketvergleich und Build-Log-Viewer; sie ersetzt keine bestätigten GitHub-/Launchpad-Daten. Bedienbarkeit und Abnahme der manuellen Kernabläufe bleiben vorrangig.
 
 ### LPD.AI.0 – Anbieter und technische Evaluation
 - [ ] Anbieterneutrale, optionale Schnittstelle evaluieren: OpenAI API, lokaler oder im eigenen Netz erreichbarer Ollama-Dienst sowie kompatible Anbieter. Kein verbindlicher Anbieter ausgewählt.
@@ -2152,3 +2152,7 @@ Nutzerfeedback Windows: nur Buildlog sichtbar. Reparaturbutton oben im Launchpad
 #### 0.1.183 – LPD.3: direkter Reparatureinstieg aus beiden Dashboards
 
 Windows-Nutzerfeedback: Paketkette zeigt nur Status, Reparatur zu weit entfernt. Fehlerstatus und Fehlerdetails im Projekt öffnen unmittelbar die vorhandene Reparaturanalyse; Buildliste bietet Reparieren für konkret identifizierte fehlgeschlagene Builds, auch ohne Log-URL in der Liste. Bestehender Analyse-Owner liest bei explizitem Einstieg den erneut bestätigten fehlgeschlagenen Build und dessen Log; konkrete Fehlermeldungen, fehlende Dateien und nicht verfügbare Logs werden im Ergebnis gezeigt. Keine automatische Mutation, keine neue Schnittstelle. Ohne bestätigte Buildreferenz gezielte Historie, kein erfolgreicher Altbuild. Regressionen ergänzt; CI/Live/Windows-Runtime NOT_VERIFIED.
+
+#### 0.1.184 – LPD.AI.0/2: ChatGPT-Plan und erster Codex-Reparaturvorschlag
+
+Maintainer-Entscheidung: ChatGPT-Plan über offizielle Sign in with ChatGPT / Codex App Server, keine zusätzliche API-Key-Abrechnung. Dokumentation: https://developers.openai.com/siwc/token-sharing-open-source/sign-in und https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server sowie https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions. Dynamische OSS-OAuth-Registrierung mit PKCE/Nonce/ID-Token-Signatur, hostbezogene Registrierung, OS-Credential-Store, erneuerbare Sitzung, getrennte Konten; Desktop-Einstellungen und freiwillige Nutzung im bestehenden Reparaturbutton. ChatGPT-Nutzungseinstellungen verlinkt; Zusatzcredits müssen dort deaktiviert werden, kein App-Kauf oder API-Key-Fallback. Offizieller Codex CLI als externe Voraussetzung. App-Server in temporärer Umgebung, ChatGPT OAuth Provider, kein produktiver Schreibzugriff; strukturierte Vorschläge auf ausgewählten, begrenzten und gefilterten Diagnosebelegen. KI-Diff ungeprüft kopierbar, keine automatische Übernahme; bestehender regelbasierter Commitpfad bleibt. Android-KI, quellgenauer AI-Commit, weitere Dateilesungen, reale OAuth-/Codex-Abnahme und Credits-Kontrollnachweis offen. 0.1.183 Windows 48595168003 FAIL (zwei veraltete SimpleNamespace-Tests mit fehlendem repair_build), Linux 48595168185 und Android 48595168075 PASS. Fixtures an produktiven Reparatureinstieg angepasst. Neue Regressionen; CI/Live/Runtime NOT_VERIFIED.

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.184
+
+- Erste optionale ChatGPT-/Codex-Anbindung für Windows/Linux: offizielle Anmeldung für lokale Open-Source-Clients, native Credential-Ablage, ChatGPT-Plan-Provider ohne API-Key-Fallback, isolierte App-Server-Reparaturvorschläge im vorhandenen Reparaturablauf. KI-Patches zunächst ungeprüft kopierbar, nicht automatisch committet. Zusatzcredits in ChatGPT-Nutzungseinstellungen deaktivieren; Codex CLI muss installiert sein. Korrigiert außerdem zwei veraltete Desktop-Testfixtures aus 0.1.183.
+
 ## 0.1.183
 
 - Desktop: fehlgeschlagene Builds direkt aus Projekt- und Build-Dashboard reparieren, ohne vorgeschaltetes Logfenster. Fehlerdetails zeigen konkrete Logbelege bzw. fehlende Logs, statt nur Status. Paketkette im Projekt als Details/Paketstatus bezeichnet; fehlgeschlagene Details öffnen die Reparaturanalyse.

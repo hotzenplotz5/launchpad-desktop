@@ -35,6 +35,7 @@ from .ui_desktop import DesktopIntegration
 from .app_brand import app_icon
 from .ui_updates import UpdateIntegration
 from .ui_github_connection import GitHubConnectionControls
+from .ui_codex import CodexControls
 from .ui_action_menu import ContextActionMenu, button_menu
 from .ui_project_profiles import ProjectProfilesPanel
 from .project_profiles import resource_entries, single_navigation_resource, load_owner_workspace, save_owner_workspace, owner_workspace
@@ -342,6 +343,11 @@ class MainWindow(QMainWindow):
         outer.insertWidget(1, self.connection_bar, 0)
         self.auth_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.github_connection.label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        codex_panel = QWidget()
+        codex_layout = QVBoxLayout(codex_panel)
+        self.codex = CodexControls(self, settings, codex_layout)
+        codex_layout.addStretch()
+        self.settings_tabs.addTab(codex_panel, "KI")
         close_settings = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close_settings.rejected.connect(self.settings_dialog.reject)
         settings_layout.addWidget(close_settings)
@@ -4026,7 +4032,9 @@ class MainWindow(QMainWindow):
         if not link or kind not in ("binary", "recipe") or self.write_in_progress():
             return
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
-        self.enqueue_detail("packaging_analysis", (link, kind, log_url, None, recipe),
+        target = (link, kind, log_url, None, recipe)
+        config = self.codex.request() if getattr(self, "codex", None) else None
+        self.enqueue_detail("packaging_analysis", target + (config,) if config else target,
                             source_name=context or "", build_state=actor)
 
     @staticmethod
@@ -4165,7 +4173,9 @@ class MainWindow(QMainWindow):
                     return
                 link, kind, recipe = analysis_target
                 actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
-                self.enqueue_detail("packaging_analysis", (link, kind, url, preview, recipe),
+                target = (link, kind, url, preview, recipe)
+                config = self.codex.request() if getattr(self, "codex", None) else None
+                self.enqueue_detail("packaging_analysis", target + (config,) if config else target,
                                     build_state=actor)
             analysis.clicked.connect(analyze)
             layout.insertWidget(1, analysis)
@@ -4877,6 +4887,10 @@ class MainWindow(QMainWindow):
             self.status.setText(message)
             self.show_repair_followup(receipt, message=message)
             return
+        if kind == "codex_account":
+            self.codex.receive(data)
+            self.status.setText(data[3])
+            return
         if kind == "packaging_analysis":
             from .package_refresh import PackagingRepairRow
             dialog = QDialog(self)
@@ -4896,6 +4910,12 @@ class MainWindow(QMainWindow):
                 copy_diff.setObjectName("copyPackagingDiff")
                 copy_diff.clicked.connect(lambda: QApplication.clipboard().setText("\n".join(diffs)))
                 layout.addWidget(copy_diff)
+            ai_diffs = [row.cells[1] for row in data.rows if row.cells[0] == "AI candidate diff (not applied)"]
+            if ai_diffs:
+                copy_ai = QPushButton("KI-Patch kopieren (ungeprüft)" if german else "Copy AI patch (unverified)")
+                copy_ai.setObjectName("copyCodexDiff")
+                copy_ai.clicked.connect(lambda: QApplication.clipboard().setText("\n".join(ai_diffs)))
+                layout.addWidget(copy_ai)
             reviewed = next((row.reviewed for row in data.rows if isinstance(row, PackagingRepairRow) and row.reviewed), None)
             if not reviewed:
                 german = resolved_language(self.settings.value("appearance/language", "system", type=str),

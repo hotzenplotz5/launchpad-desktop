@@ -45,8 +45,16 @@ class DesktopTests(TestCase):
             renderer.fit_viewport()
             self.assertEqual(table.columnWidth(2), 140)
             self.assertGreaterEqual(sum(renderer.widths()), table.viewport().width() - 2)
+            table.setColumnWidth(0, 230)
+            renderer.render("binaries", ("Binärpaket", "Version", "Status"),
+                            (("plugin", "2026-" + "1234567890" * 10, "Published"),), ("plugin",))
+            renderer.fit_viewport()
+            self.assertEqual(table.columnWidth(0), 230)
+            self.assertEqual(table.columnWidth(2), 140)
+            self.assertGreaterEqual(sum(renderer.widths()), table.viewport().width() - 2)
             renderer.reset_widths()
             self.assertIsNone(settings.value(renderer.schema))
+            self.assertIsNone(settings.value(renderer.schema + "/manual"))
             table.close()
 
     def test_github_loading_hides_old_table_and_keeps_retry_message(self):

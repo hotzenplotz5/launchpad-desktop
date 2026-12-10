@@ -51,6 +51,35 @@ class ResultTableTests(TestCase):
         r.reset_widths()
         self.assertIsNone(self.settings.value(key))
 
+    def test_legacy_widths_remain_exact_until_reset(self):
+        from launchpad_desktop.table_state import column_key
+        key = column_key("binaries", ("Binärpaket", "Version"))
+        self.settings.setValue(key, [180, 350])
+        self.table.resize(1400, 500)
+        self.table.show()
+        self.renderer.render("binaries", ("Binärpaket", "Version"), [("a", "1")], ["a"])
+        self.app.processEvents()
+        self.renderer.fit_viewport()
+        self.assertEqual(self.renderer.widths(), [180, 350])
+        self.renderer.reset_widths()
+        self.assertGreaterEqual(sum(self.renderer.widths()), self.table.viewport().width() - 2)
+
+    def test_viewport_teardown_with_pending_fit(self):
+        from PySide6.QtCore import QCoreApplication, QEvent
+        from launchpad_desktop.ui_tables import ResultTable
+        from shiboken6 import isValid
+        table = QTableWidget()
+        renderer = ResultTable(table, self.settings)
+        table.show()
+        renderer.render("builds", ("Paket",), [("a",)], ["a"])
+        table.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.app.processEvents()
+        self.assertFalse(isValid(table))
+        self.assertFalse(isValid(renderer))
+        # Late callbacks must not dereference the deleted C++ table.
+        renderer.fit_viewport()
+
     def test_clear_prevents_selection_across_accounts(self):
         r = self.renderer
         r.render("builds", ("Paket",), [("a",)], ["a"])

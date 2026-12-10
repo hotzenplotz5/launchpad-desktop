@@ -1,6 +1,7 @@
 """Render the existing result table without changing DTO order or action targets."""
 from PySide6.QtCore import QEvent, QObject, QTimer, Qt
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView
+from shiboken6 import isValid
 
 from .i18n import tr
 from .table_state import column_key, restored_index, valid_widths, fit_column_widths
@@ -18,6 +19,7 @@ class ResultTable(QObject):
         self.preferred_widths = []
         self.natural_widths = []
         self.flex_columns = ()
+        self.manual_columns = set()
         self.fit_timer = QTimer(self)
         self.fit_timer.setSingleShot(True)
         self.fit_timer.timeout.connect(self.fit_viewport)
@@ -41,9 +43,13 @@ class ResultTable(QObject):
         table.verticalHeader().hide()
 
     def eventFilter(self, watched, event):
-        if watched is self.table.viewport() and event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
-            self.fit_timer.start(0)
-        return super().eventFilter(watched, event)
+        # Installed only on the viewport. Qt may dispatch teardown events
+        # after the owning QTableWidget has already been deleted.
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+            timer = getattr(self, "fit_timer", None)
+            if timer is not None and isValid(timer):
+                timer.start(0)
+        return False
 
     def clear_selection(self):
         self.table.clearSelection()
@@ -56,6 +62,7 @@ class ResultTable(QObject):
         self.preferred_widths = []
         self.natural_widths = []
         self.flex_columns = ()
+        self.manual_columns.clear()
         self.clear_selection()
         self.table.setRowCount(0)
         self.table.setColumnCount(0)
@@ -68,6 +75,7 @@ class ResultTable(QObject):
         previous_row = self.table.currentRow()
         selection = restored_index(self.keys, previous_row, keys) if self.schema == schema else None
         old_widths = self.preferred_widths if self.schema == schema else None
+        old_manual = set(self.manual_columns) if self.schema == schema else set()
         self.rendering = True
         self.table.setUpdatesEnabled(False)
         try:
@@ -93,11 +101,25 @@ class ResultTable(QObject):
                 "Repository", "GitHub-Repository", "Quellpaket", "Binärpaket", "Version",
                 "Beschreibung", "Name", "Paket", "Launchpad-Paket", "Geprüfte Ziele / Version")) or (0,)
             self.measure_widths(headers)
-            widths = valid_widths(self.settings.value(schema), len(headers)) or old_widths
+            saved = valid_widths(self.settings.value(schema), len(headers))
+            widths = saved or old_widths
             self.preferred_widths = list(widths) if widths else self.default_widths()
+            if saved:
+                # A legacy saved width vector has no per-column metadata:
+                # treat every saved width as explicit, preserving its contract.
+                locks = self.settings.value(schema + "/manual", None)
+                try:
+                    parsed = {int(i) for i in locks} if isinstance(locks, (list, tuple)) else None
+                except (TypeError, ValueError):
+                    parsed = None
+                self.manual_columns = (parsed if parsed and all(0 <= i < len(headers) for i in parsed)
+                                       else set(range(len(headers))))
+            else:
+                self.manual_columns = old_manual if old_widths else set()
             if "Launchpad-Paket" in headers:
                 index = headers.index("Launchpad-Paket")
-                self.preferred_widths[index] = max(180, self.preferred_widths[index])
+                if index not in self.manual_columns:
+                    self.preferred_widths[index] = max(180, self.preferred_widths[index])
             self.apply_fit()
             if multiline:
                 self.table.resizeRowsToContents()
@@ -126,13 +148,15 @@ class ResultTable(QObject):
 
     def apply_fit(self):
         widths = fit_column_widths(self.preferred_widths, self.natural_widths,
-                                  self.flex_columns, self.table.viewport().width())
+                                  tuple(i for i in self.flex_columns if i not in self.manual_columns),
+                                  self.table.viewport().width())
         for i, width in enumerate(widths):
             if self.table.columnWidth(i) != width:
                 self.table.setColumnWidth(i, width)
 
     def fit_viewport(self):
-        if self.schema is None or self.rendering or not self.table.isVisible():
+        table = getattr(self, "table", None)
+        if table is None or not isValid(table) or self.schema is None or self.rendering or not table.isVisible():
             return
         self.rendering = True
         try:
@@ -144,7 +168,9 @@ class ResultTable(QObject):
         if not self.rendering and self.schema is not None and 0 <= index < len(self.preferred_widths):
             if 60 <= width <= 2000:
                 self.preferred_widths[index] = width
+                self.manual_columns.add(index)
                 self.settings.setValue(self.schema, self.preferred_widths)
+                self.settings.setValue(self.schema + "/manual", sorted(self.manual_columns))
 
     def reset_widths(self):
         if self.schema is None:
@@ -152,6 +178,7 @@ class ResultTable(QObject):
         self.rendering = True
         try:
             self.settings.remove(self.schema)
+            self.manual_columns.clear()
             self.preferred_widths = self.default_widths()
             self.apply_fit()
         finally:

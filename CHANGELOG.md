@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.163
+
+- Desktop: manuell gespeicherte Spaltenbreiten exakt erhalten, übrige Spalten flexibel; Qt-Lebensdauerfehler beim Schließen der Tabelle korrigiert.
+
 ## 0.1.162
 
 - Desktop: Ergebnislisten nutzen freie Fensterbreite für lange Namen und Versionen; kompakte Statusspalten, größere Zeilen, manuelle Spaltenpräferenzen bleiben erhalten.

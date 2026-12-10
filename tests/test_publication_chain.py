@@ -12,6 +12,66 @@ BASE = "https://api.launchpad.net/devel/"
 
 
 class PublicationChainTests(TestCase):
+    def test_dsc_verified_quilt_overlay_and_checksum_mismatch(self):
+        from hashlib import sha256
+        from launchpad_desktop.publication_chain import reconstruct_published_source, SourceIntegrityError
+        def packed(entries):
+            result = BytesIO()
+            with tarfile.open(fileobj=result, mode="w:gz") as archive:
+                for name, data in entries:
+                    member = tarfile.TarInfo(name)
+                    member.size = len(data)
+                    archive.addfile(member, BytesIO(data))
+            return result.getvalue()
+        payloads = {
+            "demo_1.orig.tar.gz": packed([("demo-1/tools/helper.py", b"original\n"),
+                                           ("demo-1/debian/control", b"old\n"),
+                                           ("demo-1/debian/obsolete", b"old\n"),
+                                           ("demo-1/addon/old", b"old\n")]),
+            "demo_1.orig-addon.tar.gz": packed([("addon-1/new", b"component\n")]),
+            "demo_1-1.debian.tar.gz": packed([("debian/control", b"Source: demo\n"),
+                                               ("debian/patches/series", b"fix.patch\n"),
+                                               ("tools/helper.py", b"overlaid\n")])
+        }
+        dsc = ("Format: 3.0 (quilt)\nSource: demo\nVersion: 1-1\nChecksums-Sha256:\n" +
+               "".join(f" {sha256(value).hexdigest()} {len(value)} {name}\n"
+                       for name, value in payloads.items())).encode()
+        payloads["demo_1-1.dsc"] = dsc
+        record = NS(source_package_name="demo", source_package_version="1-1",
+                    sourceFileUrls=Mock(return_value=["https://launchpadlibrarian.net/1/" + name
+                                                      for name in payloads]))
+        def download(url, limit, deadline, cancelled):
+            return payloads[url.rsplit("/", 1)[-1]]
+        paths = ("tools/helper.py", "debian/obsolete", "addon/old", "addon/new")
+        with patch("launchpad_desktop.publication_chain._download_source_file", side_effect=download):
+            result = reconstruct_published_source(record, paths, Event())
+            self.assertEqual(result.format, "3.0 (quilt)")
+            self.assertEqual(len(result.verified_files), 3)
+            self.assertEqual(result.files["tools/helper.py"], "overlaid\n")
+            self.assertEqual(result.files["debian/control"], "Source: demo\n")
+            self.assertEqual(result.files["addon/new"], "component\n")
+            self.assertNotIn("addon/old", result.files)
+            self.assertNotIn("debian/obsolete", result.files)
+            self.assertIn("no literal entry", result.states["debian/obsolete"])
+            payloads["demo_1.orig.tar.gz"] += b"x"
+            with self.assertRaises(SourceIntegrityError):
+                reconstruct_published_source(record, paths, Event())
+        record.sourceFileUrls.assert_called_with(include_meta=True)
+
+    def test_dsc_identity_and_signed_envelope(self):
+        from launchpad_desktop.publication_chain import _parse_dsc, SourceIntegrityError
+        body = ("Format: 3.0 (native)\nSource: demo\nVersion: 2:1.0\n"
+                "Checksums-Sha256:\n " + "a" * 64 + " 20 demo_1.0.tar.xz\n")
+        signed = ("-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n" + body +
+                  "-----BEGIN PGP SIGNATURE-----\nnot-verified\n-----END PGP SIGNATURE-----\n").encode()
+        self.assertEqual(_parse_dsc(signed, "demo", "2:1.0"),
+                         ("3.0 (native)", {"demo_1.0.tar.xz": (20, "a" * 64)}))
+        with self.assertRaises(SourceIntegrityError):
+            _parse_dsc(signed, "demo", "1.0")
+        with self.assertRaises(SourceIntegrityError):
+            _parse_dsc((body + " " + "b" * 64 + " 20 demo_1.0.tar.xz\n").encode(), "demo", "2:1.0")
+
+
     def test_published_packaging_archive_reads_exact_text_and_rejects_duplicates(self):
         from launchpad_desktop.publication_chain import _archive_packaging_files
         def packed(entries):

@@ -811,16 +811,40 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
     archived_files = {}
     if kind == "binary":
         try:
-            from .publication_chain import read_source_packaging
+            from .publication_chain import (read_source_packaging, reconstruct_published_source,
+                                            SourceIntegrityError, SourceReconstructionUnavailable)
             source = _matching_binary_source(lp, build, build_link, details.archive, cancelled)
             if source is None:
                 add("Source publication", "No unique matching source publication for this build.")
             else:
                 add("Source publication", str(source.source_package_version), source.self_link)
-                archived_files = read_source_packaging(source, _diagnostic_paths(preview), cancelled)
-                add("Published source scope", "Debian/native source archive from the exact publication; "
-                    "not the unpacked or patched build tree. Orig archives, generated files and "
-                    "actual Quilt application are not verified; archive checksums are not verified.")
+                reconstructed = None
+                try:
+                    reconstructed = reconstruct_published_source(source, _diagnostic_paths(preview), cancelled)
+                except (Cancelled, SourceIntegrityError):
+                    raise
+                except SourceReconstructionUnavailable as exc:
+                    add("Source reconstruction", "Partial: " + str(exc))
+                except Exception as exc:
+                    add("Source reconstruction", "Unavailable: " + error(exc))
+                if reconstructed is not None:
+                    add("Source archive integrity", reconstructed.format + " · SHA-256 and size match DSC for "
+                        + ", ".join(reconstructed.verified_files)
+                        + "\nOpenPGP signature not verified.")
+                    add("Reconstructed source scope", str(reconstructed.entry_count)
+                        + " logical archive entries · original and Debian archive overlay; "
+                        "Quilt patches not applied, generated files and link targets not verified.")
+                    for path in _diagnostic_paths(preview):
+                        if path in reconstructed.states:
+                            add("Reconstructed source file", path + " · " + reconstructed.states[path]
+                                + " (before Quilt/build)")
+                    archived_files = {path: content for path, content in reconstructed.files.items()
+                                      if path.startswith("debian/")}
+                else:
+                    archived_files = read_source_packaging(source, _diagnostic_paths(preview), cancelled)
+                    add("Published source scope", "Debian/native source archive from the exact publication; "
+                        "not the unpacked or patched build tree. Orig archives, generated files and "
+                        "actual Quilt application are not verified; archive checksums are not verified.")
                 for path, content in archived_files.items():
                     add("Published source file", path + (" · text unavailable" if content is None
                         else " · archived text\n" + content[:1200]))
@@ -839,6 +863,8 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                             add("Published Quilt series evidence", f"{path} · L{n}: {line[:240]} (declared, not proven applied)")
         except Cancelled:
             raise
+        except SourceIntegrityError as exc:
+            add("Source archive integrity", "Mismatch: " + str(exc) + "; archive evidence not used.")
         except Exception as exc:
             add("Published source archive", "Unavailable: " + error(exc))
     if not recipe_link:

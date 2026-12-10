@@ -88,6 +88,7 @@ class PackagingAnalysisTests(unittest.TestCase):
         lp = SimpleNamespace(load={link: build, archive_link: archive}.__getitem__)
         with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), \
              patch("launchpad_desktop.build_management._details", return_value=details), \
+             patch("launchpad_desktop.publication_chain.reconstruct_published_source", return_value=None), \
              patch("launchpad_desktop.publication_chain.read_source_packaging",
                    return_value={"debian/vdr-plugin-demo.install": "tools/helper.py usr/bin\n"}) as read, \
              patch("launchpad_desktop.package_refresh._package_github_get") as github:

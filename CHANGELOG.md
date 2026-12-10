@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.180
+
+- Quellpaketdiagnose: veröffentlichte DSC-Identität und SHA-256/Größen aller deklarierten Dateien prüfen. Native und Quilt-Archive einschließlich zusätzlicher Orig-Komponenten begrenzt zu einem logischen Quellbaum vor Quilt zusammenführen; ausgewählte Pfade und Texte ohne Plattenextraktion anzeigen. Abweichende Prüfsummen nicht als verifizierte Quelle verwenden. Keine Signaturprüfung, tatsächliche Quilt-Anwendung oder Build-Reproduktion.
+
 ## 0.1.179
 
 - Paketierungsanalyse: eindeutig einem fehlgeschlagenen Binär-Build zugeordnete veröffentlichte Debian-/Native-Quellarchive direkt und begrenzt lesen, auch ohne aktuelles Recipe. Historisches Recipe-Manifest, Changelog, ausgewählte Paketdateien und exakte Install-/Quilt-series-Verweise anzeigen; archivierte Texte mit bestätigtem GitHub-Basisstand vergleichen. Keine vollständige Orig-/Quilt-Rekonstruktion, keine Prüfsummenvalidierung und keine automatische Reparatur zusammengesetzter Quellen.

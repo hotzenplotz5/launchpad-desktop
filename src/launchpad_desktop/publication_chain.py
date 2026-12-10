@@ -2,10 +2,11 @@
 from dataclasses import dataclass, replace
 from collections import OrderedDict
 from threading import Lock
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 from urllib.request import urlopen
 from time import monotonic
 import gzip
+from hashlib import sha256
 import io
 import re
 import tarfile
@@ -155,26 +156,33 @@ def _read_source_archive(record, cancelled):
     candidates = debian or native
     if len(candidates) != 1 or not _source_url(candidates[0]):
         return b""
-    deadline = monotonic() + 15
-    report_package_progress("Quellpaket-Manifest herunterladen und prüfen")
-    with urlopen(candidates[0], timeout=10) as response:
-        report_package_progress("Quellpaket-Manifest · HTTP-Antwort erhalten")
+    return _download_source_file(candidates[0], _SOURCE_LIMIT, monotonic() + 15, cancelled)
+
+
+def _download_source_file(url, limit, deadline, cancelled):
+    """Same bounded, public read path for metadata and source archives."""
+    _source_check(cancelled)
+    remaining = deadline - monotonic()
+    if remaining <= 0 or not _source_url(url):
+        return b""
+    from .repository_links import report_package_progress
+    report_package_progress("Quellpaket-Datei herunterladen und prüfen")
+    with urlopen(url, timeout=min(10, remaining)) as response:
         if not _source_url(response.geturl()):
             return b""
         length = response.headers.get("Content-Length")
-        if length and int(length) > _SOURCE_LIMIT:
+        if length and int(length) > limit:
             return b""
         data = bytearray()
-        while len(data) <= _SOURCE_LIMIT:
+        while len(data) <= limit:
             _source_check(cancelled)
             if monotonic() > deadline:
                 return b""
-            chunk = response.read(min(128 * 1024, _SOURCE_LIMIT + 1 - len(data)))
+            chunk = response.read(min(128 * 1024, limit + 1 - len(data)))
             if not chunk:
                 break
             data.extend(chunk)
-    report_package_progress(f"Quellpaket-Archiv auswerten · {len(data)} Bytes")
-    return bytes(data)
+    return bytes(data) if len(data) <= limit else b""
 
 
 def _archive_packaging_files(data, paths, cancelled):
@@ -231,6 +239,250 @@ def read_source_packaging(record, paths, cancelled):
     if not data:
         raise ValueError("Source archive unavailable or outside read limits")
     return _archive_packaging_files(data, wanted, cancelled)
+
+
+class SourceIntegrityError(ValueError):
+    """The publication's declared identity or checksums contradict the data."""
+
+
+class SourceReconstructionUnavailable(ValueError):
+    """A bounded inspection cannot establish the complete archive set."""
+
+
+@dataclass(frozen=True)
+class ReconstructedSource:
+    format: str
+    verified_files: tuple[str, ...]
+    files: dict
+    states: dict
+    entry_count: int
+    # The source archive set, not a local build or OpenPGP signature, is verified.
+
+
+def _parse_dsc(data, source_name, version):
+    """Read the exact source identity and SHA-256 declarations, not the signature."""
+    try:
+        lines = data.decode("utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        raise SourceIntegrityError("Invalid DSC encoding") from exc
+    if lines and lines[0] == "-----BEGIN PGP SIGNED MESSAGE-----":
+        try:
+            start = lines.index("") + 1
+            end = lines.index("-----BEGIN PGP SIGNATURE-----", start)
+        except ValueError as exc:
+            raise SourceIntegrityError("Malformed clear-signed DSC") from exc
+        lines = [line[2:] if line.startswith("- ") else line for line in lines[start:end]]
+    fields = {}
+    key = ""
+    for index, line in enumerate(lines):
+        if not line.strip():
+            if fields and any(x.strip() for x in lines[index + 1:]):
+                # A DSC is one paragraph; trailing empty lines are harmless.
+                raise SourceIntegrityError("Multiple DSC paragraphs")
+            continue
+        if line.startswith((" ", "\t")) and key:
+            fields[key].append(line.strip())
+            continue
+        match = re.fullmatch(r"([A-Za-z0-9-]+):[ \t]*(.*)", line)
+        if not match:
+            raise SourceIntegrityError("Malformed DSC field")
+        key = match.group(1).lower()
+        if key in fields:
+            raise SourceIntegrityError("Duplicate DSC field")
+        fields[key] = [match.group(2).strip()]
+    if fields.get("source") != [source_name] or fields.get("version") != [version]:
+        raise SourceIntegrityError("DSC source identity mismatch")
+    fmt = " ".join(fields.get("format", ()))
+    if fmt not in ("3.0 (native)", "3.0 (quilt)"):
+        raise SourceReconstructionUnavailable("Source format not yet supported")
+    entries = {}
+    for line in fields.get("checksums-sha256", ()):
+        if not line:
+            continue
+        match = re.fullmatch(r"([0-9a-fA-F]{64})[ \t]+([0-9]{1,12})[ \t]+([A-Za-z0-9][A-Za-z0-9.+_~-]{0,239})", line)
+        if not match:
+            raise SourceIntegrityError("Malformed DSC SHA-256 entry")
+        digest, size, name = match.groups()
+        if name in entries:
+            raise SourceIntegrityError("Duplicate DSC filename")
+        entries[name] = (int(size), digest.lower())
+    if not entries:
+        raise SourceReconstructionUnavailable("No DSC SHA-256 declarations")
+    return fmt, entries
+
+
+def _source_filename(url):
+    return unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+
+
+def _source_archive_entries(data, wanted, cancelled, *, strip_root):
+    """Inspect one logical archive tree. No extraction, links or executables."""
+    expanded = _expanded_source(data)
+    if not expanded:
+        raise SourceReconstructionUnavailable("Source archive outside expanded read limits")
+    entries = {}
+    root = None
+    with tarfile.open(fileobj=io.BytesIO(expanded), mode="r:") as archive:
+        for index, member in enumerate(archive):
+            _source_check(cancelled)
+            if index >= 20000:
+                raise SourceReconstructionUnavailable("Archive entry limit")
+            raw = member.name.removeprefix("./").rstrip("/")
+            if raw in ("", ".") and member.isdir():
+                continue
+            parts = raw.split("/")
+            if any(part in ("", ".", "..") or "\\" in part or "\x00" in part for part in parts):
+                raise SourceReconstructionUnavailable("Non-canonical archive path")
+            if strip_root:
+                if root is None:
+                    root = parts[0]
+                if root != parts[0] or (len(parts) == 1 and not member.isdir()):
+                    raise SourceReconstructionUnavailable("Archive has no unique source root")
+                parts = parts[1:]
+                if not parts:
+                    continue
+            path = "/".join(parts)
+            kind = "directory" if member.isdir() else "file" if member.isfile() else "link or special entry"
+            if path in entries:
+                if kind == entries[path][0] == "directory":
+                    continue
+                raise SourceReconstructionUnavailable("Duplicate archive path")
+            value = None
+            if kind == "file" and path in wanted and 0 <= member.size <= _MANIFEST_LIMIT:
+                stream = archive.extractfile(member)
+                if stream is None:
+                    raise SourceIntegrityError("Unreadable source archive member")
+                with stream:
+                    content = stream.read(_MANIFEST_LIMIT + 1)
+                if len(content) != member.size:
+                    raise SourceIntegrityError("Incomplete source archive member")
+                try:
+                    value = content.decode("utf-8")
+                except UnicodeDecodeError:
+                    pass
+            entries[path] = (kind, value)
+    return entries
+
+
+def _overlay_source_entries(tree, incoming):
+    """Overlay ordinary file entries while refusing ambiguous type collisions."""
+    for path, entry in incoming.items():
+        previous = tree.get(path)
+        if previous is not None and previous[0] != entry[0]:
+            raise SourceReconstructionUnavailable("Archive overlay changes entry type")
+        tree[path] = entry
+
+
+def _selected_source_states(tree, wanted):
+    files, states = {}, {}
+    for path in wanted:
+        parts = path.split("/")
+        ancestors = ("/".join(parts[:i]) for i in range(1, len(parts)))
+        if any(tree.get(parent, ("directory", None))[0] != "directory" for parent in ancestors):
+            states[path] = "ancestor is a link or non-directory; unresolved"
+            continue
+        entry = tree.get(path)
+        if entry is None:
+            states[path] = "no literal entry in reconstructed archive tree"
+        else:
+            kind, value = entry
+            states[path] = kind
+            if kind == "file":
+                files[path] = value
+    return files, states
+
+
+def reconstruct_published_source(record, paths, cancelled):
+    """Checksum-verified archive overlay, prior to Quilt patch application.
+
+    None means the publication does not expose a unique DSC. A mismatching
+    checksum or identity never becomes successful reconstructed evidence.
+    """
+    _source_check(cancelled)
+    urls = tuple(record.sourceFileUrls(include_meta=True))
+    dsc = [url for url in urls if _source_filename(url).endswith(".dsc")]
+    if len(dsc) != 1:
+        return None
+    deadline = monotonic() + 35
+    data = _download_source_file(dsc[0], 256 * 1024, deadline, cancelled)
+    if not data:
+        raise SourceReconstructionUnavailable("DSC unavailable")
+    fmt, expected = _parse_dsc(data, str(record.source_package_name),
+                              str(record.source_package_version))
+    if len(expected) > 8 or sum(size for size, _ in expected.values()) > 24 * 1024 * 1024:
+        raise SourceReconstructionUnavailable("Source archive set exceeds read budget")
+    if any(size <= 0 or size > _SOURCE_LIMIT for size, _ in expected.values()):
+        raise SourceReconstructionUnavailable("Source archive exceeds read budget")
+    by_name = {}
+    for url in urls:
+        name = _source_filename(url)
+        if name not in expected:
+            continue
+        if name in by_name and by_name[name] != url:
+            raise SourceReconstructionUnavailable("Ambiguous source file URL")
+        by_name[name] = url
+    if set(by_name) != set(expected):
+        raise SourceReconstructionUnavailable("DSC file not exposed by publication")
+    tar_suffix = r"\.tar\.(?:gz|xz|bz2)"
+    mains = [name for name in expected if re.search(r"\.orig" + tar_suffix + "$", name)]
+    debs = [name for name in expected if re.search(r"\.debian" + tar_suffix + "$", name)]
+    components = {}
+    for name in expected:
+        match = re.search(r"\.orig-([A-Za-z0-9-]+)" + tar_suffix + "$", name)
+        if match:
+            if match.group(1) in components or match.group(1) == "debian":
+                raise SourceReconstructionUnavailable("Ambiguous orig component")
+            components[match.group(1)] = name
+    signatures = {name for name in expected if name.endswith(".asc") and name[:-4] in expected}
+    if fmt == "3.0 (native)":
+        native = [name for name in expected if re.search(tar_suffix + "$", name)]
+        if len(native) != 1 or len(expected) != 1 or mains or debs or components:
+            raise SourceReconstructionUnavailable("Unsupported native archive set")
+        order = [("", native[0])]
+    else:
+        if (len(mains) != 1 or len(debs) != 1
+                or set(expected) != set(mains + debs + list(components.values())) | signatures):
+            raise SourceReconstructionUnavailable("Unsupported Quilt archive set")
+        order = [("", mains[0]), *sorted(components.items()), ("debian overlay", debs[0])]
+    wanted = tuple(dict.fromkeys(("debian/git-build-recipe.manifest", "debian/changelog",
+                                 "debian/control", "debian/patches/series",
+                                 "debian/patches/ubuntu.series", "debian/patches/debian.series",
+                                 *paths)))[:16]
+    tree = {}
+    verified = []
+    for component, name in order + [(None, name) for name in sorted(signatures)]:
+        _source_check(cancelled)
+        size, digest = expected[name]
+        payload = _download_source_file(by_name[name], size + 1, deadline, cancelled)
+        if not payload:
+            raise SourceReconstructionUnavailable("Source file unavailable within read budget")
+        if len(payload) != size or sha256(payload).hexdigest() != digest:
+            raise SourceIntegrityError("DSC size or SHA-256 mismatch: " + name)
+        verified.append(name)
+        if component is None:
+            continue
+        if component == "debian overlay":
+            entries = _source_archive_entries(payload, set(wanted), cancelled, strip_root=False)
+            if not any(path.startswith("debian/") for path in entries):
+                raise SourceReconstructionUnavailable("Debian archive has no debian directory")
+            tree = {path: entry for path, entry in tree.items()
+                    if path != "debian" and not path.startswith("debian/")}
+        elif component:
+            prefix = component + "/"
+            entries = _source_archive_entries(payload,
+                {path[len(prefix):] for path in wanted if path.startswith(prefix)},
+                cancelled, strip_root=True)
+            tree = {path: entry for path, entry in tree.items()
+                    if path != component and not path.startswith(prefix)}
+            entries = {prefix + path: entry for path, entry in entries.items()}
+            entries[component] = ("directory", None)
+        else:
+            entries = _source_archive_entries(payload, set(wanted), cancelled, strip_root=True)
+        _overlay_source_entries(tree, entries)
+        if len(tree) > 40000:
+            raise SourceReconstructionUnavailable("Combined archive entry limit")
+    files, states = _selected_source_states(tree, wanted)
+    return ReconstructedSource(fmt, tuple(verified), files, states, len(tree))
 
 
 def _read_manifest(record, aliases, cancelled):

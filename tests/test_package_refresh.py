@@ -1144,6 +1144,33 @@ class PackageGitHubReadTests(unittest.TestCase):
 
 
 class BinaryRepairRecipeResolutionTests(unittest.TestCase):
+    def test_missing_install_reference_uses_verified_public_repo_and_pinned_head(self):
+        from launchpad_desktop.package_refresh import _missing_file_references, RepairReferenceRow
+        from launchpad_desktop.launchpad import LogPreview
+        path = "tools/helper.py"
+        absent = "no literal entry in reconstructed archive tree"
+        reconstructed = SimpleNamespace(patch_state="native", states={path: absent})
+        preview = LogPreview("", False, (path, "../outside"))
+        identity = (object(), "owner/demo", "a"*40)
+        metadata = {"full_name": "owner/demo", "private": False, "default_branch": "main"}
+        ref = {"name": "main", "commit": {"sha": "b"*40}}
+        with patch("launchpad_desktop.package_refresh._package_github_get",
+                   side_effect=[(metadata, {}), (ref, {})]) as getter, \
+             patch("launchpad_desktop.packaging_draft.PinnedTree") as tree:
+            tree.return_value.read.return_value = ("original script\n", "100755")
+            rows = _missing_file_references(identity, reconstructed, preview, Event())
+            tree.return_value.read.assert_called_once_with(path)
+            self.assertEqual(tree.call_args.args[1], "b"*40)
+        self.assertIn("not a verified current recipe target", rows[0].cells[1])
+        self.assertIsInstance(rows[1], RepairReferenceRow)
+        self.assertEqual(rows[1].content, "original script\n")
+        self.assertIn("/blob/" + "b"*40, rows[1].cells[2])
+        with patch("launchpad_desktop.package_refresh._package_github_get",
+                   return_value=(dict(metadata, private=True), {})) as getter, \
+             patch("launchpad_desktop.packaging_draft.PinnedTree") as tree:
+            self.assertEqual(_missing_file_references(identity, reconstructed, preview, Event()), ())
+            tree.assert_not_called()
+
     def test_manifest_target_must_be_unique_and_complete(self):
         from launchpad_desktop.package_refresh import _recipe_from_binary_manifest
         base = "https://api.launchpad.net/devel/"

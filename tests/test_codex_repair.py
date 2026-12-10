@@ -95,6 +95,16 @@ class CodexRepairTests(TestCase):
                 run_agent("codex", "oauth", "model", "context", Event())
         self.assertEqual(len(wrong.stdin.write.call_args_list), 3)
 
+    def test_reference_content_is_distinct_from_target_preimage(self):
+        from launchpad_desktop.package_refresh import RepairReferenceRow
+        row = RepairReferenceRow(("Reference file", "tools/helper.py", ""),
+                                 path="tools/helper.py", content="original script")
+        page = DetailPage("Packaging analysis", (), (row,), 0, False)
+        prompt = repair_prompt(page)
+        self.assertIn("REFERENCE FILE (not target preimage) tools/helper.py", prompt)
+        self.assertIn("original script", prompt)
+        self.assertNotIn("TARGET FILE tools/helper.py", prompt)
+
     def test_context_and_advisory_only(self):
         page = DetailPage("Packaging analysis", ("Check", "Evidence", "Link"),
                           (DetailRow(("Build error evidence", "missing header\nAuthorization: secret123", "")),),

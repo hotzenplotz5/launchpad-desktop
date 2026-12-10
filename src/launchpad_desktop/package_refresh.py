@@ -562,6 +562,13 @@ class RepairSourceRow(DetailRow):
     preimages: tuple[tuple[str, str], ...] = ()
 
 
+@dataclass(frozen=True)
+class RepairReferenceRow(DetailRow):
+    """Verified reference text, never an editable target preimage."""
+    path: str = ""
+    content: str = ""
+
+
 def prepare_codex_repair(page, patch, cancelled):
     """Prepare a reviewed repair using the existing multi-file draft owner."""
     from .packaging_draft import PackagingDraft, prepare_files
@@ -833,32 +840,99 @@ def _related_failed_log(source, selected_link, cancelled):
     return None
 
 
-def _recipe_from_binary_manifest(lp, manifest, archive, series, cancelled):
+def _manifest_repository(lp, manifest, cancelled):
+    """Historical base identity independently of today's recipe inventory."""
+    from .publication_chain import _manifest_sha
+    body = [line.strip().split() for line in manifest.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    if not body or len(body[0]) != 2:
+        return None
+    path = _launchpad_git_path(body[0][0])
+    if not path:
+        return None
+    _check(cancelled)
+    repo = lp.git_repositories.getByPath(path=path)
+    if repo is None or not repo.code_import_link:
+        return None
+    aliases = _repo_aliases(repo)
+    root_sha = _manifest_sha(manifest, aliases)
+    if not root_sha:
+        return None
+    entry = lp.load(_api_link(repo.code_import_link))
+    github = github_source_name(entry.url)
+    if not github or entry.git_repository_link != repo.self_link or entry.review_status != "Reviewed":
+        return None
+    return repo, github, root_sha
+
+
+def _missing_file_references(identity, reconstructed, preview, cancelled):
+    """Look up only the exact missing install paths in the verified public repository.
+
+    The default branch is a reference, never a recipe target or a repair
+    preimage. This also works when the historical recipe is no longer unique.
+    """
+    from .packaging_draft import PinnedTree, _path_ok
+    if not identity or reconstructed.patch_state not in ("native", "exact"):
+        return ()
+    paths = []
+    states = reconstructed.patched_states if reconstructed.patch_state == "exact" else reconstructed.states
+    for raw in preview.missing_install_files[:3]:
+        path = raw.removeprefix("./")
+        if (_path_ok(path, (path,)) and states.get(path) == "no literal entry in reconstructed archive tree"):
+            paths.append(path)
+    if not paths:
+        return ()
+    _, github, historical = identity
+    base = _repo_path(github)
+    meta, _ = _package_github_get(base, cancelled)
+    if (str(meta.get("full_name", "")).casefold() != github.casefold()
+            or meta.get("private") is not False):
+        return ()
+    branch = meta.get("default_branch")
+    if not isinstance(branch, str) or not branch:
+        return ()
+    ref, _ = _package_github_get(base + "/branches/" + quote(branch, safe=""), cancelled)
+    head = _sha((ref.get("commit") or {}).get("sha"))
+    if ref.get("name") != branch or not head:
+        return ()
+    pinned = PinnedTree(base, head, cancelled, _package_github_get, tuple(paths))
+    rows = [DetailRow(("Reference checkout", github + " · " + branch + " @ " + head
+                       + "\nHistorical base: " + historical
+                       + "\nDefault branch only; not a verified current recipe target.",
+                       "https://github.com/" + github + "/commit/" + head))]
+    for path in dict.fromkeys(paths):
+        _check(cancelled)
+        try:
+            content, mode = pinned.read(path)
+            if content is None:
+                rows.append(DetailRow(("Reference file", path + " · absent from reference checkout", "")))
+            else:
+                rows.append(RepairReferenceRow(("Reference file", path + " · found in reference checkout · " + mode,
+                    "https://github.com/" + github + "/blob/" + head + "/" + quote(path, safe="/")),
+                    path=path, content=content[:4500]))
+        except Cancelled:
+            raise
+        except Exception as exc:
+            rows.append(DetailRow(("Reference file", path + " · unavailable: " + type(exc).__name__, "")))
+    return tuple(rows)
+
+
+def _recipe_from_binary_manifest(lp, manifest, archive, series, cancelled, *, identity=None):
     """Resolve the current repair target from the verified historical source.
 
     A unique current recipe is a target candidate, not proof of its historical
     configuration. Never select by package name or a guessed GitHub repository.
     """
-    from .publication_chain import _manifest_sha, _packaging_manifest_sha
+    from .publication_chain import _packaging_manifest_sha
     body = [line.strip().split() for line in manifest.splitlines()
             if line.strip() and not line.lstrip().startswith("#")]
     if len(body) not in (1, 2) or len(body[0]) != 2:
         return ""
-    path = _launchpad_git_path(body[0][0])
-    if not path:
+    identity = identity or _manifest_repository(lp, manifest, cancelled)
+    if identity is None:
         return ""
-    _check(cancelled)
-    repo = lp.git_repositories.getByPath(path=path)
-    if repo is None or not repo.code_import_link:
-        return ""
+    repo, github, root_sha = identity
     aliases = _repo_aliases(repo)
-    root_sha = _manifest_sha(manifest, aliases)
-    if not root_sha:
-        return ""
-    entry = lp.load(_api_link(repo.code_import_link))
-    github = github_source_name(entry.url)
-    if not github or entry.git_repository_link != repo.self_link or entry.review_status != "Reviewed":
-        return ""
     page = repository_recipes((repo.self_link, github), 0, cancelled)
     if page.has_next or page.repository_link != repo.self_link:
         return ""
@@ -1121,19 +1195,31 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
             add("Source archive integrity", "Mismatch: " + str(exc) + "; archive evidence not used.")
         except Exception as exc:
             add("Published source archive", "Unavailable: " + error(exc))
-    if not recipe_link and kind == "binary" and reconstructed is not None:
+    if kind == "binary" and reconstructed is not None:
+        manifest = reconstructed.files.get("debian/git-build-recipe.manifest") or ""
+        identity = None
         try:
-            manifest = reconstructed.files.get("debian/git-build-recipe.manifest") or ""
-            recipe_link = _recipe_from_binary_manifest(lp, manifest, details.archive,
-                str(getattr(build, "distro_series_link", "") or ""), cancelled)
-            if recipe_link:
-                add("Repair recipe", "Unique current target matches historical source manifest.", recipe_link)
+            identity = _manifest_repository(lp, manifest, cancelled)
+            if preview.missing_install_files and identity:
+                rows.extend(_missing_file_references(identity, reconstructed, preview, cancelled))
         except Cancelled:
             raise
         except Exception as exc:
-            add("Recipe resolution", "Not confirmed: " + error(exc))
+            add("Reference lookup", "Not confirmed: " + error(exc))
+        if not recipe_link and identity:
+            try:
+                recipe_link = _recipe_from_binary_manifest(lp, manifest, details.archive,
+                    str(getattr(build, "distro_series_link", "") or ""), cancelled, identity=identity)
+                if recipe_link:
+                    add("Repair recipe", "Unique current target matches historical source manifest.", recipe_link)
+            except Cancelled:
+                raise
+            except Exception as exc:
+                add("Recipe resolution", "Not confirmed: " + error(exc))
+        if preview.missing_install_files and not identity:
+            add("Reference lookup", "No verified historical repository identity; no guessed GitHub source used.")
     if not recipe_link:
-        add("Source provenance", "No verified recipe/base checkout; GitHub files not inspected.")
+        add("Source provenance", "No unique verified current recipe target. Reference files, if available, are advisory only.")
         return page()
 
     try:

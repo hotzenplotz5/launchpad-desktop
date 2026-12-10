@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.198
+
+- Bei fehlenden Installationsdateien im rekonstruierten Quellpaket liest die bestehende Reparaturanalyse die exakten Pfade im gepinnten Default-Branch des durch das historische Manifest bestätigten öffentlichen GitHub-Repositories. Referenzinhalte für Codex, auch ohne eindeutiges aktuelles Recipe; keine Verwechslung mit editierbaren Zielvorlagen.
+
 ## 0.1.197
 
 - Korrektur der Quellrekonstruktion bei Launchpad-API-Antworten mit Dateimetadaten: URL aus den tatsächlich gelieferten Datensätzen lesen, bestehende DSC-Prüfung beibehalten. Ungültige URL-Datensätze erhalten eine konkrete Diagnose statt TypeError.

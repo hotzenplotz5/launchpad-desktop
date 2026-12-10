@@ -287,7 +287,7 @@ ApplicationWindow {
     }
     function resetScroll() {
         showBuildTechnical = false
-        if (page === 3) accountScroll.contentY = 0
+        if (page === 3) { accountScroll.updateAnchorActive = false; accountScroll.contentY = 0 }
         else mainScroll.positionViewAtBeginning()
     }
     onPageChanged: { expandedDetailRows = ({}); if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = 0 }; if (page === 0) remote.refreshTeamPreview(); showRepositoryTools = false; Qt.callLater(root.resetScroll) }
@@ -391,6 +391,24 @@ ApplicationWindow {
             checking: tr("Checking…", "Wird geprüft …"), queued: tr("Waiting", "Wartet")
         }
         return labels[state] || tr("Unknown", "Unbekannt")
+    }
+    function packageLifecycle(source) {
+        let parts = []
+        if (source.buildState) parts.push(tr("Source build: ", "Quellpaket-Build: ") + remote.displayState("State", source.buildState, german))
+        if (source.binaryState === "building") parts.push(tr("Binary builds running / queued", "Binär-Builds laufen / warten"))
+        else if (source.binaryState === "failed") parts.push(tr("Binary build failed", "Binär-Build fehlgeschlagen"))
+        else if (source.binaryState === "built") parts.push(tr("Binary builds successful", "Binär-Builds erfolgreich"))
+        if (source.publicationState === "observed") parts.push(tr("Binary publication observed", "Binärpublikation nachgewiesen"))
+        else if (source.publicationState === "waiting") parts.push(tr("Publication pending", "Veröffentlichung ausstehend"))
+        else if (source.publicationState === "unknown") parts.push(tr("Publication unverified", "Veröffentlichung unbestätigt"))
+        else if (source.sourcePublished) parts.push(source.sourceCurrent ? tr("Source published", "Quellpaket veröffentlicht") : tr("Source published · current commit unverified", "Quellpaket veröffentlicht · aktueller Commit nicht bestätigt"))
+        return parts.join(" · ")
+    }
+    function openObservedPackageBuild(index, revision, kind, link) {
+        if (remote.openPackageBuild(index, revision, kind, link)) {
+            remoteSearch = ""
+            Qt.callLater(resetScroll)
+        }
     }
     function compactTargetSummary(sources, fallback) {
         if (!sources.length) return fallback || ""
@@ -749,7 +767,31 @@ ApplicationWindow {
             contentHeight: accountContent.implicitHeight
             flickableDirection: Flickable.VerticalFlick
             boundsBehavior: Flickable.DragOverBounds
-            ScrollBar.vertical: ScrollBar {}
+            // Keep the actual update button at its viewport position, even
+            // when a previous candidate disappears or a new result is laid out.
+            property bool updateAnchorActive: false
+            property real updateAnchorOffset: 0
+            function captureUpdateAnchor() {
+                updateAnchorOffset = updateCheckButton.mapToItem(accountScroll, 0, 0).y
+                updateAnchorActive = true
+            }
+            function restoreUpdateAnchor() {
+                if (!updateAnchorActive || root.page !== 3 || moving || dragging) return
+                const target = updateCheckButton.mapToItem(contentItem, 0, 0).y - updateAnchorOffset
+                const bounded = Math.max(0, Math.min(target, Math.max(0, contentHeight - height)))
+                if (Math.abs(contentY - bounded) > 0.5) contentY = bounded
+            }
+            onContentHeightChanged: Qt.callLater(restoreUpdateAnchor)
+            onContentYChanged: if (updateAnchorActive && !moving) Qt.callLater(restoreUpdateAnchor)
+            onMovementStarted: updateAnchorActive = false
+            onVisibleChanged: if (!visible) updateAnchorActive = false
+            Connections {
+                target: mobileUpdates
+                function onChanged() { Qt.callLater(accountScroll.restoreUpdateAnchor) }
+            }
+            ScrollBar.vertical: ScrollBar {
+                onPressedChanged: if (pressed) accountScroll.updateAnchorActive = false
+            }
             ColumnLayout {
                 id: accountContent
                 width: accountScroll.width
@@ -996,6 +1038,7 @@ ApplicationWindow {
 
                 Panel {
                     objectName: "mobileUpdatePanel"
+                    onYChanged: Qt.callLater(accountScroll.restoreUpdateAnchor)
                     visible: mobileUpdates.supported
                     Layout.fillWidth: true
                     Layout.margins: 16
@@ -1014,11 +1057,13 @@ ApplicationWindow {
                             onToggled: mobileUpdates.setAutomatic(checked)
                         }
                         ActionButton {
+                            id: updateCheckButton
                             objectName: "checkMobileUpdate"
+                            focusPolicy: Qt.TabFocus
                             text: mobileUpdates.status === "check" ? root.tr("Checking…", "Prüfe…")
                                   : root.tr("Check for updates", "Nach Updates suchen")
                             enabled: !mobileUpdates.busy
-                            onClicked: mobileUpdates.checkNow()
+                            onClicked: { accountScroll.captureUpdateAnchor(); mobileUpdates.checkNow() }
                         }
                         Secondary {
                             visible: mobileUpdates.candidate !== ""
@@ -1055,7 +1100,7 @@ ApplicationWindow {
                             visible: mobileUpdates.candidate !== "" && !mobileUpdates.ready
                             enabled: !mobileUpdates.busy
                             text: root.tr("Download and verify APK", "APK herunterladen und prüfen")
-                            onClicked: mobileUpdates.download()
+                            onClicked: { accountScroll.captureUpdateAnchor(); mobileUpdates.download() }
                         }
                         ActionButton {
                             visible: mobileUpdates.ready && mobileUpdates.status === "permission"
@@ -1067,12 +1112,12 @@ ApplicationWindow {
                             enabled: !mobileUpdates.busy
                             text: root.tr("Install update", "Update installieren")
                             primaryAction: true
-                            onClicked: mobileUpdates.install()
+                            onClicked: { accountScroll.captureUpdateAnchor(); mobileUpdates.install() }
                         }
                         ActionButton {
                             visible: mobileUpdates.busy && mobileUpdates.status !== "install"
                             text: root.tr("Cancel", "Abbrechen")
-                            onClicked: mobileUpdates.cancel()
+                            onClicked: { accountScroll.captureUpdateAnchor(); mobileUpdates.cancel() }
                         }
                     }
                 }
@@ -2634,6 +2679,15 @@ ApplicationWindow {
                         wrapMode: Text.NoWrap
                         textFormat: Text.PlainText
                     }
+                    Secondary {
+                        objectName: "compactPackageLifecycle_" + resultCard.rowData.index
+                        visible: resultCard.packageListRow && !resultCard.packageDetails && resultCard.sources.length > 1 && text !== ""
+                        text: Array.from(new Set(resultCard.sources.map(source => root.packageLifecycle(source)).filter(value => !!value))).join(" / ")
+                        font.pixelSize: 12
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                    }
                     Repeater {
                         model: resultCard.packageListRow && (resultCard.packageDetails || resultCard.sources.length === 1) ? resultCard.sources : []
                         delegate: ColumnLayout {
@@ -2647,6 +2701,22 @@ ApplicationWindow {
                                 color: resultCard.packageDetails ? root.statusColor(modelData.state) : root.muted
                                 font.weight: resultCard.packageDetails ? Font.DemiBold : Font.Normal
                                 wrapMode: Text.Wrap
+                            }
+                            Secondary {
+                                objectName: "packageLifecycle_" + resultCard.rowData.index
+                                visible: text !== ""
+                                text: root.packageLifecycle(modelData)
+                                textFormat: Text.PlainText
+                            }
+                            Repeater {
+                                model: modelData.builds || []
+                                delegate: ActionButton {
+                                    required property var modelData
+                                    objectName: "packageObservedBuild_" + resultCard.rowData.index
+                                    text: (modelData.kind === "binary" ? root.tr("Binary build", "Binär-Build") + (modelData.architecture ? " · " + modelData.architecture : "") : root.tr("Source build", "Quellpaket-Build")) + root.tr(" · Status / log", " · Status / Log")
+                                    enabled: !remote.busy && !remote.commandBusy
+                                    onClicked: root.openObservedPackageBuild(resultCard.rowData.index, resultCard.rowData.revision, modelData.kind, modelData.link)
+                                }
                             }
                             Secondary {
                                 objectName: "packageSourceRelation_" + resultCard.rowData.index
@@ -2813,8 +2883,8 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "packageHistory_" + resultCard.rowData.index
-                        visible: resultCard.packageListRow && resultCard.packageDetails && resultCard.rowData.actions.includes("recipe_builds")
-                        text: root.tr("Build history", "Build-Historie")
+                        visible: resultCard.packageListRow && resultCard.rowData.actions.includes("recipe_builds") && (resultCard.packageDetails || resultCard.sources.length !== 1 || !(resultCard.sources[0].builds || []).length)
+                        text: root.tr("Builds / logs", "Builds / Logs")
                         enabled: !remote.busy && !remote.commandBusy
                         onClicked: root.followResult(resultCard.rowData.index, "recipe_builds", resultCard.rowData.revision)
                     }

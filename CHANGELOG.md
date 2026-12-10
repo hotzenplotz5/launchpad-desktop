@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.156
+
+- Android: Position des Update-Buttons über laufende und abgeschlossene Updateprüfung sichern; manuelles Scrollen bleibt möglich. Echter Klick und wiederholte Suche mit vorhandenem Kandidaten in QML-Regression.
+- Paketkarten: tatsächlicher beobachteter Buildstatus, separater Publikationsstand, direkter Status-/Log-Einstieg zum beobachteten Build; keine geratenen Buildlinks oder Veröffentlichung aus Bauerfolg.
+- CI/Geräteabnahme offen. 0.1.155 Android ARM64 Maven Central HTTP 429, Host/x86_64 PASS.
+
 ## 0.1.155
 
 - Phase A: Aufgeklappte Paket- und Auftragsdetails an die tatsächliche Identität der aktuellen Ansicht binden, statt an wiederverwendete ListView-Karten. Filterwechsel und Wiedererscheinen behalten den Zustand; neue Ansichten beginnen eingeklappt. Aktionsrevisionen unverändert.

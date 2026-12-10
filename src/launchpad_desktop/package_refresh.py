@@ -733,6 +733,19 @@ def package_list_matches(name, state, category, query="", can_setup=False):
         category == "all" or package_list_category(state, can_setup) == category)
 
 
+def package_observed_builds(target):
+    """Exact observed attempt and failed binary references; never infer a log URL."""
+    refs = {}
+    if target.observed_recipe_build:
+        refs[("recipe", target.observed_recipe_build)] = dict(kind="recipe", link=target.observed_recipe_build,
+            state=target.observed_recipe_state, architecture="")
+    for build in target.failed_builds:
+        if build.kind == "binary" and build.link:
+            refs[(build.kind, build.link)] = dict(kind=build.kind, link=build.link,
+                state=build.state, architecture=build.architecture)
+    return list(refs.values())
+
+
 def package_source_states(review):
     """Separate confirmed import equality from PPA publication/build evidence."""
     if review is None:
@@ -752,7 +765,13 @@ def package_source_states(review):
                            github=target.github_sha[:12], imported=target.imported_sha[:12],
                            built=target.built_sha[:12], series=target.series.rstrip("/").rsplit("/", 1)[-1],
                            version=target.publication_version_label,
-                           note=target.evidence if target.state != "package_current" else ""))
+                           note=target.evidence if target.state != "package_current" else "",
+                           buildState=target.observed_recipe_state,
+                           binaryState=target.binary_build_state,
+                           publicationState=target.binary_publication_state,
+                           sourcePublished=bool(target.published_version),
+                           sourceCurrent=bool(target.github_sha and target.published_sha == target.github_sha),
+                           builds=package_observed_builds(target)))
     return result
 
 

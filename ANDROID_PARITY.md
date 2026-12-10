@@ -192,3 +192,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.154 CI 48481142594: both APKs and emulator PASS; host 149/150 FAIL because the build-details fixture omitted can_retry/can_cancel. Test-only correction uses real BuildDetails DTO in both fixtures, production code unchanged; new CI pending.
 
 0.1.155 Phase A: preserve package/setup row expansion across delegate recycling and local filter changes using the existing viewEpoch and row identity. Clear expansion on navigation; build technical expansion resets on a new view epoch. Extended actual QML scenario for hide/show, unrelated row isolation and scope change. New CI/device acceptance pending. 0.1.154 corrected Android run 48487062874: all four jobs PASS, direct-download/device acceptance separate.
+
+0.1.156: update scroll anchor and real input regression including repeated checks; observed package lifecycle and direct build-details/log navigation for known recipe attempts and failed binary builds. Device and new CI acceptance pending. 0.1.155 host and x86_64 PASS, ARM64 Maven Central HTTP 429, emulator skipped.

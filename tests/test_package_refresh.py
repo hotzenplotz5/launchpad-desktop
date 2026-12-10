@@ -532,6 +532,12 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual(states(replace(target, imported_sha="b"))[0]["relation"], "different")
         self.assertEqual(states(replace(target, imported_sha=""))[0]["relation"], "unknown")
         self.assertEqual(states(target)[0]["built"], "")
+        observed = states(replace(target, observed_recipe_build="recipe-build/1", observed_recipe_state="Needs building",
+                                  binary_publication_state="waiting"))[0]
+        self.assertEqual(observed["buildState"], "Needs building")
+        self.assertEqual(observed["publicationState"], "waiting")
+        self.assertEqual(observed["builds"], [{"kind": "recipe", "link": "recipe-build/1", "state": "Needs building", "architecture": ""}])
+        self.assertFalse(observed["sourcePublished"])
 
 
 class RecipeComponentNotesTests(unittest.TestCase):

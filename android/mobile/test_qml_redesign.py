@@ -51,7 +51,7 @@ class MobileQmlRedesignTests(unittest.TestCase):
 
 
 def scenario():
-    from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, QSettings, Qt, QUrl
+    from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, QPoint, QPointF, QSettings, Qt, QUrl
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
     # Register Qt Quick wrapper types before creating the QML window.
@@ -78,6 +78,7 @@ def scenario():
 
     def read(request, cancelled):
         if request.view == "build_details":
+            assert request.value == "build/1" and request.build_kind == "recipe"
             from launchpad_desktop.build_management import BuildDetails
             from remote_views import read_page
             b = BuildDetails(link=request.value, kind=request.build_kind,
@@ -130,12 +131,14 @@ def scenario():
             assert request.package_owner == ("example" if request.value == "own-recipe" else "example-lp-team") and request.lp_account == "example"
             if request.value == "own-recipe":
                 target = RefreshTarget("example/source", "repo", "own-recipe", "suite-package", "text", "import",
-                                       "main", "a", "a", "archive", "series", "build_available")
+                                       "main", "a", "a", "archive", "series", "build_available",
+                                       observed_recipe_build="build/1", observed_recipe_state="Successfully built")
                 row = RefreshRow(("suite-package",), recipe_link="own-recipe", github_name=target.github, reviewed=target)
                 rows = (row,)
                 if multiple_targets.is_set():
                     from dataclasses import replace
-                    rows = tuple(replace(row, reviewed=replace(target, archive=archive, series=series))
+                    rows = tuple(replace(row, reviewed=replace(target, archive=archive, series=series,
+                                          state="building", observed_recipe_state="Needs building"))
                                  for archive in ("test-ppa", "test-daily") for series in ("noble", "resolute"))
                 return RepositoryComparison(request.value, DetailPage("Status", ("Recipe",), rows, 0, False),
                                             "available", "2026-12-08T19:00:00+00:00")
@@ -274,7 +277,7 @@ def scenario():
             from datetime import datetime, timezone
             candidate = MobileUpdate(MobileBuild("b" * 40, "arm64-v8a", 35),
                                      123, 456, "sha256:" + "a" * 64, datetime.now(timezone.utc))
-            for expected, result in (("current", None), ("available", candidate)):
+            for expected, result in (("current", None), ("available", candidate), ("current", None)):
                 started, release = Event(), Event()
                 def discover(*args, **kwargs):
                     started.set()
@@ -283,16 +286,22 @@ def scenario():
                 with patch("mobile_updates.discover_update", side_effect=discover) as reader:
                     wait(lambda: account_scroll.property("contentHeight") > account_scroll.height())
                     bottom = account_scroll.property("contentHeight") - account_scroll.height()
-                    position = max(0, bottom - 80)
+                    account_scroll.setProperty("updateAnchorActive", False)
+                    button_y = update_button.mapToItem(account_scroll.property("contentItem"), QPointF(0, 0)).y()
+                    position = min(bottom, max(0, button_y - 120))
                     account_scroll.setProperty("contentY", position)
                     QTest.qWait(30)
                     before = account_scroll.property("contentY")
                     assert before > 0
                     try:
-                        assert QMetaObject.invokeMethod(update_button, "clicked", Qt.ConnectionType.DirectConnection)
+                        center = update_button.mapToScene(update_button.boundingRect().center())
+                        assert 0 < center.y() < root.height()
+                        QTest.mouseClick(root, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                                         QPoint(round(center.x()), round(center.y())))
                         wait(lambda: started.is_set() and updates.busy)
                         QTest.qWait(30)
-                        assert abs(account_scroll.property("contentY") - before) <= 2
+                        maximum = max(0, account_scroll.property("contentHeight") - account_scroll.height())
+                        assert abs(account_scroll.property("contentY") - min(before, maximum)) <= 2
                     finally:
                         release.set()
                     wait(lambda: updates.status == expected and not updates.busy)
@@ -541,6 +550,10 @@ def scenario():
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Update", "Aktualisieren"))
             wait(lambda: item("packageUpdateStatus_0") is not None and item("packageUpdateStatus_0").isVisible())
             assert item("packageUpdateStatus_0").property("text") in ("Outdated · update available", "Veraltet · aktualisierbar")
+            wait(lambda: item("packageLifecycle_0") is not None and item("packageLifecycle_0").isVisible())
+            assert item("packageLifecycle_0").property("text") in ("Source build: Successfully built", "Quellpaket-Build: Erfolgreich gebaut")
+            assert not remote.openPackageBuild(0, remote.revision - 1, "recipe", "build/1")
+            assert not remote.openPackageBuild(0, remote.revision, "recipe", "unobserved-build")
             wait(lambda: item("packageSourceRelation_0") is not None and item("packageSourceRelation_0").isVisible())
             assert item("packageSourceRelation_0").property("text") in ("✓ Import current · main", "✓ Import aktuell · main")
             assert not item("packageCommitDetails_0").isVisible()
@@ -622,9 +635,12 @@ def scenario():
             wait(lambda: item("resultCard_0") is not None and item("resultCard_0").property("packageDetails"))
             # Direct build-log action is in the page header; no scrolling to a
             # generic technical "Log" field is required. Clipboard uses actual text.
-            from remote_views import Request
-            remote._submit(Request("build", "build/1", "build_details", build_kind="binary", lp_account="example"))
-            root.setProperty("page", 2)
+            assert remote.comparePackage(0, remote.revision, "")
+            wait(lambda: not remote.busy and len(remote.rows[0]["packageSourceStates"]) == 4)
+            item("mobileScroll").setProperty("contentY", 0.0)
+            wait(lambda: item("packageObservedBuild_0") is not None and item("packageObservedBuild_0").isVisible())
+            assert QMetaObject.invokeMethod(item("packageObservedBuild_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert remote.isBuildDetails
             wait(lambda: remote.loaded and not remote.busy)
             item("mobileScroll").setProperty("contentY", 0.0)
             wait(lambda: item("openBuildLog").isVisible())

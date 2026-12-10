@@ -1577,6 +1577,21 @@ class RemoteViews(QObject):
                              lp_account=self._request.lp_account, plan=plan, package_setup=True))
         return True
 
+    @Slot(int, int, str, str, result=bool)
+    def openPackageBuild(self, index, revision, kind, link):
+        if (self.busy or self.commandBusy or revision != self._revision
+                or not self._is_package_list() or not link or kind not in ("recipe", "binary")):
+            return False
+        row = self._command_row(index)
+        review = self._package_reviews.get(self._package_key(row)) if row else None
+        if not any(build["kind"] == kind and build["link"] == link
+                   for source in package_source_states(review) for build in source["builds"]):
+            return False
+        self._history.append(self._request)
+        self._submit(Request("build", link, "build_details", build_kind=kind,
+                             lp_account=self._request.lp_account, github_account=self._request.github_account))
+        return True
+
     @Slot(int, int, result=bool)
     def openPackageTargets(self, index, revision):
         if ((self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision

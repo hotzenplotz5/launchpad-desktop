@@ -90,9 +90,11 @@ def scenario():
             with patch("remote_views.read_build", return_value=b):
                 return read_page(request, cancelled)
         if request.view == "build_log":
-            from launchpad_desktop.launchpad import LogPreview
+            from launchpad_desktop.launchpad import LogPreview, missing_install_files
             assert request.log_url == "https://launchpad.net/example/log"
-            return LogPreview("compiler error: missing header\n", False)
+            raw = ("dh_install: warning: package missing files: tools/missing.py\n"
+                   "dh_install: error: missing files, aborting\n")
+            return LogPreview(raw, False, missing_install_files(raw))
         if request.view in ("organizations", "memberships"):
             owner = "example-team" if request.view == "organizations" else "example-lp-team"
             return DetailPage("Memberships", ("Team",), (DetailRow((owner,), project_name=owner),), 0, False)
@@ -692,8 +694,14 @@ def scenario():
             assert QMetaObject.invokeMethod(item("openBuildLog"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.isLog and remote.loaded and not remote.busy)
             wait(lambda: item("copyBuildLog").isVisible())
+            assert item("buildLogDiagnosis").isVisible()
+            assert "(1)" in item("buildLogDiagnosis").property("text")
+            assert remote.logMissingInstallCount == 1
+            assert remote.logMissingInstallFiles == "tools/missing.py"
+            assert item("openOriginalBuildLog").isVisible()
             assert QMetaObject.invokeMethod(item("copyBuildLog"), "clicked", Qt.ConnectionType.DirectConnection)
-            assert app.clipboard().text() == "compiler error: missing header\n"
+            assert app.clipboard().text() == ("dh_install: warning: package missing files: tools/missing.py\n"
+                                              "dh_install: error: missing files, aborting\n")
             assert QMetaObject.invokeMethod(item("copyBuildLogLink"), "clicked", Qt.ConnectionType.DirectConnection)
             assert app.clipboard().text() == "https://launchpad.net/example/log"
             root.close()

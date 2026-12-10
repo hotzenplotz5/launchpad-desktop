@@ -26,6 +26,30 @@ class ContextViewTests(TestCase):
         self.window = MainWindow(None, settings)
         self.addCleanup(self.window.close)
 
+    def test_build_log_shows_confirmed_diagnosis_and_keeps_raw_log(self):
+        from PySide6.QtWidgets import QDialog, QLabel, QPlainTextEdit, QPushButton
+        from launchpad_desktop.launchpad import LogPreview, missing_install_files
+        path = "tools/missing.py"
+        raw = f"dh_install: warning: package missing files: {path}\ndh_install: error: missing files, aborting\n"
+        for text, expected in ((raw, True), (raw.splitlines()[0], False)):
+            with self.subTest(diagnosed=expected):
+                before = set(self.window.findChildren(QDialog))
+                self.window.show_log("https://launchpad.net/example/log",
+                                     LogPreview(text, False, missing_install_files(text)))
+                dialog, = set(self.window.findChildren(QDialog)) - before
+                try:
+                    labels = [label.text() for label in dialog.findChildren(QLabel)]
+                    self.assertEqual(any("Packaging-Fehler: fehlende Quelldateien" in label
+                                         or "Packaging error: missing source files" in label
+                                         for label in labels), expected)
+                    self.assertEqual(path in labels, expected)
+                    self.assertEqual(dialog.findChild(QPlainTextEdit).toPlainText(), text)
+                    buttons = [button.text() for button in dialog.findChildren(QPushButton)]
+                    self.assertTrue(any(label in buttons for label in
+                                        ("Original-Buildlog öffnen", "Open original build log")))
+                finally:
+                    dialog.close()
+
     def test_ppa_table_only_in_relevant_views(self):
         window = self.window
         self.assertFalse(window.table.isHidden())

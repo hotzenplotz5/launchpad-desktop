@@ -40,7 +40,9 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                compare_repository, iter_repository_comparisons,
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
                                                refresh_package_batch, package_list_category, package_target_summary, package_history_targets,
-                                               recipe_review_observations, package_read_error, package_source_states, PackagingRepairRow)
+                                               recipe_review_observations, package_read_error, package_source_states, PackagingRepairRow,
+                                               RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
+                                               advance_repair_followup, package_github_reads)
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
                          assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
@@ -83,6 +85,7 @@ class Request:
     analysis_build: str = ""
     analysis_recipe: str = ""
     analysis_preview: LogPreview | None = None
+    repair_receipt: RepairReceipt | None = None
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -266,7 +269,7 @@ class CreateRow(DetailRow):
 
 
 def command_actor(command, row, lp_actor, github_actor):
-    if command == "package_refresh":
+    if command in ("package_refresh", "advance_repair_followup"):
         return lp_actor
     if command == "assistant_repository":
         return github_actor
@@ -278,6 +281,9 @@ def command_actor(command, row, lp_actor, github_actor):
 
 
 def command_options(request, row, lp_actor="", github_actor=""):
+    if isinstance(row, RepairFollowupRow):
+        return ["advance_repair_followup"] if (request.view == "repair_followup" and row.receipt == request.repair_receipt
+                and row.reviewed and lp_actor and lp_actor == request.lp_account) else []
     if isinstance(row, PackagingRepairRow):
         return ["commit_packaging_repair"] if request.view == "packaging_analysis" and row.reviewed and github_actor and github_actor == request.github_account else []
     if isinstance(row, RefreshRow):
@@ -312,7 +318,10 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
         raise ValueError("Invalid reviewed command")
     if command == "commit_packaging_repair":
         from launchpad_desktop.git_discovery import commit_packaging_repair
-        return "GitHub commit confirmed: " + commit_packaging_repair(actor, row.reviewed, cancelled)
+        return repair_receipt(row.reviewed, commit_packaging_repair(actor, row.reviewed, cancelled))
+    if command == "advance_repair_followup":
+        with package_github_reads(request.github_account):
+            return advance_repair_followup(actor, row, cancelled, cache=cache)
     if isinstance(row, RefreshRow):
         if request.package_owner and request.package_owner != actor:
             return advance_refresh(actor, row.reviewed, cancelled, cache=cache, owner=request.package_owner)
@@ -416,6 +425,9 @@ def read_page(request, cancelled, cache=None):
         return actions_page(view, (request.github_account or None, value, *request.ids), offset, cancelled)
     if kind == "github" and view == "job_log":
         return read_job_log((request.github_account or None, value, *request.ids), cancelled)
+    if view == "repair_followup" and kind == "build" and request.repair_receipt:
+        with package_github_reads(request.github_account):
+            return repair_followup_page(request.repair_receipt, cancelled, cache=cache)
     if view == "packaging_analysis" and kind == "build":
         from launchpad_desktop.package_refresh import analyze_failed_packaging, package_github_reads
         with package_github_reads(request.github_account):
@@ -556,17 +568,20 @@ def child_requests(request, row):
                 "import_create": Request("project", row.project_name, "import_create")}
     if row.repository_link:
         return {v: Request("repository", row.repository_link, v) for v in ("import_details", "repository_recipes", "delete_preview")}
-    if view in ("builds", "dashboard", "multi_dashboard", "recipe_builds", "source_builds", "build_details"):
+    if view in ("builds", "dashboard", "multi_dashboard", "recipe_builds", "source_builds", "build_details", "repair_followup"):
         actions = {}
         if row.log_url:
             details = row.reviewed if isinstance(row, BuildRow) and isinstance(row.reviewed, BuildDetails) else None
             link = details.link if details else row.build_link
             build_kind = details.kind if details else row.build_kind
             recipe = value if kind == "recipe" and view == "recipe_builds" else request.analysis_recipe
+            if view == "repair_followup" and request.repair_receipt:
+                recipe = request.repair_receipt.repair.recipe
             actions["log"] = Request(kind, value, "build_log", log_url=row.log_url,
                                      analysis_build=link, build_kind=build_kind, analysis_recipe=recipe)
         if row.build_link and row.build_kind:
-            actions["build_details"] = Request("build", row.build_link, "build_details", build_kind=row.build_kind)
+            recipe = request.repair_receipt.repair.recipe if view == "repair_followup" and request.repair_receipt else request.analysis_recipe
+            actions["build_details"] = Request("build", row.build_link, "build_details", build_kind=row.build_kind, analysis_recipe=recipe)
         return actions
     return {}
 
@@ -703,6 +718,9 @@ class CommandJob(QThread):
         try:
             result = execute_command(self.request, self.row, self.command, self.actor,
                                      self.ref, self.inputs, self.cancelled, self.cache)
+            if isinstance(result, RepairReceipt):
+                self.repair_receipt = result
+                result = "GitHub commit confirmed: " + result.link
             if not self.cancelled.is_set():
                 self.completed.emit(self, result, True)
         except Cancelled:
@@ -1728,7 +1746,7 @@ class RemoteViews(QObject):
                  "steps": list(row.action_steps),
                  "analysisCandidateDiff": bool(self._request.view == "packaging_analysis"
                     and len(row.cells) == 3 and row.cells[0] == "Candidate diff (not applied)"),
-                 "analysisEvidenceLink": bool(self._request.view == "packaging_analysis"
+                 "analysisEvidenceLink": bool(self._request.view in ("packaging_analysis", "repair_followup")
                     and len(row.cells) == 3 and row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))),
                  "setupJob": setup_job_data(row) if self._request.view == "setup_jobs" else {},
                  "packageSourceName": self._package_source_name(row),
@@ -1932,7 +1950,7 @@ class RemoteViews(QObject):
     @Slot(int, int, result=bool)
     def openAnalysisEvidence(self, index, revision):
         if (self.busy or revision != self._revision or not self._request
-                or self._request.view != "packaging_analysis" or not isinstance(self._page, DetailPage)
+                or self._request.view not in ("packaging_analysis", "repair_followup") or not isinstance(self._page, DetailPage)
                 or not 0 <= index < len(self._page.rows)):
             return False
         cells = self._page.rows[index].cells
@@ -2010,7 +2028,7 @@ class RemoteViews(QObject):
         row = self._command_row(index, action)
         if row is None or action not in command_options(self._request, row, *self._actors()):
             return ""
-        if isinstance(row, PackagingRepairRow):
+        if isinstance(row, (PackagingRepairRow, RepairFollowupRow)):
             return row.cells[1]
         if isinstance(row, RefreshRow):
             return row.reviewed.target + "\nGitHub: " + row.reviewed.branch
@@ -2122,6 +2140,16 @@ class RemoteViews(QObject):
                 self._page = replace(self._page, rows=tuple(row for row in self._page.rows
                                      if not isinstance(row, PackagingRepairRow)))
                 self._revision += 1
+                if success and getattr(job, "repair_receipt", None):
+                    self._history.append(self._request)
+                    self._submit(Request("build", self._request.value, "repair_followup",
+                                         lp_account=self._request.lp_account, github_account=self._request.github_account,
+                                         repair_receipt=job.repair_receipt))
+            elif job.command == "advance_repair_followup":
+                # Read status after the explicit request, without another write.
+                self._page = replace(self._page, rows=tuple(row for row in self._page.rows
+                                     if not isinstance(row, RepairFollowupRow)))
+                self._submit(self._request, preserve=True)
             elif job.command == "package_refresh" and self._is_package_list():
                 self._queue_package_readback(((job.row.reviewed, message),))
             elif not self.busy:

@@ -13,6 +13,61 @@ from launchpad_desktop.cache import Cache
 from launchpad_desktop.publication_chain import PublishedSourceEvidence
 
 
+class RepairFollowupTests(unittest.TestCase):
+    def setUp(self):
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt
+        self.repair = PackagingRepair("owner/demo", "stable", "a"*40, "b"*40, "old", "new", "diff", "id",
+                                      "repo", "recipe", "team", "text", "import", "ppa", "series")
+        self.receipt = RepairReceipt(self.repair, "c"*40)
+        self.target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import", "stable",
+                                    self.receipt.commit, "b"*40, "ppa", "series", "import_available")
+        self.cancel = Event()
+
+    def page(self, target):
+        from launchpad_desktop.package_refresh import repair_followup_page
+        observed = DetailPage("package", (), (RefreshRow(("demo",), reviewed=target),), 0, False)
+        with patch("launchpad_desktop.package_refresh.refresh_page", return_value=observed) as read:
+            result = repair_followup_page(self.receipt, self.cancel)
+            read.assert_called_once_with("team", ("repo", "owner/demo"), self.cancel, "recipe", cache=None)
+            return result
+
+    def test_only_exact_target_and_commit_offer_action(self):
+        from launchpad_desktop.package_refresh import RepairFollowupRow
+        row = next(r for r in self.page(self.target).rows if isinstance(r, RepairFollowupRow))
+        self.assertEqual(row.receipt, self.receipt)
+        self.assertEqual(row.reviewed, self.target)
+        for t in (replace(self.target, github_sha="d"*40), replace(self.target, series="other"),
+                  replace(self.target, text="changed"), replace(self.target, archive="other"),
+                  replace(self.target, state="building"), replace(self.target, state="import_waiting"),
+                  replace(self.target, state="build_available", build_receipt=("unconfirmed", "", "", ""))):
+            self.assertFalse(any(isinstance(r, RepairFollowupRow) for r in self.page(t).rows))
+
+    def test_publication_not_recipe_success_defines_result(self):
+        t = replace(self.target, state="package_current", imported_sha=self.receipt.commit,
+                    published_sha=self.receipt.commit, binary_build_state="built", binary_publication_state="observed")
+        def result(t):
+            return next(r.cells[1] for r in self.page(t).rows if r.cells[0] == "Repair result")
+        self.assertIn("Published binary packages confirmed", result(t))
+        for incomplete in (replace(t, binary_publication_state="unknown"), replace(t, published_sha="b"*40),
+                           replace(t, binary_build_state="building"), replace(t, imported_sha="b"*40)):
+            self.assertIn("Not yet confirmed", result(incomplete))
+
+    def test_explicit_followup_reuses_refresh_and_existing_receipt(self):
+        from launchpad_desktop.package_refresh import RepairFollowupRow, advance_repair_followup
+        row = next(r for r in self.page(self.target).rows if isinstance(r, RepairFollowupRow))
+        with patch("launchpad_desktop.package_refresh.advance_refresh", return_value="requested") as write:
+            self.assertEqual(advance_repair_followup("alice", row, self.cancel), "requested")
+            write.assert_called_once_with("alice", self.target, self.cancel, cache=None, owner="team")
+        with patch("launchpad_desktop.package_refresh._read_build_receipt", return_value=(("unconfirmed", "", "", ""), "")), \
+             patch("launchpad_desktop.package_refresh.advance_refresh") as write:
+            self.assertIn("unconfirmed", advance_repair_followup("alice", row, self.cancel))
+            write.assert_not_called()
+        with patch("launchpad_desktop.package_refresh.advance_refresh") as write:
+            with self.assertRaises(RecipeChanged):
+                advance_repair_followup("alice", replace(row, reviewed=replace(self.target, github_sha="d"*40)), self.cancel)
+            write.assert_not_called()
+
+
 class PackagingAnalysisTests(unittest.TestCase):
     def test_candidate_diff_preserves_source_fields_and_constraints(self):
         from launchpad_desktop.launchpad import LogPreview, build_log_findings
@@ -101,13 +156,15 @@ class PackagingAnalysisTests(unittest.TestCase):
         details = SimpleNamespace(log_url=log, state="Failed to build", series="noble", architecture="Source",
                                   archive=api + "unknown", web_link=web + "/+build/1")
         recipe = SimpleNamespace(self_link=recipe_link, web_link=web, name="demo",
+                                 owner_link=api + "~owner",
                                  daily_build_archive_link=details.archive, base_git_repository_link=repo_link,
                                  recipe_text="lp:~owner/demo/+git/demo main")
         repo = SimpleNamespace(self_link=repo_link, code_import_link=import_link,
                                unique_name="~owner/demo/+git/demo", default_branch="refs/heads/main")
         entry = SimpleNamespace(git_repository_link=repo_link, review_status="Reviewed",
                                 url="https://github.com/owner/demo")
-        objects = {build_link: object(), recipe_link: recipe, repo_link: repo, import_link: entry}
+        objects = {build_link: SimpleNamespace(distro_series_link=api + "ubuntu/noble"),
+                   recipe_link: recipe, repo_link: repo, import_link: entry}
         lp = SimpleNamespace(load=objects.__getitem__)
         def get(path, cancelled, params=None):
             if "/commits/" in path:
@@ -132,6 +189,11 @@ class PackagingAnalysisTests(unittest.TestCase):
         self.assertEqual(reviewed.head, "b" * 40)
         self.assertEqual(reviewed.base_sha, sha)
         self.assertEqual(reviewed.branch, "main")
+        self.assertEqual(reviewed.recipe_owner, "owner")
+        self.assertEqual(reviewed.lp_repository, repo_link)
+        self.assertEqual(reviewed.recipe, recipe_link)
+        self.assertEqual(reviewed.archive, details.archive)
+        self.assertEqual(reviewed.series, api + "ubuntu/noble")
         self.assertIn("vdr-dev", reviewed.after)
         self.assertTrue(any("https://github.com/owner/demo/blob/" + sha + "/foo.cpp" == r.cells[2] for r in page.rows))
         self.assertTrue(any("Build-Depends: libfoo-dev" in r.cells[1] for r in page.rows))

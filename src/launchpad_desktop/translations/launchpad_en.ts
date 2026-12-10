@@ -450,5 +450,11 @@
 <message><source>GitHub-Commit bestätigen</source><translation>Confirm GitHub commit</translation></message>
 <message><source>GitHub-Commit bestätigt: </source><translation>GitHub commit confirmed: </translation></message>
 <message><source>Reparatur committed</source><translation>Repair committed</translation></message>
+<message><source>Reparatur · Paketstatus</source><translation>Repair · Package status</translation></message>
+<message><source>Reparaturstatus prüfen</source><translation>Check repair status</translation></message>
+<message><source>Import / Paketbau anfordern …</source><translation>Request import / package build …</translation></message>
+<message><source>Diesen Import / Paketbau für das angezeigte Ziel anfordern?</source><translation>Request this import / package build for the displayed target?</translation></message>
+<message><source>Reparaturbuild bestätigen</source><translation>Confirm repair build</translation></message>
+<message><source>Fehlgeschlagenen Build prüfen</source><translation>Inspect failed build</translation></message>
 </context>
 </TS>

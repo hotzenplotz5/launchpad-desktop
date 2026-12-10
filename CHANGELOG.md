@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.176
+
+- Reparaturkreislauf: bestätigten GitHub-Commit mit dem ursprünglichen Recipe-/PPA-/Serienziel verbinden. Expliziter Import-/Build-Auftrag über bestehende Paketaktualisierung, Statusansicht mit Auftragsbeleg, Quellmanifest, Binär-Build und Publikationsnachweis sowie erneuter Logdiagnose. Kein automatischer Retry oder neuer Schreibauftrag allein durch Statusprüfung.
+
 ## 0.1.175
 
 - Paketierungsanalyse: konkreten Vorschlag gegen den aktuellen Recipe-Zielbranch prüfen, Repository und HEAD verifizieren und nach ausdrücklicher Bestätigung ausschließlich debian/control committen. GitHubs createCommitOnBranch prüft expectedHeadOid atomar; Readback, kein automatisches Wiederholen, kein Import oder Build. Zusammengesetzte Rezepte und Binär-Builds bleiben kopierbare Vorschläge.

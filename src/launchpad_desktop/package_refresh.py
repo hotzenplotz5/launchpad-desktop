@@ -506,6 +506,13 @@ class PackagingRepair:
     after: str
     diff: str
     repo_id: str
+    lp_repository: str = ""
+    recipe: str = ""
+    recipe_owner: str = ""
+    recipe_text: str = ""
+    import_link: str = ""
+    archive: str = ""
+    series: str = ""
 
 
 @dataclass(frozen=True)
@@ -761,6 +768,15 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                     if kind == "recipe" and len(body) == 1 and branch:
                         try:
                             repair = prepare_packaging_repair(github, branch, sha, value, preview, cancelled)
+                            # Preserve exact failed target and current recipe identity
+                            # for a subsequent explicitly reviewed Launchpad action.
+                            owner = re.fullmatch(r"https://api\.launchpad\.net/devel/~([A-Za-z0-9][A-Za-z0-9+.-]*)",
+                                                 str(getattr(recipe, "owner_link", "")))
+                            repair = replace(repair, lp_repository=repo.self_link, recipe=recipe.self_link,
+                                             recipe_owner=owner.group(1) if owner else "",
+                                             recipe_text=recipe.recipe_text, import_link=repo.code_import_link,
+                                             archive=details.archive,
+                                             series=str(getattr(build, "distro_series_link", "") or ""))
                             rows.append(PackagingRepairRow(("Reviewed repair target",
                                 f"{repair.repository} · {repair.branch}\nHEAD: {repair.head}\n"
                                 f"Base: {repair.base_sha}\nOnly debian/control; commit requires explicit confirmation.\n"
@@ -1615,6 +1631,108 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None):
         raise
     remember_build("accepted", link, state)
     return message("Build angefordert: " + link + " · " + state + " · Veröffentlichung noch nicht bestätigt.")
+
+
+@dataclass(frozen=True)
+class RepairReceipt:
+    repair: PackagingRepair
+    commit: str
+
+    @property
+    def link(self):
+        return "https://github.com/" + self.repair.repository + "/commit/" + self.commit
+
+
+def repair_receipt(repair, link):
+    prefix = "https://github.com/" + repair.repository + "/commit/"
+    if not link.startswith(prefix) or not _sha(link[len(prefix):]):
+        raise WriteUnconfirmed()
+    return RepairReceipt(repair, _sha(link[len(prefix):]))
+
+
+@dataclass(frozen=True)
+class RepairFollowupRow(DetailRow):
+    receipt: RepairReceipt | None = None
+    reviewed: RefreshTarget | None = None
+
+
+def _repair_target_matches(receipt, target):
+    p = receipt.repair
+    return (target.github.casefold() == p.repository.casefold()
+            and target.repository == p.lp_repository and target.recipe == p.recipe
+            and target.text == p.recipe_text and target.import_link == p.import_link
+            and target.branch == p.branch and target.github_sha == receipt.commit
+            and target.archive == p.archive and target.series == p.series)
+
+
+def repair_followup_page(receipt, cancelled, cache=None):
+    """Reuse the existing package review and receipts for the exact failed target."""
+    p = receipt.repair
+    rows = [DetailRow(("Confirmed repair commit", receipt.commit, receipt.link))]
+    def add(label, value, link=""):
+        rows.append(DetailRow((label, str(value), link)))
+    def page():
+        return DetailPage("Repair follow-up", ("Check", "Evidence", "Link"), tuple(rows), 0, False,
+                          "Current observations for the confirmed repair commit; no build is requested by this read.")
+    if not all((p.lp_repository, p.recipe, p.recipe_owner, p.recipe_text, p.import_link, p.archive, p.series)):
+        add("Launchpad target", "Exact failed target not available; use the existing package view.")
+        return page()
+    add("Launchpad target", p.recipe_owner + " · " + p.archive + " · " + p.series)
+    # Review only the explicit recipe; no discovery by repository name.
+    review = refresh_page(p.recipe_owner, (p.lp_repository, p.repository), cancelled,
+                          p.recipe, cache=cache)
+    matches = [row.reviewed for row in review.rows if isinstance(row, RefreshRow) and row.reviewed
+               and _repair_target_matches(receipt, row.reviewed)]
+    if len(matches) != 1:
+        add("Target verification", "Recipe, target or GitHub HEAD changed or not confirmed. No repair build proposed.")
+        return page()
+    t = matches[0]
+    add("GitHub HEAD", t.github_sha)
+    add("Imported commit", t.imported_sha or "Unknown")
+    add("Recipe build", (t.observed_recipe_state or "Unknown") + "\n" + (t.observed_recipe_build or ""))
+    add("Built base commit", t.built_sha or "Unknown")
+    add("Published source", t.publication_version_label or "Unknown")
+    add("Source manifest commit", t.published_sha or "Unknown")
+    add("Binary builds", t.binary_build_state or "Unknown")
+    add("Binary publications", t.binary_publication_state or "Unknown")
+    if t.binary_publication_note:
+        add("Publication evidence", t.binary_publication_note)
+    if t.build_receipt:
+        outcome, link, state, checked = t.build_receipt
+        add("Requested build", "\n".join(filter(None, (outcome, link, t.requested_build_state or state,
+                                                        checked, t.requested_build_note))))
+    for failed in t.failed_builds:
+        rows.append(DetailRow(("Observed failed build", failed.state + " · " + failed.architecture + "\n" + failed.link, ""),
+                              log_url=failed.log_url, build_link=failed.link, build_kind=failed.kind))
+    verified = (t.state == "package_current" and t.imported_sha == receipt.commit
+                and t.published_sha == receipt.commit and t.binary_build_state == "built"
+                and t.binary_publication_state == "observed")
+    add("Repair result", "Published binary packages confirmed for repair commit." if verified else
+        "Not yet confirmed. " + LABELS.get(t.state, t.state) + "\n" + t.evidence)
+    # A recorded build request is not permission to repeat the write.
+    requested = bool(t.build_receipt and t.build_receipt[0] in ("accepted", "unconfirmed"))
+    if not verified and t.state in ACTIONABLE and not requested:
+        rows.append(RepairFollowupRow(("Reviewed repair build target",
+             t.target + "\n" + t.branch + " · " + receipt.commit + "\n" +
+             ("Request import, then build only after the commit is imported."
+              if t.state == "import_available" else "Request package build for imported repair commit."),
+             ""), receipt=receipt, reviewed=t))
+    return page()
+
+
+def advance_repair_followup(account, row, cancelled, cache=None):
+    """Use the existing explicit refresh owner; do not retry an uncertain build."""
+    if (not isinstance(row, RepairFollowupRow) or not row.receipt or not row.reviewed
+            or not account or not _repair_target_matches(row.receipt, row.reviewed)
+            or row.reviewed.state not in ACTIONABLE):
+        raise RecipeChanged("Repair build target is not confirmed")
+    owner = row.receipt.repair.recipe_owner
+    if not owner:
+        raise RecipeChanged()
+    receipt, warning = _read_build_receipt(cache, owner, row.reviewed)
+    if receipt and receipt[0] in ("accepted", "unconfirmed"):
+        return "Build already requested or unconfirmed; check repair status."
+    return advance_refresh(account, row.reviewed, cancelled, cache=cache, owner=owner)
 
 
 def refresh_package_batch(account, owner, targets, cancelled, cache=None):

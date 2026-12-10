@@ -1955,7 +1955,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repair_followup_write", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -4257,6 +4257,72 @@ class MainWindow(QMainWindow):
         self.update_page_buttons()
 
     @Slot(int, str, object)
+    def show_repair_followup(self, receipt, page=None, message=""):
+        from .package_refresh import RepairFollowupRow
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Reparatur · Paketstatus"))
+        dialog.resize(850, 560)
+        layout = QVBoxLayout(dialog)
+        report = QPlainTextEdit()
+        report.setReadOnly(True)
+        report.setPlainText(receipt.link + "\n\n" + (message or (
+            page.summary + "\n\n" + "\n\n".join("\n".join(cell for cell in row.cells if cell)
+                                                for row in page.rows) if page else "")))
+        layout.addWidget(report)
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        lp_account = self.active_account
+        def same_context():
+            current = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+            return self.active_account == lp_account and current == actor and not self.write_in_progress()
+        check = QPushButton(tr("Reparaturstatus prüfen"))
+        check.setObjectName("checkRepairStatus")
+        def refresh():
+            if same_context():
+                self.enqueue_detail("repair_followup", receipt, build_state=actor)
+                dialog.close()
+        check.clicked.connect(refresh)
+        layout.addWidget(check)
+        reviewed = next((row for row in page.rows if isinstance(row, RepairFollowupRow)), None) if page else None
+        if reviewed:
+            action = QPushButton(tr("Import / Paketbau anfordern …"))
+            action.setObjectName("advanceRepairBuild")
+            action.setEnabled(bool(lp_account and self.authenticated))
+            def confirm():
+                if not same_context() or not self.authenticated:
+                    return
+                question = (reviewed.cells[1] + "\n\n" +
+                            tr("Diesen Import / Paketbau für das angezeigte Ziel anfordern?"))
+                if QMessageBox.question(dialog, tr("Reparaturbuild bestätigen"), question,
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+                    self.enqueue_detail("repair_followup_write", reviewed, build_state=actor)
+                    dialog.close()
+            action.clicked.connect(confirm)
+            layout.addWidget(action)
+        failures = [row for row in page.rows if row.build_link and row.build_kind] if page else []
+        if failures:
+            failure_choices = QComboBox()
+            for row in failures:
+                failure_choices.addItem(row.cells[1].split("\n", 1)[0], row)
+            layout.addWidget(failure_choices)
+            inspect = QPushButton(tr("Fehlgeschlagenen Build prüfen"))
+            def inspect_failure():
+                if not same_context():
+                    return
+                row = failure_choices.currentData()
+                if row.log_url:
+                    self.enqueue_detail("log", row.log_url,
+                        build_state=(row.build_link, row.build_kind, receipt.repair.recipe))
+                else:
+                    self.enqueue_detail("build_details", (row.build_link, row.build_kind))
+            inspect.clicked.connect(inspect_failure)
+            layout.addWidget(inspect)
+        link = QPushButton(tr("Beleg öffnen"))
+        link.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(receipt.link)))
+        layout.addWidget(link)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.show()
+
     def on_result(self, generation, kind, data):
         if self.closing:
             return
@@ -4587,6 +4653,11 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode in ("repair_followup", "repair_followup_write"):
+                receipt = self.job.ppa if self.job.mode == "repair_followup" else self.job.ppa.receipt
+                self.show_repair_followup(receipt, message=str(data))
+                self.status.setText(str(data))
+                return
             if getattr(self.job, "source_name", "") == "project_monitor":
                 self.project_monitor_failed = True
             context = self.current_dashboard_build_context()
@@ -4764,8 +4835,17 @@ class MainWindow(QMainWindow):
             self.status.setText("GitHub-Job-Log geladen.")
             return
         if kind == "packaging_repair_committed":
-            self.status.setText(tr("GitHub-Commit bestätigt: ") + data)
-            QMessageBox.information(self, tr("Reparatur committed"), data)
+            self.status.setText(tr("GitHub-Commit bestätigt: ") + data.link)
+            self.show_repair_followup(data, message=tr("GitHub-Commit bestätigt: ") + data.link)
+            return
+        if kind == "repair_followup":
+            receipt, page = data
+            self.show_repair_followup(receipt, page)
+            return
+        if kind == "repair_followup_written":
+            receipt, message = data
+            self.status.setText(message)
+            self.show_repair_followup(receipt, message=message)
             return
         if kind == "packaging_analysis":
             from .package_refresh import PackagingRepairRow

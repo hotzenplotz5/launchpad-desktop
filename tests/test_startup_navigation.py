@@ -242,6 +242,38 @@ class StartupNavigationTests(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_repair_followup_checks_and_requests_only_after_confirmation(self):
+        from PySide6.QtWidgets import QDialog, QPushButton, QMessageBox
+        from launchpad_desktop.launchpad import DetailPage
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt, RepairFollowupRow, RefreshTarget
+        window = self.window
+        window.authenticated = True
+        repair = PackagingRepair("owner/demo", "main", "a"*40, "b"*40, "old", "new", "diff", "id",
+                                 "repo", "recipe", "team", "text", "import", "ppa", "series")
+        receipt = RepairReceipt(repair, "c"*40)
+        target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import", "main",
+                               receipt.commit, "b"*40, "ppa", "series", "import_available")
+        row = RepairFollowupRow(("Reviewed repair build target", "Exact target", ""),
+                                receipt=receipt, reviewed=target)
+        page = DetailPage("Repair follow-up", ("Check", "Evidence", "Link"), (row,), 0, False)
+        before = set(window.findChildren(QDialog))
+        window.show_repair_followup(receipt, page)
+        dialog, = set(window.findChildren(QDialog)) - before
+        with patch.object(window, "enqueue_detail") as enqueue, \
+             patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No) as confirm:
+            dialog.findChild(QPushButton, "advanceRepairBuild").click()
+            enqueue.assert_not_called()
+            confirm.return_value = QMessageBox.StandardButton.Yes
+            dialog.findChild(QPushButton, "advanceRepairBuild").click()
+            self.assertEqual(enqueue.call_args.args, ("repair_followup_write", row))
+        before = set(window.findChildren(QDialog))
+        window.show_repair_followup(receipt, message="Request accepted")
+        dialog, = set(window.findChildren(QDialog)) - before
+        with patch.object(window, "enqueue_detail") as enqueue:
+            dialog.findChild(QPushButton, "checkRepairStatus").click()
+            self.assertEqual(enqueue.call_args.args, ("repair_followup", receipt))
+        dialog.close()
+
     def test_retry_after_recipe_error_without_switching_views(self):
         window = self.window
         window.navigation.setCurrentRow(2)

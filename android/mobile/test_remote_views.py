@@ -21,9 +21,35 @@ class PackagingRepairCommandTests(unittest.TestCase):
         self.assertEqual(command_options(request, row, "", "other"), [])
         self.assertEqual(command_options(request, DetailRow(row.cells), "", "actor"), [])
         event = Event()
-        with patch("launchpad_desktop.git_discovery.commit_packaging_repair", return_value="commit-link") as write:
-            self.assertIn("commit-link", execute_command(request, row, "commit_packaging_repair", "actor", "", "", event))
+        link = "https://github.com/team/demo/commit/" + "c"*40
+        with patch("launchpad_desktop.git_discovery.commit_packaging_repair", return_value=link) as write:
+            receipt = execute_command(request, row, "commit_packaging_repair", "actor", "", "", event)
+            self.assertEqual(receipt.link, link)
+            self.assertEqual(receipt.repair, repair)
             write.assert_called_once_with("actor", repair, event)
+
+
+class RepairFollowupCommandTests(unittest.TestCase):
+    def test_exact_receipt_and_launchpad_actor_own_followup_action(self):
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt, RepairFollowupRow, RefreshTarget
+        from remote_views import command_options, execute_command
+        repair = PackagingRepair("team/demo", "stable", "a"*40, "b"*40, "old", "new", "diff", "id",
+                                 "repo", "recipe", "team", "text", "import", "ppa", "series")
+        receipt = RepairReceipt(repair, "c"*40)
+        target = RefreshTarget("team/demo", "repo", "recipe", "demo", "text", "import", "stable",
+                               receipt.commit, "b"*40, "ppa", "series", "import_available")
+        row = RepairFollowupRow(("Reviewed repair build target", "target", ""), receipt=receipt, reviewed=target)
+        request = Request("build", "build/1", "repair_followup", lp_account="alice", repair_receipt=receipt)
+        self.assertEqual(command_options(request, row, "alice", ""), ["advance_repair_followup"])
+        self.assertEqual(command_options(request, row, "bob", ""), [])
+        self.assertEqual(command_options(request, DetailRow(row.cells), "alice", ""), [])
+        event = Event()
+        with patch("remote_views.repair_followup_page", return_value="page") as read:
+            self.assertEqual(read_page(request, event), "page")
+            read.assert_called_once_with(receipt, event, cache=None)
+        with patch("remote_views.advance_repair_followup", return_value="requested") as write:
+            self.assertEqual(execute_command(request, row, "advance_repair_followup", "alice", "", "", event), "requested")
+            write.assert_called_once_with("alice", row, event, cache=None)
 
 
 class PublicReadTests(unittest.TestCase):

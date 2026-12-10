@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.185
+
+- Paketassistent: bei fehlender direkter Debian-Paketierung automatisch nach gleichnamigen veröffentlichten Quellpaketen in Ubuntu und für VDR in bevorzugten Seahawk-/yaVDR-PPAs suchen. Kandidaten und Suchgrenzen anzeigen; noch keine Vorlagenübernahme oder globale PPA-Suche.
+
 ## 0.1.184
 
 - Erste optionale ChatGPT-/Codex-Anbindung für Windows/Linux: offizielle Anmeldung für lokale Open-Source-Clients, native Credential-Ablage, ChatGPT-Plan-Provider ohne API-Key-Fallback, isolierte App-Server-Reparaturvorschläge im vorhandenen Reparaturablauf. KI-Patches zunächst ungeprüft kopierbar, nicht automatisch committet. Zusatzcredits in ChatGPT-Nutzungseinstellungen deaktivieren; Codex CLI muss installiert sein. Korrigiert außerdem zwei veraltete Desktop-Testfixtures aus 0.1.183.

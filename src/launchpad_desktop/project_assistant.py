@@ -525,7 +525,13 @@ def review_package_setup(account, plan, branch, version, project_payload,
                                        packaging_branch=packaging_branch)
               if packaging_plan is not None or packaging_branch else inspect_packaging_source(plan, branch, cancelled))
     if not source.ready:
-        raise PackageSetupValidation("\n".join(source.issues) + "\nBitte Packaging-Branch/-Repository auswählen oder debian/ in GitHub ergänzen; es wurde nichts verändert.")
+        message = "\n".join(source.issues)
+        if not packaging_plan and not packaging_branch:
+            from .packaging_templates import search_templates, template_summary
+            candidate_name = source.package or plan.repository
+            result = search_templates(candidate_name, series, cancelled)
+            message += "\n\n" + template_summary(result)
+        raise PackageSetupValidation(message + "\nBitte Packaging-Branch/-Repository auswählen oder debian/ in GitHub ergänzen; es wurde nichts verändert.")
     lp = public_session()
     person = lp.people[account]
     options = _options(lp, account, cancelled)

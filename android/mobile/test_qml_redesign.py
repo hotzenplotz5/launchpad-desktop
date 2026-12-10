@@ -78,11 +78,13 @@ def scenario():
 
     def read(request, cancelled):
         if request.view == "build_details":
-            from types import SimpleNamespace
+            from launchpad_desktop.build_management import BuildDetails
             from remote_views import read_page
-            b = SimpleNamespace(title="Failed build", archive="test-ppa", series="noble", architecture="amd64",
-                                state="Failed to build", created="", started="", finished="", duration="",
-                                web_link="https://launchpad.net/example/build", log_url="https://launchpad.net/example/log")
+            b = BuildDetails(link=request.value, kind=request.build_kind,
+                             title="Failed build", archive="test-ppa", series="noble", architecture="amd64",
+                             state="Failed to build", created="", started="", finished="", duration="",
+                             web_link="https://launchpad.net/example/build", log_url="https://launchpad.net/example/log",
+                             can_retry=True, can_cancel=False)
             with patch("remote_views.read_build", return_value=b):
                 return read_page(request, cancelled)
         if request.view == "build_log":

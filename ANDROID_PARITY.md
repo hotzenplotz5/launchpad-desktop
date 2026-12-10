@@ -188,3 +188,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.153 Phase A: vector refresh and setup status glyphs, compact build summary from observed existing DTO, technical rows on demand, direct log access unchanged; background setup poll no longer shows generic command activity banner and same job retains detail expansion across revisions. CI and device acceptance pending.
 
 0.1.154: separate navigation identity from action revision for same-view package/setup card details, scope scheduler read errors to setup jobs, hide false empty message when build technical fields are collapsed. Regression added; CI/device acceptance pending.
+
+0.1.154 CI 48481142594: both APKs and emulator PASS; host 149/150 FAIL because the build-details fixture omitted can_retry/can_cancel. Test-only correction uses real BuildDetails DTO in both fixtures, production code unchanged; new CI pending.

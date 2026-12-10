@@ -291,10 +291,11 @@ class BuildLogEntryTests(unittest.TestCase):
         request = Request("build", "build/1", "build_details", build_kind="binary")
         cancel = Event()
         for url in ("https://launchpad.net/example/log", ""):
-            from types import SimpleNamespace
-            b = SimpleNamespace(title="Failed build", archive="archive", series="noble", architecture="amd64",
-                                state="Failed to build", created="", started="", finished="", duration="",
-                                web_link="https://launchpad.net/example/build", log_url=url)
+            b = BuildDetails(link=request.value, kind=request.build_kind,
+                             title="Failed build", archive="archive", series="noble", architecture="amd64",
+                             state="Failed to build", created="", started="", finished="", duration="",
+                             web_link="https://launchpad.net/example/build", log_url=url,
+                             can_retry=True, can_cancel=False)
             with patch("remote_views.read_build", return_value=b):
                 page = read_page(request, cancel)
             actions = [child_requests(request, row) for row in page.rows]

@@ -77,6 +77,61 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(window.sources.item(0, 0).text(), "example-recipe")
         self.assertEqual(window.navigation.currentRow(), 2)
 
+    def test_source_and_recipe_page_search_preserves_identity_and_refresh(self):
+        from launchpad_desktop.cache import Snapshot
+        from launchpad_desktop.launchpad import Archive, SourcePage, SourcePublication, DetailPage, DetailRow
+        w = self.window
+        bootstrap = w.job
+        w.on_result(bootstrap.generation, "live",
+                    Snapshot((Archive("ppa", "PPA"),), "2026-12-05"))
+        w.on_finished(bootstrap.generation)
+        self.assertFalse(w.git_search.isHidden())
+        self.assertFalse(w.open_button.isHidden())
+        self.assertTrue(w.recipes_button.isHidden())
+        page = SourcePage((SourcePublication("alpha", "1.0", "noble", "Release", "Published"),
+                           SourcePublication("beta", "2.0", "noble", "Release", "Published")), 0, False, "")
+        w.on_result(w.job.generation, "sources", page)
+        w.on_finished(w.job.generation)
+        w.sources.selectRow(0)
+        before = list(self.started)
+        w.git_search.setText("BETA")
+        self.assertEqual(self.started, before)
+        self.assertTrue(w.sources.isRowHidden(0))
+        self.assertFalse(w.sources.isRowHidden(1))
+        self.assertEqual(w.sources.currentRow(), -1)
+        w.sources.selectRow(1)
+        self.assertEqual(w.source_rows[w.sources.currentRow()].name, "beta")
+        w.open_button.click()
+        self.assertTrue(w.sources.isRowHidden(0))
+        w.on_result(w.job.generation, "sources", page)
+        self.assertTrue(w.sources.isRowHidden(0))
+        self.assertEqual(w.git_search.text(), "BETA")
+        self.assertIn("2 Einträge", w.detail_title.text())
+        w.on_finished(w.job.generation)
+        w.request_detail("recipes", None, 0)
+        self.assertEqual(w.git_search.text(), "")
+        self.assertTrue(w.open_button.isHidden())
+        self.assertFalse(w.recipes_button.isHidden())
+        recipe_page = DetailPage("Recipes", ("Name",),
+                                 (DetailRow(("alpha",), recipe_link="recipe-a"),
+                                  DetailRow(("beta",), recipe_link="recipe-b")), 0, False)
+        w.on_result(w.job.generation, "detail", recipe_page)
+        w.on_finished(w.job.generation)
+        w.sources.selectRow(0)
+        before = list(self.started)
+        w.git_search.setText("beta")
+        self.assertEqual(self.started, before)
+        self.assertTrue(w.sources.isRowHidden(0))
+        self.assertEqual(w.sources.currentRow(), -1)
+        w.sources.selectRow(1)
+        self.assertEqual(w.selected_detail().recipe_link, "recipe-b")
+        w.recipes_button.click()
+        self.assertTrue(w.sources.isRowHidden(0))
+        w.on_result(w.job.generation, "detail", recipe_page)
+        self.assertTrue(w.sources.isRowHidden(0))
+        w.git_search.clear()
+        self.assertFalse(any(w.sources.isRowHidden(i) for i in range(2)))
+
     def test_dashboard_uses_contextual_filters_and_compact_ppa_selection(self):
         from launchpad_desktop.launchpad import Archive, BUILD_HEADERS, DetailPage, DetailRow
         from launchpad_desktop.cache import Snapshot

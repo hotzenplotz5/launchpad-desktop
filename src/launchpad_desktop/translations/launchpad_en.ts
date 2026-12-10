@@ -432,5 +432,8 @@
 <message><source>Vergleich abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar.</source><translation>Comparison cancelled. Completed results remain visible.</translation></message>
 <message><source>Packaging-Fehler: fehlende Quelldateien</source><translation>Packaging error: missing source files</translation></message>
 <message><source>Original-Buildlog öffnen</source><translation>Open original build log</translation></message>
+<message><source>Quellpakete dieser Seite suchen</source><translation>Search source packages on this page</translation></message>
+<message><source>Rezepte dieser Seite suchen</source><translation>Search recipes on this page</translation></message>
+<message><source>Binärpakete aktualisieren</source><translation>Refresh binary packages</translation></message>
 </context>
 </TS>

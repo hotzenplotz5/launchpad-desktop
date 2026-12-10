@@ -2093,3 +2093,8 @@ Desktop Binär-Builds/Binärpakete verwenden die vorhandene kompakte PPA-Auswahl
 #### 0.1.168 – LPD.3: Buildlog-Diagnose fehlender Packaging-Dateien
 
 Der bestehende öffentliche Logreader erkennt im geladenen Log explizite dh_install-Dateiwarnungen zusammen mit dem fatalen dh_install-Abbruch (Regression: Launchpad-Build 33860092). Desktop und Android zeigen Anzahl und konkrete Pfade vor dem Logtext, zusätzlich direkter Original-Link. Keine Diagnose aus Warnungen allein, keine zusätzlichen Hintergrundabfragen, keine Schreiboperation. Weitere Fehlerklassen, vollständige Diagnose bei abgeschnittener Vorschau sowie CI-/Geräteabnahme offen.
+
+
+#### 0.1.169 – Phase A: Quellpakete und Rezepte
+
+0.1.167 Windows 48539497511 und Linux 48539497393 PASS, Android Host PASS, APK-Jobs zuletzt laufend. 0.1.169 nutzt die bestehende lokale Seitensuche auch für Quellpakete und Rezepte; gleicher Query behält Filter beim Refresh, neue Query setzt zurück. Ausgeblendete Auswahl wird verworfen; Zeilenidentität, Pagination und Gesamtzahl der geladenen Seite unverändert. Sammelkopie bleibt explizit auf die gesamte geladene Seite bezogen. Refresh neben Suche, PPA-Erstellung über + PPA statt doppeltem Menüeintrag, bestehende PPA-Verwaltung bleibt. Offscreen-Regressionen ergänzt; neue CI und Geräteabnahme NOT_VERIFIED. Phase A offen, keine API-/Gate-Änderung.

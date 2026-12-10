@@ -413,10 +413,7 @@ class MainWindow(QMainWindow):
         set_help(dependencies, "Build-Abhängigkeiten zwischen öffentlichen Ubuntu-PPAs und deren Pin-Prioritäten verwalten.")
         dependencies.clicked.connect(lambda: self.open_ppa_configuration("ppa_dependencies"))
 
-        ppa_create = QPushButton(tr("PPA erstellen"))
-        set_help(ppa_create, "Eine neue öffentliche Ubuntu-PPA im angemeldeten Konto anlegen.")
-        ppa_create.clicked.connect(self.open_ppa_creation)
-        self.ppa_menu = button_menu(tr("PPA verwalten …"), (ppa_settings, architectures, dependencies, ppa_create), self.ppa_pane)
+        self.ppa_menu = button_menu(tr("PPA verwalten …"), (ppa_settings, architectures, dependencies), self.ppa_pane)
         ppa_toolbar.addWidget(self.ppa_menu)
         ppa_layout.addLayout(ppa_toolbar)
         self.table = QTableWidget(0, 2)
@@ -438,7 +435,6 @@ class MainWindow(QMainWindow):
         detail_controls = QHBoxLayout()
         self.open_button = QPushButton(tr("Pakete aktualisieren"))
         self.open_button.clicked.connect(self.open_packages)
-        detail_controls.addWidget(self.open_button)
         self.detail_title = QLabel(tr("Veröffentlichte Quellpakete"))
         self.detail_title.setTextFormat(Qt.TextFormat.PlainText)
         detail_controls.addWidget(self.detail_title, 1)
@@ -456,7 +452,6 @@ class MainWindow(QMainWindow):
         build_controls = QHBoxLayout()
         recipes_button = QPushButton(tr("Rezepte"))
         recipes_button.clicked.connect(lambda: self.request_detail("recipes", None, 0))
-        build_controls.addWidget(recipes_button)
         builds_button = QPushButton(tr("Builds aktualisieren"))
         builds_button.clicked.connect(self.open_builds)
         build_controls.addWidget(builds_button)
@@ -488,6 +483,8 @@ class MainWindow(QMainWindow):
         self.git_search.setPlaceholderText(tr("Diese Seite durchsuchen"))
         self.git_search.textChanged.connect(self.filter_git_page)
         build_controls.addWidget(self.git_search, 1)
+        build_controls.addWidget(self.open_button)
+        build_controls.addWidget(recipes_button)
         self.exact_repo_button = QPushButton(tr("Repository direkt öffnen"))
         self.exact_repo_button.clicked.connect(self.open_exact_repository)
         self.exact_repo_button.hide()
@@ -1746,8 +1743,9 @@ class MainWindow(QMainWindow):
         self.package_filter.setVisible(package_list)
         self.package_sort.setVisible(package_list)
         self.package_history_button.setVisible(package_list or mode in ("repository_refresh", "team_package_status"))
-        self.git_search.setVisible(git or package_list)
-        self.git_search.setPlaceholderText(tr("Paketname suchen") if package_list else tr("Diese Seite durchsuchen"))
+        self.git_search.setVisible(git or package_list or mode in ("sources", "recipes"))
+        search_hint = {"sources": "Quellpakete dieser Seite suchen", "recipes": "Rezepte dieser Seite suchen"}.get(mode)
+        self.git_search.setPlaceholderText(tr(search_hint or ("Paketname suchen" if package_list else "Diese Seite durchsuchen")))
         self.shared_repositories_button.setVisible(mode == "github_private_repositories")
         self.exact_repo_button.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.public_repo_button.setVisible(mode == "github_private_repositories")
@@ -1793,6 +1791,8 @@ class MainWindow(QMainWindow):
             # Refreshing the same dashboard must not temporarily show rows
             # excluded by the current filter while the request is in flight.
             self.filter_dashboard_rows()
+        elif mode in ("sources", "recipes") and self.detail_query and self.detail_query[0] == mode:
+            self.filter_git_page()
         elif not git:
             for row in range(self.sources.rowCount()):
                 self.sources.setRowHidden(row, False)
@@ -3039,6 +3039,13 @@ class MainWindow(QMainWindow):
         self.page_heading.setText(f"{name} · {len(self.detail_rows)} {unit} | ✓ {counts['package_current']} aktuell · ↑ {counts['available']} Updates · ✗ {counts['failed']} Fehler · {counts['building']} Builds · {counts['unknown']} unbestätigt · {counts['unmapped']} ohne Zuordnung")
 
     def filter_git_page(self, *_):
+        if self.view_mode in ("sources", "recipes"):
+            if not self.detail_query or self.detail_query[0] != self.view_mode:
+                return
+            rows = ([(p.name, p.version, p.series, p.pocket, p.status) for p in self.source_rows]
+                    if self.view_mode == "sources" else [row.cells for row in self.detail_rows])
+            self.result_table.filter_page(self.git_search.text(), rows)
+            return
         if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"):
             for index, row in enumerate(self.detail_rows):
                 self.filter_package_row(index, row)
@@ -4784,7 +4791,7 @@ class MainWindow(QMainWindow):
             if mode in ("github_repositories", "github_private_repositories"):
                 self.set_github_list_message("" if data.rows else tr("Keine Repositories auf dieser Ergebnisseite.") + "\n" + data.summary)
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
-            if self.navigation.currentRow() in GIT_SCOPES:
+            if mode == "recipes" or self.navigation.currentRow() in GIT_SCOPES:
                 self.filter_git_page()
             provider = ("GitHub · angemeldeter Zugriff" if mode.startswith("github_private_") else
                         "Öffentliche GitHub-Daten" if mode.startswith("github_") else "Öffentliche Launchpad-Daten")
@@ -4822,6 +4829,7 @@ class MainWindow(QMainWindow):
                                      [p.link or None for p in data.rows])
             self.detail_title.setText(f"{self.detail_ppa} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
             self.set_package_state("" if data.rows else tr("Keine veröffentlichten Pakete auf dieser Ergebnisseite."))
+            self.filter_git_page()
             self.status.setText("Live · Veröffentlichte Quellpakete")
             return
         if kind == "warning":

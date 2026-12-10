@@ -73,6 +73,20 @@ class ContextViewTests(TestCase):
         w.set_view("recipe_builds")
         self.assertIn(w.build_refresh, w.context_actions.overflow)
 
+    def test_ppa_creation_has_single_visible_entry_and_settings_stay_reachable(self):
+        from unittest.mock import patch
+        w = self.window
+        w.set_view("sources")
+        menu = w.ppa_menu.menu()
+        menu.aboutToShow.emit()
+        self.assertEqual([a.text() for a in menu.actions()],
+                         ["PPA-Einstellungen", "Architekturen", "Abhängigkeiten"])
+        with patch.object(w, "open_ppa_creation") as create:
+            w.resource_new.click()
+            create.assert_called_once_with()
+        w.set_view("recipes")
+        self.assertTrue(w.ppa_menu.isHidden())
+
     def test_dashboard_cards_only_on_dashboard(self):
         self.window.set_view("dashboard")
         self.assertFalse(self.window.dashboard_panel.isHidden())

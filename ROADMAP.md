@@ -2012,3 +2012,7 @@ Maintainer-Korrektur: GitHub-Quellname als Titel, tatsächliche Launchpad-Ziel-P
 ### 0.1.150 – Buildlog direkt erreichbar
 
 Maintainer-Gerätefeedback: Builddetails müssen einen sofort sichtbaren Buildlog-Zugang und Kopierfunktion bieten. Bestehende Navigation, öffentlicher Logreader und Clipboard wiederverwendet; direkter Header-Button nur bei tatsächlich beobachteter Log-URL. Logtext kopieren prominent, bei 2-MiB-Grenze ausdrücklich Vorschau, vollständiger Export/Link erhalten. Contract- und QML-Regressionsfall mit Zwischenablage ergänzt. CI und Geräteabnahme NOT_VERIFIED.
+
+### 0.1.151 – Scrollposition bei Updateprüfung
+
+Maintainer-Gerätefeedback: Scrollsprünge beim Start und Ergebnis einer Updateprüfung in Konten. Kontenformular aus leerem, dynamisch höhenveränderlichem ListView-Header in eigenständigen Flickable verlagert; nur Navigation setzt Position zurück, Statusänderungen nicht. Bestehende Update-/Auth-Adapter und Sicherheitsregeln unverändert. QML-Regression prüft Position während laufender Prüfung sowie bei current/available (bei kleinerem Inhalt begrenzt auf Scrollbereich). Andere Seiten behalten vorhandene Navigation; geräteweite Scrollsprünge separat prüfen. Ursache aus Struktur abgeleitet, Geräte-Reproduktion und CI NOT_VERIFIED.

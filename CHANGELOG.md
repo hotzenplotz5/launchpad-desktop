@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.151
+
+- Android: Konten- und Update-Einstellungen in eigenem stabilen Scrollbereich statt dynamischem ListView-Kopf. Statusänderungen sollen die Position nicht zurücksetzen; Navigation in andere Ansichten bleibt unverändert.
+- QML-Regression für laufende Updateprüfung und beide Ergebnisse (kein Update / Update verfügbar), einschließlich Scrollposition. CI/Gerät offen.
+
 ## 0.1.150
 
 - Android: Buildlog direkt im Kopf der Builddetails öffnen, ohne zum technischen Log-Eintrag scrollen zu müssen. Fehlender Log ausdrücklich angezeigt.

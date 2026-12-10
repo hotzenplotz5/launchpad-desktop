@@ -62,7 +62,7 @@ def scenario():
     from launchpad_desktop.launchpad import DetailPage, DetailRow
     from build_monitor import BuildMonitor
     from mobile_auth import MobileAuth, SessionStore
-    from mobile_updates import MobileBuild, MobileUpdates
+    from mobile_updates import MobileBuild, MobileUpdate, MobileUpdates
     from unittest.mock import Mock, patch
     from remote_views import RemoteViews
     from workspace import Workspace
@@ -264,11 +264,44 @@ def scenario():
             auth._github = "example"
             auth.identityChanged.emit()
             auth.changed.emit()
-            with patch("mobile_updates.discover_update", return_value=None) as discover:
-                assert QMetaObject.invokeMethod(update_button, "clicked", Qt.ConnectionType.DirectConnection)
-                wait(lambda: updates.status == "current" and not updates.busy)
-                discover.assert_called_once()
-                assert "#34" in item("mobileUpdateFeedback").property("text")
+            # Keep the update controls in view when the asynchronous check
+            # changes the height of the settings form (both result variants).
+            account_scroll = item("accountScroll")
+            assert account_scroll.isVisible() and not item("mobileScroll").isVisible()
+            assert account_scroll.parentItem() == item("mobileBody")
+            from datetime import datetime, timezone
+            candidate = MobileUpdate(MobileBuild("b" * 40, "arm64-v8a", 35),
+                                     123, 456, "sha256:" + "a" * 64, datetime.now(timezone.utc))
+            for expected, result in (("current", None), ("available", candidate)):
+                started, release = Event(), Event()
+                def discover(*args, **kwargs):
+                    started.set()
+                    assert release.wait(5)
+                    return result
+                with patch("mobile_updates.discover_update", side_effect=discover) as reader:
+                    wait(lambda: account_scroll.property("contentHeight") > account_scroll.height())
+                    bottom = account_scroll.property("contentHeight") - account_scroll.height()
+                    position = max(0, bottom - 80)
+                    account_scroll.setProperty("contentY", position)
+                    QTest.qWait(30)
+                    before = account_scroll.property("contentY")
+                    assert before > 0
+                    try:
+                        assert QMetaObject.invokeMethod(update_button, "clicked", Qt.ConnectionType.DirectConnection)
+                        wait(lambda: started.is_set() and updates.busy)
+                        QTest.qWait(30)
+                        assert abs(account_scroll.property("contentY") - before) <= 2
+                    finally:
+                        release.set()
+                    wait(lambda: updates.status == expected and not updates.busy)
+                    QTest.qWait(50)
+                    maximum = max(0, account_scroll.property("contentHeight") - account_scroll.height())
+                    assert abs(account_scroll.property("contentY") - min(before, maximum)) <= 2
+                    reader.assert_called_once()
+                if expected == "current":
+                    assert "#34" in item("mobileUpdateFeedback").property("text")
+                else:
+                    assert item("downloadMobileUpdate").isVisible()
             root.setProperty("page", 0)
             wait(lambda: any(c["owner"] == "example-team" for c in remote.membershipChoices))
             wait(lambda: any(p["provider"] == "github" and p["names"] == ["example/vdr-suite", "example/private"] for p in remote.personalResources))

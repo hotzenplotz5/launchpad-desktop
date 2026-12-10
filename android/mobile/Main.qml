@@ -255,7 +255,8 @@ ApplicationWindow {
     ]
     property string logFeedbackText: ""
     function resetScroll() {
-        mainScroll.positionViewAtBeginning()
+        if (page === 3) accountScroll.contentY = 0
+        else mainScroll.positionViewAtBeginning()
     }
     onPageChanged: { if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = 0 }; if (page === 0) remote.refreshTeamPreview(); showRepositoryTools = false; Qt.callLater(root.resetScroll) }
     property bool pullArmed: false
@@ -661,8 +662,8 @@ ApplicationWindow {
             }
         }
 
-        // A single scrolling viewport for every page. Only the result cards
-        // are list delegates; the form/header and log viewer remain ordinary items.
+        // One active scrolling viewport per page. Settings use a dedicated
+        // Flickable; result pages retain the existing virtualized ListView.
         RowLayout {
             id: mobileBody
             objectName: "mobileBody"
@@ -695,43 +696,27 @@ ApplicationWindow {
                     Item { Layout.fillHeight: true }
                 }
             }
-        ListView {
-            id: mainScroll
-            objectName: "mobileScroll"
+        // Settings are a form, not a virtualized result list. Keep a stable
+        // content origin while asynchronous status text and actions change.
+        Flickable {
+            id: accountScroll
+            objectName: "accountScroll"
+            visible: root.page === 3
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumWidth: 0
             Layout.minimumHeight: 0
             clip: true
-            spacing: 6
-            reuseItems: true
-            cacheBuffer: 400
-            boundsBehavior: Flickable.DragOverBounds
+            contentWidth: width
+            contentHeight: accountContent.implicitHeight
             flickableDirection: Flickable.VerticalFlick
+            boundsBehavior: Flickable.DragOverBounds
             ScrollBar.vertical: ScrollBar {}
-            // The model is the number of visible rows, not their data.
-            // Status-only updates therefore keep the same ListView delegates.
-            readonly property var visibleRows: root.page === 2 && !remote.isLog
-                ? root.filteredRemoteRows() : []
-            model: visibleRows.length
-            readonly property var emptyRow: ({index: -1, revision: -1, heading: "", headingIsLabel: false,
-                packageState: "", packageTargets: "", packageDailyPpa: "", packageCheckedAt: "",
-                packageEvidence: "", fields: [], steps: [], actions: [], writeActions: []})
-            onVerticalOvershootChanged: {
-                if (dragging && root.page === 2)
-                    root.pullArmed = verticalOvershoot < -72
-            }
-            onDraggingChanged: {
-                if (!dragging) {
-                    if (root.pullArmed && root.page === 2 && !remote.busy && !remote.commandBusy)
-                        remote.refresh()
-                    root.pullArmed = false
-                }
-            }
-            header: ColumnLayout {
-                width: mainScroll.width
+            ColumnLayout {
+                id: accountContent
+                width: accountScroll.width
                 height: implicitHeight
                 spacing: 4
-
                 ColumnLayout {
                     objectName: "workspaceSettings"
                     visible: root.page === 3
@@ -821,97 +806,6 @@ ApplicationWindow {
                                 onClicked: mobileAuth.cancel()
                             }
                         }
-                    }
-                }
-
-                Panel {
-                    objectName: "commandStatusPanel"
-                    Layout.fillWidth: true
-                    Layout.margins: 16
-                    visible: remote.commandBusy || (remote.commandMessage !== "" && remote.setupView !== "setup_jobs")
-                    padding: 10
-                    contentItem: ColumnLayout {
-                        spacing: 5
-                        Label {
-                            Layout.fillWidth: true
-                            color: remote.commandBusy ? root.accent : root.ink
-                            font.weight: Font.DemiBold
-                            wrapMode: Text.Wrap
-                            textFormat: Text.PlainText
-                            text: remote.commandBusy ? root.tr("Command in progress…", "Auftrag läuft…") : remote.displayMessage(remote.commandMessage, root.german)
-                        }
-                        ProgressBar {
-                            Layout.fillWidth: true
-                            visible: remote.commandBusy
-                            indeterminate: true
-                        }
-                    }
-                }
-
-                Panel {
-                    visible: root.page !== 0 && buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
-                    Layout.fillWidth: true
-                    Layout.margins: 16
-                    contentItem: ColumnLayout {
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: root.tr("Observed builds: ", "Beobachtete Builds: ") + buildMonitor.succeeded +
-                                  root.tr(" successful, ", " erfolgreich, ") + buildMonitor.failed +
-                                  root.tr(" failed", " fehlgeschlagen")
-                        }
-                        ActionButton {
-                            text: root.tr("Dismiss", "Ausblenden")
-                            onClicked: buildMonitor.acknowledge()
-                        }
-                    }
-                }
-
-                ColumnLayout {
-                    objectName: "launchpadPage"
-                    visible: root.page === 4
-                    Layout.fillWidth: true
-                    Layout.margins: 16
-                    SectionTitle { text: "Launchpad · " + (workspace.ownerContext.team ? workspace.ownerContext.name : root.tr("My projects", "Meine Projekte")) }
-                    Secondary { text: workspace.ownerContext.team ? (workspace.ownerContext.launchpad || root.tr("No Launchpad team linked", "Kein Launchpad-Team verknüpft")) : workspace.account }
-                    ActionButton {
-                        text: root.tr("Change workspace", "Arbeitsbereich wechseln")
-                        onClicked: root.page = 0
-                    }
-                    ActionButton {
-                        visible: workspace.account === ""
-                        text: root.tr("Choose workspace", "Arbeitsbereich wählen")
-                        onClicked: root.page = 3
-                    }
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: root.width >= 600 ? 3 : 2
-                        rowSpacing: 8
-                        columnSpacing: 8
-                    Repeater {
-                        model: [{view: "archives", label: "PPAs"},
-                                {view: "recipes", label: root.tr("Recipes", "Rezepte")},
-                                {view: "owned_projects", label: root.tr("Owned projects", "Eigene Projekte")},
-                                {view: "personal_repositories", label: root.tr("Repositories", "Repositories")},
-                                {view: "ppa_create", label: root.actionTitle("create_ppa")},
-                                {view: "recipe_create", label: root.actionTitle("create_recipe")},
-                                {view: "copy_history", label: root.tr("Copy history", "Kopierhistorie")},
-                                {view: "project_assistant", label: root.tr("Project assistant", "Projektassistent")}]
-                        delegate: ActionButton {
-                            required property var modelData
-                            visible: !workspace.ownerContext.team || ["archives", "recipes", "personal_repositories"].includes(modelData.view)
-                            enabled: workspace.account !== "" && (!workspace.ownerContext.team || workspace.ownerContext.launchpad !== "")
-                            Layout.preferredWidth: 1
-                            Layout.preferredHeight: 56
-                            text: modelData.label
-                            onClicked: {
-                                const scoped = ["archives", "recipes", "personal_repositories"].includes(modelData.view)
-                                if (scoped ? remote.openContextAccount(modelData.view) : remote.openAccount(modelData.view)) {
-                                    root.remoteSearch = ""; root.remoteReturnPage = 4; root.page = 2
-                                }
-                            }
-                        }
-                    }
                     }
                 }
 
@@ -1063,7 +957,8 @@ ApplicationWindow {
                 }
 
                 Panel {
-                    visible: root.page === 3 && mobileUpdates.supported
+                    objectName: "mobileUpdatePanel"
+                    visible: mobileUpdates.supported
                     Layout.fillWidth: true
                     Layout.margins: 16
                     contentItem: ColumnLayout {
@@ -1118,6 +1013,7 @@ ApplicationWindow {
                             textFormat: Text.PlainText
                         }
                         ActionButton {
+                            objectName: "downloadMobileUpdate"
                             visible: mobileUpdates.candidate !== "" && !mobileUpdates.ready
                             enabled: !mobileUpdates.busy
                             text: root.tr("Download and verify APK", "APK herunterladen und prüfen")
@@ -1140,6 +1036,137 @@ ApplicationWindow {
                             text: root.tr("Cancel", "Abbrechen")
                             onClicked: mobileUpdates.cancel()
                         }
+                    }
+                }
+
+            }
+        }
+        ListView {
+            id: mainScroll
+            objectName: "mobileScroll"
+            visible: root.page !== 3
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            clip: true
+            spacing: 6
+            reuseItems: true
+            cacheBuffer: 400
+            boundsBehavior: Flickable.DragOverBounds
+            flickableDirection: Flickable.VerticalFlick
+            ScrollBar.vertical: ScrollBar {}
+            // The model is the number of visible rows, not their data.
+            // Status-only updates therefore keep the same ListView delegates.
+            readonly property var visibleRows: root.page === 2 && !remote.isLog
+                ? root.filteredRemoteRows() : []
+            model: visibleRows.length
+            readonly property var emptyRow: ({index: -1, revision: -1, heading: "", headingIsLabel: false,
+                packageState: "", packageTargets: "", packageDailyPpa: "", packageCheckedAt: "",
+                packageEvidence: "", fields: [], steps: [], actions: [], writeActions: []})
+            onVerticalOvershootChanged: {
+                if (dragging && root.page === 2)
+                    root.pullArmed = verticalOvershoot < -72
+            }
+            onDraggingChanged: {
+                if (!dragging) {
+                    if (root.pullArmed && root.page === 2 && !remote.busy && !remote.commandBusy)
+                        remote.refresh()
+                    root.pullArmed = false
+                }
+            }
+            header: ColumnLayout {
+                width: mainScroll.width
+                height: implicitHeight
+                spacing: 4
+
+                Panel {
+                    objectName: "commandStatusPanel"
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    visible: remote.commandBusy || (remote.commandMessage !== "" && remote.setupView !== "setup_jobs")
+                    padding: 10
+                    contentItem: ColumnLayout {
+                        spacing: 5
+                        Label {
+                            Layout.fillWidth: true
+                            color: remote.commandBusy ? root.accent : root.ink
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: remote.commandBusy ? root.tr("Command in progress…", "Auftrag läuft…") : remote.displayMessage(remote.commandMessage, root.german)
+                        }
+                        ProgressBar {
+                            Layout.fillWidth: true
+                            visible: remote.commandBusy
+                            indeterminate: true
+                        }
+                    }
+                }
+
+                Panel {
+                    visible: root.page !== 0 && buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    contentItem: ColumnLayout {
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: root.tr("Observed builds: ", "Beobachtete Builds: ") + buildMonitor.succeeded +
+                                  root.tr(" successful, ", " erfolgreich, ") + buildMonitor.failed +
+                                  root.tr(" failed", " fehlgeschlagen")
+                        }
+                        ActionButton {
+                            text: root.tr("Dismiss", "Ausblenden")
+                            onClicked: buildMonitor.acknowledge()
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    objectName: "launchpadPage"
+                    visible: root.page === 4
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    SectionTitle { text: "Launchpad · " + (workspace.ownerContext.team ? workspace.ownerContext.name : root.tr("My projects", "Meine Projekte")) }
+                    Secondary { text: workspace.ownerContext.team ? (workspace.ownerContext.launchpad || root.tr("No Launchpad team linked", "Kein Launchpad-Team verknüpft")) : workspace.account }
+                    ActionButton {
+                        text: root.tr("Change workspace", "Arbeitsbereich wechseln")
+                        onClicked: root.page = 0
+                    }
+                    ActionButton {
+                        visible: workspace.account === ""
+                        text: root.tr("Choose workspace", "Arbeitsbereich wählen")
+                        onClicked: root.page = 3
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: root.width >= 600 ? 3 : 2
+                        rowSpacing: 8
+                        columnSpacing: 8
+                    Repeater {
+                        model: [{view: "archives", label: "PPAs"},
+                                {view: "recipes", label: root.tr("Recipes", "Rezepte")},
+                                {view: "owned_projects", label: root.tr("Owned projects", "Eigene Projekte")},
+                                {view: "personal_repositories", label: root.tr("Repositories", "Repositories")},
+                                {view: "ppa_create", label: root.actionTitle("create_ppa")},
+                                {view: "recipe_create", label: root.actionTitle("create_recipe")},
+                                {view: "copy_history", label: root.tr("Copy history", "Kopierhistorie")},
+                                {view: "project_assistant", label: root.tr("Project assistant", "Projektassistent")}]
+                        delegate: ActionButton {
+                            required property var modelData
+                            visible: !workspace.ownerContext.team || ["archives", "recipes", "personal_repositories"].includes(modelData.view)
+                            enabled: workspace.account !== "" && (!workspace.ownerContext.team || workspace.ownerContext.launchpad !== "")
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 56
+                            text: modelData.label
+                            onClicked: {
+                                const scoped = ["archives", "recipes", "personal_repositories"].includes(modelData.view)
+                                if (scoped ? remote.openContextAccount(modelData.view) : remote.openAccount(modelData.view)) {
+                                    root.remoteSearch = ""; root.remoteReturnPage = 4; root.page = 2
+                                }
+                            }
+                        }
+                    }
                     }
                 }
 

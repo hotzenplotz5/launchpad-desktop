@@ -2201,3 +2201,7 @@ Nach konkreter gemeinsamer Bestätigung der KI-Korrektur und des exakten Launchp
 #### 0.1.192 – LPD.AI.2: nachgewiesene separate Packaging-Komponente (IN_PROGRESS)
 
 Binary-Builds mit exakt einem `nest-part NAME SOURCE debian debian BRANCH`: historischer Manifest-Basis- und Packaging-Commit, fehlendes debian-Verzeichnis im Basisbaum, exakte GitHub-/Launchpad-Importzuordnung und DSC-/Quilt-Dateibelege erforderlich. Nur bestehende debian-Dateien der Komponente zur Übernahme. Follow-up über vorhandenen Refresh-Owner mit eingefrorenem Basiscommit, eigenem Packaging-Importbeleg und Manifest-Nachweis beider SHAs. Keine automatische Übernahme für komplexere Recipes oder fehlenden Manifestnachweis; Quelländerungen außerhalb debian bei zusammengesetztem Recipe offen. CI und Live-Abnahme offen. Dialog-Abbruch setzt zusätzlich das laufende Reparatur-Worker-Abbruchsignal.
+
+#### 0.1.193 – LPD.AI.2: Binary-Build-Direkteinstieg und nächste Fehleranalyse (IN_PROGRESS)
+
+Bei fehlendem Recipe-Kontext darf nur aus einem DSC-verifizierten Quellmanifest der tatsächliche Launchpad-Basisimport aufgelöst werden. Bestehende assoziierte Recipe-Liste, eindeutige Basis/PPA/Serie und Manifest-Komposition erforderlich; keine Namensheuristik. Bei genau einem bestätigten neuen Fehler startet der Desktop-Folgezyklus automatisch die nächste KI-Analyse; bei mehreren bleibt die konkrete Auswahl erforderlich. Keine automatische Commit-Freigabe. Versuchslimit auch im manuellen Folgefenster; Wechsel des Launchpad-Kontos vor Bestätigung stoppt. CI/Live-Abnahme offen.

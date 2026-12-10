@@ -608,9 +608,19 @@ def repair_preimages(kind, files, reconstructed):
     return tuple(result)
 
 
+def _launchpad_git_path(url):
+    from urllib.parse import urlsplit
+    if url.startswith("lp:"):
+        path = url[3:]
+    else:
+        parts = urlsplit(url)
+        path = parts.path.lstrip("/") if (parts.scheme in ("https", "git")
+                and parts.netloc == "git.launchpad.net" and not parts.query and not parts.fragment) else ""
+    return path if re.fullmatch(r"[A-Za-z0-9~+._/-]+", path) and ".." not in path else ""
+
+
 def _resolve_packaging_component(lp, recipe, root_repo, cancelled):
     """Only the existing assistant's explicit single nest-part recipe shape."""
-    from urllib.parse import urlsplit
     body = [line.strip().split() for line in recipe.recipe_text.splitlines()
             if line.strip() and not line.lstrip().startswith("#")]
     if len(body) != 2 or not recipe_branch(recipe.recipe_text, root_repo):
@@ -620,13 +630,8 @@ def _resolve_packaging_component(lp, recipe, root_repo, cancelled):
             or not re.fullmatch(r"[A-Za-z0-9._-]+", fields[1])):
         raise RecipeChanged("Packaging muss genau als nest-part debian debian eingebunden sein.")
     url = fields[2]
-    if url.startswith("lp:"):
-        path = url[3:]
-    else:
-        parts = urlsplit(url)
-        path = parts.path.lstrip("/") if (parts.scheme in ("https", "git")
-                and parts.netloc == "git.launchpad.net" and not parts.query and not parts.fragment) else ""
-    if not re.fullmatch(r"[A-Za-z0-9~+._/-]+", path) or ".." in path:
+    path = _launchpad_git_path(url)
+    if not path:
         raise RecipeChanged("Packaging-Repository nicht eindeutig.")
     _check(cancelled)
     repo = lp.git_repositories.getByPath(path=path)
@@ -802,6 +807,62 @@ def _matching_binary_source(lp, build, build_link, archive_link, cancelled):
                 and any(b.self_link == build_link for b in source.getBuilds()[:51])):
             matched.append(source)
     return matched[0] if len(matched) == 1 else None
+
+
+def _recipe_from_binary_manifest(lp, manifest, archive, series, cancelled):
+    """Resolve the current repair target from the verified historical source.
+
+    A unique current recipe is a target candidate, not proof of its historical
+    configuration. Never select by package name or a guessed GitHub repository.
+    """
+    from .publication_chain import _manifest_sha, _packaging_manifest_sha
+    body = [line.strip().split() for line in manifest.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    if len(body) not in (1, 2) or len(body[0]) != 2:
+        return ""
+    path = _launchpad_git_path(body[0][0])
+    if not path:
+        return ""
+    _check(cancelled)
+    repo = lp.git_repositories.getByPath(path=path)
+    if repo is None or not repo.code_import_link:
+        return ""
+    aliases = _repo_aliases(repo)
+    root_sha = _manifest_sha(manifest, aliases)
+    if not root_sha:
+        return ""
+    entry = lp.load(_api_link(repo.code_import_link))
+    github = github_source_name(entry.url)
+    if not github or entry.git_repository_link != repo.self_link or entry.review_status != "Reviewed":
+        return ""
+    page = repository_recipes((repo.self_link, github), 0, cancelled)
+    if page.has_next or page.repository_link != repo.self_link:
+        return ""
+    candidates = []
+    for row in page.rows:
+        _check(cancelled)
+        if len(row.cells) < 4 or row.cells[2] != "Basisrepository" or row.cells[3] != archive or not row.recipe_link:
+            continue
+        recipe = lp.load(_api_link(row.recipe_link))
+        if (recipe.self_link != row.recipe_link or recipe.base_git_repository_link != repo.self_link
+                or recipe.daily_build_archive_link != archive
+                or series not in tuple(str(getattr(s, "self_link", s)) for s in recipe.distroseries)
+                or not recipe_branch(recipe.recipe_text, repo)):
+            continue
+        instructions = [line.strip() for line in recipe.recipe_text.splitlines()
+                        if line.strip() and not line.lstrip().startswith("#")]
+        if len(instructions) != len(body):
+            continue
+        if len(body) == 2:
+            try:
+                name, component, _, _ = _resolve_packaging_component(lp, recipe, repo, cancelled)
+                if not _packaging_manifest_sha(manifest, aliases, root_sha, name, _repo_aliases(component)):
+                    continue
+            except RecipeChanged:
+                continue
+        candidates.append(recipe.self_link)
+    unique = tuple(dict.fromkeys(candidates))
+    return unique[0] if len(unique) == 1 else ""
 
 
 def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, cancelled):
@@ -1007,6 +1068,17 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
             add("Source archive integrity", "Mismatch: " + str(exc) + "; archive evidence not used.")
         except Exception as exc:
             add("Published source archive", "Unavailable: " + error(exc))
+    if not recipe_link and kind == "binary" and reconstructed is not None:
+        try:
+            manifest = reconstructed.files.get("debian/git-build-recipe.manifest") or ""
+            recipe_link = _recipe_from_binary_manifest(lp, manifest, details.archive,
+                str(getattr(build, "distro_series_link", "") or ""), cancelled)
+            if recipe_link:
+                add("Repair recipe", "Unique current target matches historical source manifest.", recipe_link)
+        except Cancelled:
+            raise
+        except Exception as exc:
+            add("Recipe resolution", "Not confirmed: " + error(exc))
     if not recipe_link:
         add("Source provenance", "No verified recipe/base checkout; GitHub files not inspected.")
         return page()

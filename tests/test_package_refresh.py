@@ -1109,3 +1109,30 @@ class PackageGitHubReadTests(unittest.TestCase):
                 raise HTTPError("https://api.github.com", code, "", headers, None)
             with self.assertRaisesRegex(PackageReadError, expected):
                 _read_package_phase("GitHub-Branch", Event(), read)
+
+
+class BinaryRepairRecipeResolutionTests(unittest.TestCase):
+    def test_manifest_target_must_be_unique_and_complete(self):
+        from launchpad_desktop.package_refresh import _recipe_from_binary_manifest
+        base = "https://api.launchpad.net/devel/"
+        repo = SimpleNamespace(unique_name="~owner/demo/+git/demo", self_link=base+"repo",
+                               code_import_link=base+"import", default_branch="refs/heads/main")
+        url = "lp:" + repo.unique_name
+        manifest = "# git-build-recipe format 0.4 deb-version 1\n" + url + " git-commit:" + "a"*40
+        entry = SimpleNamespace(url="https://github.com/owner/demo.git", git_repository_link=repo.self_link,
+                                review_status="Reviewed")
+        archive, series = base+"archive", base+"series"
+        recipe = SimpleNamespace(self_link=base+"recipe", base_git_repository_link=repo.self_link,
+                                 daily_build_archive_link=archive, distroseries=(series,), recipe_text=url+" main")
+        other = replace(DetailRow(("other", "owner", "Basisrepository", archive), recipe_link=base+"other"))
+        row = DetailRow(("demo", "owner", "Basisrepository", archive), recipe_link=recipe.self_link)
+        page = DetailPage("recipes", (), (row,), 0, False, repository_link=repo.self_link)
+        values = {repo.code_import_link: entry, recipe.self_link: recipe,
+                  base+"other": SimpleNamespace(**{**vars(recipe), "self_link": base+"other"})}
+        lp = SimpleNamespace(git_repositories=SimpleNamespace(getByPath=lambda path: repo), load=values.__getitem__)
+        with patch("launchpad_desktop.package_refresh.repository_recipes", return_value=page):
+            self.assertEqual(_recipe_from_binary_manifest(lp, manifest, archive, series, Event()), recipe.self_link)
+            self.assertEqual(_recipe_from_binary_manifest(lp, manifest, archive, "other-series", Event()), "")
+        for invalid in (replace(page, has_next=True), replace(page, rows=(row, other))):
+            with patch("launchpad_desktop.package_refresh.repository_recipes", return_value=invalid):
+                self.assertEqual(_recipe_from_binary_manifest(lp, manifest, archive, series, Event()), "")

@@ -4344,10 +4344,12 @@ class MainWindow(QMainWindow):
         layout.addWidget(check)
         timer = QTimer(dialog)
         timer.setSingleShot(True)
+        retry_timer = QTimer(dialog)
+        retry_timer.setSingleShot(True)
         actor = self.github_connection.owner()
         lp_account = self.active_account
         deadline = monotonic() + 20 * 60
-        state = {"cycle": RepairCycle(receipt), "active": True, "page": None}
+        state = {"cycle": RepairCycle(receipt), "active": True, "page": None, "retry_pending": False}
         def context_matches():
             return (self.active_account == lp_account and self.authenticated
                     and self.github_connection.state.state == "connected"
@@ -4396,19 +4398,38 @@ class MainWindow(QMainWindow):
                 choices.show()
                 retry.setEnabled(bool(choices.count()))
                 retry.show()
+                if choices.count() == 1:
+                    state["retry_pending"] = True
+                    stop.setEnabled(True)
+                    info.setText(result.message + " Neue Fehleranalyse wird gestartet.")
+                    retry_timer.start(1000)
             elif result.phase == "failed":
                 info.setText(result.message + " Reparaturlimit erreicht.")
         def retry_failure():
             failed = choices.currentData()
             if failed and context_matches() and not self.write_in_progress():
+                state["retry_pending"] = False
+                retry_timer.stop()
                 self.repair_build(failed.link, failed.kind, failed.log_url, receipt.repair.recipe,
                                   attempt=receipt.repair.attempt + 1)
                 dialog.close()
+        def auto_retry():
+            if not state["retry_pending"]:
+                return
+            if not context_matches() or monotonic() >= deadline:
+                halt("Automatische Fehleranalyse angehalten.")
+                return
+            if self.job is not None or self.pending is not None or self.pending_account is not None:
+                retry_timer.start(1000)
+                return
+            retry_failure()
         def manual():
             if context_matches() and not self.write_in_progress():
                 self.enqueue_detail("repair_followup", receipt, build_state=actor)
                 dialog.close()
         def halt(message=""):
+            state["retry_pending"] = False
+            retry_timer.stop()
             if (self.job is not None and self.job.mode == "repair_cycle"
                     and getattr(self.job.ppa, "receipt", None) == receipt):
                 self.job.cancelled.set()
@@ -4420,6 +4441,7 @@ class MainWindow(QMainWindow):
             if getattr(self, "repair_cycle_dialog", None) is dialog:
                 self.repair_cycle_dialog = None
         timer.timeout.connect(tick)
+        retry_timer.timeout.connect(auto_retry)
         stop.clicked.connect(lambda: halt("Fortsetzung angehalten. Bereits gesendete Aufträge bleiben bestehen."))
         retry.clicked.connect(retry_failure)
         check.clicked.connect(manual)
@@ -4472,7 +4494,12 @@ class MainWindow(QMainWindow):
                     dialog.close()
             action.clicked.connect(confirm)
             layout.addWidget(action)
-        failures = [row for row in page.rows if row.build_link and row.build_kind] if page else []
+        from .package_refresh import MAX_REPAIR_ATTEMPTS
+        if receipt.repair.auto_followup:
+            links = {f.link for f in page.new_failures} if page else set()
+            failures = [row for row in page.rows if row.build_link in links] if page and receipt.repair.attempt < MAX_REPAIR_ATTEMPTS else []
+        else:
+            failures = [row for row in page.rows if row.build_link and row.build_kind] if page else []
         if failures:
             failure_choices = QComboBox()
             for row in failures:
@@ -4483,7 +4510,8 @@ class MainWindow(QMainWindow):
                 if not same_context():
                     return
                 row = failure_choices.currentData()
-                self.repair_build(row.build_link, row.build_kind, row.log_url, receipt.repair.recipe)
+                self.repair_build(row.build_link, row.build_kind, row.log_url, receipt.repair.recipe,
+                                  attempt=receipt.repair.attempt + 1 if receipt.repair.auto_followup else 1)
                 dialog.close()
             inspect.clicked.connect(inspect_failure)
             layout.addWidget(inspect)
@@ -5083,11 +5111,13 @@ class MainWindow(QMainWindow):
                 apply = QPushButton(tr("Geprüften Vorschlag committen …"))
                 apply.setObjectName("commitPackagingRepair")
                 actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+                lp_account = self.active_account
                 apply.setEnabled(bool(actor))
                 if not actor:
                     apply.setToolTip(tr("GitHub verbinden, um den Vorschlag zu committen."))
                 def confirm_repair():
-                    if self.write_in_progress() or self.github_connection.owner() != actor or self.github_connection.state.state != "connected":
+                    if (self.write_in_progress() or self.github_connection.owner() != actor
+                            or self.github_connection.state.state != "connected" or self.active_account != lp_account):
                         return
                     ai = getattr(reviewed, "draft", None) is not None
                     automatic = bool(ai and self.active_account and self.authenticated

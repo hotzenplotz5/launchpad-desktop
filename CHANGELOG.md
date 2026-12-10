@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.155
+
+- Phase A: Aufgeklappte Paket- und Auftragsdetails an die tatsächliche Identität der aktuellen Ansicht binden, statt an wiederverwendete ListView-Karten. Filterwechsel und Wiedererscheinen behalten den Zustand; neue Ansichten beginnen eingeklappt. Aktionsrevisionen unverändert.
+- QML-Regression für Filterwechsel, Isolation zwischen Karten und Kontextwechsel erweitert. CI und Geräteabnahme für 0.1.155 offen.
+
 ## 0.1.154
 
 - Phase A: Detailkarten behalten ihre Identität bei erneutem Lesen derselben Ansicht; Aktionsrevisionen bleiben unverändert streng geprüft. Automatische Setup-Lesefehler separat auf der Auftragsseite statt in fremden Ansichten.

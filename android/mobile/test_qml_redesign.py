@@ -363,16 +363,35 @@ def scenario():
             wait(lambda: item("resultCard_0") is not None)
             assert item("resultCard_0") == card
             assert card.property("packageDetails")
+            # Filtering may recycle a delegate. Expansion follows the exact
+            # package, not its visible list index or delegate instance.
+            epoch = remote.viewEpoch
+            before_filter = len(requests)
+            root.setProperty("remoteSearch", "no-matching-package")
+            wait(lambda: scroll.property("count") == 0)
+            root.setProperty("remoteSearch", "second")
+            wait(lambda: scroll.property("count") == 1)
+            scroll.setProperty("contentY", 0.0)
+            wait(lambda: item("resultCard_1") is not None and item("resultCard_1").isVisible())
+            assert not item("resultCard_1").property("packageDetails")
+            root.setProperty("remoteSearch", "source")
+            scroll.setProperty("contentY", 0.0)
+            wait(lambda: item("resultCard_0") is not None and item("resultCard_0").property("packageDetails"))
+            root.setProperty("remoteSearch", "")
+            wait(lambda: scroll.property("count") == 2)
+            assert len(requests) == before_filter and remote.viewEpoch == epoch
             selector = item("repositoryScopeSelector")
             selector.setProperty("currentIndex", 2)
             assert QMetaObject.invokeMethod(selector, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 2))
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].repository_refs == ("example/source",)
             assert remote.repositoryScope.startswith("project:")
+            assert remote.viewEpoch != epoch
             root.setProperty("remoteSearch", "source")
             wait(lambda: item("mobileScroll").property("count") == 1)
             item("mobileScroll").setProperty("contentY", 0.0)
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").isVisible())
+            assert not item("resultCard_0").property("packageDetails")
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: not remote.busy and remote.rows[0]["packageCanSetup"])
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)

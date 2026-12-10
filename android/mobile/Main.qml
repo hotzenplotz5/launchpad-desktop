@@ -272,12 +272,25 @@ ApplicationWindow {
     ]
     property string logFeedbackText: ""
     property bool showBuildTechnical: false
+    // Presentation state belongs to the view, not recycled ListView delegates.
+    property var expandedDetailRows: ({})
+    readonly property int detailViewEpoch: remote.viewEpoch
+    onDetailViewEpochChanged: {
+        expandedDetailRows = ({})
+        showBuildTechnical = false
+    }
+    function toggleRowDetails(identity) {
+        const next = Object.assign({}, expandedDetailRows)
+        if (next[identity]) delete next[identity]
+        else next[identity] = true
+        expandedDetailRows = next
+    }
     function resetScroll() {
         showBuildTechnical = false
         if (page === 3) accountScroll.contentY = 0
         else mainScroll.positionViewAtBeginning()
     }
-    onPageChanged: { if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = 0 }; if (page === 0) remote.refreshTeamPreview(); showRepositoryTools = false; Qt.callLater(root.resetScroll) }
+    onPageChanged: { expandedDetailRows = ({}); if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = 0 }; if (page === 0) remote.refreshTeamPreview(); showRepositoryTools = false; Qt.callLater(root.resetScroll) }
     property bool pullArmed: false
     property int page: 0
     property int remoteReturnPage: 1
@@ -2446,9 +2459,7 @@ ApplicationWindow {
                 required property int index
                 readonly property var rowData: mainScroll.visibleRows[index] || mainScroll.emptyRow
                 readonly property string rowIdentity: remote.viewEpoch + ":" + (rowData.setupJob && rowData.setupJob.jobId ? "setup:" + rowData.setupJob.jobId : rowData.packageKey ? "package:" + rowData.packageKey : rowData.revision + ":" + rowData.index)
-                property bool packageDetails: false
-                onRowIdentityChanged: packageDetails = false
-                ListView.onReused: packageDetails = false
+                readonly property bool packageDetails: !!root.expandedDetailRows[rowIdentity]
                 property bool packageListRow: rowData.packageState !== ""
                 readonly property var sources: rowData.packageSourceStates || []
                 readonly property var setup: rowData.setupJob || ({})
@@ -2577,7 +2588,7 @@ ApplicationWindow {
                         }
                         ToolButton {
                             text: resultCard.packageDetails ? root.tr("Hide technical details", "Technische Details ausblenden") : root.tr("Technical details", "Technische Details")
-                            onClicked: resultCard.packageDetails = !resultCard.packageDetails
+                            onClicked: root.toggleRowDetails(resultCard.rowIdentity)
                         }
                         Secondary {
                             visible: resultCard.packageDetails
@@ -2756,7 +2767,7 @@ ApplicationWindow {
                             Layout.preferredWidth: 58
                             text: resultCard.packageDetails ? root.tr("Less", "Weniger") : root.tr("Details", "Details")
                             Accessible.description: resultCard.packageDetails ? root.tr("Hide technical details", "Technische Details ausblenden") : root.tr("Show all package targets and technical details", "Alle Paketziele und technischen Details anzeigen")
-                            onClicked: resultCard.packageDetails = !resultCard.packageDetails
+                            onClicked: root.toggleRowDetails(resultCard.rowIdentity)
                         }
                     }
                     ActionButton {

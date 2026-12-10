@@ -136,6 +136,12 @@ class LogReadTests(unittest.TestCase):
         for code, line in cases.items():
             with self.subTest(code=code):
                 self.assertEqual(build_log_findings(line), (BuildLogFinding(code, ((1, line),)),))
+        for line, code in (
+                ("foo.cpp:(.text+0x1): undefined reference to foo", "linker"),
+                ("pkg : Depends: libfoo but it is not installable", "apt"),
+                ("ERROR tests/test_demo.py - ImportError", "tests")):
+            with self.subTest(line=line):
+                self.assertEqual(build_log_findings(line), (BuildLogFinding(code, ((1, line),)),))
         raw = "\n".join(cases.values())
         expected = tuple(BuildLogFinding(code, ((i, line),))
                          for i, (code, line) in enumerate(cases.items(), 1))
@@ -153,6 +159,8 @@ class LogReadTests(unittest.TestCase):
             "make: *** [all] Error 2",
             "dpkg-buildpackage: error: debian/rules binary subprocess failed with exit status 2",
             "foo.cpp:1:2: warning: unused",
+            "/usr/bin/ld: warning: undefined reference to foo",
+            "echo undefined reference to foo",
             "dpkg-buildpackage: warning: build dependencies/conflicts unsatisfied; aborting anyway is disabled",
             "=== 0 failed, 12 passed ===",
             "100% tests passed, 0 tests failed out of 12",

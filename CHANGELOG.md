@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.171
+
+- Buildlog: präzisere Linker-Erkennung mit Werkzeug-/Objektkontext; Warnungen und bloße Zitate werden nicht als undefined-reference-Fehler gewertet. APT-Paketpräfixe und pytest-Fehler bei der Testsammlung zusätzlich erfasst.
+
 ## 0.1.170
 
 - Buildlog: zusätzliche regelbasierte Diagnose für Build-Depends, Compiler, Linker, Quilt/patch, VDR-ABI, APT, Tests, Chroot und Upload. Konkrete Logzeilen und Originaltext bleiben sichtbar; Desktop und Android, DE/EN.

@@ -1204,3 +1204,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.169: desktop source and recipe inventories reuse ResultTable.filter_page and the existing search input. The original source/detail row arrays remain authoritative for actions; hidden selected rows are cleared, same-query refresh reapplies the local filter, new query resets it. Pagination and batch-copy scope unchanged. Existing refresh and PPA creation handlers remain the only operation owners.
 
 0.1.170: read_public_log remains the single diagnostic owner. BuildLogFinding carries explicit tool-message classes and bounded line evidence, with a shared DE/EN presentation formatter. The existing dh_install evidence and raw preview are preserved; partial trailing lines of truncated previews are excluded from diagnosis. No second provider, persistence, extra download, or remote mutation; findings are observed messages, not a proof of root cause.
+
+0.1.171: refine explicit undefined-reference evidence with linker or object/section context, recognize APT package-prefix dependency and pytest collection errors; retain same worker, limits, and UI projection.

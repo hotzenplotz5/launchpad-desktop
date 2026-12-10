@@ -225,11 +225,11 @@ def missing_install_files(text):
 _BUILD_LOG_RULES = tuple((code, re.compile(pattern, re.I)) for code, pattern in (
     ("vdr_abi", r"\b(?:Depends|PreDepends|Breaks|Conflicts):\s*vdr-abi-[\w.+~:-]+.*(?:but |not installable|not installed)|\b(?:undefined symbol|version mismatch).*\bvdr[_ -]?abi\b"),
     ("build_depends", r"^dpkg-checkbuilddeps: error: Unmet build dependencies:|^dpkg-buildpackage: error: build dependencies/conflicts unsatisfied|^E: (?:Could not satisfy|Unable to satisfy) build-dep"),
-    ("linker", r"\bundefined reference to\b|\b(?:ld(?:\.lld|\.gold)?|lld): (?:error: )?(?:cannot find|unable to find library|duplicate symbol|multiple definition|undefined symbol)|\bld(?:\.lld|\.gold)?:.*\b(?:undefined symbol|multiple definition of)\b"),
+    ("linker", r"^(?!.*\bwarning:)(?:.*\bld(?:\.lld|\.gold)?:.*|.*\.(?:o|a|so)(?:\([^)]*\))?:.*|.*:\(\.[^)]*\):.*)\bundefined reference to\b|\b(?:ld(?:\.lld|\.gold)?|lld): (?:error: )?(?:cannot find|unable to find library|duplicate symbol|multiple definition|undefined symbol)|\bld(?:\.lld|\.gold)?:.*\b(?:undefined symbol|multiple definition of)\b"),
     ("compiler", r"^.+?:\d+(?::\d+)?:\s*(?:fatal error|error):\s*\S|^(?:[\w.+-]+-)?(?:gcc|g\+\+|clang(?:\+\+)?|cc1(?:plus)?):\s*fatal error:|^(?:[\w.+-]+-)?(?:gcc|g\+\+|clang(?:\+\+)?):\s*error: (?!linker command failed\b)"),
     ("patch", r"^Patch .+ does not apply\b|^Hunk #\d+ FAILED\b|^dpkg-source: error: .*\b(?:patch .* does not apply|cannot apply patch|failed to apply patch)\b|^quilt: (?:error: )?.*\b(?:does not apply|failed to apply|cannot apply)\b"),
-    ("apt", r"^E: (?:Unable to locate package|Package .+ has no installation candidate|Unable to correct problems|Unmet dependencies|Error, pkgProblemResolver::Resolve generated breaks|Could not resolve dependencies)|^\s*(?:Depends|PreDepends): .+ but (?:it is not (?:going to be installed|installable)|.+ is to be installed)\b"),
-    ("tests", r"^FAIL: \S|^FAILED (?:[^\s]+::[^\s]+|tests?[/\\][^\s]+)|^FAILED \((?:failures|errors)=[1-9]\d*|^=+\s*(?:\d+ passed,\s*)?[1-9]\d* failed\b|^\s*\d+% tests passed,\s*[1-9]\d* tests failed out of\b|^not ok\s+\d+\b(?!.*#\s*(?:TODO|SKIP)\b)"),
+    ("apt", r"^E: (?:Unable to locate package|Package .+ has no installation candidate|Unable to correct problems|Unmet dependencies|Error, pkgProblemResolver::Resolve generated breaks|Could not resolve dependencies)|^\s*(?:[\w.+:-]+\s*:\s*)?(?:Depends|PreDepends): .+ but (?:it is not (?:going to be installed|installable)|.+ is to be installed)\b"),
+    ("tests", r"^FAIL: \S|^(?:FAILED|ERROR) (?:[^\s]+::[^\s]+|tests?[/\\][^\s]+)|^FAILED \((?:failures|errors)=[1-9]\d*|^=+\s*(?:\d+ passed,\s*)?[1-9]\d* failed\b|^\s*\d+% tests passed,\s*[1-9]\d* tests failed out of\b|^not ok\s+\d+\b(?!.*#\s*(?:TODO|SKIP)\b)"),
     ("chroot", r"^(?:E: |ERROR: )?(?:Failed to (?:unpack|mount|create|start|set up|prepare) (?:the )?chroot|Chroot setup failed|Chroot problem)\b|^schroot: (?:E: |error: )"),
     ("upload", r"^(?:E: |ERROR: )?(?:Failed to upload\b|Upload (?:failed|rejected)\b|Error uploading\b)|^dput: (?:error: |fatal: )"),
 ))
@@ -321,7 +321,9 @@ def read_public_log(url, cancelled):
     if cancelled.is_set():
         raise Cancelled()
     preview = data[:LOG_PREVIEW_BYTES].decode("utf-8", errors="replace")
-    complete_lines = preview if len(data) <= LOG_PREVIEW_BYTES else preview.rsplit("\n", 1)[0] if "\n" in preview else ""
+    complete_lines = preview
+    if len(data) > LOG_PREVIEW_BYTES:
+        complete_lines = preview.rpartition("\n")[0]
     return LogPreview(preview, len(data) > LOG_PREVIEW_BYTES,
                       missing_install_files(complete_lines), build_log_findings(complete_lines))
 

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.196
+
+- Gleichversionige Buildversuche mit fehlendem Erstelldatum bleiben bei unklarer Reihenfolge sichtbar; Multi-PPA-Statusfilter wechselt nicht unbeabsichtigt von aktuellen Builds zur Historie.
+
 ## 0.1.195
 
 - Desktop-Builddashboard startet mit aktuellen Paketversionen je PPA, Ubuntu-Serie und Architektur; Debian-Versionsvergleich vor Statusfilter. Historische Fehler hinter umschaltbarer Buildhistorie, aktuelle Fehlerzähler bei vollständiger Beobachtung. Begrenzte Abfrage bis 250 Builds je PPA, Teilansicht und unbekannte Zähler bei unvollständiger Zuordnung. Einzel-PPA, fremde PPA und PPA-Gruppen verwenden denselben Owner.

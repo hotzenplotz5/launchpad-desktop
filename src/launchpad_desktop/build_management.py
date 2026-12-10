@@ -131,13 +131,15 @@ def current_build_snapshot(archive, ppa, cancelled, observed):
             if order > 0:
                 best = [index]
             elif order == 0:
-                # A second attempt at the same version is ordered only if
-                # its date is comparable. Preserve unresolved ties.
-                a, b = _build_date(left.cells[5]), _build_date(right.cells[5])
-                if a is not None and b is not None and a > b:
-                    best = [index]
-                elif a is None or b is None or a == b:
-                    best.append(index)
+                best.append(index)
+        # Compare dates only after selecting the highest Debian version.
+        # If any equal-version timestamp is unknown, no attempt can be
+        # safely dismissed merely because a different timestamp is newer.
+        if len(best) > 1:
+            dates = [_build_date(rows[index].cells[5]) for index in best]
+            if all(date is not None for date in dates):
+                latest = max(dates)
+                best = [index for index, date in zip(best, dates) if date == latest]
         if len(best) > 1:
             complete = False
         selected.update(index for index in best

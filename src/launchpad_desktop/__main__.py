@@ -1603,7 +1603,7 @@ class MainWindow(QMainWindow):
         scope = self.dashboard_scope.itemData(index)
         # Clear the optional history-only server state filter when returning
         # to current builds; the local status buttons cover the whole group.
-        self.request_detail(mode, target, 0, "history" if scope == "history" else "", 
+        self.request_detail(mode, target, 0, "history" if scope == "history" else "",
                             state if scope == "history" else "")
 
     def set_package_state(self, message):
@@ -3877,7 +3877,7 @@ class MainWindow(QMainWindow):
         for i in range(self.state_filter.count()):
             filter_choice.addItem(self.state_filter.itemText(i), self.state_filter.itemData(i))
         filter_choice.setCurrentIndex(max(0, filter_choice.findData(previous[3] if previous else "")))
-        set_help(filter_choice, "Serverseitiger Filter der Build-Vorschau; die Gesamtzähler bleiben unverändert.")
+        set_help(filter_choice, "Statusfilter nach Auswahl der aktuellen Paketversion; in der Historie serverseitig. Gesamtzähler bleiben unabhängig.")
         layout.addWidget(filter_choice)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         buttons.addButton("Übersicht laden", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -3889,8 +3889,8 @@ class MainWindow(QMainWindow):
                            if listing.item(i).checkState() == Qt.CheckState.Checked)
             if chosen:
                 state = filter_choice.currentData()
-                self.request_detail("dashboard_multi", chosen, 0,
-                                    "history" if state else "", state)
+                scope = "history" if previous and previous[2] == "history" else ""
+                self.request_detail("dashboard_multi", chosen, 0, scope, state)
             else:
                 self.status.setText("Mindestens eine PPA für die Übersicht auswählen.")
 

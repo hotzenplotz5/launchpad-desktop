@@ -108,6 +108,21 @@ class BuildManagementTests(unittest.TestCase):
         self.assertEqual(metrics.values, (None,) * 5)
         self.assertIn("Teilansicht", note)
 
+    def test_equal_versions_do_not_hide_an_attempt_with_unknown_date(self):
+        from launchpad_desktop.build_management import current_build_snapshot
+        archive = Mock()
+        earlier = build(self_link=LINK + "earlier", datecreated="2026-12-01")
+        unknown = build(self_link=LINK + "unknown", datecreated=None)
+        latest = build("Successfully built", self_link=LINK + "latest", datecreated="2026-12-02")
+        archive.getBuildRecords.return_value = [earlier, unknown, latest]
+        rows, metrics, note = current_build_snapshot(archive, "daily", Event(), "now")
+        self.assertIn(LINK + "unknown", [row.build_link for row in rows])
+        self.assertEqual(metrics.values, (None,) * 5)
+        archive.getBuildRecords.return_value = [earlier, latest]
+        rows, metrics, _ = current_build_snapshot(archive, "daily", Event(), "now")
+        self.assertEqual([row.build_link for row in rows], [LINK + "latest"])
+        self.assertEqual(metrics.values, (1, 0, 0, 1, 1))
+
     def test_recipe_details_distinguish_source_build(self):
         with patch("launchpad_desktop.build_management.public_session",
                    return_value=Mock(load=Mock(return_value=build(kind="recipe")))):

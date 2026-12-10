@@ -730,10 +730,33 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
     lp = public_session()
     build = lp.load(_api_link(build_link))
     details = _details(build, kind, build_link)
-    if details.log_url != log_url or details.state not in FAILED_BUILD_STATES:
+    if details.state not in FAILED_BUILD_STATES or (log_url and details.log_url != log_url):
         add("Build", "Build/log changed or no longer failed; reopen the build log.")
         return page()
     add("Build", details.state + " · " + details.series + " · " + details.architecture, details.web_link)
+    if preview is None:
+        log_url = details.log_url
+        if not log_url:
+            add("Build error", "Launchpad has not provided a build log for this failed build.")
+            return page()
+        try:
+            preview = read_public_log(log_url, cancelled)
+        except Cancelled:
+            raise
+        except Exception as exc:
+            add("Build error", "Build log unavailable: " + error(exc), log_url)
+            return page()
+    from .launchpad import format_build_log_findings
+    if preview.missing_install_files:
+        add("Missing install files", "\n".join(preview.missing_install_files[:12]), log_url)
+    if preview.findings:
+        add("Build error evidence", format_build_log_findings(preview.findings, True), log_url)
+    elif not preview.missing_install_files:
+        lines = [line[:240] for line in preview.text.splitlines() if line.strip()]
+        add("Build error", "No recognized cause. Last lines of the loaded log preview:\n" +
+            "\n".join(lines[-15:]), log_url)
+    if preview.truncated:
+        add("Log scope", "Preview is limited to 2 MiB; later error lines may be missing.", log_url)
     add("Target PPA", details.archive)
     if kind == "binary":
         version = str(getattr(build, "source_package_version", "") or "")

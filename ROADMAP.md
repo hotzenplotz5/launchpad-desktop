@@ -2148,3 +2148,7 @@ Aus dem ausgewählten fehlgeschlagenen Buildlog explizit startbar, auf Desktop u
 #### 0.1.182 – LPD.3: direkter Reparatureinstieg im Desktop-Buildlog
 
 Nutzerfeedback Windows: nur Buildlog sichtbar. Reparaturbutton oben im Launchpad-Log unabhängig von Logparser-Treffern; vorhandene Buildidentität und Analyse-/Bestätigungsabläufe bleiben unverändert. Ohne Buildidentität sichtbar, aber nicht ausführbar. Ohne automatisch übernehmbaren Vorschlag kurze Ergebnisanzeige. Qt-Regression ergänzt; CI/Windows-Runtime NOT_VERIFIED.
+
+#### 0.1.183 – LPD.3: direkter Reparatureinstieg aus beiden Dashboards
+
+Windows-Nutzerfeedback: Paketkette zeigt nur Status, Reparatur zu weit entfernt. Fehlerstatus und Fehlerdetails im Projekt öffnen unmittelbar die vorhandene Reparaturanalyse; Buildliste bietet Reparieren für konkret identifizierte fehlgeschlagene Builds, auch ohne Log-URL in der Liste. Bestehender Analyse-Owner liest bei explizitem Einstieg den erneut bestätigten fehlgeschlagenen Build und dessen Log; konkrete Fehlermeldungen, fehlende Dateien und nicht verfügbare Logs werden im Ergebnis gezeigt. Keine automatische Mutation, keine neue Schnittstelle. Ohne bestätigte Buildreferenz gezielte Historie, kein erfolgreicher Altbuild. Regressionen ergänzt; CI/Live/Windows-Runtime NOT_VERIFIED.

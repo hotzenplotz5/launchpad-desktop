@@ -198,21 +198,23 @@ class StartupNavigationTests(unittest.TestCase):
         page = DetailPage("Builds", BUILD_HEADERS, (failed, other), 0, False)
         window.on_result(window.job.generation, "detail", page)
         col = window.sources.columnCount() - 1
-        self.assertEqual(window.sources.horizontalHeaderItem(col).text(), "Buildlog")
+        self.assertEqual(window.sources.horizontalHeaderItem(col).text(), "Aktion")
         first = window.sources.cellWidget(0, col)
         second = window.sources.cellWidget(1, col)
-        self.assertEqual(first.text(), "Buildlog öffnen")
-        self.assertEqual(second.text(), "Log prüfen")
+        self.assertIn(first.text(), ("Reparieren", "Repair"))
+        self.assertIn(second.text(), ("Reparieren", "Repair"))
         scope = (window.active_account, window.detail_query)
         with patch.object(window, "enqueue_detail") as enqueue:
             window.sources.selectRow(1)
             first.click()
-            enqueue.assert_called_once_with("log", failed.log_url,
-                                            build_state=(failed.build_link, failed.build_kind, ""))
+            enqueue.assert_called_once_with("packaging_analysis",
+                (failed.build_link, failed.build_kind, failed.log_url, None, ""),
+                source_name="", build_state="")
             enqueue.reset_mock()
             window.sources.selectRow(0)
             second.click()
-            enqueue.assert_called_once_with("build_details", (other.build_link, other.build_kind))
+            enqueue.assert_called_once_with("packaging_analysis",
+                (other.build_link, other.build_kind, "", None, ""), source_name="", build_state="")
             enqueue.reset_mock()
             window.detail_rows = (other, failed)
             window.open_inline_build_log(0, failed, scope)
@@ -463,7 +465,8 @@ class StartupNavigationTests(unittest.TestCase):
                                last_build_link="previous-success", failed_builds=(failure,))
         with patch.object(window, "enqueue_detail") as enqueue:
             window.open_project_package_target("example/core", target, "failed")
-            self.assertEqual(enqueue.call_args.args, ("log", "failed-log"))
+            self.assertEqual(enqueue.call_args.args, ("packaging_analysis",
+                (failure.link, failure.kind, failure.log_url, None, target.recipe)))
             context = enqueue.call_args.kwargs["source_name"]
             self.assertIsInstance(context, DashboardBuildContext)
             self.assertEqual(context.build, failure)

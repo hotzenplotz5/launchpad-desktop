@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.183
+
+- Desktop: fehlgeschlagene Builds direkt aus Projekt- und Build-Dashboard reparieren, ohne vorgeschaltetes Logfenster. Fehlerdetails zeigen konkrete Logbelege bzw. fehlende Logs, statt nur Status. Paketkette im Projekt als Details/Paketstatus bezeichnet; fehlgeschlagene Details öffnen die Reparaturanalyse.
+
 ## 0.1.182
 
 - Windows/Linux: direkter Reparaturbutton oben im Launchpad-Buildlog, unabhängig von erkannten Fehlerklassen. Vorhandene Analyse und bestätigter Reparaturablauf bleiben erhalten; wenn keine automatische Übernahme möglich ist, wird dies im Ergebnis angezeigt.

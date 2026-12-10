@@ -21,7 +21,7 @@ from .cache import Cache
 from .launchpad import (PAGE_SIZE, configure_public_cache, format_build_log_findings,
                         format_build_log_repair_hints, build_log_search_needle)
 from .operations import CopyRequest
-from .build_management import FailedBuild
+from .build_management import FailedBuild, FAILED_BUILD_STATES
 from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
 from .repository_preferences import read_association, save_association, forget_association
 from .ui_help import MAIN_HELP, NAV_HELP, PPA_MODES, GIT_SCOPES, apply_help, dynamic_help, set_help
@@ -1064,7 +1064,7 @@ class MainWindow(QMainWindow):
             return
         identity = self.home_panel.project_identity
         dialog = QDialog(self)
-        dialog.setWindowTitle(tr("Paketierungskette"))
+        dialog.setWindowTitle(tr("Paketstatus"))
         dialog.resize(780, 520)
         layout = QVBoxLayout(dialog)
         title = QLabel(github + " · " + target.name + "\n" + target.archive + " · " + target.series)
@@ -1121,14 +1121,24 @@ class MainWindow(QMainWindow):
                 self.open_home_recipe(self.active_account, recipe_link)
             else:
                 self.open_home_repository(github)
-        elif state == "details":
+        elif state == "details" and target.state != "failed" and target.binary_build_state != "failed":
             self.show_project_package_chain(github, target)
-        elif state == "failed":
+        elif state in ("failed", "details"):
             failures = target.failed_builds
             if not failures:
-                # The exact failed attempt was not retained/confirmed. Never open
-                # last_build_link: that is the last successful recipe build.
-                self.request_detail("recipe_builds", target.recipe, 0)
+                # Binary failures belong to the exact source publication, not
+                # the earlier successful recipe attempt.
+                from .package_overview import archive_policy_name
+                from .launchpad import SourcePublication
+                archive = archive_policy_name(target.archive)
+                if (target.binary_build_state == "failed" and target.source_publication_link
+                        and target.source_publication_name and target.published_version and archive
+                        and archive.split("/", 1)[0].casefold() == self.active_account.casefold()):
+                    source = SourcePublication(target.source_publication_name, target.published_version,
+                        target.series.rstrip("/").rsplit("/", 1)[-1], "Release", "Published", target.source_publication_link)
+                    self.request_detail("source_chain_builds", (archive.split("/", 1)[1], source, 0), 0)
+                else:
+                    self.request_detail("recipe_builds", target.recipe, 0)
                 return
             selected = failures[0]
             if len(failures) > 1:
@@ -1141,10 +1151,7 @@ class MainWindow(QMainWindow):
                 selected = failures[labels.index(label)]
             context = DashboardBuildContext(self.home_panel.project_identity, github, target.recipe,
                                             target.archive, target.series, selected)
-            if selected.log_url:
-                self.enqueue_detail("log", selected.log_url, source_name=context)
-            else:
-                self.enqueue_detail("build_details", (selected.link, selected.kind), source_name=context)
+            self.repair_build(selected.link, selected.kind, selected.log_url, target.recipe, context)
         elif state == "available" and self.authenticated:
             if QMessageBox.question(self, tr("Paket aktualisieren"), target.target + "\nGitHub-Branch: " + target.branch,
                                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -4015,6 +4022,19 @@ class MainWindow(QMainWindow):
         elif choice in (5, 6, 7) and project_context is not None:
             self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
 
+    def repair_build(self, link, kind, log_url="", recipe="", context=None):
+        if not link or kind not in ("binary", "recipe") or self.write_in_progress():
+            return
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        self.enqueue_detail("packaging_analysis", (link, kind, log_url, None, recipe),
+                            source_name=context or "", build_state=actor)
+
+    @staticmethod
+    def repairable_build_row(row):
+        state_index = 4 if row.build_kind == "binary" else 3
+        return (bool(row.build_link) and row.build_kind in ("binary", "recipe")
+                and len(row.cells) > state_index and row.cells[state_index] in FAILED_BUILD_STATES)
+
     def render_build_log_button(self, index, row):
         column = self.sources.columnCount() - 1
         if column < 0:
@@ -4023,11 +4043,15 @@ class MainWindow(QMainWindow):
         if not (row.log_url or row.build_link):
             self.sources.setItem(index, column, QTableWidgetItem(tr("Nicht verfügbar")))
             return
-        label = tr("Buildlog öffnen") if row.log_url else tr("Log prüfen")
+        failed = self.repairable_build_row(row)
+        german = resolved_language(self.settings.value("appearance/language", "system", type=str),
+                                   QLocale.system().name()) != "en"
+        label = ("Reparieren" if german else "Repair") if failed else (
+            tr("Buildlog öffnen") if row.log_url else tr("Log prüfen"))
         button = QPushButton(label, self.sources)
         button.setObjectName("inlineBuildLog")
-        button.setToolTip(tr("Buildlog dieses Builds öffnen") if row.log_url else
-                          tr("Kein Log in der Liste verfügbar. Builddetails erneut abrufen."))
+        button.setToolTip(label if failed else (tr("Buildlog dieses Builds öffnen") if row.log_url else
+                          tr("Kein Log in der Liste verfügbar. Builddetails erneut abrufen.")))
         scope = (self.active_account, self.detail_query)
         button.clicked.connect(lambda checked=False, i=index, observed=row, s=scope:
                                self.open_inline_build_log(i, observed, s))
@@ -4041,8 +4065,10 @@ class MainWindow(QMainWindow):
             return
         if self.write_in_progress():
             return
-        if observed.log_url:
-            recipe = self.detail_query[1] if observed.build_kind == "recipe" and self.detail_query[0] == "recipe_builds" else ""
+        recipe = self.detail_query[1] if observed.build_kind == "recipe" and self.detail_query[0] == "recipe_builds" else ""
+        if self.repairable_build_row(observed):
+            self.repair_build(observed.build_link, observed.build_kind, observed.log_url, recipe)
+        elif observed.log_url:
             self.enqueue_detail("log", observed.log_url, build_state=(observed.build_link, observed.build_kind, recipe))
         elif observed.build_link:
             self.enqueue_detail("build_details", (observed.build_link, observed.build_kind))
@@ -4854,7 +4880,9 @@ class MainWindow(QMainWindow):
         if kind == "packaging_analysis":
             from .package_refresh import PackagingRepairRow
             dialog = QDialog(self)
-            dialog.setWindowTitle(tr("Paketierungsanalyse"))
+            german = resolved_language(self.settings.value("appearance/language", "system", type=str),
+                                       QLocale.system().name()) != "en"
+            dialog.setWindowTitle("Buildfehler reparieren" if german else "Repair build failure")
             dialog.resize(900, 600)
             layout = QVBoxLayout(dialog)
             report = QPlainTextEdit()
@@ -4992,7 +5020,7 @@ class MainWindow(QMainWindow):
                 self.package_page_rows = data.rows
                 self.sort_package_page()
             elif mode in BUILD_LOG_VIEWS:
-                self.result_table.render(mode, (*data.headers, "Buildlog"),
+                self.result_table.render(mode, (*data.headers, "Aktion"),
                                          [(*r.cells, tr("Buildlog öffnen") if r.log_url else
                                            tr("Log prüfen") if r.build_link else tr("Nicht verfügbar")) for r in data.rows],
                                          [detail_identity(mode, r) for r in data.rows])

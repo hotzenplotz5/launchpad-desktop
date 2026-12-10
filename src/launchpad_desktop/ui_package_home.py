@@ -857,7 +857,7 @@ class PackageHome(QWidget):
                     self.project_table.setCellWidget(index, 3, correction_button)
                 label = {"package_current": "✓ Aktuell", "available": "↑ Aktualisieren",
                          "publishing": "Publikation offen", "publication_unknown": "Publikation unbestätigt",
-                         "failed": "✗ Buildfehler", "building": "Build läuft",
+                         "failed": "✗ Buildfehler – Reparieren", "building": "Build läuft",
                          "not_built": "Noch nicht gebaut", "no_success": "Kein erfolgreicher Build",
                          "recipe_error": "Rezept prüfen", "unknown": "Prüfung unbestätigt",
                          "github_only": "Nur GitHub", "unmapped": "Keine Zuordnung bestätigt", "unchecked": "Noch nicht geprüft"}.get(state,
@@ -896,7 +896,7 @@ class PackageHome(QWidget):
                     button.clicked.connect(lambda _, r=repo, t=target, s=action_state, link=recipe_link:
                                            self.window.open_project_package_target(r, t, s, link))
                 self.project_table.setCellWidget(index, 4, button)
-                details = QPushButton(tr("Paketkette" if target else "Details"))
+                details = QPushButton(tr("Fehlerdetails" if target and state == "failed" else "Details"))
                 details.clicked.connect(lambda _, r=repo, t=target, link=recipe_link:
                                         self.window.open_project_package_target(r, t, "details", link))
                 details.setToolTip(note)

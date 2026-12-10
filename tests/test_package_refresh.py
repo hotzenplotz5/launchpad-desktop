@@ -262,6 +262,31 @@ class PackagingAnalysisTests(unittest.TestCase):
         self.assertEqual(_diagnostic_dependency_names(LogPreview(raw, False,
                          findings=build_log_findings(raw))), ("libfoo-dev", "libbar-dev"))
 
+    def test_direct_repair_reads_exact_failed_log_and_projects_error(self):
+        from launchpad_desktop.launchpad import LogPreview, missing_install_files, build_log_findings
+        from launchpad_desktop.package_refresh import analyze_failed_packaging
+        link = "https://api.launchpad.net/devel/example/build"
+        log = "https://launchpad.net/example/log"
+        raw = ("dh_install: warning: demo missing files: tools/helper.py\n"
+               "dh_install: error: missing files, aborting\n")
+        preview = LogPreview(raw, False, missing_install_files(raw), build_log_findings(raw))
+        details = SimpleNamespace(log_url=log, state="Failed to build", series="noble",
+                                  architecture="amd64", archive="", web_link=link)
+        lp = SimpleNamespace(load=lambda link: SimpleNamespace())
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), \
+             patch("launchpad_desktop.build_management._details", return_value=details), \
+             patch("launchpad_desktop.package_refresh.read_public_log", return_value=preview) as read, \
+             patch("launchpad_desktop.package_refresh._matching_binary_source", return_value=None):
+            page = analyze_failed_packaging(link, "binary", "", None, "", Event())
+            self.assertEqual(read.call_args.args[0], log)
+            self.assertTrue(any(r.cells[0] == "Missing install files" and
+                                "tools/helper.py" in r.cells[1] for r in page.rows))
+            details.log_url = ""
+            read.reset_mock()
+            page = analyze_failed_packaging(link, "binary", "", None, "", Event())
+            read.assert_not_called()
+            self.assertTrue(any("has not provided" in r.cells[1] for r in page.rows))
+
     def test_stale_log_never_reads_configuration_or_github(self):
         from launchpad_desktop.launchpad import LogPreview
         from launchpad_desktop.package_refresh import analyze_failed_packaging

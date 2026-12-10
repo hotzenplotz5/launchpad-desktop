@@ -39,8 +39,10 @@ class PublicationChainTests(TestCase):
                     for name, value in payloads.items())).encode()
         record = NS(source_package_name="demo", source_package_version="1-1",
                     distro_series_link=BASE + "ubuntu/noble",
-                    sourceFileUrls=Mock(return_value=["https://launchpadlibrarian.net/1/" + name
-                                                      for name in payloads]))
+                    sourceFileUrls=Mock(return_value=[
+                        {"url": "https://launchpadlibrarian.net/1/" + name,
+                         "size": len(payload), "sha256": sha256(payload).hexdigest()}
+                        for name, payload in payloads.items()]))
         with patch("launchpad_desktop.publication_chain._download_source_file",
                    side_effect=lambda url, *args: payloads[url.rsplit("/", 1)[-1]]) as download:
             result = reconstruct_published_source(record, ("tools/helper.py", "tools/created.py",
@@ -113,8 +115,10 @@ class PublicationChainTests(TestCase):
                        for name, value in payloads.items())).encode()
         payloads["demo_1-1.dsc"] = dsc
         record = NS(source_package_name="demo", source_package_version="1-1",
-                    sourceFileUrls=Mock(return_value=["https://launchpadlibrarian.net/1/" + name
-                                                      for name in payloads]))
+                    sourceFileUrls=Mock(return_value=[
+                        {"url": "https://launchpadlibrarian.net/1/" + name,
+                         "size": len(payload), "sha256": sha256(payload).hexdigest()}
+                        for name, payload in payloads.items()]))
         def download(url, limit, deadline, cancelled):
             return payloads[url.rsplit("/", 1)[-1]]
         paths = ("tools/helper.py", "debian/obsolete", "addon/old", "addon/new")
@@ -135,6 +139,16 @@ class PublicationChainTests(TestCase):
             with self.assertRaises(SourceIntegrityError):
                 reconstruct_published_source(record, paths, Event())
         record.sourceFileUrls.assert_called_with(include_meta=True)
+
+    def test_reconstruction_rejects_malformed_metadata_without_download(self):
+        from launchpad_desktop.publication_chain import reconstruct_published_source, SourceReconstructionUnavailable
+        for entry in ({"size": 20}, {"url": None}, {"url": "https://unrelated.example/demo.dsc"},
+                      {"url": ["https://launchpadlibrarian.net/demo.dsc"]}):
+            record = NS(sourceFileUrls=Mock(return_value=[entry]))
+            with patch("launchpad_desktop.publication_chain._download_source_file") as download:
+                with self.assertRaisesRegex(SourceReconstructionUnavailable, "Invalid source file URL"):
+                    reconstruct_published_source(record, (), Event())
+            download.assert_not_called()
 
     def test_dsc_identity_and_signed_envelope(self):
         from launchpad_desktop.publication_chain import _parse_dsc, SourceIntegrityError

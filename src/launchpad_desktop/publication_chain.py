@@ -427,7 +427,17 @@ def reconstruct_published_source(record, paths, cancelled):
     checksum or identity never becomes successful reconstructed evidence.
     """
     _source_check(cancelled)
-    urls = tuple(record.sourceFileUrls(include_meta=True))
+    # With include_meta=True Launchpad returns dictionaries (url, size,
+    # sha256), not URL strings. Some older callers expose only URL strings.
+    # Normalize at the existing source-reader boundary before URL parsing.
+    entries = record.sourceFileUrls(include_meta=True)
+    urls = []
+    for entry in entries:
+        _source_check(cancelled)
+        url = entry.get("url") if isinstance(entry, dict) else entry
+        if not isinstance(url, str) or not url or not _source_url(url):
+            raise SourceReconstructionUnavailable("Invalid source file URL in Launchpad response")
+        urls.append(url)
     dsc = [url for url in urls if _source_filename(url).endswith(".dsc")]
     if len(dsc) != 1:
         return None

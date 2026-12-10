@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.197
+
+- Korrektur der Quellrekonstruktion bei Launchpad-API-Antworten mit Dateimetadaten: URL aus den tatsächlich gelieferten Datensätzen lesen, bestehende DSC-Prüfung beibehalten. Ungültige URL-Datensätze erhalten eine konkrete Diagnose statt TypeError.
+
 ## 0.1.196
 
 - Gleichversionige Buildversuche mit fehlendem Erstelldatum bleiben bei unklarer Reihenfolge sichtbar; Multi-PPA-Statusfilter wechselt nicht unbeabsichtigt von aktuellen Builds zur Historie.

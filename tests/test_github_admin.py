@@ -18,6 +18,69 @@ def missing():
     return HTTPError("https://api.github.com/repos/test/example", 404, "Not found", {}, None)
 
 
+class PackagingRepairWriteTests(unittest.TestCase):
+    def repair(self):
+        from launchpad_desktop.package_refresh import PackagingRepair
+        return PackagingRepair("team/example", "stable", "a"*40, "b"*40,
+            "Source: demo\nBuild-Depends: debhelper\n",
+            "Source: demo\nBuild-Depends: debhelper, vdr-dev\n",
+            "reviewed diff", "repo-node")
+
+    def test_atomic_expected_head_and_readback(self):
+        from launchpad_desktop.git_discovery import commit_packaging_repair
+        from base64 import b64decode
+        p = self.repair()
+        sha = "c"*40
+        event = Event()
+        meta = {"full_name": p.repository, "node_id": p.repo_id, "archived": False}
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="dummy"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+                 (meta, False), ({"name": "stable", "commit": {"sha": p.head}}, False),
+                 ({"name": "stable", "commit": {"sha": sha}}, False)]), \
+             patch("launchpad_desktop.package_refresh._control_at", side_effect=[p.before, p.after]) as contents, \
+             patch("launchpad_desktop.git_discovery._write", return_value={"data": {"createCommitOnBranch": {
+                 "commit": {"oid": sha}, "ref": {"name": "stable", "repository": {"id": p.repo_id}}}}}) as write:
+            result = commit_packaging_repair("actor", p, event)
+        self.assertEqual(result, "https://github.com/team/example/commit/" + sha)
+        args = write.call_args.args
+        self.assertEqual(args[:4], ("/graphql", event, "dummy", "POST"))
+        body = args[4]["variables"]["input"]
+        self.assertEqual(body["expectedHeadOid"], p.head)
+        self.assertEqual(body["branch"], {"repositoryNameWithOwner": p.repository, "branchName": p.branch})
+        additions = body["fileChanges"]["additions"]
+        self.assertEqual(len(additions), 1)
+        self.assertEqual(additions[0]["path"], "debian/control")
+        self.assertEqual(b64decode(additions[0]["contents"]).decode(), p.after)
+        self.assertEqual(contents.call_count, 2)
+
+    def test_stale_head_is_read_only(self):
+        from launchpad_desktop.git_discovery import commit_packaging_repair
+        p = self.repair()
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="dummy"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+                 ({"full_name": p.repository, "node_id": p.repo_id, "archived": False}, False),
+                 ({"name": p.branch, "commit": {"sha": "d"*40}}, False)]), \
+             patch("launchpad_desktop.git_discovery._write") as write:
+            with self.assertRaises(RecipeChanged):
+                commit_packaging_repair("actor", p, Event())
+        write.assert_not_called()
+
+    def test_uncertain_mutation_is_not_repeated(self):
+        from launchpad_desktop.git_discovery import commit_packaging_repair
+        p = self.repair()
+        ref = {"name": p.branch, "commit": {"sha": p.head}}
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="dummy"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=[
+                 ({"full_name": p.repository, "node_id": p.repo_id, "archived": False}, False),
+                 (ref, False), (ref, False)]) as reads, \
+             patch("launchpad_desktop.package_refresh._control_at", return_value=p.before), \
+             patch("launchpad_desktop.git_discovery._write", side_effect=WriteUnconfirmed) as write:
+            with self.assertRaises(WriteUnconfirmed):
+                commit_packaging_repair("actor", p, Event())
+        write.assert_called_once()
+        self.assertEqual(reads.call_count, 3)
+
+
 class GitHubAdminTests(unittest.TestCase):
     def setUp(self):
         token = patch("launchpad_desktop.git_discovery._github_token", return_value="dummy")

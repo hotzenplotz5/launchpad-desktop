@@ -40,7 +40,7 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                compare_repository, iter_repository_comparisons,
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
                                                refresh_package_batch, package_list_category, package_target_summary, package_history_targets,
-                                               recipe_review_observations, package_read_error, package_source_states)
+                                               recipe_review_observations, package_read_error, package_source_states, PackagingRepairRow)
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
                          assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
@@ -278,6 +278,8 @@ def command_actor(command, row, lp_actor, github_actor):
 
 
 def command_options(request, row, lp_actor="", github_actor=""):
+    if isinstance(row, PackagingRepairRow):
+        return ["commit_packaging_repair"] if request.view == "packaging_analysis" and row.reviewed and github_actor and github_actor == request.github_account else []
     if isinstance(row, RefreshRow):
         return ["package_refresh"] if row.reviewed and row.reviewed.state in ACTIONABLE and lp_actor and lp_actor == request.lp_account else []
     if isinstance(row, AdminRow):
@@ -308,6 +310,9 @@ def command_options(request, row, lp_actor="", github_actor=""):
 def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=None):
     if command not in command_options(request, row, actor, actor):
         raise ValueError("Invalid reviewed command")
+    if command == "commit_packaging_repair":
+        from launchpad_desktop.git_discovery import commit_packaging_repair
+        return "GitHub commit confirmed: " + commit_packaging_repair(actor, row.reviewed, cancelled)
     if isinstance(row, RefreshRow):
         if request.package_owner and request.package_owner != actor:
             return advance_refresh(actor, row.reviewed, cancelled, cache=cache, owner=request.package_owner)
@@ -2005,6 +2010,8 @@ class RemoteViews(QObject):
         row = self._command_row(index, action)
         if row is None or action not in command_options(self._request, row, *self._actors()):
             return ""
+        if isinstance(row, PackagingRepairRow):
+            return row.cells[1]
         if isinstance(row, RefreshRow):
             return row.reviewed.target + "\nGitHub: " + row.reviewed.branch
         if isinstance(row, AdminRow):
@@ -2109,6 +2116,12 @@ class RemoteViews(QObject):
                     self._submit(Request("account", job.actor, "setup_jobs", lp_account=job.actor))
                 elif not self.busy:
                     self._submit(self._request, preserve=True)
+            elif job.command == "commit_packaging_repair":
+                # Consume the reviewed target after any attempt; a new explicit
+                # analysis is required, never automatic re-submit.
+                self._page = replace(self._page, rows=tuple(row for row in self._page.rows
+                                     if not isinstance(row, PackagingRepairRow)))
+                self._revision += 1
             elif job.command == "package_refresh" and self._is_package_list():
                 self._queue_package_readback(((job.row.reviewed, message),))
             elif not self.busy:

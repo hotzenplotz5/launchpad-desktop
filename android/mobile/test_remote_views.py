@@ -10,6 +10,22 @@ from launchpad_desktop.launchpad import Cancelled, DetailPage, DetailRow, LogPre
 from remote_views import Request, read_page, child_requests, filtered_request, export_log, _copy_document, display_label, display_state
 
 
+class PackagingRepairCommandTests(unittest.TestCase):
+    def test_only_reviewed_row_and_current_github_actor_offer_commit(self):
+        from launchpad_desktop.package_refresh import PackagingRepair, PackagingRepairRow
+        from remote_views import command_options, execute_command
+        repair = PackagingRepair("team/demo", "stable", "a"*40, "b"*40, "old", "new", "diff", "id")
+        row = PackagingRepairRow(("Reviewed repair target", "diff", ""), reviewed=repair)
+        request = Request("build", "build/1", "packaging_analysis", github_account="actor")
+        self.assertEqual(command_options(request, row, "", "actor"), ["commit_packaging_repair"])
+        self.assertEqual(command_options(request, row, "", "other"), [])
+        self.assertEqual(command_options(request, DetailRow(row.cells), "", "actor"), [])
+        event = Event()
+        with patch("launchpad_desktop.git_discovery.commit_packaging_repair", return_value="commit-link") as write:
+            self.assertIn("commit-link", execute_command(request, row, "commit_packaging_repair", "actor", "", "", event))
+            write.assert_called_once_with("actor", repair, event)
+
+
 class PublicReadTests(unittest.TestCase):
     def test_team_and_organization_navigation_uses_exact_owner(self):
         cancel = Event()

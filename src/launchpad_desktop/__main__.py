@@ -1955,7 +1955,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -4763,7 +4763,12 @@ class MainWindow(QMainWindow):
             self.show_log("", preview, github_target=target)
             self.status.setText("GitHub-Job-Log geladen.")
             return
+        if kind == "packaging_repair_committed":
+            self.status.setText(tr("GitHub-Commit bestätigt: ") + data)
+            QMessageBox.information(self, tr("Reparatur committed"), data)
+            return
         if kind == "packaging_analysis":
+            from .package_refresh import PackagingRepairRow
             dialog = QDialog(self)
             dialog.setWindowTitle(tr("Paketierungsanalyse"))
             dialog.resize(900, 600)
@@ -4779,6 +4784,27 @@ class MainWindow(QMainWindow):
                 copy_diff.setObjectName("copyPackagingDiff")
                 copy_diff.clicked.connect(lambda: QApplication.clipboard().setText("\n".join(diffs)))
                 layout.addWidget(copy_diff)
+            reviewed = next((row.reviewed for row in data.rows if isinstance(row, PackagingRepairRow) and row.reviewed), None)
+            if reviewed:
+                apply = QPushButton(tr("Geprüften Vorschlag committen …"))
+                apply.setObjectName("commitPackagingRepair")
+                actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+                apply.setEnabled(bool(actor))
+                if not actor:
+                    apply.setToolTip(tr("GitHub verbinden, um den Vorschlag zu committen."))
+                def confirm_repair():
+                    if self.write_in_progress() or self.github_connection.owner() != actor or self.github_connection.state.state != "connected":
+                        return
+                    question = (reviewed.repository + "\n" + reviewed.branch + "\nHEAD: " + reviewed.head +
+                                "\n\n" + reviewed.diff + "\n" +
+                                tr("Nur debian/control committen? Kein Build wird angefordert."))
+                    if QMessageBox.question(dialog, tr("GitHub-Commit bestätigen"), question,
+                            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+                        apply.setEnabled(False)
+                        self.enqueue_detail("github_packaging_repair", (actor, reviewed))
+                apply.clicked.connect(confirm_repair)
+                layout.addWidget(apply)
             links = [(row.cells[0] + " · " + row.cells[1].split("\n", 1)[0][:80], row.cells[2])
                      for row in data.rows if row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))]
             if links:

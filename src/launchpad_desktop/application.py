@@ -431,6 +431,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = list_public_builds(account, target, offset, cancelled, source_name, build_state)
         elif mode == "recipe_builds":
             data = list_public_recipe_builds(target, offset, cancelled)
+        elif mode == "github_packaging_repair":
+            from .git_discovery import commit_packaging_repair
+            data = commit_packaging_repair(*target, cancelled)
         elif mode == "packaging_analysis":
             from .package_refresh import analyze_failed_packaging, package_github_reads
             with package_github_reads(build_state):
@@ -445,7 +448,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             except Exception as exc:
                 publish("warning", "Kopierstatus lokal nicht gespeichert: " + error_summary(exc))
         if not cancelled.is_set():
-            kind = {"packaging_analysis": "packaging_analysis", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
+            kind = {"github_packaging_repair": "packaging_repair_committed", "packaging_analysis": "packaging_analysis", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
                     "copy_choices": "copy_choices", "copy_batch_choices": "copy_batch_choices",
                     "copy_batch": "copy_batch_finished", "build_choices": "build_choices",
                     "copy_package": "copy_result", "check_copy": "copy_result", "monitor_copy": "copy_result",

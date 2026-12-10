@@ -424,7 +424,7 @@ _HEADER_DEPENDENCY_CANDIDATES = {
 }
 
 
-def propose_control_diff(preview, control):
+def _control_candidate(preview, control):
     """Return one advisory patch against verified base bytes, never apply it.
 
     A missing header is evidence of a compiler problem, not proof of a
@@ -434,7 +434,7 @@ def propose_control_diff(preview, control):
     from difflib import unified_diff
 
     if not control.endswith("\n") or "\r" in control or "\x00" in control:
-        return "", ()
+        return "", (), ""
     lines = control.splitlines(keepends=True)
     # Only the first, unambiguous Debian source stanza. Refuse comments,
     # duplicate fields and complex dependency expressions rather than rewrite them.
@@ -442,12 +442,12 @@ def propose_control_diff(preview, control):
     source = lines[:end]
     if sum(bool(re.match(r"(?i)^Source:[ \t]*[a-z0-9][a-z0-9+.-]*[ \t]*\n$", line))
            for line in source) != 1:
-        return "", ()
+        return "", (), ""
     if any(line.startswith("#") for line in source):
-        return "", ()
+        return "", (), ""
     fields = [i for i, line in enumerate(source) if re.match(r"(?i)^Build-Depends:", line)]
     if len(fields) != 1:
-        return "", ()
+        return "", (), ""
     start = fields[0]
     stop = start + 1
     while stop < end and source[stop].startswith((" ", "\t")):
@@ -455,7 +455,7 @@ def propose_control_diff(preview, control):
     expression = source[start].split(":", 1)[1] + "".join(source[start + 1:stop])
     simple = r"[a-z0-9][a-z0-9+.-]*(?:\s*\((?:<<|<=|=|>=|>>)\s*[^()\s]+\))?"
     if not re.fullmatch(r"\s*" + simple + r"(?:\s*,\s*" + simple + r")*\s*", expression):
-        return "", ()
+        return "", (), ""
     candidates = []
     for finding in preview.findings:
         if finding.code != "compiler":
@@ -473,12 +473,12 @@ def propose_control_diff(preview, control):
             if package not in {p for _, _, p in candidates}:
                 candidates.append((number, match.group(1), package))
     if not candidates:
-        return "", ()
+        return "", (), ""
     # Preserve the exact layout and all other bytes. Keep the candidate
     # patch small; do not normalize the existing control file.
     last = lines[stop - 1]
     if last.rstrip("\n").endswith((" ", "\t")):
-        return "", ()
+        return "", (), ""
     addition = ", ".join(package for _, _, package in candidates)
     if stop == start + 1:
         replacement = last.rstrip("\n") + ", " + addition + "\n"
@@ -488,7 +488,58 @@ def propose_control_diff(preview, control):
     updated = lines[:stop - 1] + replacement.splitlines(keepends=True) + lines[stop:]
     diff = "".join(unified_diff(lines, updated, fromfile="a/debian/control",
                                 tofile="b/debian/control", n=3))
-    return diff, tuple(candidates)
+    return diff, tuple(candidates), "".join(updated)
+
+
+def propose_control_diff(preview, control):
+    diff, evidence, _ = _control_candidate(preview, control)
+    return diff, evidence
+
+
+@dataclass(frozen=True)
+class PackagingRepair:
+    repository: str
+    branch: str
+    base_sha: str
+    head: str
+    before: str
+    after: str
+    diff: str
+    repo_id: str
+
+
+@dataclass(frozen=True)
+class PackagingRepairRow(DetailRow):
+    reviewed: PackagingRepair | None = None
+
+
+def _control_at(repository, sha, cancelled, getter):
+    item, _ = getter(_repo_path(repository) + "/contents/debian/control", cancelled, {"ref": sha})
+    if (not isinstance(item, dict) or item.get("type") != "file" or item.get("path") != "debian/control"
+            or item.get("encoding") != "base64" or not 0 < item.get("size", 0) <= 65536):
+        raise ValueError("Control file not verified")
+    raw = b64decode("".join(item["content"].split()), validate=True)
+    if len(raw) != item["size"]:
+        raise ValueError("Control file size mismatch")
+    return raw.decode("utf-8")
+
+
+def prepare_packaging_repair(repository, branch, base_sha, before, preview, cancelled):
+    """Review the exact current branch, retaining the already observed diff."""
+    diff, _, after = _control_candidate(preview, before)
+    if not diff or not branch or not _sha(base_sha):
+        raise ValueError("No supported repair candidate")
+    repo, _ = _package_github_get(_repo_path(repository), cancelled)
+    if repo.get("full_name", "").casefold() != repository.casefold() or not repo.get("node_id") or repo.get("archived") is not False:
+        raise ValueError("Repository identity not confirmed")
+    ref, _ = _package_github_get(_repo_path(repository) + "/branches/" + quote(branch, safe=""), cancelled)
+    head = _sha((ref.get("commit") or {}).get("sha"))
+    if ref.get("name") != branch or not head:
+        raise ValueError("Branch not confirmed")
+    if _control_at(repository, head, cancelled, _package_github_get) != before:
+        raise RecipeChanged("debian/control changed; review manually")
+    return PackagingRepair(repository, branch, base_sha, head, before, after, diff, repo["node_id"])
+
 
 
 def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, cancelled):
@@ -703,6 +754,25 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                         + "\nCandidate only: verify package availability, include paths, ABI and assembled recipe source. "
                           "The patch targets the observed base commit, not the current branch; no change applied.", file_link)
                     add("Candidate diff (not applied)", diff, file_link)
+                    # Current recipe must be a single base checkout. Do not
+                    # write to a guessed packaging branch or a merged tree.
+                    body = [line for line in recipe.recipe_text.splitlines()
+                            if line.strip() and not line.lstrip().startswith("#")]
+                    if kind == "recipe" and len(body) == 1 and branch:
+                        try:
+                            repair = prepare_packaging_repair(github, branch, sha, value, preview, cancelled)
+                            rows.append(PackagingRepairRow(("Reviewed repair target",
+                                f"{repair.repository} · {repair.branch}\nHEAD: {repair.head}\n"
+                                f"Base: {repair.base_sha}\nOnly debian/control; commit requires explicit confirmation.\n"
+                                + repair.diff, file_link), reviewed=repair))
+                        except Cancelled:
+                            raise
+                        except RecipeChanged:
+                            add("Repair target", "Current debian/control differs from the built base; manual review required.")
+                        except Exception as exc:
+                            add("Repair target", "Not confirmed: " + error(exc))
+                    else:
+                        add("Repair target", "Copy only: binary or composed recipe source ownership not proven.")
         except Cancelled:
             raise
         except HTTPError as exc:

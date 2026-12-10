@@ -36,6 +36,19 @@ class PackagingAnalysisTests(unittest.TestCase):
             p = LogPreview(raw, False, findings=build_log_findings(raw))
             self.assertEqual(propose_control_diff(p, control), ("", ()))
 
+    def test_current_control_drift_refuses_commit_target(self):
+        from launchpad_desktop.launchpad import LogPreview, build_log_findings
+        from launchpad_desktop.package_refresh import prepare_packaging_repair
+        raw = "foo.cpp:1:2: fatal error: sqlite3.h: No such file or directory"
+        p = LogPreview(raw, False, findings=build_log_findings(raw))
+        with patch("launchpad_desktop.package_refresh._package_github_get", side_effect=[
+                ({"full_name": "owner/demo", "node_id": "repo-id", "archived": False}, False),
+                ({"name": "stable", "commit": {"sha": "b"*40}}, False)]), \
+             patch("launchpad_desktop.package_refresh._control_at", return_value="changed"):
+            with self.assertRaises(RecipeChanged):
+                prepare_packaging_repair("owner/demo", "stable", "a"*40,
+                    "Source: demo\nBuild-Depends: debhelper-compat (= 13)\n", p, Event())
+
     def test_candidate_diff_single_line_and_multiple_headers(self):
         from launchpad_desktop.launchpad import LogPreview, build_log_findings
         from launchpad_desktop.package_refresh import propose_control_diff
@@ -100,7 +113,11 @@ class PackagingAnalysisTests(unittest.TestCase):
             if "/commits/" in path:
                 self.assertEqual(path, "/repos/owner/demo/commits/aaaaaaa")
                 return {"sha": sha}, False
-            self.assertEqual(params, {"ref": sha})
+            if path == "/repos/owner/demo":
+                return {"full_name": "owner/demo", "node_id": "repo-id", "archived": False}, False
+            if path == "/repos/owner/demo/branches/main":
+                return {"name": "main", "commit": {"sha": "b" * 40}}, False
+            self.assertIn(params, ({"ref": sha}, {"ref": "b" * 40}))
             filename = path.split("/contents/", 1)[1]
             data = b"Source: demo\nBuild-Depends: libfoo-dev\n"
             return {"type": "file", "path": filename, "encoding": "base64",
@@ -110,7 +127,12 @@ class PackagingAnalysisTests(unittest.TestCase):
              patch("launchpad_desktop.package_refresh._package_github_get", side_effect=get) as github:
             page = analyze_failed_packaging(build_link, "recipe", log,
                  LogPreview(raw, False, findings=build_log_findings(raw)), recipe_link, Event())
-        self.assertEqual(github.call_count, 3)
+        self.assertEqual(github.call_count, 6)
+        reviewed = next(r.reviewed for r in page.rows if r.cells[0] == "Reviewed repair target")
+        self.assertEqual(reviewed.head, "b" * 40)
+        self.assertEqual(reviewed.base_sha, sha)
+        self.assertEqual(reviewed.branch, "main")
+        self.assertIn("vdr-dev", reviewed.after)
         self.assertTrue(any("https://github.com/owner/demo/blob/" + sha + "/foo.cpp" == r.cells[2] for r in page.rows))
         self.assertTrue(any("Build-Depends: libfoo-dev" in r.cells[1] for r in page.rows))
         candidate = next(r for r in page.rows if r.cells[0] == "Candidate diff (not applied)")

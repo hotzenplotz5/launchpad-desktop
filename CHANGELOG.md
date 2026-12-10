@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.175
+
+- Paketierungsanalyse: konkreten Vorschlag gegen den aktuellen Recipe-Zielbranch prüfen, Repository und HEAD verifizieren und nach ausdrücklicher Bestätigung ausschließlich debian/control committen. GitHubs createCommitOnBranch prüft expectedHeadOid atomar; Readback, kein automatisches Wiederholen, kein Import oder Build. Zusammengesetzte Rezepte und Binär-Builds bleiben kopierbare Vorschläge.
+
 ## 0.1.174
 
 - Paketierungsanalyse: kopierbarer Unified Diff als ausdrücklich nicht angewandter Vorschlag für bekannte fehlende Header (VDR, OpenSSL, SQLite) und noch nicht deklarierte Build-Abhängigkeiten im belegten Basis-Commit. Bestehende Versionseinschränkungen bleiben erhalten; komplexe oder bereits deklarierte Abhängigkeiten werden nicht verändert.

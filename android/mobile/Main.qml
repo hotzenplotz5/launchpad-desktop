@@ -540,6 +540,7 @@ ApplicationWindow {
             team_repositories: tr("Launchpad repositories", "Launchpad-Repositories"),
             team_archives: tr("PPAs", "PPAs"), team_recipes: tr("Recipes", "Rezepte"),
             package_refresh: tr("Refresh package", "Paket aktualisieren"),
+            commit_packaging_repair: tr("Commit reviewed repair", "Geprüften Vorschlag committen"),
             team_package_status: tr("Check package status", "Paketstatus prüfen"),
             inspect_project: tr("Inspect project chain", "Projektkette prüfen"),
             assistant_repository: tr("Create GitHub repository", "GitHub-Repository erstellen"),

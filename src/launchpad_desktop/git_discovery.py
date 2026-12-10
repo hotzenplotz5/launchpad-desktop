@@ -306,6 +306,66 @@ def _write(path, cancelled, token, method, body):
     return result
 
 
+def commit_packaging_repair(actor, repair, cancelled):
+    """Commit only the reviewed control file using GitHub's atomic HEAD check."""
+    from base64 import b64encode
+    from .package_refresh import PackagingRepair, _control_at
+    if not isinstance(repair, PackagingRepair) or not re.fullmatch(r"[a-f0-9]{40}", repair.head):
+        raise ValueError("Invalid reviewed repair")
+    token = _verified_token(actor, cancelled)
+    path = _repo_path(repair.repository)
+    def get(path, cancelled, params=None):
+        return _github_get(path, cancelled, params, token)
+    def head():
+        branch, _ = get(path + "/branches/" + quote(repair.branch, safe=""), cancelled)
+        if branch.get("name") != repair.branch:
+            raise RecipeChanged()
+        sha = (branch.get("commit") or {}).get("sha", "")
+        if not re.fullmatch(r"[a-f0-9]{40}", sha):
+            raise RecipeChanged()
+        return sha
+    metadata, _ = get(path, cancelled)
+    if (metadata.get("node_id") != repair.repo_id
+            or metadata.get("full_name", "").casefold() != repair.repository.casefold()
+            or metadata.get("archived") is not False):
+        raise RecipeChanged()
+    if head() != repair.head or _control_at(repair.repository, repair.head, cancelled, get) != repair.before:
+        raise RecipeChanged()
+    if repair.after == repair.before or not repair.diff:
+        raise ValueError("Empty repair")
+    mutation = """mutation($input: CreateCommitOnBranchInput!) {
+        createCommitOnBranch(input: $input) { commit { oid } ref { name repository { id } } }
+    }"""
+    body = {"query": mutation, "variables": {"input": {
+        "branch": {"repositoryNameWithOwner": repair.repository, "branchName": repair.branch},
+        "expectedHeadOid": repair.head,
+        "message": {"headline": "Add reviewed Debian build dependencies"},
+        "fileChanges": {"additions": [{"path": "debian/control",
+                                      "contents": b64encode(repair.after.encode("utf-8")).decode("ascii")}]}}}}
+    _check(cancelled)
+    try:
+        result = _write("/graphql", cancelled, token, "POST", body)
+        response = (result.get("data") or {}).get("createCommitOnBranch") or {}
+        sha = (response.get("commit") or {}).get("oid", "")
+        ref = response.get("ref") or {}
+        if (result.get("errors") or not re.fullmatch(r"[a-f0-9]{40}", sha)
+                or ref.get("name") != repair.branch
+                or (ref.get("repository") or {}).get("id") != repair.repo_id):
+            raise WriteUnconfirmed()
+        # Verify the exact commit contents, and that the branch still points to it.
+        if head() != sha or _control_at(repair.repository, sha, cancelled, get) != repair.after:
+            raise WriteUnconfirmed()
+    except Exception as exc:
+        # Never resend, including GraphQL HTTP-200 errors or lost responses.
+        # Read current branch state if possible before returning uncertainty.
+        try:
+            head()
+        except Exception:
+            pass
+        raise WriteUnconfirmed() from exc
+    return "https://github.com/" + repair.repository + "/commit/" + sha
+
+
 def update_github_description(owner, full_name, previous, description, cancelled):
     # owner denotes the authenticated actor, not necessarily the repository owner.
     token = _verified_token(owner, cancelled)

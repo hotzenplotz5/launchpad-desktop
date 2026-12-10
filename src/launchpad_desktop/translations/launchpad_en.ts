@@ -444,5 +444,11 @@
 <message><source>Beleg öffnen</source><translation>Open evidence</translation></message>
 <message><source>Paketierungsanalyse geladen.</source><translation>Packaging analysis loaded.</translation></message>
 <message><source>Änderungsvorschlag kopieren</source><translation>Copy proposed patch</translation></message>
+<message><source>Geprüften Vorschlag committen …</source><translation>Commit reviewed repair …</translation></message>
+<message><source>GitHub verbinden, um den Vorschlag zu committen.</source><translation>Connect GitHub to commit the proposed repair.</translation></message>
+<message><source>Nur debian/control committen? Kein Build wird angefordert.</source><translation>Commit debian/control only? No build is requested.</translation></message>
+<message><source>GitHub-Commit bestätigen</source><translation>Confirm GitHub commit</translation></message>
+<message><source>GitHub-Commit bestätigt: </source><translation>GitHub commit confirmed: </translation></message>
+<message><source>Reparatur committed</source><translation>Repair committed</translation></message>
 </context>
 </TS>

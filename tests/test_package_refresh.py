@@ -69,6 +69,69 @@ class RepairFollowupTests(unittest.TestCase):
 
 
 class PackagingAnalysisTests(unittest.TestCase):
+    def test_exact_missing_linker_library_can_propose_dependency(self):
+        from launchpad_desktop.launchpad import LogPreview, build_log_findings
+        from launchpad_desktop.package_refresh import propose_control_diff
+        control = "Source: demo\nBuild-Depends: debhelper-compat (= 13)\n"
+        raw = ("/usr/bin/ld: cannot find -lssl: No such file or directory\n"
+               "/usr/bin/ld: cannot find -lcrypto: No such file or directory\n"
+               "/usr/bin/ld: cannot find -lz: No such file or directory\n")
+        preview = LogPreview(raw, False, findings=build_log_findings(raw))
+        diff, evidence = propose_control_diff(preview, control)
+        self.assertEqual(evidence, ((1, "-lssl", "libssl-dev"), (3, "-lz", "zlib1g-dev")))
+        self.assertIn("+Build-Depends: debhelper-compat (= 13), libssl-dev, zlib1g-dev\n", diff)
+        for raw in ("/usr/bin/ld: undefined reference to SSL_new",
+                    "/usr/bin/ld: cannot find -lunknown: No such file or directory",
+                    "/usr/bin/ld: warning: cannot find -lz"):
+            p = LogPreview(raw, False, findings=build_log_findings(raw))
+            self.assertEqual(propose_control_diff(p, control), ("", ()))
+        self.assertEqual(propose_control_diff(preview, control.replace("debhelper-compat (= 13)",
+                         "libssl-dev, zlib1g-dev")), ("", ()))
+
+    def test_install_manifest_evidence_distinguishes_base_and_assembled_source(self):
+        from launchpad_desktop.launchpad import LogPreview, missing_install_files
+        from launchpad_desktop.package_refresh import _diagnostic_paths, _packaging_evidence
+        raw = ("dh_install: warning: vdr-plugin-demo missing files: tools/one.py\n"
+               "dh_install: warning: vdr-plugin-demo missing files: tools/two.sh\n"
+               "dh_install: warning: vdr-plugin-demo missing files: ../outside\n"
+               "dh_install: error: missing files, aborting\n")
+        p = LogPreview(raw, False, missing_install_files(raw))
+        self.assertEqual(_diagnostic_paths(p), ("debian/vdr-plugin-demo.install", "debian/install",
+                                                "tools/one.py", "tools/two.sh"))
+        rows = _packaging_evidence(p, {
+            "debian/vdr-plugin-demo.install": "# tools/one.py\n./tools/one.py usr/bin\n",
+            "debian/install": "tools/two.sh\n", "tools/one.py": "script\n"}, {"tools/two.sh"})
+        self.assertEqual(len(rows), 2)
+        self.assertIn("present in base checkout", rows[0][1])
+        self.assertIn("debian/vdr-plugin-demo.install:2:", rows[0][1])
+        self.assertIn("HTTP 404", rows[1][1])
+        self.assertIn("debian/install:1:", rows[1][1])
+        self.assertEqual(rows[1][2], "debian/install")
+        self.assertNotIn("outside", str(rows))
+        warning_only = LogPreview(raw.split("dh_install: error:")[0], False)
+        self.assertEqual(_packaging_evidence(warning_only, {}, set()), ())
+
+    def test_quilt_abi_and_changelog_evidence_preserves_existing_constraints(self):
+        from launchpad_desktop.launchpad import LogPreview, build_log_findings
+        from launchpad_desktop.package_refresh import _diagnostic_paths, _packaging_evidence, propose_control_diff
+        raw = ("plugin : Depends: vdr-abi-2.8.4 but it is not installable\n"
+               "Patch debian/patches/fix-build.patch does not apply\n"
+               "Upload rejected: version already exists\n")
+        p = LogPreview(raw, False, findings=build_log_findings(raw))
+        control = "Source: demo\nBuild-Depends: vdr-dev (>= 2.8.4)\n\nPackage: demo\nDepends: ${vdr:Depends}\n"
+        self.assertIn("debian/patches/fix-build.patch", _diagnostic_paths(p))
+        rows = _packaging_evidence(p, {"debian/control": control,
+            "debian/patches/series": "# comment\nfix-build.patch -p1\n",
+            "debian/changelog": "demo (1.2-3) noble; urgency=medium\n"}, {"debian/patches/fix-build.patch"})
+        evidence = {label: message for label, message, _ in rows}
+        self.assertIn("vdr-dev (>= 2.8.4)", evidence["VDR ABI declarations"])
+        self.assertIn("${vdr:Depends}", evidence["VDR ABI declarations"])
+        self.assertIn("virtual dependency", evidence["VDR ABI interpretation"])
+        self.assertIn("L2: fix-build.patch -p1", evidence["Quilt series evidence"])
+        self.assertIn("HTTP 404", evidence["Quilt series evidence"])
+        self.assertIn("1.2-3 · noble", evidence["Base changelog version"])
+        self.assertEqual(propose_control_diff(p, control), ("", ()))
+
     def test_candidate_diff_preserves_source_fields_and_constraints(self):
         from launchpad_desktop.launchpad import LogPreview, build_log_findings
         from launchpad_desktop.package_refresh import propose_control_diff
@@ -200,6 +263,35 @@ class PackagingAnalysisTests(unittest.TestCase):
         candidate = next(r for r in page.rows if r.cells[0] == "Candidate diff (not applied)")
         self.assertIn("+Build-Depends: libfoo-dev, vdr-dev", candidate.cells[1])
         self.assertTrue(candidate.cells[2].endswith("/blob/" + sha + "/debian/control"))
+
+        # Composed recipes can retain a base diff, but not a write target.
+        recipe.recipe_text += "\nnest packaging lp:other/packaging debian"
+        from launchpad_desktop.launchpad import missing_install_files
+        failed_log = (raw + "dh_install: warning: vdr-plugin-demo missing files: tools/helper.py\n"
+                      "dh_install: error: missing files, aborting\n")
+        reads = []
+        def composed_get(path, cancelled, params=None):
+            reads.append((path, params))
+            if "/commits/" in path:
+                return {"sha": sha}, False
+            self.assertEqual(params, {"ref": sha})
+            filename = path.split("/contents/", 1)[1]
+            data = (b"tools/helper.py usr/bin\n" if filename == "debian/vdr-plugin-demo.install"
+                    else b"Source: demo\nBuild-Depends: libfoo-dev\n")
+            return {"type": "file", "path": filename, "encoding": "base64",
+                    "size": len(data), "content": b64encode(data).decode()}, False
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), \
+             patch("launchpad_desktop.build_management._details", return_value=details), \
+             patch("launchpad_desktop.package_refresh._package_github_get", side_effect=composed_get):
+            page = analyze_failed_packaging(build_link, "recipe", log,
+                 LogPreview(failed_log, False, missing_install_files(failed_log),
+                            build_log_findings(failed_log)), recipe_link, Event())
+        self.assertTrue(any(r.cells[0] == "Current recipe composition" for r in page.rows))
+        self.assertTrue(any(r.cells[0] == "Install manifest evidence" and
+                            "debian/vdr-plugin-demo.install:1:" in r.cells[1] for r in page.rows))
+        self.assertTrue(any(r.cells[0] == "Candidate diff (not applied)" for r in page.rows))
+        self.assertFalse(any(r.cells[0] == "Reviewed repair target" for r in page.rows))
+        self.assertTrue(all(params == {"ref": sha} for path, params in reads if "/contents/" in path))
 
 
 class PackageRefreshTests(unittest.TestCase):

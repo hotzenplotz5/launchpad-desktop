@@ -419,8 +419,25 @@ def _diagnostic_dependency_names(preview):
 # Ubuntu package file lists: vdr-dev, libssl-dev, libsqlite3-dev.
 _HEADER_DEPENDENCY_CANDIDATES = {
     "vdr/plugin.h": "vdr-dev",
+    "vdr/config.h": "vdr-dev",
+    "vdr/device.h": "vdr-dev",
+    "vdr/osd.h": "vdr-dev",
+    "vdr/recording.h": "vdr-dev",
+    "vdr/channels.h": "vdr-dev",
+    "vdr/timers.h": "vdr-dev",
+    "vdr/tools.h": "vdr-dev",
     "openssl/ssl.h": "libssl-dev",
     "sqlite3.h": "libsqlite3-dev",
+    "zlib.h": "zlib1g-dev",
+}
+
+# Exact missing linker libraries only; undefined symbols are not evidence
+# that a development package is absent.
+_LINK_DEPENDENCY_CANDIDATES = {
+    "-lssl": "libssl-dev",
+    "-lcrypto": "libssl-dev",
+    "-lsqlite3": "libsqlite3-dev",
+    "-lz": "zlib1g-dev",
 }
 
 
@@ -458,11 +475,15 @@ def _control_candidate(preview, control):
         return "", (), ""
     candidates = []
     for finding in preview.findings:
-        if finding.code != "compiler":
+        if finding.code not in ("compiler", "linker"):
             continue
         for number, line in finding.evidence:
-            match = re.search(r"\bfatal error:\s*([A-Za-z0-9_./+-]+): No such file or directory\s*$", line)
-            package = _HEADER_DEPENDENCY_CANDIDATES.get(match.group(1)) if match else None
+            if finding.code == "compiler":
+                match = re.search(r"\bfatal error:\s*([A-Za-z0-9_./+-]+): No such file or directory\s*$", line)
+                package = _HEADER_DEPENDENCY_CANDIDATES.get(match.group(1)) if match else None
+            else:
+                match = re.search(r"\b(?:ld(?:\.lld|\.gold)?|lld): (?:error: )?(?:cannot find|unable to find library)\s+(-l[A-Za-z0-9_+-]+)(?:: No such file or directory)?\s*$", line)
+                package = _LINK_DEPENDENCY_CANDIDATES.get(match.group(1)) if match else None
             if not package:
                 continue
             # Including Build-Depends-Arch/Indep and alternatives: never add
@@ -549,11 +570,123 @@ def prepare_packaging_repair(repository, branch, base_sha, before, preview, canc
 
 
 
+def _diagnostic_path(path):
+    return bool(re.fullmatch(r"[A-Za-z0-9._+/-]{1,240}", path)
+                and all(part not in ("", ".", "..") for part in path.split("/")))
+
+
+def _missing_install_entries(preview):
+    """Only explicit fatal dh_install entries with literal, safe source paths."""
+    if not preview.missing_install_files:
+        return ()
+    result = []
+    for line in preview.text.splitlines():
+        match = re.fullmatch(r"dh_install: warning: ([a-z0-9][a-z0-9+.-]+) missing files: (.+)", line)
+        if match:
+            package, path = match.groups()
+            path = path.removeprefix("./")
+            if _diagnostic_path(path) and match.group(2) in preview.missing_install_files:
+                result.append((package, path))
+    return tuple(dict.fromkeys(result))[:3]
+
+
+def _diagnostic_patch_paths(preview):
+    paths = []
+    for finding in preview.findings:
+        if finding.code != "patch":
+            continue
+        for _, line in finding.evidence:
+            match = re.search(r"(?:\bPatch |\bpatch )([A-Za-z0-9._+/-]+) (?:does not apply|failed to apply)", line)
+            if match:
+                name = match.group(1).removeprefix("debian/patches/")
+                if _diagnostic_path(name):
+                    paths.append("debian/patches/" + name)
+    return tuple(dict.fromkeys(paths))[:2]
+
+
+def _diagnostic_paths(preview):
+    codes = {f.code for f in preview.findings}
+    paths = []
+    if preview.missing_install_files:
+        paths.extend("debian/" + package + ".install" for package, _ in _missing_install_entries(preview))
+        paths.append("debian/install")
+        paths.extend(path.removeprefix("./") for path in preview.missing_install_files[:3])
+    if codes & {"build_depends", "apt", "vdr_abi", "compiler", "linker"}:
+        paths.append("debian/control")
+    if "patch" in codes:
+        paths.extend(("debian/patches/series", *_diagnostic_patch_paths(preview)))
+    if "linker" in codes:
+        paths.extend(("Makefile", "CMakeLists.txt"))
+    if "upload" in codes:
+        paths.append("debian/changelog")
+    for finding in preview.findings:
+        if finding.code == "compiler":
+            for _, line in finding.evidence:
+                match = re.match(r"^([^:]+):\d+(?::\d+)?:", line)
+                if match:
+                    paths.append(match.group(1).removeprefix("./"))
+    return tuple(dict.fromkeys(p for p in paths if _diagnostic_path(p)))
+
+
+def _packaging_evidence(preview, files, missing):
+    """Describe only actually read base files; 404 is not proof of absence."""
+    rows = []
+    def add(label, text, path=""):
+        rows.append((label, text, path))
+    for package, path in _missing_install_entries(preview):
+        manifests = ("debian/" + package + ".install", "debian/install")
+        references = []
+        referenced_manifest = ""
+        for manifest in manifests:
+            for n, line in enumerate(files.get(manifest, "").splitlines(), 1):
+                fields = line.split()
+                if fields and not fields[0].startswith("#") and path in [
+                        field.removeprefix("./") for field in (fields[:-1] if len(fields) > 1 else fields)]:
+                    references.append(f"{manifest}:{n}: {line[:240]}")
+                    referenced_manifest = referenced_manifest or manifest
+        state = ("present in base checkout" if path in files else
+                 "not found or inaccessible at base checkout (HTTP 404)" if path in missing else
+                 "not verified in base checkout")
+        add("Install manifest evidence", package + " · " + path + "\n" + state + "\n" +
+            ("\n".join(references) if references else "No exact literal source entry observed in the inspected manifests.") +
+            "\nCompare the assembled source and generated files; do not remove a required install entry.",
+            referenced_manifest or next((m for m in manifests if m in files), ""))
+    if "debian/control" in files and any(f.code == "vdr_abi" for f in preview.findings):
+        control = files["debian/control"]
+        declarations = [(n, line) for n, line in enumerate(control.splitlines(), 1)
+                        if re.search(r"\b(?:vdr-dev|vdr-abi-[A-Za-z0-9.+~:-]+)|\$\{vdr:Depends\}", line)]
+        add("VDR ABI declarations", "\n".join(f"L{n}: {line[:240]}" for n, line in declarations[:8]) or
+            "No literal VDR dependency declaration observed in the base control file.",
+            "debian/control")
+        add("VDR ABI interpretation", "vdr-abi-* may be a virtual dependency. Compare the Provides and ABI of the actual vdr/vdr-dev packages for the target series and architecture. Do not replace the required ABI with an arbitrary available version.")
+    if "debian/patches/series" in files:
+        series = files["debian/patches/series"]
+        for path in _diagnostic_patch_paths(preview):
+            name = path.removeprefix("debian/patches/")
+            entries = [(n, line) for n, line in enumerate(series.splitlines(), 1)
+                       if line.split() and line.split()[0] == name]
+            status = ("present in base checkout" if path in files else
+                      "not found or inaccessible (HTTP 404)" if path in missing else "not verified")
+            add("Quilt series evidence", path + " · " + status + "\n" +
+                ("\n".join(f"L{n}: {line[:240]}" for n, line in entries) if entries else
+                 "No exact entry observed in the base series file.") +
+                "\nCheck patch context and order on the assembled source; do not drop a failing patch automatically.",
+                "debian/patches/series")
+    if "debian/changelog" in files:
+        first = files["debian/changelog"].splitlines()
+        match = re.fullmatch(r"([a-z0-9][a-z0-9+.-]+) \(([^()\s]+)\) ([^;]+);.*", first[0]) if first else None
+        if match:
+            add("Base changelog version", match.group(1) + " · " + match.group(2) + " · " + match.group(3)
+                + "\nRecipe-generated source versions may differ. Compare exact upload rejection and existing publications before choosing a version.",
+                "debian/changelog")
+    return tuple(rows)
+
+
 def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, cancelled):
     """Explicit, bounded read of the observed build and current configuration.
 
-    Only a recipe log with a recognized base checkout can establish a GitHub
-    source revision. Binary logs and current recipe settings alone cannot.
+    A recognized recipe checkout or exact binary source manifest can establish
+    base provenance. Current recipe settings alone cannot.
     """
     from urllib.error import HTTPError
     from time import monotonic
@@ -581,6 +714,10 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
         return page()
     add("Build", details.state + " · " + details.series + " · " + details.architecture, details.web_link)
     add("Target PPA", details.archive)
+    if kind == "binary":
+        version = str(getattr(build, "source_package_version", "") or "")
+        if version:
+            add("Observed build source version", version)
     # Reuse the public PPA reader; its dependency list is explicitly bounded.
     ppa = None
     parsed = urlsplit(details.archive)
@@ -605,6 +742,10 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
     # Query only the target and at most two explicitly configured archives.
     # This is publication evidence today, not historical APT solvability.
     packages = _diagnostic_dependency_names(preview)
+    if any(name.startswith("vdr-abi-") for name in packages):
+        add("VDR ABI lookup", ", ".join(name for name in packages if name.startswith("vdr-abi-"))
+            + " · virtual dependency possible; checking vdr and vdr-dev publications, not asserting Provides.")
+        packages = ("vdr", "vdr-dev")
     if ppa is not None and packages:
         archive_links = list(dict.fromkeys([details.archive] +
             [d[0] for d in (ppa.dependencies or ()) if d[0]]))
@@ -661,6 +802,13 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
             return page()
         add("Current associated recipe", str(recipe.name), recipe_web)
         add("Current recipe target", str(recipe.daily_build_archive_link or ""))
+        instructions = [line.strip() for line in recipe.recipe_text.splitlines()
+                        if line.strip() and not line.lstrip().startswith("#")]
+        if len(instructions) > 1:
+            add("Current recipe composition", "\n".join(line[:300] for line in instructions[:8])
+                + ("\nAdditional instructions omitted." if len(instructions) > 8 else "")
+                + "\nCurrent configuration only. Merged/nested packaging is not reconstructed; no automatic commit.",
+                recipe_web)
         repo = lp.load(_api_link(recipe.base_git_repository_link))
         if repo.self_link != recipe.base_git_repository_link or not repo.code_import_link:
             raise ValueError("Base repository not confirmed")
@@ -708,26 +856,11 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
         add("Source provenance", "Unavailable: " + error(exc))
         return page()
 
-    paths = []
-    codes = {f.code for f in preview.findings}
-    if preview.missing_install_files:
-        paths.extend(("debian/install", *preview.missing_install_files[:3]))
-    if codes & {"build_depends", "apt", "vdr_abi", "compiler", "linker"}:
-        paths.append("debian/control")
-    if "patch" in codes:
-        paths.append("debian/patches/series")
-    if "linker" in codes:
-        paths.extend(("Makefile", "CMakeLists.txt"))
-    if "upload" in codes:
-        paths.append("debian/changelog")
-    for finding in preview.findings:
-        if finding.code == "compiler":
-            for _, line in finding.evidence:
-                match = re.match(r"^([^:]+):\d+(?::\d+)?:", line)
-                if match:
-                    paths.append(match.group(1).removeprefix("./"))
+    paths = _diagnostic_paths(preview)
+    files = {}
+    missing = set()
     deadline = monotonic() + 10
-    for path in dict.fromkeys(paths):
+    for path in paths:
         _check(cancelled)
         if sum(row.cells[0] == "Base file" for row in rows) >= 6 or monotonic() >= deadline:
             add("Scope", "Further file reads omitted (request limit).")
@@ -745,12 +878,13 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
             if len(raw) != item["size"]:
                 raise ValueError("File size mismatch")
             value = raw.decode("utf-8")
+            files[path] = value
             excerpt = ""
             if path == "debian/control":
                 match = re.search(r"(?m)^Build-Depends(?:-Arch|-Indep)?:[^\n]*(?:\n[ \t][^\n]*)*", value)
                 if match:
                     excerpt = "\n" + match.group(0)[:1200]
-            elif path in ("debian/install", "debian/patches/series", "debian/changelog"):
+            elif path.endswith(".install") or path in ("debian/install", "debian/patches/series", "debian/changelog"):
                 excerpt = "\n" + value[:1200]
             file_link = "https://github.com/" + github + "/blob/" + sha + "/" + quote(path, safe="/")
             add("Base file", path + " · present" + excerpt, file_link)
@@ -792,9 +926,13 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
         except Cancelled:
             raise
         except HTTPError as exc:
+            if exc.code == 404:
+                missing.add(path)
             add("Base file", path + (" · not found or inaccessible (HTTP 404)" if exc.code == 404 else " · " + error(exc)))
         except Exception as exc:
             add("Base file", path + " · " + error(exc))
+    for label, message, path in _packaging_evidence(preview, files, missing):
+        add(label, message, "https://github.com/" + github + "/blob/" + sha + "/" + quote(path, safe="/") if path else "")
     return page()
 
 

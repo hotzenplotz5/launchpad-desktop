@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.178
+
+- Paketierungsanalyse: zusätzliche VDR-Header und exakt fehlende Linker-Bibliotheken (ssl, crypto, sqlite3, z) als vorsichtige Build-Depends-Kandidaten; keine Ableitung aus undefinierten Symbolen. Paketbezogene .install-Dateien, wörtliche Pfadverweise, VDR-ABI-Deklarationen, benannte Quilt-Patches/series, Changelog-Version und aktuelle zusammengesetzte Recipe-Anweisungen mit belegten Dateilinks prüfen. Keine automatische Entfernung von Installations- oder Patch-Einträgen, keine ABI- oder Versionsänderung auf Verdacht.
+
 ## 0.1.177
 
 - Android: gemeinsamer GitHub-Lesekontext in beiden Analysepfaden; lokalen Import entfernt, der den Reparaturstatus-Dispatch überschattete.

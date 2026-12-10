@@ -10,6 +10,29 @@ from remote_views import Request, command_options
 
 
 class AdminTests(unittest.TestCase):
+    def test_automatic_setup_requests_first_builds_by_default_and_respects_opt_out(self):
+        from admin_forms import AutomaticSetupReview, automatic_setup_inputs
+        from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupChoices
+        from launchpad_desktop.recipe_admin import RecipeOptions
+        from launchpad_desktop.launchpad import RecipeTarget
+        base = "https://api.launchpad.net/devel/"
+        archive = base + "~alice/+archive/ubuntu/daily"
+        series = (base + "ubuntu/noble", base + "ubuntu/resolute")
+        plan = ProjectPlan("alice", "plugin", "plugin", "plugin", "plugin")
+        choices = PackageSetupChoices("main", ("main",), False,
+            RecipeOptions((RecipeTarget("daily", archive),),
+                          tuple(RecipeTarget(name, link) for name, link in zip(("noble", "resolute"), series))))
+        row = AdminRow(("Configuration",), reviewed=AutomaticSetupReview(plan, choices, (archive, series, "main")),
+                       commands=("assistant_setup_review",))
+        values = {f["key"]: f["value"] for f in form_fields(row, "assistant_setup_review")}
+        self.assertIs(values["first_build"], True)
+        reviewed, payload = automatic_setup_inputs(row, json.dumps(values))
+        self.assertEqual(reviewed, plan)
+        self.assertEqual(payload[4:6], (archive, series))
+        self.assertIs(payload[7], True)
+        values["first_build"] = False
+        self.assertIs(automatic_setup_inputs(row, json.dumps(values))[1][7], False)
+
     def test_setup_resume_uses_only_matching_unfinished_journal_jobs(self):
         from admin_forms import admin_page, setup_job_data
         from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupJob, PackageSetupProgress

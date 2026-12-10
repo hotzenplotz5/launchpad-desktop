@@ -555,6 +555,7 @@ class PackageSetupDialog(QDialog):
         self.series.setMaximumHeight(115)
         self.daily = QCheckBox(tr("Daily-Builds aktivieren"))
         self.first_build = QCheckBox(tr("Erste Builds für alle gewählten Serien anfordern"))
+        self.first_build.setChecked(True)
         for label, field in (("Quellbranch / Ref", self.branch), ("Launchpad-Projekt", self.project),
                              ("Ziel-PPA", self.target), ("Ubuntu-Serien", self.series),
                              ("Rezeptname", self.recipe_name)):

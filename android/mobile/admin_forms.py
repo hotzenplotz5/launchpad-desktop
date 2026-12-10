@@ -314,7 +314,7 @@ def form_fields(row, command):
                       [("", "Select / Auswählen"), *options(choices.options.archives)]),
                 field("series", "Ubuntu series", "Ubuntu-Serien", "multi", selected, options(choices.options.series)),
                 field("daily", "Daily builds", "Daily-Builds", "bool", False),
-                field("first_build", "Request first builds", "Erste Builds anfordern", "bool", False),
+                field("first_build", "Request first builds", "Erste Builds anfordern", "bool", True),
                 field("recipe", "Recipe name", "Rezeptname", value=p.recipe_name),
                 field("import_name", "Import name", "Importname", value=p.import_name),
                 field("version", "Version template", "Versionsmuster", value="{debupstream}-0~{revtime}"),

@@ -215,14 +215,16 @@ class ProjectAssistantDialogTests(TestCase):
         self.assertEqual(d.target.currentData(), target)
         self.assertEqual(d.branch.currentText(), "release")
         self.assertEqual(d.series.item(0).checkState(), Qt.CheckState.Checked)
+        self.assertTrue(d.first_build.isChecked())
         d.review()
         self.assertEqual(commands[-1][0], "review")
         self.assertEqual(commands[-1][1][5:7], (target, (series,)))
+        self.assertIs(commands[-1][1][8], True)
         p = ProjectPlan("owner", "repo", "repo", "repo", "repo")
         setup = PackageSetupPlan("lp", p, PackagingSource("owner/repo", "release", "a"*40, "repo", "1", ()),
                                  ("repo", "repo", ""), "", "", "",
                                  CreateRecipe("repo", "recipe text", target, RecipeSettings("", False, (series,))),
-                                 "ppa", ((series, "noble"),), False)
+                                 "ppa", ((series, "noble"),), True)
         d.show_review(setup)
         d.busy(False)
         self.assertEqual(len(commands), 2)
@@ -230,6 +232,15 @@ class ProjectAssistantDialogTests(TestCase):
         self.assertEqual(commands[-1], ("confirm", setup))
         d.confirm()
         self.assertEqual(len(commands), 3)
+        # A deliberate opt-out remains possible on a fresh setup.
+        opt_out = PackageSetupDialog("lp", "owner/repo", lambda *args: commands.append(args), target=target,
+                                     preferred_series=("noble",))
+        self.addCleanup(opt_out.close)
+        opt_out.show_choices(PackageSetupChoices("main", ("main",), False,
+                             RecipeOptions((RecipeTarget("ppa", target),), (RecipeTarget("noble", series),))))
+        opt_out.first_build.setChecked(False)
+        opt_out.review()
+        self.assertIs(commands[-1][1][8], False)
 
 
     def test_setup_drop_preserves_internal_source_and_exact_ppa(self):

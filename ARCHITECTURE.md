@@ -1180,3 +1180,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.158 Phase A: existing package_read_progress context feeds mobile ReadJob.progress, GUI validates active job, revision and package key; no new read path. Pinned package read strip and separate card observation vs. read activity, unknown diagnostics from existing review. No new persistence or write authority.
 
 0.1.159 Phase A: desktop PackageHome separates existing project table, setup controls and local job journal into tabs; explicit repository picker temporarily replaces tabs. No new state owner, provider reads, mutations or journal changes. Android setup device failure still open.
+
+0.1.160: automatic setup form defaults first_build to true on desktop and mobile, explicit reviewed plan and optional opt-out unchanged. Shared journal/adapter still own exact per-series request and readback. No retroactive mutation.

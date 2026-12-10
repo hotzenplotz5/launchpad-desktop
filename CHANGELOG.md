@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.152
+
+- Android: QML-Parserfehler im Paketierungsstatus korrigiert (Schrittname import als String statt unquotiertem Schlüssel).
+- 0.1.151 Windows/Linux PASS, Android Host FAIL (QML-Start), beide APK-Builds PASS, Emulator FAIL (JNI_OnLoad); neue CI und Geräteabnahme offen. Keine Änderung der Update-Freigabe.
+
 ## 0.1.151
 
 - Android: Konten- und Update-Einstellungen in eigenem stabilen Scrollbereich statt dynamischem ListView-Kopf. Statusänderungen sollen die Position nicht zurücksetzen; Navigation in andere Ansichten bleibt unverändert.

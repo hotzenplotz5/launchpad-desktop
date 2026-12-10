@@ -401,16 +401,21 @@ ApplicationWindow {
         return muted
     }
     function setupStepText(key) {
-        const labels = {
-            project: tr("Launchpad project", "Launchpad-Projekt"),
-            import: tr("Create Git import", "Git-Import anlegen"),
-            import_ref: tr("Imported branch", "Importierten Branch bestätigen"),
-            packaging_import: tr("Packaging import", "Packaging-Import anlegen"),
-            packaging_import_ref: tr("Imported packaging branch", "Packaging-Import bestätigen"),
-            packaging_ref: tr("Packaging branch", "Packaging-Branch bestätigen"),
-            recipe: tr("Build recipe", "Build-Rezept")
+        // QML's parser treats import as a reserved word. Use explicit
+        // string cases rather than a bare import property in a JS object.
+        switch (key) {
+        case "project": return tr("Launchpad project", "Launchpad-Projekt")
+        case "import": return tr("Create Git import", "Git-Import anlegen")
+        case "import_ref": return tr("Imported branch", "Importierten Branch bestätigen")
+        case "packaging_import": return tr("Packaging import", "Packaging-Import anlegen")
+        case "packaging_import_ref": return tr("Imported packaging branch", "Packaging-Import bestätigen")
+        case "packaging_ref": return tr("Packaging branch", "Packaging-Branch bestätigen")
+        case "recipe": return tr("Build recipe", "Build-Rezept")
+        default:
+            if (key.startsWith("build:"))
+                return tr("Request build · ", "Build anfordern · ") + key.slice(6)
+            return key
         }
-        return key.startsWith("build:") ? tr("Request build · ", "Build anfordern · ") + key.slice(6) : (labels[key] || key)
     }
     function statusColor(state) {
         return state === "package_current" ? successColor : state === "failed" ? dangerColor :

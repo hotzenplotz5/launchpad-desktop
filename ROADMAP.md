@@ -2016,3 +2016,7 @@ Maintainer-Gerätefeedback: Builddetails müssen einen sofort sichtbaren Buildlo
 ### 0.1.151 – Scrollposition bei Updateprüfung
 
 Maintainer-Gerätefeedback: Scrollsprünge beim Start und Ergebnis einer Updateprüfung in Konten. Kontenformular aus leerem, dynamisch höhenveränderlichem ListView-Header in eigenständigen Flickable verlagert; nur Navigation setzt Position zurück, Statusänderungen nicht. Bestehende Update-/Auth-Adapter und Sicherheitsregeln unverändert. QML-Regression prüft Position während laufender Prüfung sowie bei current/available (bei kleinerem Inhalt begrenzt auf Scrollbereich). Andere Seiten behalten vorhandene Navigation; geräteweite Scrollsprünge separat prüfen. Ursache aus Struktur abgeleitet, Geräte-Reproduktion und CI NOT_VERIFIED.
+
+### 0.1.152 – Android-Start stabilisieren
+
+0.1.147 letzter vollständig erfolgreicher Android-Run 48425009148; 0.1.148–150 abgebrochen, 0.1.151 Run 48476338049 FAIL. Host-Job 148912827664: 148/150 Tests, QML-Parserfehler (Unexpected token version number), beide APK-Jobs PASS, Emulator-Job 148916180516 zusätzlich JNI_OnLoad-Fehler. Reservierten import-Schlüssel im Setup-Schritt-Label durch String-Switch ersetzt; Parserkorrektur noch nicht durch neue CI verifiziert. Emulatorfehler separat offen. Windows/Linux 0.1.151 PASS. Keine abgeschwächte Freigabe und keine weiteren Features bis stabiler Testkandidat. Danach Geräteabnahme der Status-/Quell-/PPA-/Log-/Scroll-Fixes und vollständige Paketierung mit Importreadback, Rezept und Build. 

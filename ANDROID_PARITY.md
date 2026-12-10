@@ -182,3 +182,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.150: mobile build details expose direct observed-log navigation in the header; prominent copy text/link in existing log viewer, complete streaming export unchanged. Contract/QML clipboard regressions added; CI/device acceptance pending.
 
 0.1.151: account settings use a dedicated Flickable instead of a changing header on an empty ListView. Update status and available actions can change without navigation resets. Regression for both asynchronous check outcomes and scroll retention added; CI/device acceptance pending.
+
+0.1.152: correct reserved QML import step key using string switch after 0.1.151 parser failure. Both APK builds succeeded previously, emulator JNI error separately open; new CI/device acceptance pending.

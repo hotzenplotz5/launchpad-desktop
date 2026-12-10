@@ -874,11 +874,16 @@ def _manifest_repository(lp, manifest, cancelled):
     return repo, github, root_sha
 
 
+def _repair_read_error(exc):
+    code = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+    return "HTTP " + str(code) if str(code).isdigit() else type(exc).__name__
+
+
 def _missing_file_references(identity, reconstructed, preview, cancelled):
     """Look up only the exact missing install paths in the verified public repository.
 
-    The default branch is a reference, never a recipe target or a repair
-    preimage. This also works when the historical recipe is no longer unique.
+    Default branch and bounded descendant alternatives are references,
+    never recipe targets or repair preimages. Works without a unique recipe.
     """
     from .packaging_draft import PinnedTree, _path_ok
     if not identity or reconstructed.patch_state not in ("native", "exact"):
@@ -897,33 +902,75 @@ def _missing_file_references(identity, reconstructed, preview, cancelled):
     if (str(meta.get("full_name", "")).casefold() != github.casefold()
             or meta.get("private") is not False):
         return ()
-    branch = meta.get("default_branch")
-    if not isinstance(branch, str) or not branch:
+    default = meta.get("default_branch")
+    if not isinstance(default, str) or not default:
         return ()
-    ref, _ = _package_github_get(base + "/branches/" + quote(branch, safe=""), cancelled)
+    paths = tuple(dict.fromkeys(paths))
+
+    def inspect(branch, head, *, alternative=False):
+        if not _sha(head):
+            return ()
+        if alternative and head != historical:
+            comparison, _ = _package_github_get(base + "/compare/" + historical + "..." + head,
+                                                cancelled, {"per_page": 1})
+            if comparison.get("status") != "ahead":
+                return ()
+        pinned = PinnedTree(base, head, cancelled, _package_github_get, paths)
+        rows = [DetailRow(("Reference checkout", github + " · " + branch + " @ " + head
+                           + "\nHistorical base: " + historical
+                           + "\nReference only; not a verified current recipe target.",
+                           "https://github.com/" + github + "/commit/" + head))]
+        for path in paths:
+            _check(cancelled)
+            try:
+                content, mode = pinned.read(path)
+                if content is None:
+                    rows.append(DetailRow(("Reference file", path + " · absent from reference checkout", "")))
+                else:
+                    rows.append(RepairReferenceRow(("Reference file", path + " · found in reference checkout · " + mode,
+                        "https://github.com/" + github + "/blob/" + head + "/" + quote(path, safe="/")),
+                        path=path, content=content, repository=github, commit=head, mode=mode))
+            except Cancelled:
+                raise
+            except Exception as exc:
+                rows.append(DetailRow(("Reference file", path + " · unavailable: " + _repair_read_error(exc), "")))
+        return tuple(rows)
+
+    ref, _ = _package_github_get(base + "/branches/" + quote(default, safe=""), cancelled)
     head = _sha((ref.get("commit") or {}).get("sha"))
-    if ref.get("name") != branch or not head:
+    if ref.get("name") != default or not head:
         return ()
-    pinned = PinnedTree(base, head, cancelled, _package_github_get, tuple(paths))
-    rows = [DetailRow(("Reference checkout", github + " · " + branch + " @ " + head
-                       + "\nHistorical base: " + historical
-                       + "\nDefault branch only; not a verified current recipe target.",
-                       "https://github.com/" + github + "/commit/" + head))]
-    for path in dict.fromkeys(paths):
-        _check(cancelled)
-        try:
-            content, mode = pinned.read(path)
-            if content is None:
-                rows.append(DetailRow(("Reference file", path + " · absent from reference checkout", "")))
-            else:
-                rows.append(RepairReferenceRow(("Reference file", path + " · found in reference checkout · " + mode,
-                    "https://github.com/" + github + "/blob/" + head + "/" + quote(path, safe="/")),
-                    path=path, content=content, repository=github, commit=head, mode=mode))
-        except Cancelled:
-            raise
-        except Exception as exc:
-            rows.append(DetailRow(("Reference file", path + " · unavailable: " + type(exc).__name__, "")))
-    return tuple(rows)
+    primary = inspect(default, head)
+    def complete(rows):
+        return {r.path for r in rows if isinstance(r, RepairReferenceRow) and r.content} == set(paths)
+    if complete(primary):
+        return primary
+    # Bounded fallback: actual listed descendants only. Never change recipe.
+    try:
+        listed, _ = _package_github_get(base + "/branches", cancelled, {"per_page": 30})
+        if not isinstance(listed, list):
+            return primary
+        candidates = sorted((r for r in listed[:30] if isinstance(r, dict)
+                             and isinstance(r.get("name"), str) and r["name"] != default),
+                            key=lambda r: (r["name"] != "main", r["name"]))
+        for candidate in candidates[:3]:
+            _check(cancelled)
+            branch = candidate["name"]
+            sha = _sha((candidate.get("commit") or {}).get("sha"))
+            try:
+                alternative = inspect(branch, sha, alternative=True)
+                if complete(alternative):
+                    return (DetailRow(("Reference fallback",
+                        "Default branch incomplete; all missing paths found in one verified descendant checkout.", "")),) + alternative
+            except Cancelled:
+                raise
+            except Exception as exc:
+                primary += (DetailRow(("Reference fallback", branch + " · " + _repair_read_error(exc), "")),)
+    except Cancelled:
+        raise
+    except Exception as exc:
+        return primary + (DetailRow(("Reference fallback", "Unavailable: " + _repair_read_error(exc), "")),)
+    return primary
 
 
 def _review_missing_install_repair(target, reconstructed, preview, rows, cancelled):
@@ -1373,9 +1420,19 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
         if not prefix:
             add("Source provenance", "No unambiguous base checkout or matching source manifest.")
             return page()
-        response, _ = _package_github_get(_repo_path(github) + "/commits/" + prefix, cancelled)
+        # Full manifest SHAs refer to Git objects; avoid the commit diff endpoint.
+        endpoint = "/git/commits/" if _sha(prefix) else "/commits/"
+        try:
+            response, _ = _package_github_get(_repo_path(github) + endpoint + prefix, cancelled)
+        except Cancelled:
+            raise
+        except Exception as exc:
+            add("Historical checkout", github + " @ " + prefix + " · " + endpoint
+                + " · " + _repair_read_error(exc),
+                "https://github.com/" + github + "/commit/" + prefix)
+            return page()
         sha = _sha(response.get("sha"))
-        if not sha.startswith(prefix):
+        if not sha or not sha.startswith(prefix):
             raise ValueError("Checkout commit not confirmed")
         add("Observed base checkout", github + " · " + sha, "https://github.com/" + github + "/commit/" + sha)
         add("Scope", "Base checkout only; general recipe merges and generated source files are not reconstructed.")

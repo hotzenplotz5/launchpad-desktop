@@ -1171,6 +1171,34 @@ class BinaryRepairRecipeResolutionTests(unittest.TestCase):
             self.assertEqual(_missing_file_references(identity, reconstructed, preview, Event()), ())
             tree.assert_not_called()
 
+    def test_missing_install_reference_falls_back_to_listed_descendant(self):
+        from launchpad_desktop.package_refresh import _missing_file_references, RepairReferenceRow
+        from launchpad_desktop.launchpad import LogPreview
+        path = "tools/helper.py"
+        reconstructed = SimpleNamespace(patch_state="native",
+            states={path: "no literal entry in reconstructed archive tree"})
+        identity = (object(), "owner/demo", "a"*40)
+        metadata = {"full_name": "owner/demo", "private": False, "default_branch": "master"}
+        ref = {"name": "master", "commit": {"sha": "b"*40}}
+        listed = [{"name": "master", "commit": {"sha": "b"*40}},
+                  {"name": "main", "commit": {"sha": "c"*40}}]
+        with patch("launchpad_desktop.package_refresh._package_github_get",
+                   side_effect=[(metadata, {}), (ref, {}), (listed, {}), ({"status": "ahead"}, {})]) as getter, \
+             patch("launchpad_desktop.packaging_draft.PinnedTree") as tree:
+            tree.return_value.read.side_effect = [(None, None), ("script\n", "100755")]
+            rows = _missing_file_references(identity, reconstructed, LogPreview("", False, (path,)), Event())
+        refs = [row for row in rows if isinstance(row, RepairReferenceRow)]
+        self.assertEqual([(r.path, r.commit, r.mode) for r in refs], [(path, "c"*40, "100755")])
+        self.assertTrue(any(r.cells[0] == "Reference fallback" for r in rows))
+        self.assertIn("/compare/" + "a"*40 + "..." + "c"*40, getter.call_args.args[0])
+        with patch("launchpad_desktop.package_refresh._package_github_get",
+                   side_effect=[(metadata, {}), (ref, {}), (listed, {}), ({"status": "diverged"}, {})]), \
+             patch("launchpad_desktop.packaging_draft.PinnedTree") as tree:
+            tree.return_value.read.return_value = (None, None)
+            rows = _missing_file_references(identity, reconstructed, LogPreview("", False, (path,)), Event())
+            self.assertFalse(any(isinstance(r, RepairReferenceRow) for r in rows))
+            self.assertEqual(tree.call_count, 1)
+
     def test_missing_install_restoration_and_newer_recipe_source(self):
         from launchpad_desktop.package_refresh import (_review_missing_install_repair, PackagingRepair,
             RepairReferenceRow, PackagingRepairRow, RepairExistingSourceRow)

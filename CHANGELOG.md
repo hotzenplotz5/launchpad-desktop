@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.201
+
+- Fehlende Installationsdateien auch außerhalb des GitHub-Default-Branches suchen: bis zu drei tatsächlich gelistete alternative Nachfolger, bevorzugt main, alle Pfade aus einem bestätigten Checkout. Historische vollständige Manifest-SHAs über Git-Data-Commit-Endpoint lesen; fehlgeschlagene Abrufe mit Repository, SHA, Phase und HTTP-Status anzeigen.
+
 ## 0.1.200
 
 - Originaldatei-Wiederherstellung auch auf bestätigtem neuerem Rezept-HEAD möglich, wenn die betroffenen Installationsregeln unverändert sind. Bereits vorhandene Dateien bleiben unverändert; divergierende Zweige oder geänderte Deklarationen werden nicht mit alten Reparaturen überschrieben.

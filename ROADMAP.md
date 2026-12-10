@@ -2089,3 +2089,7 @@ Maintainer genehmigt Entfernung der fünf globalen Schnellbuttons und klarere Da
 #### 0.1.167 – Phase A: kompakte PPA-Auswahl und Build-Filter
 
 Desktop Binär-Builds/Binärpakete verwenden die vorhandene kompakte PPA-Auswahl mit der PPA-Tabelle als einzigem Auswahl-Owner. Wechsel öffnet die aktuelle Ansicht mit ihren bestehenden Filtern; PPA-Verwaltung nur in PPAs / Pakete. Eine Aktualisierungsaktion bei den Filtern statt doppelter Build-Aktion. Rezept-Build-Refresh und direkte Buildlogs unverändert. Offscreen-Regression für Filter, PPA-Wechsel, Rückkehr zur Tabelle und kontextbezogene Aktionen ergänzt. CI und Geräteabnahme NOT_VERIFIED; Phase A bleibt offen. Keine API-, Auth- oder Gate-Änderung.
+
+#### 0.1.168 – LPD.3: Buildlog-Diagnose fehlender Packaging-Dateien
+
+Der bestehende öffentliche Logreader erkennt im geladenen Log explizite dh_install-Dateiwarnungen zusammen mit dem fatalen dh_install-Abbruch (Regression: Launchpad-Build 33860092). Desktop und Android zeigen Anzahl und konkrete Pfade vor dem Logtext, zusätzlich direkter Original-Link. Keine Diagnose aus Warnungen allein, keine zusätzlichen Hintergrundabfragen, keine Schreiboperation. Weitere Fehlerklassen, vollständige Diagnose bei abgeschnittener Vorschau sowie CI-/Geräteabnahme offen.

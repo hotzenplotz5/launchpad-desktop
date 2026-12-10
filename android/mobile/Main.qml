@@ -2478,6 +2478,29 @@ ApplicationWindow {
                             })
                         }
                         id: logTools
+                        Label {
+                            objectName: "buildLogDiagnosis"
+                            visible: remote.logMissingInstallCount > 0
+                            Layout.fillWidth: true
+                            font.bold: true
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            text: root.tr("Packaging error: missing source files", "Packaging-Fehler: fehlende Quelldateien") + " (" + remote.logMissingInstallCount + ")"
+                        }
+                        Label {
+                            visible: remote.logMissingInstallCount > 0
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
+                            text: remote.logMissingInstallFiles
+                        }
+                        ActionButton {
+                            objectName: "openOriginalBuildLog"
+                            visible: remote.publicLogUrl !== ""
+                            enabled: !remote.busy
+                            text: root.tr("Open original build log", "Original-Buildlog öffnen")
+                            onClicked: Qt.openUrlExternally(remote.publicLogUrl)
+                        }
                         ActionButton {
                             objectName: "copyBuildLog"
                             text: remote.logTruncated ? root.tr("Copy log preview", "Log-Vorschau kopieren") : root.tr("Copy log", "Buildlog kopieren")

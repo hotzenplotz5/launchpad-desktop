@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import Event
+import re
 
 from .dashboard_metrics import DashboardMetrics
 
@@ -212,10 +213,19 @@ def list_public_recipe_builds(recipe_link, offset, cancelled):
                  ("Build", "Ubuntu-Serie", "Ziel-PPA", "Build-Status", "Erstellt", "Beendet"))
 
 
+def missing_install_files(text):
+    """Report only explicitly named missing files for a fatal dh_install failure."""
+    if not re.search(r"(?m)^dh_install: error: missing files, aborting\r?$", text):
+        return ()
+    return tuple(dict.fromkeys(re.findall(
+        r"(?m)^dh_install: warning: [^\r\n]+? missing files: ([^\r\n]+)\r?$", text)))
+
+
 @dataclass(frozen=True)
 class LogPreview:
     text: str
     truncated: bool
+    missing_install_files: tuple[str, ...] = ()
 
 
 LOG_PREVIEW_BYTES = 2 * 1024 * 1024
@@ -251,8 +261,9 @@ def read_public_log(url, cancelled):
         data = stream.read(LOG_PREVIEW_BYTES + 1)
     if cancelled.is_set():
         raise Cancelled()
-    return LogPreview(data[:LOG_PREVIEW_BYTES].decode("utf-8", errors="replace"),
-                      len(data) > LOG_PREVIEW_BYTES)
+    preview = data[:LOG_PREVIEW_BYTES].decode("utf-8", errors="replace")
+    return LogPreview(preview, len(data) > LOG_PREVIEW_BYTES,
+                      missing_install_files(preview))
 
 
 def export_public_log(url, destination, cancelled):

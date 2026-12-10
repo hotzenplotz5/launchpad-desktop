@@ -1831,6 +1831,19 @@ class RemoteViews(QObject):
     def logText(self):
         return self._page.text if isinstance(self._page, LogPreview) else ""
 
+    @Property(int, notify=changed)
+    def logMissingInstallCount(self):
+        if not (self._request and self._request.view == "build_log" and isinstance(self._page, LogPreview)):
+            return 0
+        return len(self._page.missing_install_files)
+
+    @Property(str, notify=changed)
+    def logMissingInstallFiles(self):
+        if not self.logMissingInstallCount:
+            return ""
+        missing = self._page.missing_install_files
+        return "\n".join(missing[:12]) + ("\n…" if len(missing) > 12 else "")
+
     @Property(bool, notify=changed)
     def logTruncated(self):
         return isinstance(self._page, LogPreview) and self._page.truncated

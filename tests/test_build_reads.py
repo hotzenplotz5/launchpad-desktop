@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 from launchpad_desktop.application import fetch_detail, error_summary
 from launchpad_desktop.launchpad import (
     Cancelled, PAGE_SIZE, list_public_builds, list_public_recipes,
-    list_public_recipe_builds, read_public_log,
+    list_public_recipe_builds, read_public_log, missing_install_files,
 )
 
 
@@ -91,6 +91,35 @@ class LogResponse(io.BytesIO):
 
 
 class LogReadTests(unittest.TestCase):
+    def test_dh_install_fatal_missing_files_from_build_log(self):
+        # Minimal public failure excerpt from Launchpad build 33860092.
+        paths = ("tools/apply_cefbrowser_zdf_controls_fix.py",
+                 "tools/detect_cefbrowser_static_root.py",
+                 "tools/install_cefbrowser_zdf_controls_fix.sh")
+        text = "\n".join(
+            f"dh_install: warning: vdr-plugin-web missing files: {path}" for path in paths
+        ) + "\ndh_install: error: missing files, aborting\n"
+        self.assertEqual(missing_install_files(text), paths)
+        self.assertEqual(missing_install_files(text.replace("\n", "\r\n")), paths)
+        for data in (text.encode(), gzip.compress(text.encode())):
+            with patch("urllib.request.urlopen", return_value=LogResponse(data)):
+                preview = read_public_log("https://launchpad.net/log", Event())
+                self.assertEqual(preview.missing_install_files, paths)
+                self.assertEqual(preview.text, text)
+
+    def test_missing_install_diagnosis_is_conservative(self):
+        warning = "dh_install: warning: pkg missing files: tools/file.py\n"
+        fatal = "dh_install: error: missing files, aborting\n"
+        self.assertEqual(missing_install_files(warning), ())
+        self.assertEqual(missing_install_files(fatal), ())
+        self.assertEqual(missing_install_files("compiler error: missing files\n"), ())
+        self.assertEqual(missing_install_files(warning + warning + fatal), ("tools/file.py",))
+        with patch("launchpad_desktop.launchpad.LOG_PREVIEW_BYTES", len(warning)), patch(
+                "urllib.request.urlopen", return_value=LogResponse((warning + fatal).encode())):
+            preview = read_public_log("https://launchpad.net/log", Event())
+            self.assertTrue(preview.truncated)
+            self.assertEqual(preview.missing_install_files, ())
+
     def test_plain_and_gzip_preview(self):
         for data in (b"build failed\n", gzip.compress(b"build failed\n")):
             with self.subTest(data=data[:2]), patch("urllib.request.urlopen", return_value=LogResponse(data)):

@@ -1197,3 +1197,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 
 0.1.167: binary build and binary publication views reuse the compact PPA selector; existing table remains the selection owner, and selection dispatches through open_selected_ppa. PPA administration is exposed in sources only. Filter refresh uses existing read handlers; recipe-build refresh retained. No adapter or mutation changes.
+
+0.1.168: the existing read_public_log worker attaches conservative missing-install-file evidence to LogPreview only for explicit fatal dh_install failures. Desktop and mobile project the bounded list and exact original log URL; no extra network requests, persistence, retry or inferred cause from warning-only logs. Existing preview limit and complete log export remain unchanged.

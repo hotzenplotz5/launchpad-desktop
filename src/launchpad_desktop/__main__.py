@@ -6,8 +6,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import Event
 
-from PySide6.QtCore import QRegularExpression, QObject, QRunnable, QSettings, QStandardPaths, QThreadPool, QTimer, Qt, Signal, Slot
-from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor, QPalette
+from PySide6.QtCore import QUrl, QRegularExpression, QObject, QRunnable, QSettings, QStandardPaths, QThreadPool, QTimer, Qt, Signal, Slot
+from PySide6.QtGui import QDesktopServices, QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor, QPalette
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
@@ -4063,6 +4063,21 @@ class MainWindow(QMainWindow):
         dialog.resize(1000, 700)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Vorschau begrenzt auf 2 MiB" if preview.truncated else "Vollständiger geladener Log"))
+        if github_target is None:
+            missing = preview.missing_install_files
+            if missing:
+                heading = QLabel(tr("Packaging-Fehler: fehlende Quelldateien") + f" ({len(missing)})")
+                heading.setWordWrap(True)
+                layout.addWidget(heading)
+                paths = QLabel("\n".join(missing[:12]) + ("\n…" if len(missing) > 12 else ""))
+                paths.setTextFormat(Qt.TextFormat.PlainText)
+                paths.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                paths.setWordWrap(True)
+                layout.addWidget(paths)
+            if url:
+                original = QPushButton(tr("Original-Buildlog öffnen"))
+                original.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
+                layout.addWidget(original)
         if project_context is not None:
             build = project_context.build
             context_label = QLabel("\n".join((project_context.github,

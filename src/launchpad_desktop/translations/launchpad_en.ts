@@ -430,5 +430,7 @@
 <message><source>Vergleich abbrechen</source><translation>Cancel comparison</translation></message>
 <message><source>Vergleich wird abgebrochen …</source><translation>Cancelling comparison …</translation></message>
 <message><source>Vergleich abgebrochen. Bereits geprüfte Ergebnisse bleiben sichtbar.</source><translation>Comparison cancelled. Completed results remain visible.</translation></message>
+<message><source>Packaging-Fehler: fehlende Quelldateien</source><translation>Packaging error: missing source files</translation></message>
+<message><source>Original-Buildlog öffnen</source><translation>Open original build log</translation></message>
 </context>
 </TS>

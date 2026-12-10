@@ -40,6 +40,8 @@ from .project_profiles import resource_entries, single_navigation_resource, load
 
 
 LOG_ERROR_PATTERN = r"(?i)\b(error|fatal|failed|failure|undefined reference|traceback)\b"
+BUILD_LOG_VIEWS = frozenset(("dashboard", "dashboard_multi", "profile_ppa", "builds",
+                             "recipe_builds", "source_chain_builds"))
 
 
 @dataclass(frozen=True)
@@ -3896,6 +3898,11 @@ class MainWindow(QMainWindow):
         copy = buttons.addButton("Build-Link kopieren", QDialogButtonBox.ButtonRole.ActionRole)
         log = buttons.addButton(tr("Log öffnen"), QDialogButtonBox.ButtonRole.ActionRole)
         log.setEnabled(bool(details.log_url))
+        if not details.log_url:
+            log.setToolTip(tr("Launchpad stellt derzeit keinen Buildlog bereit."))
+            missing_log = QLabel(tr("Launchpad stellt derzeit keinen Buildlog bereit."))
+            missing_log.setWordWrap(True)
+            layout.addWidget(missing_log)
         log.clicked.connect(lambda: dialog.done(4))
         retry.setEnabled(self.authenticated and details.can_retry)
         cancel.setEnabled(self.authenticated and details.can_cancel)
@@ -3912,6 +3919,37 @@ class MainWindow(QMainWindow):
             self.enqueue_detail("log", details.log_url, source_name=project_context or "")
         elif choice in (5, 6, 7) and project_context is not None:
             self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
+
+    def render_build_log_button(self, index, row):
+        column = self.sources.columnCount() - 1
+        if column < 0:
+            return
+        self.sources.removeCellWidget(index, column)
+        if not (row.log_url or row.build_link):
+            self.sources.setItem(index, column, QTableWidgetItem(tr("Nicht verfügbar")))
+            return
+        label = tr("Buildlog öffnen") if row.log_url else tr("Log prüfen")
+        button = QPushButton(label, self.sources)
+        button.setObjectName("inlineBuildLog")
+        button.setToolTip(tr("Buildlog dieses Builds öffnen") if row.log_url else
+                          tr("Kein Log in der Liste verfügbar. Builddetails erneut abrufen."))
+        scope = (self.active_account, self.detail_query)
+        button.clicked.connect(lambda checked=False, i=index, observed=row, s=scope:
+                               self.open_inline_build_log(i, observed, s))
+        self.sources.setItem(index, column, QTableWidgetItem(label))
+        self.sources.setCellWidget(index, column, button)
+
+    def open_inline_build_log(self, index, observed, scope):
+        if (scope != (self.active_account, self.detail_query) or not self.detail_query
+                or self.detail_query[0] not in BUILD_LOG_VIEWS or self.view_mode != self.detail_query[0]
+                or not 0 <= index < len(self.detail_rows) or self.detail_rows[index] != observed):
+            return
+        if self.write_in_progress():
+            return
+        if observed.log_url:
+            self.enqueue_detail("log", observed.log_url)
+        elif observed.build_link:
+            self.enqueue_detail("build_details", (observed.build_link, observed.build_kind))
 
     @Slot()
     def open_log(self):
@@ -4460,6 +4498,10 @@ class MainWindow(QMainWindow):
                     mode = self.detail_query[0] if self.detail_query else ""
                     self.sources.setItem(index, column, status_item(mode, "Build-Status", data.state))
             self.detail_rows = tuple(rows)
+            if self.detail_query and self.detail_query[0] in BUILD_LOG_VIEWS:
+                for index, row in enumerate(rows):
+                    if row.build_link == data.link:
+                        self.render_build_log_button(index, row)
             self.status.setText("Build-Zustand von Launchpad bestätigt: " + data.state)
             return
         if kind == "github_job_log_exported":
@@ -4626,6 +4668,13 @@ class MainWindow(QMainWindow):
                 self.package_page_headers = data.headers
                 self.package_page_rows = data.rows
                 self.sort_package_page()
+            elif mode in BUILD_LOG_VIEWS:
+                self.result_table.render(mode, (*data.headers, "Buildlog"),
+                                         [(*r.cells, tr("Buildlog öffnen") if r.log_url else
+                                           tr("Log prüfen") if r.build_link else tr("Nicht verfügbar")) for r in data.rows],
+                                         [detail_identity(mode, r) for r in data.rows])
+                for index, row in enumerate(data.rows):
+                    self.render_build_log_button(index, row)
             else:
                 self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
                                          [detail_identity(mode, r) for r in data.rows])

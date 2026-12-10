@@ -77,6 +77,47 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(window.sources.item(0, 0).text(), "example-recipe")
         self.assertEqual(window.navigation.currentRow(), 2)
 
+    def test_dashboard_inline_log_opens_exact_build_and_falls_back_to_details(self):
+        from unittest.mock import Mock
+        from launchpad_desktop.launchpad import Archive, BUILD_HEADERS, DetailPage, DetailRow
+        from launchpad_desktop.cache import Snapshot
+        window = self.window
+        bootstrap = window.job
+        window.on_result(bootstrap.generation, "live",
+                         Snapshot((Archive("ppa", "PPA"),), "2026-12-05"))
+        window.request_detail("dashboard", "ppa", 0)
+        window.on_finished(bootstrap.generation)
+        self.assertEqual(window.job.mode, "dashboard")
+        failed = DetailRow(("plugin", "1", "noble", "amd64", "Failed to build", "", "ppa"),
+                           log_url="https://launchpad.net/log-one", build_link="build-one", build_kind="binary")
+        other = DetailRow(("plugin", "1", "resolute", "arm64", "Failed to build", "", "ppa"),
+                          build_link="build-two", build_kind="binary")
+        page = DetailPage("Builds", BUILD_HEADERS, (failed, other), 0, False)
+        window.on_result(window.job.generation, "detail", page)
+        col = window.sources.columnCount() - 1
+        self.assertEqual(window.sources.horizontalHeaderItem(col).text(), "Buildlog")
+        first = window.sources.cellWidget(0, col)
+        second = window.sources.cellWidget(1, col)
+        self.assertEqual(first.text(), "Buildlog öffnen")
+        self.assertEqual(second.text(), "Log prüfen")
+        scope = (window.active_account, window.detail_query)
+        with patch.object(window, "enqueue_detail") as enqueue:
+            window.sources.selectRow(1)
+            first.click()
+            enqueue.assert_called_once_with("log", failed.log_url)
+            enqueue.reset_mock()
+            window.sources.selectRow(0)
+            second.click()
+            enqueue.assert_called_once_with("build_details", (other.build_link, other.build_kind))
+            enqueue.reset_mock()
+            window.detail_rows = (other, failed)
+            window.open_inline_build_log(0, failed, scope)
+            enqueue.assert_not_called()
+            window.detail_rows = (failed, other)
+            window.detail_query = ("dashboard", "other-ppa", "", "")
+            window.open_inline_build_log(0, failed, scope)
+            enqueue.assert_not_called()
+
     def test_retry_after_recipe_error_without_switching_views(self):
         window = self.window
         window.navigation.setCurrentRow(2)

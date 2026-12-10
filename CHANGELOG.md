@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.164
+
+- Desktop: direkter Buildlog pro Build-Zeile in Dashboard und Buildlisten; ohne bekannte Log-URL Builddetails erneut prüfen. Kein geratener Link.
+
 ## 0.1.163
 
 - Desktop: manuell gespeicherte Spaltenbreiten exakt erhalten, übrige Spalten flexibel; Qt-Lebensdauerfehler beim Schließen der Tabelle korrigiert.

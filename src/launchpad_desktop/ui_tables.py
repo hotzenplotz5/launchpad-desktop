@@ -98,7 +98,7 @@ class ResultTable(QObject):
             header = self.table.horizontalHeader()
             header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
             self.flex_columns = tuple(i for i, name in enumerate(headers) if name in (
-                "Repository", "GitHub-Repository", "Quellpaket", "Binärpaket", "Version",
+                "Repository", "GitHub-Repository", "Quellpaket", "Binärpaket", "Paket / Build", "Version",
                 "Beschreibung", "Name", "Paket", "Launchpad-Paket", "Geprüfte Ziele / Version")) or (0,)
             self.measure_widths(headers)
             saved = valid_widths(self.settings.value(schema), len(headers))
@@ -140,7 +140,8 @@ class ResultTable(QObject):
         # Size hints do not resize columns or persist automatic widths.
         self.natural_widths = [min(2000, max(80, self.table.sizeHintForColumn(i),
                                 self.table.horizontalHeader().sectionSizeHint(i),
-                                180 if headers[i] == "Launchpad-Paket" else 80))
+                                180 if headers[i] == "Launchpad-Paket" else
+                                150 if headers[i] == "Buildlog" else 80))
                                for i in range(self.table.columnCount())]
 
     def default_widths(self):

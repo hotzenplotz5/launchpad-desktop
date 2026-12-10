@@ -1188,3 +1188,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.162: ResultTable adapts widths to viewport using measured content and separately persisted preferred widths; automatic resizing never writes preferences. Existing schema keys, row identities, DTOs and action indices unchanged.
 
 0.1.163: explicitly resized columns remain exact; saved legacy width vectors lock all columns until reset, new vectors record manually resized indices. Only unlocked flexible columns consume spare width. Viewport event filter does not dereference owner during teardown. Existing table keys preserved.
+
+0.1.164: desktop build lists append presentation-only Buildlog action column, using current DetailRow identity and existing log/build_details worker paths. No extra reads until explicit click; no new API or mutation path. Existing DTO order retained.

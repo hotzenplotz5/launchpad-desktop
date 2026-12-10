@@ -718,6 +718,58 @@ ApplicationWindow {
             }
         }
 
+        // Keep package feedback outside the scrollable header.
+        Rectangle {
+            objectName: "packageReadStrip"
+            visible: root.page === 2 && remote.isPackageList && remote.busy
+            Layout.fillWidth: true
+            Layout.preferredHeight: 72
+            color: root.surfaceColor
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 8
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 2
+                    Label {
+                        objectName: "packageReadStripTitle"
+                        Layout.fillWidth: true
+                        text: remote.readCancelling ? root.tr("Cancelling…", "Abbruch läuft …") :
+                              (remote.packageProgress ? remote.packageProgress + " · " : "") +
+                              (remote.readActivity ? remote.readActivity.split("/").pop() : root.tr("Loading packages", "Pakete werden geladen"))
+                        color: root.ink
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                    }
+                    Label {
+                        objectName: "packageReadStripPhase"
+                        Layout.fillWidth: true
+                        text: remote.readPhase || root.tr("Waiting for response…", "Warte auf Antwort …")
+                        color: root.muted
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                    }
+                    ProgressBar {
+                        Layout.fillWidth: true
+                        from: 0
+                        to: remote.packageProgress ? Math.max(1, Number(remote.packageProgress.split("/")[1])) : 1
+                        value: remote.packageProgress ? Number(remote.packageProgress.split("/")[0]) : 0
+                        indeterminate: !remote.packageProgress
+                    }
+                }
+                ToolButton {
+                    objectName: "cancelPackageReadStrip"
+                    text: root.tr("Cancel", "Abbrechen")
+                    enabled: !remote.readCancelling
+                    onClicked: remote.cancelRead()
+                }
+            }
+        }
+
         // One active scrolling viewport per page. Settings use a dedicated
         // Flickable; result pages retain the existing virtualized ListView.
         RowLayout {
@@ -2198,14 +2250,14 @@ ApplicationWindow {
                     ProgressBar {
                         Layout.fillWidth: true
                         indeterminate: remote.busy
-                        visible: remote.busy
+                        visible: remote.busy && !remote.isPackageList
                     }
                     Secondary {
-                        visible: remote.packageProgress !== ""
+                        visible: remote.packageProgress !== "" && !remote.isPackageList
                         text: root.tr("Packages checked: ", "Pakete geprüft: ") + remote.packageProgress
                     }
                     Secondary {
-                        visible: remote.busy
+                        visible: remote.busy && !remote.isPackageList
                         text: remote.readCancelling
                               ? root.tr("Cancelling read; waiting for current request to return.", "Abbruch läuft; laufende Netzwerkanfrage wird beendet.")
                               : remote.readActivity !== ""
@@ -2214,7 +2266,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "cancelRemoteRead"
-                        visible: remote.busy
+                        visible: remote.busy && !remote.isPackageList
                         enabled: !remote.readCancelling
                         text: root.tr("Cancel read", "Abfrage abbrechen")
                         onClicked: remote.cancelRead()
@@ -2654,10 +2706,22 @@ ApplicationWindow {
                     Secondary {
                         objectName: "packageUpdateStatus_" + resultCard.rowData.index
                         visible: resultCard.packageListRow
-                        text: (resultCard.rowData.packageCached && resultCard.rowData.packageNeedsCheck ? root.tr("Last known: ", "Letzter Stand: ") : "") +
-                              root.statusText(resultCard.rowData.packageState)
-                        color: root.statusColor(resultCard.rowData.packageState)
+                        readonly property bool inCheck: ["checking", "queued"].includes(resultCard.rowData.packageState)
+                        readonly property string observedState: inCheck ? (resultCard.rowData.packageLastState || "") : resultCard.rowData.packageState
+                        text: inCheck && !observedState ? root.tr("Not checked yet", "Noch nicht geprüft") :
+                              ((inCheck || (resultCard.rowData.packageCached && resultCard.rowData.packageNeedsCheck)) ? root.tr("Last known: ", "Letzter Stand: ") : "") +
+                              root.statusText(observedState)
+                        color: root.statusColor(observedState)
                         font.weight: Font.DemiBold
+                    }
+                    Secondary {
+                        objectName: "packageReadPhase_" + resultCard.rowData.index
+                        visible: resultCard.packageListRow && ["checking", "queued"].includes(resultCard.rowData.packageState)
+                        text: resultCard.rowData.packageState === "queued" ? root.tr("Waiting for package check", "Wartet auf Paketprüfung") :
+                              (remote.readActivity === resultCard.rowData.packageKey && remote.readPhase ? remote.readPhase : root.tr("Checking package…", "Paket wird geprüft …"))
+                        color: root.accent
+                        font.pixelSize: 12
+                        textFormat: Text.PlainText
                     }
                     Secondary {
                         objectName: "compactTargetSummary_" + resultCard.rowData.index
@@ -2877,6 +2941,15 @@ ApplicationWindow {
                         color: root.dangerColor
                         text: resultCard.rowData.packageError || ""
                         textFormat: Text.PlainText
+                        wrapMode: Text.WrapAnywhere
+                    }
+                    Secondary {
+                        objectName: "packageDiagnostic_" + resultCard.rowData.index
+                        visible: resultCard.packageListRow && !!resultCard.rowData.packageDiagnostic && !resultCard.rowData.packageError
+                        text: resultCard.rowData.packageDiagnostic || ""
+                        color: root.warningColor
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WrapAnywhere
                     }
                     Secondary {
                         visible: resultCard.rowData.packageState === "choose"

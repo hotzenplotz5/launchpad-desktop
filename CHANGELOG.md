@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.158
+
+- Android: laufende Paketprüfung mit tatsächlichen Prüfschritten, Fortschritt und Abbruch sichtbar; letzter Paketstand bleibt vom Abfragestatus getrennt.
+- Unvollständige Paketprüfungen zeigen vorhandene konkrete Diagnose. Keine zusätzlichen Netzwerkanfragen.
+
 ## 0.1.157
 
 - Android: Paket einrichten / fortsetzen statt manueller Launchpad-Pfad im normalen Ablauf. Bei bereits bestätigten, laufenden Aufträgen direkt deren Status und Wiederaufnahme anzeigen; andernfalls bestehenden Einrichtungsassistenten verwenden.

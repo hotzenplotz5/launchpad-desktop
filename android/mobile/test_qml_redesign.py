@@ -116,6 +116,8 @@ def scenario():
         if request.view == "package_compare_inline":
             from launchpad_desktop.package_refresh import comparison_from_page
             if request.value == "example/second":
+                from launchpad_desktop.repository_links import report_package_progress
+                report_package_progress("Launchpad-Git-Import lesen")
                 assert second_release.wait(5), "Second repository released too late"
             summary = "Kontorezepte: Teilprüfung: kein bestätigter Import" if incomplete_mapping.is_set() else "No mapping"
             return comparison_from_page(request.value, DetailPage("Test mapping", (), (), 0, False, summary))
@@ -367,6 +369,12 @@ def scenario():
             assert remote.busy
             assert remote.rows[0]["packageState"] == "unmapped"
             assert remote.rows[1]["packageState"] == "checking"
+            wait(lambda: remote.readPhase == "Launchpad-Git-Import lesen")
+            assert remote.readActivity == "example/second"
+            assert item("packageReadStrip").isVisible()
+            assert "Launchpad-Git-Import" in item("packageReadStripPhase").property("text")
+            assert "1/2" in item("packageReadStripTitle").property("text")
+            assert remote.rows[1]["packageLastState"] != "queued"
             assert remote.rows[0]["packageReadyDuringBatch"]
             assert not remote.rows[1]["packageReadyDuringBatch"]
             # The header may exceed one screen; explicitly reveal the first
@@ -384,6 +392,8 @@ def scenario():
             card = item("resultCard_0")
             second_release.set()
             wait(lambda: not remote.busy and remote.rows[1]["packageCanSetup"])
+            assert remote.readPhase == ""
+            assert not item("packageReadStrip").isVisible()
             wait(lambda: item("resultCard_0") is not None)
             assert item("resultCard_0") == card
             assert card.property("packageDetails")

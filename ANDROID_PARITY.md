@@ -198,3 +198,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.157: simplified package setup/retry entry, matching unfinished jobs shown through existing journal instead of requiring a raw Launchpad path; advanced tools retain manual mapping. Regression covers partial mapping and scoped existing job. 0.1.156 full CI and signed direct APK PASS; new CI/device acceptance pending.
 
 0.1.157 CI 48505876713: both APKs PASS; host 150/151 FAIL because the scenario left advanced tools open. Test-only correction verifies both normal hidden and explicitly enabled advanced mapping/manual setup. New CI pending.
+
+0.1.158: live observed read phase and batch progress outside scroll header; last observed package state separate from waiting/checking, diagnostic for unknown results. QML regression added; CI and device acceptance pending.

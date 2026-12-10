@@ -30,7 +30,7 @@ from launchpad_desktop.actions_commands import dispatch_workflow, change_run
 from launchpad_desktop.launchpad import WriteUnconfirmed
 from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
-from launchpad_desktop.repository_links import repository_recipes
+from launchpad_desktop.repository_links import repository_recipes, package_read_progress
 from launchpad_desktop.repository_preferences import read_association, remember_review_association
 # Import at startup so an omitted APK module cannot silently blank the dashboard.
 from launchpad_desktop.package_overview import overview_entries, overview_page_counts, merge_recipe_preview, read_recipe_inventory
@@ -628,6 +628,7 @@ class ExportJob(QThread):
 
 class ReadJob(QThread):
     completed = Signal(object, object, str)
+    progress = Signal(object, str, str)
 
     def __init__(self, request, reader, parent):
         super().__init__(parent)
@@ -635,6 +636,16 @@ class ReadJob(QThread):
         self.reader = reader
         self.cancelled = Event()
         self.batch_done = 0
+        self.phase_key = ""
+        self.phase = ""
+
+    def _read_package(self, request):
+        def report(message):
+            if not self.cancelled.is_set():
+                self.progress.emit(self, request.value, message)
+        report("Paketprüfung gestartet")
+        with package_read_progress(report):
+            return self.reader(request, self.cancelled)
 
     def run(self):
         try:
@@ -642,14 +653,15 @@ class ReadJob(QThread):
                 def compare(selection):
                     source, github = selection[:2]
                     view = "team_compare_inline" if self.request.package_owner else "package_compare_inline"
-                    return self.reader(replace(self.request, view=view, value=github,
+                    return self._read_package(replace(self.request, view=view, value=github,
                                                refresh_repository=source, package_batch=(),
                                                package_push=selection[2] if len(selection) == 3 and not self.request.package_owner else None,
-                                               expected_archive=selection[2] if len(selection) == 3 and self.request.package_owner else ""), self.cancelled)
+                                               expected_archive=selection[2] if len(selection) == 3 and self.request.package_owner else ""))
                 for result in iter_repository_comparisons(self.request.package_batch, self.cancelled, compare):
                     self.completed.emit(self, result, "")
                 return
-            page = self.reader(self.request, self.cancelled)
+            page = (self._read_package(self.request) if self.request.view in ("package_compare_inline", "team_compare_inline")
+                    else self.reader(self.request, self.cancelled))
             if not self.cancelled.is_set():
                 self.completed.emit(self, page, "")
         except Cancelled:
@@ -1078,6 +1090,24 @@ class RemoteViews(QObject):
         return ""
 
     @Property(str, notify=changed)
+    def readPhase(self):
+        job = self._job
+        if (job is not None and not job.cancelled.is_set()
+                and getattr(job, "inline_context", None) == (self._request, self._revision)
+                and job.phase_key == self.readActivity):
+            return job.phase
+        return ""
+
+    @Slot(object, str, str)
+    def _receive_read_progress(self, job, key, message):
+        if (job is self._job and not job.cancelled.is_set()
+                and getattr(job, "inline_context", None) == (self._request, self._revision)
+                and key == self.readActivity):
+            if (job.phase_key, job.phase) != (key, message):
+                job.phase_key, job.phase = key, message
+                self.changed.emit()
+
+    @Property(str, notify=changed)
     def packageProgress(self):
         job = self._job
         if job is not None and job.request.package_batch and getattr(job, "inline_context", None) == (self._request, self._revision):
@@ -1273,6 +1303,21 @@ class RemoteViews(QObject):
             return None
         return next(((state, checked, stale) for name, state, checked, stale in self._page.package_statuses
                      if name == self._package_key(row)), None)
+
+    def _package_last_state(self, row):
+        review = self._package_reviews.get(self._package_key(row))
+        cached = self._cached_package(row)
+        return review.state if review else cached[0] if cached else ""
+
+    def _package_diagnostic(self, row):
+        review = self._package_reviews.get(self._package_key(row))
+        if not review or review.state != "unknown":
+            return ""
+        if not review.page.rows:
+            return review.page.summary
+        return "\n".join(dict.fromkeys(item.reviewed.evidence for item in review.page.rows
+                     if isinstance(item, RefreshRow) and item.reviewed and item.reviewed.state == "unknown"
+                     and item.reviewed.evidence))
 
     def _package_needs_check(self, row):
         if not self._is_package_list() or not self._package_key(row):
@@ -1488,6 +1533,7 @@ class RemoteViews(QObject):
             self._package_errors.pop(request.value, None)
         self._job = ReadJob(request, self.reader, self)
         self._job.inline_context = (self._request, self._revision)
+        self._job.progress.connect(self._receive_read_progress)
         self._job.completed.connect(self._receive)
         self._job.finished.connect(self._finished)
         self._job.start()
@@ -1659,6 +1705,8 @@ class RemoteViews(QObject):
                  "setupJob": setup_job_data(row) if self._request.view == "setup_jobs" else {},
                  "packageSourceName": self._package_source_name(row),
                  "packageState": self._package_state(row),
+                 "packageLastState": self._package_last_state(row),
+                 "packageDiagnostic": self._package_diagnostic(row),
                  "packageEvidence": self._package_evidence(row),
                  "packageSourceStates": package_source_states(self._package_reviews.get(self._package_key(row))),
                  "packageError": self._package_errors.get(self._package_key(row), ""),

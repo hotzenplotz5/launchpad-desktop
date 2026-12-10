@@ -19,6 +19,36 @@ class DesktopTests(TestCase):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_result_table_uses_viewport_without_persisting_automatic_widths(self):
+        from PySide6.QtWidgets import QTableWidget
+        from launchpad_desktop.ui_tables import ResultTable
+        from launchpad_desktop.table_state import fit_column_widths
+        self.assertEqual(fit_column_widths([180, 400, 100], [180, 800, 100], (0, 1), 1080), [180, 800, 100])
+        self.assertEqual(fit_column_widths([180, 400, 100], [180, 800, 100], (0, 1), 400), [180, 400, 100])
+        with TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+            table = QTableWidget()
+            table.resize(1250, 500)
+            table.show()
+            renderer = ResultTable(table, settings)
+            renderer.render("binaries", ("Binärpaket", "Version", "Status"),
+                            (("plugin", "2026-" + "1234567890" * 10, "Published"),), ("plugin",))
+            self.app.processEvents()
+            renderer.fit_viewport()
+            self.assertGreaterEqual(sum(renderer.widths()), table.viewport().width() - 2)
+            self.assertGreaterEqual(table.rowHeight(0), 34)
+            self.assertIsNone(settings.value(renderer.schema))
+            table.setColumnWidth(2, 140)
+            self.assertEqual(settings.value(renderer.schema)[2], 140)
+            table.resize(1500, 500)
+            self.app.processEvents()
+            renderer.fit_viewport()
+            self.assertEqual(table.columnWidth(2), 140)
+            self.assertGreaterEqual(sum(renderer.widths()), table.viewport().width() - 2)
+            renderer.reset_widths()
+            self.assertIsNone(settings.value(renderer.schema))
+            table.close()
+
     def test_github_loading_hides_old_table_and_keeps_retry_message(self):
         from types import SimpleNamespace
         from PySide6.QtWidgets import QLabel, QTableWidget, QWidget, QVBoxLayout

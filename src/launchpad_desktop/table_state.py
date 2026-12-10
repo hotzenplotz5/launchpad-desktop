@@ -44,3 +44,24 @@ def valid_widths(value, count):
     except (ValueError, TypeError):
         return None
     return widths if all(60 <= v <= 2000 for v in widths) else None
+
+
+def fit_column_widths(preferred, natural, flexible, viewport):
+    """Fill unused viewport without squeezing preferred widths or short status columns."""
+    widths = list(preferred)
+    spare = max(0, viewport - sum(widths))
+    # First reveal truncated actual values in the content columns.
+    for index in flexible:
+        extra = min(spare, max(0, min(2000, natural[index]) - widths[index]))
+        widths[index] += extra
+        spare -= extra
+    # Then share remaining space among the useful text columns.
+    eligible = [i for i in flexible if widths[i] < 2000]
+    while spare and eligible:
+        share = max(1, spare // len(eligible))
+        for index in eligible:
+            extra = min(spare, share, 2000 - widths[index])
+            widths[index] += extra
+            spare -= extra
+        eligible = [i for i in eligible if widths[i] < 2000]
+    return widths

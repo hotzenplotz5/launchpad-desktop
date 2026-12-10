@@ -1184,3 +1184,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.160: automatic setup form defaults first_build to true on desktop and mobile, explicit reviewed plan and optional opt-out unchanged. Shared journal/adapter still own exact per-series request and readback. No retroactive mutation.
 
 0.1.161: desktop GitHub list placeholder separates loading/empty/error from the actual result table; clear resets old columns. Existing repository scope buttons grouped in menu, callbacks unchanged. Same-query refresh keeps rows. No provider or scheduler changes.
+
+0.1.162: ResultTable adapts widths to viewport using measured content and separately persisted preferred widths; automatic resizing never writes preferences. Existing schema keys, row identities, DTOs and action indices unchanged.

@@ -1,19 +1,31 @@
 """Render the existing result table without changing DTO order or action targets."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, QTimer, Qt
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView
 
 from .i18n import tr
-from .table_state import column_key, restored_index, valid_widths
+from .table_state import column_key, restored_index, valid_widths, fit_column_widths
 from .ui_layout import status_item
 
 
-class ResultTable:
+class ResultTable(QObject):
     def __init__(self, table, settings):
+        super().__init__(table)
         self.table = table
         self.settings = settings
         self.keys = ()
         self.schema = None
         self.rendering = False
+        self.preferred_widths = []
+        self.natural_widths = []
+        self.flex_columns = ()
+        self.fit_timer = QTimer(self)
+        self.fit_timer.setSingleShot(True)
+        self.fit_timer.timeout.connect(self.fit_viewport)
+        table.viewport().installEventFilter(self)
+        font = table.font()
+        if 0 < font.pointSize() < 10:
+            font.setPointSize(10)
+            table.setFont(font)
         header = table.horizontalHeader()
         header.setMinimumSectionSize(60)
         header.setMaximumSectionSize(2000)
@@ -28,6 +40,11 @@ class ResultTable:
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         table.verticalHeader().hide()
 
+    def eventFilter(self, watched, event):
+        if watched is self.table.viewport() and event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+            self.fit_timer.start(0)
+        return super().eventFilter(watched, event)
+
     def clear_selection(self):
         self.table.clearSelection()
         self.table.setCurrentCell(-1, -1)
@@ -35,6 +52,10 @@ class ResultTable:
     def clear(self):
         self.keys = ()
         self.schema = None
+        self.fit_timer.stop()
+        self.preferred_widths = []
+        self.natural_widths = []
+        self.flex_columns = ()
         self.clear_selection()
         self.table.setRowCount(0)
         self.table.setColumnCount(0)
@@ -46,7 +67,7 @@ class ResultTable:
         schema = column_key(mode, headers)
         previous_row = self.table.currentRow()
         selection = restored_index(self.keys, previous_row, keys) if self.schema == schema else None
-        old_widths = self.widths() if self.schema == schema else None
+        old_widths = self.preferred_widths if self.schema == schema else None
         self.rendering = True
         self.table.setUpdatesEnabled(False)
         try:
@@ -57,7 +78,7 @@ class ResultTable:
             self.table.setRowCount(len(rows))
             multiline = mode in ("project_overview", "repository_recipe_project")
             self.table.setWordWrap(multiline)
-            row_height = max(26, self.table.fontMetrics().height() + 10)
+            row_height = max(34, self.table.fontMetrics().height() + 14)
             self.table.verticalHeader().setDefaultSectionSize(row_height)
             for i, cells in enumerate(rows):
                 self.table.setRowHidden(i, False)
@@ -68,12 +89,16 @@ class ResultTable:
             self.schema, self.keys = schema, keys
             header = self.table.horizontalHeader()
             header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+            self.flex_columns = tuple(i for i, name in enumerate(headers) if name in (
+                "Repository", "GitHub-Repository", "Quellpaket", "Binärpaket", "Version",
+                "Beschreibung", "Name", "Paket", "Launchpad-Paket", "Geprüfte Ziele / Version")) or (0,)
+            self.measure_widths(headers)
             widths = valid_widths(self.settings.value(schema), len(headers)) or old_widths
-            if widths is None:
-                self.auto_widths()
-            else:
-                for i, width in enumerate(widths):
-                    self.table.setColumnWidth(i, width)
+            self.preferred_widths = list(widths) if widths else self.default_widths()
+            if "Launchpad-Paket" in headers:
+                index = headers.index("Launchpad-Paket")
+                self.preferred_widths[index] = max(180, self.preferred_widths[index])
+            self.apply_fit()
             if multiline:
                 self.table.resizeRowsToContents()
             if selection is not None:
@@ -83,21 +108,43 @@ class ResultTable:
         finally:
             self.table.setUpdatesEnabled(True)
             self.rendering = False
+            self.fit_timer.start(0)
 
     def widths(self):
         return valid_widths([self.table.columnWidth(i) for i in range(self.table.columnCount())],
                             self.table.columnCount())
 
-    def auto_widths(self):
-        self.table.resizeColumnsToContents()
-        for i in range(self.table.columnCount()):
-            self.table.setColumnWidth(i, min(520, max(80, self.table.columnWidth(i))))
+    def measure_widths(self, headers):
+        # Size hints do not resize columns or persist automatic widths.
+        self.natural_widths = [min(2000, max(80, self.table.sizeHintForColumn(i),
+                                self.table.horizontalHeader().sectionSizeHint(i),
+                                180 if headers[i] == "Launchpad-Paket" else 80))
+                               for i in range(self.table.columnCount())]
 
-    def remember_widths(self, *_):
-        if not self.rendering and self.schema is not None:
-            widths = self.widths()
-            if widths is not None:
-                self.settings.setValue(self.schema, widths)
+    def default_widths(self):
+        return [min(520, width) for width in self.natural_widths]
+
+    def apply_fit(self):
+        widths = fit_column_widths(self.preferred_widths, self.natural_widths,
+                                  self.flex_columns, self.table.viewport().width())
+        for i, width in enumerate(widths):
+            if self.table.columnWidth(i) != width:
+                self.table.setColumnWidth(i, width)
+
+    def fit_viewport(self):
+        if self.schema is None or self.rendering or not self.table.isVisible():
+            return
+        self.rendering = True
+        try:
+            self.apply_fit()
+        finally:
+            self.rendering = False
+
+    def remember_widths(self, index, _old, width):
+        if not self.rendering and self.schema is not None and 0 <= index < len(self.preferred_widths):
+            if 60 <= width <= 2000:
+                self.preferred_widths[index] = width
+                self.settings.setValue(self.schema, self.preferred_widths)
 
     def reset_widths(self):
         if self.schema is None:
@@ -105,7 +152,8 @@ class ResultTable:
         self.rendering = True
         try:
             self.settings.remove(self.schema)
-            self.auto_widths()
+            self.preferred_widths = self.default_widths()
+            self.apply_fit()
         finally:
             self.rendering = False
 

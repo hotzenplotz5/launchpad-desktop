@@ -2064,3 +2064,7 @@ Maintainer musste nach bestätigter Windows-Einrichtung vdr-plugin-suiteosd manu
 #### 0.1.161 – Phase A: GitHub-Ladezustand und Werkzeugleiste
 
 Windows-Gerätefeedback: GitHub zeigt während Laden leere Quellpaket-Tabelle mit fachfremden Spalten. ResultTable.clear löscht auch Schema-Spalten; GitHub-Listen haben eigenen Lade-/Leer-/Fehlerzustand im Inhaltsbereich, gleiches Query behält vorhandene Daten bei Aktualisierungsfehlern. Seltene Repository-Auswahlaktionen in bestehendes Menüprinzip verschoben. Keine Änderung der Providerabfrage, kein Nachweis eines Netzwerkfehlers aus Screenshot. Offscreen-Regression ergänzt. 0.1.160 Windows/Linux/Host/ARM64 PASS, x86_64 Maven HTTP 429 (149057834153), Emulator SKIP. Neue CI NOT_VERIFIED, Android-Einrichtung weiterhin offen.
+
+#### 0.1.162 – Phase A: Desktop-Tabellenbreite und Lesbarkeit
+
+Gerätefeedback 0.1.159: Launchpad Git und Binärpakete belegen nur einen Teil der Fensterbreite; Versionen trotz freiem Raum abgeschnitten. Gemeinsamer ResultTable verteilt freien Viewport auf fachliche Textspalten, zunächst bis gemessener Inhaltsbreite, danach flexibel. Kleine Statusspalten bleiben kompakt, bevorzugte manuelle Breiten bleiben separat gespeichert; automatisches Layout überschreibt sie nicht. Größere Mindestzeilenhöhe und Schriftuntergrenze. Keine Daten- oder API-Änderung. Offscreen-Regression ergänzt. 0.1.161 Windows/Linux/Host PASS, Android APKs zuletzt laufend; neue CI und native Abnahme offen. Android-Einrichtung weiterhin offen.

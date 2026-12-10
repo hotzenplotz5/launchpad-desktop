@@ -2933,7 +2933,6 @@ class MainWindow(QMainWindow):
         self.result_table.render(mode, (headers[0], "Launchpad-Paket", *headers[1:], "Geprüfte Ziele / Version", "Letzte Prüfung (UTC)"),
                                  [(row.cells[0], "", *row.cells[1:], "", "") for row in rows],
                                  [detail_identity(mode, row) for row in rows])
-        self.sources.setColumnWidth(1, max(180, self.sources.columnWidth(1)))
         for index, row in enumerate(rows):
             self.render_inline_package_button(index, row)
         self.update_page_buttons()

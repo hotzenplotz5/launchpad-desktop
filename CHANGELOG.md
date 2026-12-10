@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.177
+
+- Android: gemeinsamer GitHub-Lesekontext in beiden Analysepfaden; lokalen Import entfernt, der den Reparaturstatus-Dispatch überschattete.
+
 ## 0.1.176
 
 - Reparaturkreislauf: bestätigten GitHub-Commit mit dem ursprünglichen Recipe-/PPA-/Serienziel verbinden. Expliziter Import-/Build-Auftrag über bestehende Paketaktualisierung, Statusansicht mit Auftragsbeleg, Quellmanifest, Binär-Build und Publikationsnachweis sowie erneuter Logdiagnose. Kein automatischer Retry oder neuer Schreibauftrag allein durch Statusprüfung.

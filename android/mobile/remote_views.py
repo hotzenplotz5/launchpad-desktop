@@ -429,7 +429,7 @@ def read_page(request, cancelled, cache=None):
         with package_github_reads(request.github_account):
             return repair_followup_page(request.repair_receipt, cancelled, cache=cache)
     if view == "packaging_analysis" and kind == "build":
-        from launchpad_desktop.package_refresh import analyze_failed_packaging, package_github_reads
+        from launchpad_desktop.package_refresh import analyze_failed_packaging
         with package_github_reads(request.github_account):
             return analyze_failed_packaging(request.analysis_build, request.build_kind, request.log_url,
                                             request.analysis_preview, request.analysis_recipe, cancelled)

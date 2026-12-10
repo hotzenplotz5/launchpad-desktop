@@ -2547,6 +2547,16 @@ ApplicationWindow {
                             }
                         }
                         ActionButton {
+                            objectName: "buildLogPackagingAnalysis"
+                            visible: remote.logCanAnalyze
+                            enabled: !remote.busy && !remote.commandBusy
+                            text: root.tr("Inspect packaging (read-only)", "Paketierung prüfen (lesend)")
+                            onClicked: if (remote.openLogAnalysis(remote.revision)) {
+                                root.remoteSearch = ""
+                                Qt.callLater(root.resetScroll)
+                            }
+                        }
+                        ActionButton {
                             objectName: "openOriginalBuildLog"
                             visible: remote.publicLogUrl !== ""
                             enabled: !remote.busy
@@ -3101,6 +3111,12 @@ ApplicationWindow {
                             textFormat: Text.PlainText
                             wrapMode: Text.WrapAnywhere
                         }
+                    }
+                    ActionButton {
+                        visible: !!resultCard.rowData.analysisEvidenceLink
+                        enabled: !remote.busy
+                        text: root.tr("Open evidence", "Beleg öffnen")
+                        onClicked: remote.openAnalysisEvidence(resultCard.rowData.index, resultCard.rowData.revision)
                     }
                     GridLayout {
                         objectName: "resultActions_" + resultCard.rowData.index

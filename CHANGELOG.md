@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.173
+
+- Buildlog: explizite lesende Paketierungsanalyse auf Desktop und Android. Tatsächlicher Build, aktuelle PPA-Konfiguration, begrenzte Paketveröffentlichungsprüfung und bei bestätigter Provenienz commitgenaue GitHub-Dateien mit Beleglinks. Keine automatischen Änderungen oder vollständige APT-Auflösung.
+
 ## 0.1.172
 
 - Buildlog: aufklappbare, deutsch-/englischsprachige Reparaturhinweise für alle zehn erkannten Fehlerklassen. Direkter Sprung zur beobachteten Logstelle; vorhandene Projekt-/Build-/PPA-Navigation bleibt erhalten. Keine ungeprüften GitHub-Dateilinks oder automatischen Reparaturen.

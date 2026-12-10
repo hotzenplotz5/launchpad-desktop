@@ -13,6 +13,76 @@ from launchpad_desktop.cache import Cache
 from launchpad_desktop.publication_chain import PublishedSourceEvidence
 
 
+class PackagingAnalysisTests(unittest.TestCase):
+    def test_dependency_names_only_from_explicit_log_evidence(self):
+        from launchpad_desktop.launchpad import LogPreview, build_log_findings
+        from launchpad_desktop.package_refresh import _diagnostic_dependency_names
+        raw = ("dpkg-checkbuilddeps: error: Unmet build dependencies: libfoo-dev\n"
+               "E: Unable to locate package libbar-dev\n"
+               "pkg : Depends: vdr-abi-2.8.4 but it is not installable\n")
+        self.assertEqual(_diagnostic_dependency_names(LogPreview(raw, False,
+                         findings=build_log_findings(raw))), ("libfoo-dev", "libbar-dev"))
+
+    def test_stale_log_never_reads_configuration_or_github(self):
+        from launchpad_desktop.launchpad import LogPreview
+        from launchpad_desktop.package_refresh import analyze_failed_packaging
+        link = "https://api.launchpad.net/devel/ubuntu/+source/demo/1/+build/1"
+        build = SimpleNamespace(log_url="https://launchpad.net/new", state="Failed to build")
+        lp = SimpleNamespace(load=lambda link: object())
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), \
+             patch("launchpad_desktop.build_management._details", return_value=build), \
+             patch("launchpad_desktop.ppa_admin.read_ppa") as ppa, \
+             patch("launchpad_desktop.package_refresh._package_github_get") as github:
+            page = analyze_failed_packaging(link, "binary", "https://launchpad.net/old",
+                                           LogPreview("", False), "", Event())
+        self.assertIn("changed", page.rows[0].cells[1])
+        ppa.assert_not_called()
+        github.assert_not_called()
+
+    def test_verified_recipe_checkout_pins_github_file_reads(self):
+        from base64 import b64encode
+        from launchpad_desktop.launchpad import LogPreview, build_log_findings
+        from launchpad_desktop.package_refresh import analyze_failed_packaging
+        api = "https://api.launchpad.net/devel/"
+        recipe_link = api + "~owner/+recipe/demo"
+        build_link = recipe_link + "/+build/1"
+        repo_link, import_link = api + "repo", api + "import"
+        web = "https://launchpad.net/~owner/+recipe/demo"
+        log = "https://launchpad.net/log"
+        sha = "a" * 40
+        raw = ("Retrieving revision 'main' of 'lp:~owner/demo/+git/demo' to put at 'tree'.\n"
+               "HEAD is now at aaaaaaa message\n"
+               "foo.cpp:3:9: error: declaration missing\n")
+        details = SimpleNamespace(log_url=log, state="Failed to build", series="noble", architecture="Source",
+                                  archive=api + "unknown", web_link=web + "/+build/1")
+        recipe = SimpleNamespace(self_link=recipe_link, web_link=web, name="demo",
+                                 daily_build_archive_link=details.archive, base_git_repository_link=repo_link,
+                                 recipe_text="lp:~owner/demo/+git/demo main")
+        repo = SimpleNamespace(self_link=repo_link, code_import_link=import_link,
+                               unique_name="~owner/demo/+git/demo", default_branch="refs/heads/main")
+        entry = SimpleNamespace(git_repository_link=repo_link, review_status="Reviewed",
+                                url="https://github.com/owner/demo")
+        objects = {build_link: object(), recipe_link: recipe, repo_link: repo, import_link: entry}
+        lp = SimpleNamespace(load=objects.__getitem__)
+        def get(path, cancelled, params=None):
+            if "/commits/" in path:
+                self.assertEqual(path, "/repos/owner/demo/commits/aaaaaaa")
+                return {"sha": sha}, False
+            self.assertEqual(params, {"ref": sha})
+            filename = path.split("/contents/", 1)[1]
+            data = b"Build-Depends: libfoo-dev\n"
+            return {"type": "file", "path": filename, "encoding": "base64",
+                    "size": len(data), "content": b64encode(data).decode()}, False
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), \
+             patch("launchpad_desktop.build_management._details", return_value=details), \
+             patch("launchpad_desktop.package_refresh._package_github_get", side_effect=get) as github:
+            page = analyze_failed_packaging(build_link, "recipe", log,
+                 LogPreview(raw, False, findings=build_log_findings(raw)), recipe_link, Event())
+        self.assertEqual(github.call_count, 3)
+        self.assertTrue(any("https://github.com/owner/demo/blob/" + sha + "/foo.cpp" == r.cells[2] for r in page.rows))
+        self.assertTrue(any("Build-Depends: libfoo-dev" in r.cells[1] for r in page.rows))
+
+
 class PackageRefreshTests(unittest.TestCase):
     def test_package_list_filters_do_not_overstate_evidence(self):
         from launchpad_desktop.package_refresh import package_list_category, package_list_matches

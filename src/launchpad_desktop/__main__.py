@@ -4007,7 +4007,11 @@ class MainWindow(QMainWindow):
             action = "retry" if choice == 2 else "cancel"
             self.enqueue_detail("change_build", (details, action), source_name=project_context or "")
         elif choice == 4 and details.log_url:
-            self.enqueue_detail("log", details.log_url, source_name=project_context or "")
+            recipe = project_context.recipe if project_context else (
+                self.detail_query[1] if details.kind == "recipe" and self.detail_query
+                and self.detail_query[0] == "recipe_builds" else "")
+            self.enqueue_detail("log", details.log_url, source_name=project_context or "",
+                                build_state=(details.link, details.kind, recipe))
         elif choice in (5, 6, 7) and project_context is not None:
             self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
 
@@ -4038,7 +4042,8 @@ class MainWindow(QMainWindow):
         if self.write_in_progress():
             return
         if observed.log_url:
-            self.enqueue_detail("log", observed.log_url)
+            recipe = self.detail_query[1] if observed.build_kind == "recipe" and self.detail_query[0] == "recipe_builds" else ""
+            self.enqueue_detail("log", observed.log_url, build_state=(observed.build_link, observed.build_kind, recipe))
         elif observed.build_link:
             self.enqueue_detail("build_details", (observed.build_link, observed.build_kind))
 
@@ -4048,7 +4053,8 @@ class MainWindow(QMainWindow):
         if row is None or not row.log_url:
             self.status.setText("Für die ausgewählte Zeile ist kein Log verfügbar.")
             return
-        self.enqueue_detail("log", row.log_url)
+        recipe = self.detail_query[1] if row.build_kind == "recipe" and self.detail_query and self.detail_query[0] == "recipe_builds" else ""
+        self.enqueue_detail("log", row.log_url, build_state=(row.build_link, row.build_kind, recipe))
 
     @Slot()
     def copy_log_link(self):
@@ -4059,7 +4065,7 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText(row.log_url)
         self.status.setText("Log-Link kopiert.")
 
-    def show_log(self, url, preview, github_target=None, project_context=None):
+    def show_log(self, url, preview, github_target=None, project_context=None, analysis_target=None):
         dialog = QDialog(self)
         if github_target is not None:
             if self.github_log_dialog is not None:
@@ -4119,6 +4125,20 @@ class MainWindow(QMainWindow):
                     hint_button.setText(tr("Reparaturhinweise ausblenden") if checked
                                         else tr("Reparaturhinweise anzeigen"))
                 hint_button.toggled.connect(toggle_hints)
+            if project_context is not None:
+                analysis_target = (project_context.build.link, project_context.build.kind, project_context.recipe)
+            if (hints and analysis_target and analysis_target[0] and analysis_target[1] in ("binary", "recipe")):
+                analysis = QPushButton(tr("Paketierung prüfen (lesend)"))
+                analysis.setObjectName("buildLogPackagingAnalysis")
+                def analyze():
+                    if self.write_in_progress():
+                        return
+                    link, kind, recipe = analysis_target
+                    actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+                    self.enqueue_detail("packaging_analysis", (link, kind, url, preview, recipe),
+                                        build_state=actor)
+                analysis.clicked.connect(analyze)
+                layout.addWidget(analysis)
             if url:
                 original = QPushButton(tr("Original-Buildlog öffnen"))
                 original.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
@@ -4743,12 +4763,35 @@ class MainWindow(QMainWindow):
             self.show_log("", preview, github_target=target)
             self.status.setText("GitHub-Job-Log geladen.")
             return
+        if kind == "packaging_analysis":
+            dialog = QDialog(self)
+            dialog.setWindowTitle(tr("Paketierungsanalyse"))
+            dialog.resize(900, 600)
+            layout = QVBoxLayout(dialog)
+            report = QPlainTextEdit()
+            report.setReadOnly(True)
+            report.setPlainText(data.summary + "\n\n" + "\n\n".join(
+                "\n".join(cell for cell in row.cells if cell) for row in data.rows))
+            layout.addWidget(report)
+            links = [(row.cells[0] + " · " + row.cells[1].split("\n", 1)[0][:80], row.cells[2])
+                     for row in data.rows if row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))]
+            if links:
+                choices = QComboBox()
+                for label, link in links:
+                    choices.addItem(label, link)
+                layout.addWidget(choices)
+                open_link = QPushButton(tr("Beleg öffnen"))
+                open_link.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(choices.currentData())))
+                layout.addWidget(open_link)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            dialog.show()
+            self.status.setText(tr("Paketierungsanalyse geladen."))
+            return
         if kind == "log":
             context = self.current_dashboard_build_context()
-            if context is not None:
-                self.show_log(*data, project_context=context)
-            else:
-                self.show_log(*data)
+            target = getattr(self.job, "build_state", None)
+            self.show_log(*data, project_context=context,
+                          analysis_target=target if isinstance(target, tuple) and len(target) == 3 else None)
             self.status.setText("Build-Log geladen.")
             return
         if kind in ("home_project_start", "home_project_active"):

@@ -1208,3 +1208,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.171: refine explicit undefined-reference evidence with linker or object/section context, recognize APT package-prefix dependency and pytest collection errors; retain same worker, limits, and UI projection.
 
 0.1.172: shared pure repair-hint projection consumes existing LogPreview evidence only; localized advisory checks for each class and an exact observed search fragment reuse the existing desktop/mobile log-search paths. No extra network, API owner, mutation, dependency, persistence or guessed source link. Existing project-bound navigation remains unchanged; hint panels are local view state.
+
+0.1.173: explicit packaging analysis is a read operation owned by package_refresh and the existing desktop/mobile workers. Reuses public PPA reader, GitHub transport, recipe checkout and source manifest evidence. Report is a bounded DetailPage with current configuration clearly separated from observed base revision. Only verified file links; no inferred historical APT solution, write or diff. No extra reads until explicit log action; no new dependencies or persistence.

@@ -400,6 +400,235 @@ def _last_built_sha(github, repo, branch, success, cancelled):
     return sha, ""
 
 
+def _diagnostic_dependency_names(preview):
+    """Only explicit names, not an attempted Debian dependency solver."""
+    names = []
+    for finding in preview.findings:
+        if finding.code not in ("apt", "build_depends", "vdr_abi"):
+            continue
+        for _, line in finding.evidence:
+            match = re.search(r"(?:Unable to locate package|Package)\s+([a-z0-9][a-z0-9+.-]+)(?=\s|$)", line)
+            if not match:
+                match = re.search(r"(?:Depends|PreDepends|Unmet build dependencies):\s*([a-z0-9][a-z0-9+.-]+)(?=\s|:|$)", line)
+            if match:
+                names.append(match.group(1))
+    return tuple(dict.fromkeys(names))[:2]
+
+
+def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, cancelled):
+    """Explicit, bounded read of the observed build and current configuration.
+
+    Only a recipe log with a recognized base checkout can establish a GitHub
+    source revision. Binary logs and current recipe settings alone cannot.
+    """
+    from urllib.error import HTTPError
+    from time import monotonic
+    from .build_management import FAILED_BUILD_STATES, _details
+    from .ppa_admin import read_ppa
+    from urllib.parse import urlsplit
+
+    rows = []
+    def add(label, value, link=""):
+        rows.append(DetailRow((label, str(value), link)))
+    def page():
+        return DetailPage("Packaging analysis", ("Check", "Evidence", "Link"), tuple(rows), 0, False,
+                          "Read-only; current configuration is not historical build configuration.")
+    def error(exc):
+        _check(cancelled)
+        code = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+        return "HTTP " + str(code) if str(code).isdigit() else type(exc).__name__
+
+    _check(cancelled)
+    lp = public_session()
+    build = lp.load(_api_link(build_link))
+    details = _details(build, kind, build_link)
+    if details.log_url != log_url or details.state not in FAILED_BUILD_STATES:
+        add("Build", "Build/log changed or no longer failed; reopen the build log.")
+        return page()
+    add("Build", details.state + " · " + details.series + " · " + details.architecture, details.web_link)
+    add("Target PPA", details.archive)
+    # Reuse the public PPA reader; its dependency list is explicitly bounded.
+    ppa = None
+    parsed = urlsplit(details.archive)
+    match = re.fullmatch(r"/devel/~([^/]+)/ubuntu/\+archive/([^/]+)", parsed.path)
+    if parsed.scheme == "https" and parsed.netloc == "api.launchpad.net" and match and not parsed.query and not parsed.fragment:
+        try:
+            ppa = read_ppa(*match.groups(), cancelled)
+            if ppa.link != details.archive:
+                raise ValueError("PPA identity changed")
+            add("Current PPA architectures", ", ".join(ppa.processors) if ppa.processors is not None else "Unknown")
+            if ppa.dependencies is None:
+                add("Current PPA dependencies", "Unknown")
+            else:
+                add("Current PPA dependencies", "\n".join(" · ".join(d) for d in ppa.dependencies)
+                    or "No explicit additional archive dependencies observed")
+                if ppa.dependencies_more:
+                    add("PPA dependencies", "Partial list (50 entries)")
+        except Cancelled:
+            raise
+        except Exception as exc:
+            add("Current PPA configuration", "Unavailable: " + error(exc))
+    # Query only the target and at most two explicitly configured archives.
+    # This is publication evidence today, not historical APT solvability.
+    packages = _diagnostic_dependency_names(preview)
+    if ppa is not None and packages:
+        archive_links = list(dict.fromkeys([details.archive] +
+            [d[0] for d in (ppa.dependencies or ()) if d[0]]))
+        deadline = monotonic() + 15
+        for archive_link in archive_links[:3]:
+            _check(cancelled)
+            if monotonic() >= deadline:
+                add("Package availability", "Further archive checks omitted (time budget).")
+                break
+            try:
+                archive = lp.load(_api_link(archive_link))
+                if archive.self_link != archive_link or archive.private is not False:
+                    raise ValueError("Public archive identity not confirmed")
+                for name in packages:
+                    _check(cancelled)
+                    if monotonic() >= deadline:
+                        break
+                    try:
+                        filters = {"distro_series": build.distro_series_link}
+                        arch_link = getattr(build, "distro_arch_series_link", None) if kind == "binary" else None
+                        if arch_link:
+                            filters = {"distro_arch_series": arch_link}
+                        batch = archive.getPublishedBinaries(binary_name=name, exact_match=True,
+                                                             status="Published", **filters)[:6]
+                        versions = tuple(dict.fromkeys(str(b.binary_package_version) for b in batch
+                                         if b.binary_package_name == name))
+                        add("Current package publications", name + " · " + archive_link + "\n"
+                            + (", ".join(versions[:5]) if versions else "No matching publication observed")
+                            + (" · partial list" if len(batch) > 5 else ""))
+                    except Cancelled:
+                        raise
+                    except Exception as exc:
+                        add("Current package publications", name + " · unavailable: " + error(exc))
+            except Cancelled:
+                raise
+            except Exception as exc:
+                add("Current package publications", archive_link + " · unavailable: " + error(exc))
+        if len(archive_links) > 3 or ppa.dependencies_more:
+            add("Scope", "Archive scan partial; distribution mirrors and dependency resolution not proven.")
+    if not recipe_link:
+        add("Source provenance", "No verified recipe/base checkout; GitHub files not inspected.")
+        return page()
+
+    try:
+        # The recipe came from the selected build history/project association,
+        # not a guessed name. Membership must be confirmed by the build's web
+        # identity before its current configuration can be used.
+        recipe = lp.load(_api_link(recipe_link))
+        if recipe.self_link != recipe_link:
+            raise ValueError("Recipe identity mismatch")
+        recipe_web = str(recipe.web_link or "").rstrip("/")
+        if kind == "recipe" and (not recipe_web or not details.web_link.startswith(recipe_web + "/+build/")):
+            add("Source provenance", "Recipe/build association not confirmed; GitHub files not inspected.")
+            return page()
+        add("Current associated recipe", str(recipe.name), recipe_web)
+        add("Current recipe target", str(recipe.daily_build_archive_link or ""))
+        repo = lp.load(_api_link(recipe.base_git_repository_link))
+        if repo.self_link != recipe.base_git_repository_link or not repo.code_import_link:
+            raise ValueError("Base repository not confirmed")
+        entry = lp.load(_api_link(repo.code_import_link))
+        if entry.git_repository_link != repo.self_link or entry.review_status != "Reviewed":
+            raise ValueError("Git import not confirmed")
+        github = github_source_name(entry.url)
+        branch = recipe_branch(recipe.recipe_text, repo)
+        aliases = _repo_aliases(repo)
+        if kind == "recipe":
+            prefix = _checkout_prefix(preview.text, aliases, branch) if branch and github else ""
+        else:
+            # Do not use current HEAD or a successful earlier build as proof.
+            # Match an exact source publication to this binary build and read its manifest.
+            from .publication_chain import _read_manifest
+            archive = lp.load(_api_link(details.archive))
+            if archive.self_link != details.archive:
+                raise ValueError("Archive identity mismatch")
+            candidates = archive.getPublishedSources(source_name=build.source_package_name,
+                version=build.source_package_version, exact_match=True,
+                distro_series=build.distro_series_link)[:6]
+            matched = []
+            for source in candidates[:5]:
+                _check(cancelled)
+                if (source.archive_link == details.archive and source.distro_series_link == build.distro_series_link
+                        and source.source_package_name == build.source_package_name
+                        and source.source_package_version == build.source_package_version
+                        and any(b.self_link == build_link for b in source.getBuilds()[:51])):
+                    matched.append(source)
+            prefix = _read_manifest(matched[0], aliases, cancelled) if len(candidates) <= 5 and len(matched) == 1 and github else ""
+            if prefix:
+                add("Source publication", str(matched[0].source_package_version))
+        if not prefix:
+            add("Source provenance", "No unambiguous base checkout or matching source manifest.")
+            return page()
+        response, _ = _package_github_get(_repo_path(github) + "/commits/" + prefix, cancelled)
+        sha = _sha(response.get("sha"))
+        if not sha.startswith(prefix):
+            raise ValueError("Checkout commit not confirmed")
+        add("Observed base checkout", github + " · " + sha, "https://github.com/" + github + "/commit/" + sha)
+        add("Scope", "Base checkout only; recipe merges, nests, patches and generated source files are not reconstructed.")
+    except Cancelled:
+        raise
+    except Exception as exc:
+        add("Source provenance", "Unavailable: " + error(exc))
+        return page()
+
+    paths = []
+    codes = {f.code for f in preview.findings}
+    if preview.missing_install_files:
+        paths.extend(("debian/install", *preview.missing_install_files[:3]))
+    if codes & {"build_depends", "apt", "vdr_abi", "compiler", "linker"}:
+        paths.append("debian/control")
+    if "patch" in codes:
+        paths.append("debian/patches/series")
+    if "linker" in codes:
+        paths.extend(("Makefile", "CMakeLists.txt"))
+    if "upload" in codes:
+        paths.append("debian/changelog")
+    for finding in preview.findings:
+        if finding.code == "compiler":
+            for _, line in finding.evidence:
+                match = re.match(r"^([^:]+):\d+(?::\d+)?:", line)
+                if match:
+                    paths.append(match.group(1).removeprefix("./"))
+    deadline = monotonic() + 10
+    for path in dict.fromkeys(paths):
+        _check(cancelled)
+        if sum(row.cells[0] == "Base file" for row in rows) >= 6 or monotonic() >= deadline:
+            add("Scope", "Further file reads omitted (request limit).")
+            break
+        if not re.fullmatch(r"[A-Za-z0-9._+/-]{1,240}", path) or any(p in ("", ".", "..") for p in path.split("/")):
+            continue
+        try:
+            item, _ = _package_github_get(_repo_path(github) + "/contents/" + quote(path, safe="/"),
+                                           cancelled, {"ref": sha})
+            if (not isinstance(item, dict) or item.get("type") != "file" or item.get("path") != path
+                    or item.get("encoding") != "base64" or not 0 <= item.get("size", -1) <= 65536):
+                add("Base file", path + " · not confirmed as a small text file")
+                continue
+            raw = b64decode("".join(item["content"].split()), validate=True)
+            if len(raw) != item["size"]:
+                raise ValueError("File size mismatch")
+            value = raw.decode("utf-8")
+            excerpt = ""
+            if path == "debian/control":
+                match = re.search(r"(?m)^Build-Depends(?:-Arch|-Indep)?:[^\n]*(?:\n[ \t][^\n]*)*", value)
+                if match:
+                    excerpt = "\n" + match.group(0)[:1200]
+            elif path in ("debian/install", "debian/patches/series", "debian/changelog"):
+                excerpt = "\n" + value[:1200]
+            add("Base file", path + " · present" + excerpt,
+                "https://github.com/" + github + "/blob/" + sha + "/" + quote(path, safe="/"))
+        except Cancelled:
+            raise
+        except HTTPError as exc:
+            add("Base file", path + (" · not found or inaccessible (HTTP 404)" if exc.code == 404 else " · " + error(exc)))
+        except Exception as exc:
+            add("Base file", path + " · " + error(exc))
+    return page()
+
+
 def _utc(value):
     if not value:
         return None

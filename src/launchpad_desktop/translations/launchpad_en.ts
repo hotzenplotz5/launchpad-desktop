@@ -439,5 +439,9 @@
 <message><source>Reparaturhinweise anzeigen</source><translation>Show repair hints</translation></message>
 <message><source>Reparaturhinweise ausblenden</source><translation>Hide repair hints</translation></message>
 <message><source>Zur erkannten Belegstelle</source><translation>Jump to detected evidence</translation></message>
+<message><source>Paketierung prüfen (lesend)</source><translation>Inspect packaging (read-only)</translation></message>
+<message><source>Paketierungsanalyse</source><translation>Packaging analysis</translation></message>
+<message><source>Beleg öffnen</source><translation>Open evidence</translation></message>
+<message><source>Paketierungsanalyse geladen.</source><translation>Packaging analysis loaded.</translation></message>
 </context>
 </TS>

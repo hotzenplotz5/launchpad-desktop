@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import (QFile, QIODevice, QObject, Property, QThread,
                             QStandardPaths, QUrl, Signal, Slot, QTimer)
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QDesktopServices
 
 from launchpad_desktop.git_discovery import (github_branches, github_repositories, owned_projects, personal_repositories,
                                              update_github_description, create_github_repository, change_github_archived,
@@ -80,6 +80,9 @@ class Request:
     setup_inputs: tuple = ()
     setup_preferred: tuple = ()
     resume_setup: bool = False
+    analysis_build: str = ""
+    analysis_recipe: str = ""
+    analysis_preview: LogPreview | None = None
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -408,6 +411,11 @@ def read_page(request, cancelled, cache=None):
         return actions_page(view, (request.github_account or None, value, *request.ids), offset, cancelled)
     if kind == "github" and view == "job_log":
         return read_job_log((request.github_account or None, value, *request.ids), cancelled)
+    if view == "packaging_analysis" and kind == "build":
+        from launchpad_desktop.package_refresh import analyze_failed_packaging, package_github_reads
+        with package_github_reads(request.github_account):
+            return analyze_failed_packaging(request.analysis_build, request.build_kind, request.log_url,
+                                            request.analysis_preview, request.analysis_recipe, cancelled)
     if view == "build_log" and kind in ("ppa", "build", "recipe", "account"):
         return read_public_log(request.log_url, cancelled)
     if view == "delete_preview" and kind in ("github", "repository"):
@@ -546,7 +554,12 @@ def child_requests(request, row):
     if view in ("builds", "dashboard", "multi_dashboard", "recipe_builds", "source_builds", "build_details"):
         actions = {}
         if row.log_url:
-            actions["log"] = Request(kind, value, "build_log", log_url=row.log_url)
+            details = row.reviewed if isinstance(row, BuildRow) and isinstance(row.reviewed, BuildDetails) else None
+            link = details.link if details else row.build_link
+            build_kind = details.kind if details else row.build_kind
+            recipe = value if kind == "recipe" and view == "recipe_builds" else request.analysis_recipe
+            actions["log"] = Request(kind, value, "build_log", log_url=row.log_url,
+                                     analysis_build=link, build_kind=build_kind, analysis_recipe=recipe)
         if row.build_link and row.build_kind:
             actions["build_details"] = Request("build", row.build_link, "build_details", build_kind=row.build_kind)
         return actions
@@ -1637,8 +1650,13 @@ class RemoteViews(QObject):
         if not any(build["kind"] == kind and build["link"] == link
                    for source in package_source_states(review) for build in source["builds"]):
             return False
+        from launchpad_desktop.package_refresh import package_observed_builds
+        recipes = {item.reviewed.recipe for item in review.page.rows
+                   if isinstance(item, RefreshRow) and item.reviewed
+                   and any(b["kind"] == kind and b["link"] == link for b in package_observed_builds(item.reviewed))}
+        recipe = next(iter(recipes)) if len(recipes) == 1 else ""
         self._history.append(self._request)
-        self._submit(Request("build", link, "build_details", build_kind=kind,
+        self._submit(Request("build", link, "build_details", build_kind=kind, analysis_recipe=recipe,
                              lp_account=self._request.lp_account, github_account=self._request.github_account))
         return True
 
@@ -1703,6 +1721,8 @@ class RemoteViews(QObject):
                  "fields": [{"label": label, "value": cell}
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),
+                 "analysisEvidenceLink": bool(self._request.view == "packaging_analysis"
+                    and len(row.cells) == 3 and row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))),
                  "setupJob": setup_job_data(row) if self._request.view == "setup_jobs" else {},
                  "packageSourceName": self._package_source_name(row),
                  "packageState": self._package_state(row),
@@ -1872,6 +1892,34 @@ class RemoteViews(QObject):
         if not self.logHasRepairHints:
             return ""
         return build_log_search_needle(self._page)
+
+    @Property(bool, notify=changed)
+    def logCanAnalyze(self):
+        r = self._request
+        return bool(self.logHasRepairHints and r and r.analysis_build and r.build_kind in ("binary", "recipe"))
+
+    @Slot(int, result=bool)
+    def openLogAnalysis(self, revision):
+        if self.busy or self.commandBusy or revision != self._revision or not self.logCanAnalyze:
+            return False
+        r = self._request
+        self._history.append(r)
+        self._submit(Request("build", r.analysis_build, "packaging_analysis",
+                             log_url=r.log_url, build_kind=r.build_kind, analysis_build=r.analysis_build,
+                             analysis_recipe=r.analysis_recipe, analysis_preview=self._page,
+                             lp_account=r.lp_account, github_account=r.github_account))
+        return True
+
+    @Slot(int, int, result=bool)
+    def openAnalysisEvidence(self, index, revision):
+        if (self.busy or revision != self._revision or not self._request
+                or self._request.view != "packaging_analysis" or not isinstance(self._page, DetailPage)
+                or not 0 <= index < len(self._page.rows)):
+            return False
+        cells = self._page.rows[index].cells
+        if len(cells) != 3 or not cells[2].startswith(("https://github.com/", "https://launchpad.net/")):
+            return False
+        return QDesktopServices.openUrl(QUrl(cells[2]))
 
     @Property(bool, notify=changed)
     def logTruncated(self):

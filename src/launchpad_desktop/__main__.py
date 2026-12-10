@@ -2925,6 +2925,9 @@ class MainWindow(QMainWindow):
                 return
             if action in ("confirm", "advance"):
                 attempted = True
+            if action == "review":
+                from .packaging_templates import DEFAULT_SOURCES
+                payload = (*payload, str(self.settings.value("packaging/template_sources", DEFAULT_SOURCES)))
             self.enqueue_detail("project_assistant_setup_" + action, payload)
         dialog = PackageSetupDialog(account, github, submit, self, target=target,
                                     branch=branch or preferred_branch,
@@ -4416,6 +4419,8 @@ class MainWindow(QMainWindow):
                 dialog.show_choices(data)
             elif kind == "package_setup_review" and dialog is not None:
                 dialog.show_review(data)
+            elif kind == "package_setup_templates" and dialog is not None:
+                dialog.show_templates(*data)
             elif kind in ("package_setup_confirm", "package_setup_advance", "package_setup_cancel"):
                 self.status.setText(data.message)
                 if dialog is not None:

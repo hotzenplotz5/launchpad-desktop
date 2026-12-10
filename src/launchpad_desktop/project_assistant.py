@@ -296,6 +296,12 @@ class PackageSetupValidation(ValueError):
     """A local, user-correctable packaging-plan diagnostic."""
 
 
+class PackagingTemplateResult(PackageSetupValidation):
+    def __init__(self, message, result):
+        super().__init__(message)
+        self.result = result
+
+
 def _setup_public_repo(plan, cancelled):
     try:
         return _public_repo(plan, cancelled)
@@ -502,7 +508,7 @@ def _same_recipe(entry, person, imported, desired):
 
 
 def review_package_setup(account, plan, branch, version, project_payload,
-                         description, target, series, daily, first_build, cancelled, *, packaging=None):
+                         description, target, series, daily, first_build, cancelled, *, packaging=None, template_owners=None):
     """Prepare a concrete plan; this function never performs a remote write."""
     packaging_plan = None
     packaging_branch = ""
@@ -529,7 +535,10 @@ def review_package_setup(account, plan, branch, version, project_payload,
         if not packaging_plan and not packaging_branch:
             from .packaging_templates import search_templates, template_summary
             candidate_name = source.package or plan.repository
-            result = search_templates(candidate_name, series, cancelled)
+            result = search_templates(candidate_name, series, cancelled, owners=template_owners,
+                                      github=source.github)
+            if template_owners is not None:
+                raise PackagingTemplateResult(message, result)
             message += "\n\n" + template_summary(result)
         raise PackageSetupValidation(message + "\nBitte Packaging-Branch/-Repository auswählen oder debian/ in GitHub ergänzen; es wurde nichts verändert.")
     lp = public_session()

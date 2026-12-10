@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.186
+
+- Paketvorlagen: bevorzugte Launchpad-Konten und einzelne PPAs in den KI-Einstellungen bearbeitbar. Historische Quellpublikationen als Rückfall, ausgewählte tatsächliche Paketdateien und Buildbelege, Upstream-Hinweise. Kompakte Vorlagenansicht im vorhandenen Assistenten und Link zur globalen PPA-Websuche. Keine automatische Übernahme oder KI-Paketerstellung.
+
 ## 0.1.185
 
 - Paketassistent: bei fehlender direkter Debian-Paketierung automatisch nach gleichnamigen veröffentlichten Quellpaketen in Ubuntu und für VDR in bevorzugten Seahawk-/yaVDR-PPAs suchen. Kandidaten und Suchgrenzen anzeigen; noch keine Vorlagenübernahme oder globale PPA-Suche.

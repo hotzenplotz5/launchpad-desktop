@@ -204,8 +204,17 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             elif action == "options":
                 data = package_setup_choices(account, target, cancelled)
             elif action == "review":
-                data = review_package_setup(account, *target[:9], cancelled,
-                                            **({"packaging": target[9]} if len(target) > 9 else {}))
+                from .project_assistant import PackagingTemplateResult
+                options = {"packaging": target[9]} if len(target) > 9 else {}
+                if len(target) > 10:
+                    from .packaging_templates import preferred_sources
+                    options["template_owners"] = preferred_sources(target[10])
+                try:
+                    data = review_package_setup(account, *target[:9], cancelled, **options)
+                except PackagingTemplateResult as exc:
+                    if not cancelled.is_set():
+                        publish("package_setup_templates", (str(exc), exc.result))
+                    return
             elif action == "confirm":
                 data = start_package_setup(account, target, cache, cancelled)
             elif action == "advance":

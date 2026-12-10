@@ -62,6 +62,13 @@ class CodexControls:
                            "Paketierungsbelege werden an OpenAI gesendet. Kein API-Key-Fallback.")
         self.note.setWordWrap(True)
         content.addWidget(self.note)
+        from .packaging_templates import DEFAULT_SOURCES
+        content.addWidget(QLabel("Bevorzugte Paketvorlagen (Launchpad-Konten oder owner/PPA)"))
+        self.template_sources = QLineEdit(str(settings.value("packaging/template_sources", DEFAULT_SOURCES)))
+        self.template_sources.setObjectName("packagingTemplateSources")
+        self.template_sources.editingFinished.connect(lambda: settings.setValue(
+            "packaging/template_sources", self.template_sources.text().strip()))
+        content.addWidget(self.template_sources)
         self.status = QLabel("")
         self.status.setWordWrap(True)
         content.addWidget(self.status)

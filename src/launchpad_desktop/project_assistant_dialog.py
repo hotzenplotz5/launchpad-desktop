@@ -671,6 +671,22 @@ class PackageSetupDialog(QDialog):
             note += "\n" + tr("Drop-Ziel nicht verfügbar; bitte eine andere PPA ausdrücklich auswählen.")
         self.status.setText(note.strip() or tr("Quelle und Ziel konfigurieren."))
 
+    def show_templates(self, message, result):
+        from .packaging_templates import template_summary
+        self.reviewed = None
+        self.form_widget.hide()
+        self.preview.setHtml("<pre style='white-space:pre-wrap'>" + escape(template_summary(result))
+                             + "</pre><p><a href='" + escape(result.global_url, quote=True)
+                             + "'>Weitere öffentliche PPAs auf Launchpad suchen</a></p>")
+        self.preview.show()
+        self.reload.hide()
+        self.review_button.hide()
+        self.confirm_button.hide()
+        self.edit_button.show()
+        self.status.setText("Paketierung fehlt. Vorlagenkandidaten gefunden." if result.candidates
+                            else "Paketierung fehlt. Keine Vorlage in den geprüften Quellen gefunden.")
+        self.status.setToolTip(message)
+
     def show_review(self, setup):
         from .project_assistant import package_setup_summary
         self.reviewed = setup

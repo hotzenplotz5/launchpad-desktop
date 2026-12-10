@@ -4773,6 +4773,12 @@ class MainWindow(QMainWindow):
             report.setPlainText(data.summary + "\n\n" + "\n\n".join(
                 "\n".join(cell for cell in row.cells if cell) for row in data.rows))
             layout.addWidget(report)
+            diffs = [row.cells[1] for row in data.rows if row.cells[0] == "Candidate diff (not applied)"]
+            if diffs:
+                copy_diff = QPushButton(tr("Änderungsvorschlag kopieren"))
+                copy_diff.setObjectName("copyPackagingDiff")
+                copy_diff.clicked.connect(lambda: QApplication.clipboard().setText("\n".join(diffs)))
+                layout.addWidget(copy_diff)
             links = [(row.cells[0] + " · " + row.cells[1].split("\n", 1)[0][:80], row.cells[2])
                      for row in data.rows if row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))]
             if links:

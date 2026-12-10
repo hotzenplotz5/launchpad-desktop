@@ -415,6 +415,82 @@ def _diagnostic_dependency_names(preview):
     return tuple(dict.fromkeys(names))[:2]
 
 
+# Small explicit header-to-package candidate table, not a dependency solver.
+# Ubuntu package file lists: vdr-dev, libssl-dev, libsqlite3-dev.
+_HEADER_DEPENDENCY_CANDIDATES = {
+    "vdr/plugin.h": "vdr-dev",
+    "openssl/ssl.h": "libssl-dev",
+    "sqlite3.h": "libsqlite3-dev",
+}
+
+
+def propose_control_diff(preview, control):
+    """Return one advisory patch against verified base bytes, never apply it.
+
+    A missing header is evidence of a compiler problem, not proof of a
+    missing Build-Depends. A dpkg-checkbuilddeps failure is deliberately
+    not a reason to append its already-declared dependency.
+    """
+    from difflib import unified_diff
+
+    if not control.endswith("\n") or "\r" in control or "\x00" in control:
+        return "", ()
+    lines = control.splitlines(keepends=True)
+    # Only the first, unambiguous Debian source stanza. Refuse comments,
+    # duplicate fields and complex dependency expressions rather than rewrite them.
+    end = next((i for i, line in enumerate(lines) if not line.strip()), len(lines))
+    source = lines[:end]
+    if sum(bool(re.match(r"(?i)^Source:[ \t]*[a-z0-9][a-z0-9+.-]*[ \t]*\n$", line))
+           for line in source) != 1:
+        return "", ()
+    if any(line.startswith("#") for line in source):
+        return "", ()
+    fields = [i for i, line in enumerate(source) if re.match(r"(?i)^Build-Depends:", line)]
+    if len(fields) != 1:
+        return "", ()
+    start = fields[0]
+    stop = start + 1
+    while stop < end and source[stop].startswith((" ", "\t")):
+        stop += 1
+    expression = source[start].split(":", 1)[1] + "".join(source[start + 1:stop])
+    simple = r"[a-z0-9][a-z0-9+.-]*(?:\s*\((?:<<|<=|=|>=|>>)\s*[^()\s]+\))?"
+    if not re.fullmatch(r"\s*" + simple + r"(?:\s*,\s*" + simple + r")*\s*", expression):
+        return "", ()
+    candidates = []
+    for finding in preview.findings:
+        if finding.code != "compiler":
+            continue
+        for number, line in finding.evidence:
+            match = re.search(r"\bfatal error:\s*([A-Za-z0-9_./+-]+): No such file or directory\s*$", line)
+            package = _HEADER_DEPENDENCY_CANDIDATES.get(match.group(1)) if match else None
+            if not package:
+                continue
+            # Including Build-Depends-Arch/Indep and alternatives: never add
+            # a duplicate or relax an existing constraint.
+            if re.search(r"(?<![A-Za-z0-9+.-])" + re.escape(package) + r"(?![A-Za-z0-9+.-])",
+                         "".join(source), re.I):
+                continue
+            if package not in {p for _, _, p in candidates}:
+                candidates.append((number, match.group(1), package))
+    if not candidates:
+        return "", ()
+    # Preserve the exact layout and all other bytes. Keep the candidate
+    # patch small; do not normalize the existing control file.
+    last = lines[stop - 1]
+    if last.rstrip("\n").endswith((" ", "\t")):
+        return "", ()
+    addition = ", ".join(package for _, _, package in candidates)
+    if stop == start + 1:
+        replacement = last.rstrip("\n") + ", " + addition + "\n"
+    else:
+        indent = re.match(r"[ \t]+", last).group()
+        replacement = last.rstrip("\n") + ",\n" + indent + addition + "\n"
+    updated = lines[:stop - 1] + replacement.splitlines(keepends=True) + lines[stop:]
+    diff = "".join(unified_diff(lines, updated, fromfile="a/debian/control",
+                                tofile="b/debian/control", n=3))
+    return diff, tuple(candidates)
+
+
 def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, cancelled):
     """Explicit, bounded read of the observed build and current configuration.
 
@@ -618,8 +694,15 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                     excerpt = "\n" + match.group(0)[:1200]
             elif path in ("debian/install", "debian/patches/series", "debian/changelog"):
                 excerpt = "\n" + value[:1200]
-            add("Base file", path + " · present" + excerpt,
-                "https://github.com/" + github + "/blob/" + sha + "/" + quote(path, safe="/"))
+            file_link = "https://github.com/" + github + "/blob/" + sha + "/" + quote(path, safe="/")
+            add("Base file", path + " · present" + excerpt, file_link)
+            if path == "debian/control":
+                diff, evidence = propose_control_diff(preview, value)
+                if diff:
+                    add("Candidate rationale", "\n".join(f"L{n}: {header} → {package}" for n, header, package in evidence)
+                        + "\nCandidate only: verify package availability, include paths, ABI and assembled recipe source. "
+                          "The patch targets the observed base commit, not the current branch; no change applied.", file_link)
+                    add("Candidate diff (not applied)", diff, file_link)
         except Cancelled:
             raise
         except HTTPError as exc:

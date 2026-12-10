@@ -443,5 +443,6 @@
 <message><source>Paketierungsanalyse</source><translation>Packaging analysis</translation></message>
 <message><source>Beleg öffnen</source><translation>Open evidence</translation></message>
 <message><source>Paketierungsanalyse geladen.</source><translation>Packaging analysis loaded.</translation></message>
+<message><source>Änderungsvorschlag kopieren</source><translation>Copy proposed patch</translation></message>
 </context>
 </TS>

@@ -3113,6 +3113,13 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
+                        objectName: "copyPackagingDiff_" + resultCard.rowData.index
+                        visible: !!resultCard.rowData.analysisCandidateDiff
+                        enabled: !remote.busy
+                        text: root.tr("Copy proposed patch", "Änderungsvorschlag kopieren")
+                        onClicked: remote.copyAnalysisDiff(resultCard.rowData.index, resultCard.rowData.revision)
+                    }
+                    ActionButton {
                         visible: !!resultCard.rowData.analysisEvidenceLink
                         enabled: !remote.busy
                         text: root.tr("Open evidence", "Beleg öffnen")

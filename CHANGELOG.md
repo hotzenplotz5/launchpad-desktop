@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.174
+
+- Paketierungsanalyse: kopierbarer Unified Diff als ausdrücklich nicht angewandter Vorschlag für bekannte fehlende Header (VDR, OpenSSL, SQLite) und noch nicht deklarierte Build-Abhängigkeiten im belegten Basis-Commit. Bestehende Versionseinschränkungen bleiben erhalten; komplexe oder bereits deklarierte Abhängigkeiten werden nicht verändert.
+- Windows-Navigationstest an die beobachtete Buildidentität angepasst.
+
 ## 0.1.173
 
 - Buildlog: explizite lesende Paketierungsanalyse auf Desktop und Android. Tatsächlicher Build, aktuelle PPA-Konfiguration, begrenzte Paketveröffentlichungsprüfung und bei bestätigter Provenienz commitgenaue GitHub-Dateien mit Beleglinks. Keine automatischen Änderungen oder vollständige APT-Auflösung.

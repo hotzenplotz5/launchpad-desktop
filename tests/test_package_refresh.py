@@ -14,6 +14,38 @@ from launchpad_desktop.publication_chain import PublishedSourceEvidence
 
 
 class PackagingAnalysisTests(unittest.TestCase):
+    def test_candidate_diff_preserves_source_fields_and_constraints(self):
+        from launchpad_desktop.launchpad import LogPreview, build_log_findings
+        from launchpad_desktop.package_refresh import propose_control_diff
+        raw = "src/foo.cpp:5:9: fatal error: vdr/plugin.h: No such file or directory\n"
+        preview = LogPreview(raw, False, findings=build_log_findings(raw))
+        control = ("Source: demo\nBuild-Depends: debhelper-compat (= 13),\n"
+                   " libssl-dev (>= 3)\nStandards-Version: 4.7.0\n\n"
+                   "Package: demo\nArchitecture: any\n")
+        diff, evidence = propose_control_diff(preview, control)
+        self.assertEqual(evidence, ((1, "vdr/plugin.h", "vdr-dev"),))
+        self.assertIn("--- a/debian/control\n+++ b/debian/control\n", diff)
+        self.assertIn("- libssl-dev (>= 3)\n+ libssl-dev (>= 3),\n+ vdr-dev\n", diff)
+        self.assertEqual(propose_control_diff(preview, control.replace("libssl-dev (>= 3)", "vdr-dev (>= 2.8)")), ("", ()))
+        self.assertEqual(propose_control_diff(preview, control.replace("libssl-dev (>= 3)", "libssl-dev | other-dev")), ("", ()))
+        self.assertEqual(propose_control_diff(preview, control.replace("Standards-Version:", "Build-Depends-Arch: vdr-dev\nStandards-Version:")), ("", ()))
+        self.assertEqual(propose_control_diff(preview, control.replace("\n", "\r\n")), ("", ()))
+        for raw in ("dpkg-checkbuilddeps: error: Unmet build dependencies: vdr-dev",
+                    "foo.cpp:1:2: fatal error: unknown.h: No such file or directory",
+                    "foo.cpp:1:2: warning: vdr/plugin.h: No such file or directory"):
+            p = LogPreview(raw, False, findings=build_log_findings(raw))
+            self.assertEqual(propose_control_diff(p, control), ("", ()))
+
+    def test_candidate_diff_single_line_and_multiple_headers(self):
+        from launchpad_desktop.launchpad import LogPreview, build_log_findings
+        from launchpad_desktop.package_refresh import propose_control_diff
+        raw = ("foo.cpp:1:2: fatal error: sqlite3.h: No such file or directory\n"
+               "bar.cpp:2:3: fatal error: openssl/ssl.h: No such file or directory\n")
+        p = LogPreview(raw, False, findings=build_log_findings(raw))
+        diff, evidence = propose_control_diff(p, "Source: demo\nBuild-Depends: debhelper-compat (= 13)\n")
+        self.assertIn("+Build-Depends: debhelper-compat (= 13), libsqlite3-dev, libssl-dev\n", diff)
+        self.assertEqual(len(evidence), 2)
+
     def test_dependency_names_only_from_explicit_log_evidence(self):
         from launchpad_desktop.launchpad import LogPreview, build_log_findings
         from launchpad_desktop.package_refresh import _diagnostic_dependency_names
@@ -52,7 +84,7 @@ class PackagingAnalysisTests(unittest.TestCase):
         sha = "a" * 40
         raw = ("Retrieving revision 'main' of 'lp:~owner/demo/+git/demo' to put at 'tree'.\n"
                "HEAD is now at aaaaaaa message\n"
-               "foo.cpp:3:9: error: declaration missing\n")
+               "foo.cpp:3:9: fatal error: vdr/plugin.h: No such file or directory\n")
         details = SimpleNamespace(log_url=log, state="Failed to build", series="noble", architecture="Source",
                                   archive=api + "unknown", web_link=web + "/+build/1")
         recipe = SimpleNamespace(self_link=recipe_link, web_link=web, name="demo",
@@ -70,7 +102,7 @@ class PackagingAnalysisTests(unittest.TestCase):
                 return {"sha": sha}, False
             self.assertEqual(params, {"ref": sha})
             filename = path.split("/contents/", 1)[1]
-            data = b"Build-Depends: libfoo-dev\n"
+            data = b"Source: demo\nBuild-Depends: libfoo-dev\n"
             return {"type": "file", "path": filename, "encoding": "base64",
                     "size": len(data), "content": b64encode(data).decode()}, False
         with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), \
@@ -81,6 +113,9 @@ class PackagingAnalysisTests(unittest.TestCase):
         self.assertEqual(github.call_count, 3)
         self.assertTrue(any("https://github.com/owner/demo/blob/" + sha + "/foo.cpp" == r.cells[2] for r in page.rows))
         self.assertTrue(any("Build-Depends: libfoo-dev" in r.cells[1] for r in page.rows))
+        candidate = next(r for r in page.rows if r.cells[0] == "Candidate diff (not applied)")
+        self.assertIn("+Build-Depends: libfoo-dev, vdr-dev", candidate.cells[1])
+        self.assertTrue(candidate.cells[2].endswith("/blob/" + sha + "/debian/control"))
 
 
 class PackageRefreshTests(unittest.TestCase):

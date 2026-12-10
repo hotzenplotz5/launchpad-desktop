@@ -207,7 +207,8 @@ class StartupNavigationTests(unittest.TestCase):
         with patch.object(window, "enqueue_detail") as enqueue:
             window.sources.selectRow(1)
             first.click()
-            enqueue.assert_called_once_with("log", failed.log_url)
+            enqueue.assert_called_once_with("log", failed.log_url,
+                                            build_state=(failed.build_link, failed.build_kind, ""))
             enqueue.reset_mock()
             window.sources.selectRow(0)
             second.click()
@@ -220,6 +221,26 @@ class StartupNavigationTests(unittest.TestCase):
             window.detail_query = ("dashboard", "other-ppa", "", "")
             window.open_inline_build_log(0, failed, scope)
             enqueue.assert_not_called()
+
+    def test_packaging_analysis_copies_only_candidate_patch(self):
+        from PySide6.QtWidgets import QDialog, QPushButton
+        from launchpad_desktop.launchpad import DetailPage, DetailRow
+        window = self.window
+        patch_text = "--- a/debian/control\n+++ b/debian/control\n"
+        page = DetailPage("Packaging analysis", ("Check", "Evidence", "Link"), (
+            DetailRow(("Candidate rationale", "Advisory only", "")),
+            DetailRow(("Candidate diff (not applied)", patch_text, ""))), 0, False)
+        window.job.mode = "packaging_analysis"
+        before = set(window.findChildren(QDialog))
+        window.on_result(window.job.generation, "packaging_analysis", page)
+        dialog, = set(window.findChildren(QDialog)) - before
+        try:
+            button = dialog.findChild(QPushButton, "copyPackagingDiff")
+            self.assertIsNotNone(button)
+            button.click()
+            self.assertEqual(self.app.clipboard().text(), patch_text)
+        finally:
+            dialog.close()
 
     def test_retry_after_recipe_error_without_switching_views(self):
         window = self.window

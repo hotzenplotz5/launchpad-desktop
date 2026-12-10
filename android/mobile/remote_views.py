@@ -1721,6 +1721,8 @@ class RemoteViews(QObject):
                  "fields": [{"label": label, "value": cell}
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),
+                 "analysisCandidateDiff": bool(self._request.view == "packaging_analysis"
+                    and len(row.cells) == 3 and row.cells[0] == "Candidate diff (not applied)"),
                  "analysisEvidenceLink": bool(self._request.view == "packaging_analysis"
                     and len(row.cells) == 3 and row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))),
                  "setupJob": setup_job_data(row) if self._request.view == "setup_jobs" else {},
@@ -1908,6 +1910,18 @@ class RemoteViews(QObject):
                              log_url=r.log_url, build_kind=r.build_kind, analysis_build=r.analysis_build,
                              analysis_recipe=r.analysis_recipe, analysis_preview=self._page,
                              lp_account=r.lp_account, github_account=r.github_account))
+        return True
+
+    @Slot(int, int, result=bool)
+    def copyAnalysisDiff(self, index, revision):
+        if (self.busy or revision != self._revision or not self._request
+                or self._request.view != "packaging_analysis" or not isinstance(self._page, DetailPage)
+                or not 0 <= index < len(self._page.rows)):
+            return False
+        cells = self._page.rows[index].cells
+        if len(cells) != 3 or cells[0] != "Candidate diff (not applied)":
+            return False
+        QGuiApplication.clipboard().setText(cells[1])
         return True
 
     @Slot(int, int, result=bool)

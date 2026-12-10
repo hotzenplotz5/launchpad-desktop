@@ -89,6 +89,11 @@ def scenario():
                              can_retry=True, can_cancel=False)
             with patch("remote_views.read_build", return_value=b):
                 return read_page(request, cancelled)
+        if request.view == "packaging_analysis":
+            assert request.analysis_build == "build/1"
+            assert request.analysis_preview.missing_install_files == ("tools/missing.py",)
+            return DetailPage("Packaging analysis", ("Check", "Evidence", "Link"), (
+                DetailRow(("Candidate diff (not applied)", "--- a/debian/control\n+++ b/debian/control\n", "")),), 0, False)
         if request.view == "build_log":
             from launchpad_desktop.launchpad import LogPreview, missing_install_files, build_log_findings
             assert request.log_url == "https://launchpad.net/example/log"
@@ -720,6 +725,12 @@ def scenario():
                                               "dh_install: error: missing files, aborting\n")
             assert QMetaObject.invokeMethod(item("copyBuildLogLink"), "clicked", Qt.ConnectionType.DirectConnection)
             assert app.clipboard().text() == "https://launchpad.net/example/log"
+            assert item("buildLogPackagingAnalysis").isVisible()
+            assert QMetaObject.invokeMethod(item("buildLogPackagingAnalysis"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy and remote.title == "Packaging analysis")
+            wait(lambda: item("copyPackagingDiff_0") is not None and item("copyPackagingDiff_0").isVisible())
+            assert QMetaObject.invokeMethod(item("copyPackagingDiff_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert app.clipboard().text() == "--- a/debian/control\n+++ b/debian/control\n"
             root.close()
         finally:
             second_release.set()

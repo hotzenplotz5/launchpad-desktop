@@ -212,8 +212,15 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 try:
                     data = review_package_setup(account, *target[:9], cancelled, **options)
                 except PackagingTemplateResult as exc:
+                    result = exc.result
+                    if len(target) > 11:
+                        from .packaging_templates import search_github_templates
+                        result = search_github_templates(result, exc.source, target[11], cancelled)
+                    if len(target) > 12 and target[12]:
+                        from .codex_repair import add_packaging_draft
+                        result = add_packaging_draft(result, exc.source, target[6], target[12], cancelled)
                     if not cancelled.is_set():
-                        publish("package_setup_templates", (str(exc), exc.result))
+                        publish("package_setup_templates", (str(exc), result))
                     return
             elif action == "confirm":
                 data = start_package_setup(account, target, cache, cancelled)

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.187
+
+- Paketassistent: konfigurierbare öffentliche GitHub-Paketierungsvorlagen (Seahawk/yaVDR als Startwert), exakte Branch-Commits, Upstream-/Lizenzhinweise und Paketierungsdateien. Bei aktivierter ChatGPT-Integration wird aus dem ausgewählten öffentlichen Quellstand und den Vorlagentreffern ein KI-Paketierungsentwurf im bestehenden Assistenten angezeigt; kein automatischer Commit oder Build.
+
 ## 0.1.186
 
 - Paketvorlagen: bevorzugte Launchpad-Konten und einzelne PPAs in den KI-Einstellungen bearbeitbar. Historische Quellpublikationen als Rückfall, ausgewählte tatsächliche Paketdateien und Buildbelege, Upstream-Hinweise. Kompakte Vorlagenansicht im vorhandenen Assistenten und Link zur globalen PPA-Websuche. Keine automatische Übernahme oder KI-Paketerstellung.

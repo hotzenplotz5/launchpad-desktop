@@ -2926,8 +2926,10 @@ class MainWindow(QMainWindow):
             if action in ("confirm", "advance"):
                 attempted = True
             if action == "review":
-                from .packaging_templates import DEFAULT_SOURCES
-                payload = (*payload, str(self.settings.value("packaging/template_sources", DEFAULT_SOURCES)))
+                from .packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
+                payload = (*payload, str(self.settings.value("packaging/template_sources", DEFAULT_SOURCES)),
+                           str(self.settings.value("packaging/github_template_sources", DEFAULT_GITHUB_SOURCES)),
+                           self.codex.request() if getattr(self, "codex", None) else None)
             self.enqueue_detail("project_assistant_setup_" + action, payload)
         dialog = PackageSetupDialog(account, github, submit, self, target=target,
                                     branch=branch or preferred_branch,

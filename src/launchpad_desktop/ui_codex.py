@@ -52,23 +52,30 @@ class CodexControls:
         browse.clicked.connect(select)
         path_row.addWidget(browse)
         content.addLayout(path_row)
-        self.enabled = QCheckBox("KI beim Reparieren verwenden · Zusatzcredits deaktiviert")
+        self.enabled = QCheckBox("KI bei Reparatur und Paketierung verwenden · Zusatzcredits deaktiviert")
         self.enabled.setObjectName("codexEnabled")
         self.enabled.setChecked(settings.value("codex/enabled", False, type=bool))
         self.enabled.toggled.connect(lambda checked: settings.setValue("codex/enabled", checked))
         content.addWidget(self.enabled)
         self.note = QLabel("Nur aktivieren, wenn Zusatzcredits für diese App in ChatGPT deaktiviert sind. "
                            "Die App kann diese Einstellung nicht selbst prüfen. Buildfehler und ausgewählte "
-                           "Paketierungsbelege werden an OpenAI gesendet. Kein API-Key-Fallback.")
+                           "Paketierungsbelege sowie ausgewählte öffentliche GitHub-/Paketdateien werden an OpenAI gesendet. Kein API-Key-Fallback.")
         self.note.setWordWrap(True)
         content.addWidget(self.note)
-        from .packaging_templates import DEFAULT_SOURCES
+        from .packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
         content.addWidget(QLabel("Bevorzugte Paketvorlagen (Launchpad-Konten oder owner/PPA)"))
         self.template_sources = QLineEdit(str(settings.value("packaging/template_sources", DEFAULT_SOURCES)))
         self.template_sources.setObjectName("packagingTemplateSources")
         self.template_sources.editingFinished.connect(lambda: settings.setValue(
             "packaging/template_sources", self.template_sources.text().strip()))
         content.addWidget(self.template_sources)
+        content.addWidget(QLabel("Bevorzugte GitHub-Paketierungsquellen (Owner oder owner/repository)"))
+        self.github_template_sources = QLineEdit(str(settings.value(
+            "packaging/github_template_sources", DEFAULT_GITHUB_SOURCES)))
+        self.github_template_sources.setObjectName("packagingGitHubTemplateSources")
+        self.github_template_sources.editingFinished.connect(lambda: settings.setValue(
+            "packaging/github_template_sources", self.github_template_sources.text().strip()))
+        content.addWidget(self.github_template_sources)
         self.status = QLabel("")
         self.status.setWordWrap(True)
         content.addWidget(self.status)

@@ -1,14 +1,19 @@
 """Read-only public source package candidates for the existing package assistant."""
+from base64 import b64decode
 from dataclasses import dataclass, replace
 import re
 from time import monotonic
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
+from urllib.error import HTTPError
+
+from .git_discovery import _github_get, _repo_path
 
 from .launchpad import Cancelled, public_session
 from .publication_chain import read_source_packaging
 
 VDR_OWNERS = ("seahawk1986-hotmail", "yavdr")
 DEFAULT_SOURCES = ", ".join(VDR_OWNERS)
+DEFAULT_GITHUB_SOURCES = "seahawk1986, yavdr"
 API = "https://api.launchpad.net/devel/"
 MAX_ARCHIVES = 12
 MAX_RESULTS = 8
@@ -28,12 +33,25 @@ class TemplateCandidate:
 
 
 @dataclass(frozen=True)
+class GitHubTemplate:
+    repository: str
+    branch: str
+    head: str
+    upstream: str
+    license_hint: str
+    files: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
 class TemplateSearch:
     candidates: tuple
     checked: int
     incomplete: bool
     global_url: str = ""
     notes: tuple[str, ...] = ()
+    github_candidates: tuple[GitHubTemplate, ...] = ()
+    proposal: str = ""
+    proposal_patch: str = ""
 
 
 def preferred_sources(value):
@@ -44,6 +62,160 @@ def preferred_sources(value):
         if re.fullmatch(r"[a-z0-9][a-z0-9.+-]*(?:/[a-z0-9][a-z0-9.+-]*)?", part) and part not in result:
             result.append(part)
     return tuple(result[:4])
+
+
+def preferred_github_sources(value):
+    """Public GitHub owners or exact owner/repository references."""
+    result = []
+    for part in re.split(r"[\s,;]+", str(value).strip().lower()):
+        if re.fullmatch(r"[a-z0-9][a-z0-9-]*(?:/[a-z0-9_.-]+)?", part) and part not in result:
+            if not part.endswith(("/.", "/..")):
+                result.append(part)
+    return tuple(result[:4])
+
+
+def _public_metadata(repository, cancelled):
+    data, _ = _github_get(_repo_path(repository), cancelled)
+    if not isinstance(data, dict) or data.get("private") is not False or str(data.get("full_name", "")).casefold() != repository.casefold():
+        raise ValueError("Public GitHub identity not confirmed")
+    return data
+
+
+def _family(metadata):
+    names = {str(metadata.get("full_name", "")).casefold()}
+    for key in ("parent", "source"):
+        entry = metadata.get(key)
+        if isinstance(entry, dict) and entry.get("private") is False:
+            name = str(entry.get("full_name", "")).casefold()
+            if re.fullmatch(r"[a-z0-9-]+/[a-z0-9_.-]+", name):
+                names.add(name)
+    return names - {""}
+
+
+def _read_public_file(repository, head, path, cancelled):
+    if not re.fullmatch(r"[0-9a-f]{40}", head) or not re.fullmatch(r"[A-Za-z0-9._+/-]{1,240}", path):
+        raise ValueError("Invalid source reference")
+    if any(part in ("", ".", "..") for part in path.split("/")):
+        raise ValueError("Invalid source path")
+    try:
+        item, _ = _github_get(_repo_path(repository) + "/contents/" + quote(path, safe="/"),
+                              cancelled, {"ref": head})
+    except HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+    if (not isinstance(item, dict) or item.get("type") != "file" or item.get("path") != path
+            or item.get("encoding") != "base64" or not isinstance(item.get("size"), int)
+            or not 0 < item["size"] <= 65536):
+        return None
+    raw = b64decode("".join(item["content"].split()), validate=True)
+    if len(raw) != item["size"]:
+        raise ValueError("Source file size mismatch")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def search_github_templates(result, source, configured, cancelled):
+    """Check selected public repositories at confirmed commits, never copy files."""
+    _check(cancelled)
+    notes = list(result.notes)
+    candidates = []
+    references = []
+    names = tuple(dict.fromkeys((source.github.rsplit("/", 1)[-1],
+                                 source.package or source.github.rsplit("/", 1)[-1])))
+    for entry in preferred_github_sources(configured):
+        for reference in ((entry,) if "/" in entry else tuple(entry + "/" + name for name in names)):
+            if (reference.casefold() != source.github.casefold()
+                    and reference.casefold() not in {x.casefold() for x in references}):
+                references.append(reference)
+    if not references:
+        return result
+    deadline = monotonic() + 20
+    try:
+        family = _family(_public_metadata(source.github, cancelled))
+    except Cancelled:
+        raise
+    except Exception:
+        family = {source.github.casefold()}
+    for repository in references[:6]:
+        _check(cancelled)
+        if monotonic() >= deadline:
+            notes.append("GitHub-Vorlagensuche: weitere Quellen offen (Suchbudget).")
+            break
+        try:
+            data = _public_metadata(repository, cancelled)
+            branch = str(data.get("default_branch") or "")
+            if not branch:
+                continue
+            ref, _ = _github_get(_repo_path(repository) + "/branches/" + quote(branch, safe=""), cancelled)
+            head = str((ref.get("commit") or {}).get("sha") or "").lower()
+            if ref.get("name") != branch or not re.fullmatch(r"[0-9a-f]{40}", head):
+                raise ValueError("Unconfirmed template branch")
+            files = {}
+            for name in ("control", "rules", "changelog", "copyright", "source/format", "patches/series"):
+                _check(cancelled)
+                if monotonic() >= deadline:
+                    break
+                path = "debian/" + name
+                value = _read_public_file(repository, head, path, cancelled)
+                if value:
+                    files[path] = value
+                elif name in ("control", "rules", "changelog"):
+                    break
+            if not all("debian/" + name in files for name in ("control", "rules", "changelog")):
+                continue
+            license_data = data.get("license")
+            license_hint = str(license_data.get("spdx_id", "")) if isinstance(license_data, dict) else ""
+            upstream = ("Gemeinsame öffentliche GitHub-Fork-Herkunft; Lizenzprüfung offen."
+                        if family & _family(data) else _upstream(files, source.github))
+            candidates.append(GitHubTemplate(str(data["full_name"]), branch, head,
+                              upstream, license_hint, tuple(files.items())))
+            if len(candidates) >= 3:
+                break
+        except Cancelled:
+            raise
+        except HTTPError as exc:
+            notes.append(repository + ": HTTP " + str(exc.code))
+        except Exception as exc:
+            notes.append(repository + ": " + type(exc).__name__)
+    if len(references) > 6:
+        notes.append("Weitere konfigurierte GitHub-Repositories nicht geprüft.")
+    if not candidates:
+        notes.append("Keine Debian-Vorlage in den geprüften öffentlichen GitHub-Standardbranches.")
+    return replace(result, github_candidates=tuple(candidates), notes=tuple(notes))
+
+
+def read_packaging_context(source, cancelled):
+    """Inspect selected public source at the observed SHA; never execute build files."""
+    _public_metadata(source.github, cancelled)
+    entries, _ = _github_get(_repo_path(source.github) + "/contents", cancelled, {"ref": source.head})
+    if not isinstance(entries, list):
+        raise ValueError("Source root not confirmed")
+    names = {str(item.get("name")) for item in entries if isinstance(item, dict) and item.get("type") == "file"}
+    directories = {str(item.get("name")) for item in entries if isinstance(item, dict) and item.get("type") == "dir"}
+    priority = ("CMakeLists.txt", "meson.build", "Makefile", "makefile", "GNUmakefile",
+                "pyproject.toml", "setup.py", "Cargo.toml", "go.mod", "configure.ac",
+                "package.json", "README.md", "README", "LICENSE", "COPYING")
+    selected = [name for name in priority if name in names][:8]
+    if "debian" in directories:
+        selected.extend(("debian/control", "debian/rules", "debian/changelog", "debian/copyright"))
+    files = []
+    deadline = monotonic() + 20
+    for name in selected:
+        _check(cancelled)
+        if monotonic() >= deadline:
+            break
+        try:
+            value = _read_public_file(source.github, source.head, name, cancelled)
+            if value:
+                files.append((name, value))
+        except Cancelled:
+            raise
+        except Exception:
+            continue
+    return tuple(files)
 
 
 def _upstream(files, github):
@@ -217,6 +389,14 @@ def template_summary(result):
                          ", ".join(path for path, _ in candidate.files))
     if not result.candidates:
         lines.append("Keine passende Vorlage in den geprüften Archiven gefunden.")
+    if result.github_candidates:
+        lines.append("\nÖffentliche GitHub-Paketierungsvorlagen:")
+        for candidate in result.github_candidates:
+            lines.append(candidate.repository + " · " + candidate.branch + " @ " + candidate.head)
+            lines.append(candidate.upstream)
+            if candidate.license_hint:
+                lines.append("Repository-Lizenzhinweis (keine Freigabe): " + candidate.license_hint)
+            lines.append("Gelesen: " + ", ".join(path for path, _ in candidate.files))
     lines.append(str(result.checked) + " Archive geprüft; keine Launchpad-weite Vollsuche." +
                  (" Suche unvollständig." if result.incomplete else ""))
     lines.extend(result.notes)

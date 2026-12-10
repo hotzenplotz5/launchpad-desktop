@@ -63,6 +63,52 @@ class TemplateSearchTests(TestCase):
         person.getPPAByName.assert_called_once_with(name="demo")
         self.assertEqual(ppa.getPublishedSources.call_count, 2)
 
+    def test_public_github_templates_pin_files_to_branch_head(self):
+        from launchpad_desktop.packaging_templates import (TemplateSearch, search_github_templates,
+                                                          preferred_github_sources)
+        self.assertEqual(preferred_github_sources("Seahawk1986, yavdr; ~invalid"), ("seahawk1986", "yavdr"))
+        source = NS(github="owner/demo", package="demo", head="b" * 40, branch="main")
+        candidate = "seahawk1986/demo"
+        head = "a" * 40
+        def get(path, cancelled, params=None):
+            if path == "/repos/owner/demo":
+                return {"full_name": "owner/demo", "private": False}, False
+            if path == "/repos/" + candidate:
+                return {"full_name": candidate, "private": False, "default_branch": "packaging",
+                        "parent": {"full_name": "owner/demo", "private": False},
+                        "license": {"spdx_id": "GPL-2.0-only"}}, False
+            if path.endswith("/branches/packaging"):
+                return {"name": "packaging", "commit": {"sha": head}}, False
+            raise AssertionError(path)
+        with patch("launchpad_desktop.packaging_templates._github_get", side_effect=get), \
+             patch("launchpad_desktop.packaging_templates._read_public_file",
+                   return_value="example text") as read:
+            result = search_github_templates(TemplateSearch((), 0, False), source, "seahawk1986", Event())
+        self.assertEqual(len(result.github_candidates), 1)
+        self.assertEqual(result.github_candidates[0].head, head)
+        self.assertIn("Fork-Herkunft", result.github_candidates[0].upstream)
+        self.assertTrue(all(call.args[1] == head for call in read.call_args_list))
+
+    def test_optional_codex_draft_is_advisory_and_uses_source_evidence(self):
+        from launchpad_desktop.packaging_templates import TemplateSearch
+        from launchpad_desktop.codex_repair import add_packaging_draft
+        source = NS(github="owner/demo", package="", head="b" * 40, branch="main",
+                    issues=("debian/control fehlt",))
+        result = TemplateSearch((), 0, False)
+        with patch("launchpad_desktop.packaging_templates.read_packaging_context",
+                   return_value=(("CMakeLists.txt", "project(demo)\nAPI_KEY=secret-value"),)), \
+             patch("launchpad_desktop.codex_repair.codex_executable", return_value="codex"), \
+             patch("launchpad_desktop.codex_repair.access_for", return_value="oauth"), \
+             patch("launchpad_desktop.codex_repair.select_model", return_value="model"), \
+             patch("launchpad_desktop.codex_repair.run_agent",
+                   return_value={"cause": "CMake", "solution": "Debhelper", "patch": "diff", "uncertainty": "check"}) as run:
+            draft = add_packaging_draft(result, source, ("noble",), ("client", ""), Event())
+        self.assertEqual(draft.proposal_patch, "diff")
+        self.assertIn("CMakeLists.txt", run.call_args.args[3])
+        self.assertNotIn("secret-value", run.call_args.args[3])
+        self.assertEqual(run.call_args.args[1], "oauth")
+        self.assertEqual(result.proposal_patch, "")
+
     def test_unavailable_is_not_global_no_match(self):
         def unavailable():
             raise OSError()

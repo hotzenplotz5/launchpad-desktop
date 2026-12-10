@@ -675,7 +675,9 @@ class PackageSetupDialog(QDialog):
         from .packaging_templates import template_summary
         self.reviewed = None
         self.form_widget.hide()
-        self.preview.setHtml("<pre style='white-space:pre-wrap'>" + escape(template_summary(result))
+        proposal = ("KI-Paketierungsvorschlag (ungeprüft)\n\n" + result.proposal + "\n\n" +
+                    result.proposal_patch + "\n\n" if result.proposal else "")
+        self.preview.setHtml("<pre style='white-space:pre-wrap'>" + escape(proposal + template_summary(result))
                              + "</pre><p><a href='" + escape(result.global_url, quote=True)
                              + "'>Weitere öffentliche PPAs auf Launchpad suchen</a></p>")
         self.preview.show()
@@ -683,7 +685,8 @@ class PackageSetupDialog(QDialog):
         self.review_button.hide()
         self.confirm_button.hide()
         self.edit_button.show()
-        self.status.setText("Paketierung fehlt. Vorlagenkandidaten gefunden." if result.candidates
+        self.status.setText("KI-Paketierungsvorschlag erstellt (noch nicht geprüft)." if result.proposal_patch else
+                            "Paketierung fehlt. Vorlagenkandidaten gefunden." if result.candidates or result.github_candidates
                             else "Paketierung fehlt. Keine Vorlage in den geprüften Quellen gefunden.")
         self.status.setToolTip(message)
 

@@ -297,9 +297,10 @@ class PackageSetupValidation(ValueError):
 
 
 class PackagingTemplateResult(PackageSetupValidation):
-    def __init__(self, message, result):
+    def __init__(self, message, result, source):
         super().__init__(message)
         self.result = result
+        self.source = source
 
 
 def _setup_public_repo(plan, cancelled):
@@ -538,7 +539,7 @@ def review_package_setup(account, plan, branch, version, project_payload,
             result = search_templates(candidate_name, series, cancelled, owners=template_owners,
                                       github=source.github)
             if template_owners is not None:
-                raise PackagingTemplateResult(message, result)
+                raise PackagingTemplateResult(message, result, source)
             message += "\n\n" + template_summary(result)
         raise PackageSetupValidation(message + "\nBitte Packaging-Branch/-Repository auswählen oder debian/ in GitHub ergänzen; es wurde nichts verändert.")
     lp = public_session()

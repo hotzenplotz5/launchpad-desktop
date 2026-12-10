@@ -1034,6 +1034,10 @@ class RemoteViews(QObject):
     def commandBusy(self):
         return self._command is not None
 
+    @Property(bool, notify=changed)
+    def setupPolling(self):
+        return isinstance(self._command, ReadJob) and self._command.request.view == "setup_jobs"
+
     @Property(str, notify=changed)
     def commandMessage(self):
         return self._command_message
@@ -1719,6 +1723,18 @@ class RemoteViews(QObject):
     @Property(bool, notify=changed)
     def isBuildDetails(self):
         return bool(self._request and self._request.kind == "build" and self._request.view == "build_details")
+
+    @Property("QVariantMap", notify=changed)
+    def buildDetails(self):
+        if not self.isBuildDetails or not isinstance(self._page, DetailPage):
+            return {}
+        fields = {row.cells[0].lower(): row.cells[1] for row in self._page.rows
+                  if len(row.cells) == 2 and row.cells[0] in
+                  ("Archive", "Series", "Architecture", "State", "Duration")}
+        archive = fields.get("archive", "")
+        # Present only the observed archive identifier, not the recipe name.
+        fields["archiveName"] = archive.rstrip("/").rsplit("/", 1)[-1] if archive else ""
+        return fields
 
     @Property(int, notify=changed)
     def buildLogIndex(self):

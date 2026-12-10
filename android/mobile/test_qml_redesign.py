@@ -525,6 +525,8 @@ def scenario():
             assert not item("packageCommitDetails_0").isVisible()
             assert not item("automaticSetup_0").isVisible()
             assert item("inlinePackage_0").height() >= 44
+            assert item("packageRecheckGlyph_0").isVisible()
+            assert item("packageRecheckGlyph_0").property("kind") == "refresh"
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
             assert item("packageCommitDetails_0").isVisible()
             assert item("packageRecipeName_0").isVisible()
@@ -598,6 +600,15 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             item("mobileScroll").setProperty("contentY", 0.0)
             wait(lambda: item("openBuildLog").isVisible())
+            assert item("buildSummaryPanel").isVisible()
+            assert item("buildSummaryState").property("text") in ("Failed to build", "Build fehlgeschlagen")
+            assert "test-ppa" in item("buildSummaryTarget").property("text")
+            assert "amd64" in item("buildSummaryTarget").property("text")
+            assert item("mobileScroll").property("count") == 0
+            assert QMetaObject.invokeMethod(item("buildTechnicalToggle"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("mobileScroll").property("count") > 0)
+            assert QMetaObject.invokeMethod(item("buildTechnicalToggle"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("mobileScroll").property("count") == 0)
             assert QMetaObject.invokeMethod(item("openBuildLog"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.isLog and remote.loaded and not remote.busy)
             wait(lambda: item("copyBuildLog").isVisible())

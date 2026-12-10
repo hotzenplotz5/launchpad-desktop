@@ -22,6 +22,13 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.153
+
+- Phase A: Android-Aktualisierungssymbol und Paketierungsschritt-Symbole als lokale Vektorgrafiken statt plattformabhängiger Schriftzeichen.
+- Builddetails: kompakter Status mit echter PPA, Serie, Architektur und Dauer; vollständige technische Felder aufklappbar, direkter Logzugang bleibt erhalten.
+- Automatischer Paketierungs-Poll ohne generischen Auftragsbalken; Detailzustand derselben Auftrags-ID bleibt bei Readback-Revision erhalten. Keine Änderung der Schreibautorisierung.
+- 0.1.152 Host/QML-Regression sowie Windows/Linux PASS; APK/Emulator separat. Neue Regression/CI/Geräteabnahme offen.
+
 ## 0.1.152
 
 - Android: QML-Parserfehler im Paketierungsstatus korrigiert (Schrittname import als String statt unquotiertem Schlüssel).

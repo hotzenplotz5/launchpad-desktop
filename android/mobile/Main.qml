@@ -127,6 +127,23 @@ ApplicationWindow {
             c.lineJoin = "round"
             c.beginPath()
             switch (kind) {
+            case "refresh":
+                c.arc(12, 12, 8, -Math.PI * 0.8, Math.PI * 0.15)
+                c.moveTo(20, 6); c.lineTo(20, 12); c.lineTo(14, 12)
+                c.moveTo(4, 12); c.arc(12, 12, 8, Math.PI, Math.PI * 2.15, true)
+                c.moveTo(4, 18); c.lineTo(4, 12); c.lineTo(10, 12)
+                break
+            case "check":
+                c.moveTo(5, 12); c.lineTo(10, 17); c.lineTo(19, 7)
+                break
+            case "clock":
+                c.arc(12, 12, 8, 0, Math.PI * 2)
+                c.moveTo(12, 7); c.lineTo(12, 12); c.lineTo(16, 14)
+                break
+            case "alert":
+                c.moveTo(12, 5); c.lineTo(12, 14)
+                c.moveTo(12, 18); c.lineTo(12, 19)
+                break
             case "home":
                 c.moveTo(3, 11); c.lineTo(12, 3); c.lineTo(21, 11)
                 c.moveTo(5, 10); c.lineTo(5, 21); c.lineTo(10, 21); c.lineTo(10, 15)
@@ -254,7 +271,9 @@ ApplicationWindow {
         {key: "unknown", label: tr("Unknown package status", "Paketstand unbekannt")}
     ]
     property string logFeedbackText: ""
+    property bool showBuildTechnical: false
     function resetScroll() {
+        showBuildTechnical = false
         if (page === 3) accountScroll.contentY = 0
         else mainScroll.positionViewAtBeginning()
     }
@@ -427,6 +446,7 @@ ApplicationWindow {
         } else { page = 3 }
     }
     function filteredRemoteRows() {
+        if (remote.isBuildDetails && !showBuildTechnical) return []
         let rows = remote.rows.filter(r => remote.isPackageList
             ? (packageFilter === "all" || r.packageCategory === packageFilter) &&
               [r.heading, r.packageSourceName || "", r.packageDailyPpa || ""].some(value => value.toLowerCase().includes(remoteSearch.trim().toLowerCase()))
@@ -1088,7 +1108,7 @@ ApplicationWindow {
                     objectName: "commandStatusPanel"
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    visible: remote.commandBusy || (remote.commandMessage !== "" && remote.setupView !== "setup_jobs")
+                    visible: (remote.commandBusy && !remote.setupPolling) || (remote.commandMessage !== "" && remote.setupView !== "setup_jobs" && !remote.setupPolling)
                     padding: 10
                     contentItem: ColumnLayout {
                         spacing: 5
@@ -1998,7 +2018,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         objectName: "remoteScopeSummary"
-                        visible: remote.setupView === ""
+                        visible: remote.setupView === "" && !remote.isBuildDetails
                         text: remote.repositoryScope === "public" || remote.repositoryScope === "team_public"
                             ? root.tr("Public repositories", "Öffentliche Repositories")
                             : remote.repositoryScope === "own" ? root.tr("My repositories", "Meine Repositories")
@@ -2155,6 +2175,44 @@ ApplicationWindow {
                             onClicked: remote.refresh()
                         }
                     }
+                    Panel {
+                        objectName: "buildSummaryPanel"
+                        visible: remote.isBuildDetails && remote.loaded
+                        padding: 10
+                        contentItem: ColumnLayout {
+                            spacing: 6
+                            RowLayout {
+                                Layout.fillWidth: true
+                                OverviewGlyph {
+                                    kind: root.fieldColor("State", remote.buildDetails.state || "") === root.dangerColor ? "alert"
+                                        : root.fieldColor("State", remote.buildDetails.state || "") === root.successColor ? "check" : "clock"
+                                    strokeColor: root.fieldColor("State", remote.buildDetails.state || "")
+                                }
+                                Label {
+                                    objectName: "buildSummaryState"
+                                    Layout.fillWidth: true
+                                    text: remote.buildDetails.state ? remote.displayState("State", remote.buildDetails.state, root.german) : root.tr("Status unknown", "Status unbekannt")
+                                    color: root.fieldColor("State", remote.buildDetails.state || "")
+                                    font.pixelSize: 17
+                                    font.weight: Font.DemiBold
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                }
+                            }
+                            Secondary {
+                                objectName: "buildSummaryTarget"
+                                text: [remote.buildDetails.archiveName ? "PPA: " + remote.buildDetails.archiveName : "",
+                                       remote.buildDetails.series || "", remote.buildDetails.architecture || ""].filter(v => !!v).join(" · ")
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WrapAnywhere
+                            }
+                            Secondary {
+                                visible: !!remote.buildDetails.duration
+                                text: root.tr("Duration: ", "Dauer: ") + (remote.buildDetails.duration || "")
+                                textFormat: Text.PlainText
+                            }
+                        }
+                    }
                     ActionButton {
                         objectName: "openBuildLog"
                         visible: remote.isBuildDetails && remote.loaded && remote.buildLogIndex >= 0
@@ -2166,6 +2224,12 @@ ApplicationWindow {
                     Secondary {
                         visible: remote.isBuildDetails && remote.loaded && !remote.busy && remote.buildLogIndex < 0
                         text: root.tr("Launchpad has not provided a build log yet.", "Launchpad stellt noch keinen Buildlog bereit.")
+                    }
+                    ActionButton {
+                        objectName: "buildTechnicalToggle"
+                        visible: remote.isBuildDetails && remote.loaded
+                        text: root.showBuildTechnical ? root.tr("Hide technical details", "Technische Details ausblenden") : root.tr("Technical details", "Technische Details")
+                        onClicked: root.showBuildTechnical = !root.showBuildTechnical
                     }
                     ActionButton {
                         visible: remote.canCreateRepository && (!remote.isPackageList || root.showRepositoryTools)
@@ -2373,7 +2437,7 @@ ApplicationWindow {
                 objectName: "resultCard_" + rowData.index
                 required property int index
                 readonly property var rowData: mainScroll.visibleRows[index] || mainScroll.emptyRow
-                readonly property string rowIdentity: rowData.revision + ":" + rowData.index
+                readonly property string rowIdentity: rowData.setupJob && rowData.setupJob.jobId ? "setup:" + rowData.setupJob.jobId : rowData.revision + ":" + rowData.index
                 property bool packageDetails: false
                 onRowIdentityChanged: packageDetails = false
                 ListView.onReused: packageDetails = false
@@ -2459,14 +2523,14 @@ ApplicationWindow {
                                     Layout.preferredWidth: 24
                                     Layout.preferredHeight: 24
                                     radius: 12
-                                    color: Qt.rgba(stepIcon.color.r, stepIcon.color.g, stepIcon.color.b, 0.15)
-                                    border.color: stepIcon.color
-                                    Label {
+                                    color: Qt.rgba(stepIcon.strokeColor.r, stepIcon.strokeColor.g, stepIcon.strokeColor.b, 0.15)
+                                    border.color: stepIcon.strokeColor
+                                    OverviewGlyph {
                                         id: stepIcon
                                         anchors.centerIn: parent
-                                        color: root.setupStateColor(modelData.state)
-                                        font.weight: Font.Bold
-                                        text: ["confirmed", "accepted", "observed"].includes(modelData.state) ? "✓" : modelData.state === "unconfirmed" ? "!" : "·"
+                                        width: 18; height: 18
+                                        strokeColor: root.setupStateColor(modelData.state)
+                                        kind: ["confirmed", "accepted", "observed"].includes(modelData.state) ? "check" : modelData.state === "unconfirmed" ? "alert" : "clock"
                                     }
                                 }
                                 ColumnLayout {
@@ -2655,14 +2719,27 @@ ApplicationWindow {
                             }
                         }
                         ActionButton {
+                            id: packageRecheckButton
                             visible: !resultCard.rowData.packageCached && resultCard.rowData.packageHasTargets &&
                                      resultCard.rowData.packageState !== "checking" && resultCard.rowData.packageState !== "queued"
                             Layout.preferredWidth: 44
                             Layout.maximumWidth: 50
                             Layout.minimumHeight: 44
                             padding: 4
-                            text: "↻"
-                            Accessible.name: root.tr("Recheck", "Erneut prüfen")
+                            objectName: "packageRecheck_" + resultCard.rowData.index
+                            text: root.tr("Recheck", "Erneut prüfen")
+                            Accessible.name: text
+                            contentItem: Item {
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                OverviewGlyph {
+                                    objectName: "packageRecheckGlyph_" + resultCard.rowData.index
+                                    kind: "refresh"
+                                    anchors.centerIn: parent
+                                    width: 24; height: 24
+                                    strokeColor: packageRecheckButton.enabled ? root.ink : root.muted
+                                }
+                            }
                             enabled: !remote.busy && !remote.commandBusy && resultCard.rowData.packageCanCompare
                             onClicked: remote.comparePackage(resultCard.rowData.index, resultCard.rowData.revision, "")
                         }

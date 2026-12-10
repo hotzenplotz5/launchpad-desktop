@@ -184,3 +184,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.151: account settings use a dedicated Flickable instead of a changing header on an empty ListView. Update status and available actions can change without navigation resets. Regression for both asynchronous check outcomes and scroll retention added; CI/device acceptance pending.
 
 0.1.152: correct reserved QML import step key using string switch after 0.1.151 parser failure. Both APK builds succeeded previously, emulator JNI error separately open; new CI/device acceptance pending.
+
+0.1.153 Phase A: vector refresh and setup status glyphs, compact build summary from observed existing DTO, technical rows on demand, direct log access unchanged; background setup poll no longer shows generic command activity banner and same job retains detail expansion across revisions. CI and device acceptance pending.

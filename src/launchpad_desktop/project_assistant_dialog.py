@@ -626,7 +626,7 @@ class PackageSetupDialog(QDialog):
         if self.running:
             return
         self.busy(True)
-        self.status.setText(tr("Auftrag läuft …") if mode in ("confirm", "advance", "cancel")
+        self.status.setText(tr("Auftrag läuft …") if mode in ("commit_draft", "confirm", "advance", "cancel")
                             else tr("Abfrage läuft …"))
         self.submit(mode, payload)
 
@@ -683,7 +683,7 @@ class PackageSetupDialog(QDialog):
             from .project_assistant import package_setup_summary
             proposal = ("Geprüfter Datei-Entwurf (Build noch nicht getestet)\nGitHub: " +
                         draft.repository + " · " + draft.branch + " @ " + draft.head +
-                        "\n\n" + draft.diff + "\n\n" + package_setup_summary(draft.setup) +
+                        "\n\n" + draft.diff + "\n\n" + package_setup_summary(draft.setup).replace("Keine GitHub-Änderungen. ", "GitHub: oben angezeigte Debian-Dateien committen. ") +
                         "\n\n" + result.proposal + "\n\n")
         self.preview.setHtml("<pre style='white-space:pre-wrap'>" + escape(proposal + template_summary(result))
                              + "</pre><p><a href='" + escape(result.global_url, quote=True)

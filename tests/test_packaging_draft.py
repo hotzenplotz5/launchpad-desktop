@@ -58,3 +58,48 @@ class PackagingDraftTests(TestCase):
             parse_unified_patch(patch, Event())
         self.assertEqual(parse_unified_patch(patch, Event(), packaging_metadata=True)[0][1],
                          "debian/patches/series")
+
+
+    def test_confirmed_commit_uses_modes_and_nonforced_ref(self):
+        from unittest.mock import patch, Mock
+        from launchpad_desktop.git_discovery import commit_packaging_draft
+        from launchpad_desktop.packaging_draft import PackagingDraft
+        repo, tree, files, diff, _ = prepare_files(self.source, self.complete(), Event(), self.getter)
+        next_tree, next_head = "c" * 40, "d" * 40
+        draft = PackagingDraft(self.source.github, "main", self.head, repo, tree, files, diff, (), None)
+        heads = iter((self.head, self.head, next_head))
+        before = Mock(root=tree)
+        before.read.side_effect = [(file.before, None) for file in files]
+        after = Mock(root=next_tree)
+        after.read.side_effect = [(file.after, file.mode) for file in files]
+        def get(endpoint, *args):
+            if endpoint.endswith("/branches/main"):
+                return {"name": "main", "commit": {"sha": next(heads)}}, False
+            return {"node_id": repo, "archived": False, "private": False, "full_name": "owner/demo"}, False
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="token"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=get), \
+             patch("launchpad_desktop.packaging_draft.PinnedTree", side_effect=(before, after)), \
+             patch("launchpad_desktop.git_discovery._write", side_effect=(
+                 {"sha": next_tree}, {"sha": next_head, "tree": {"sha": next_tree},
+                 "parents": [{"sha": self.head}]},
+                 {"ref": "refs/heads/main", "object": {"sha": next_head}})) as write:
+            self.assertEqual(commit_packaging_draft("actor", draft, Event()), next_head)
+        entries = write.call_args_list[0].args[4]["tree"]
+        self.assertEqual(next(item["mode"] for item in entries if item["path"] == "debian/rules"), "100755")
+        self.assertEqual(write.call_args_list[2].args[4], {"sha": next_head, "force": False})
+
+    def test_stale_branch_refuses_any_write(self):
+        from unittest.mock import patch
+        from launchpad_desktop.git_discovery import commit_packaging_draft
+        from launchpad_desktop.packaging_draft import PackagingDraft
+        from launchpad_desktop.launchpad import RecipeChanged
+        repo, tree, files, diff, _ = prepare_files(self.source, self.complete(), Event(), self.getter)
+        draft = PackagingDraft(self.source.github, "main", self.head, repo, tree, files, diff, (), None)
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="token"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=(
+                 ({"node_id": repo, "archived": False, "private": False, "full_name": "owner/demo"}, False),
+                 ({"name": "main", "commit": {"sha": "d" * 40}}, False))), \
+             patch("launchpad_desktop.git_discovery._write") as write:
+            with self.assertRaises(RecipeChanged):
+                commit_packaging_draft("actor", draft, Event())
+            write.assert_not_called()

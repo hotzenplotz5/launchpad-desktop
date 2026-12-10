@@ -99,11 +99,11 @@ def _manifest_sha(text, aliases):
     return match.group(1).lower() if match else ""
 
 
-def _archive_manifest(data, aliases, cancelled):
+def _expanded_source(data):
     # No extraction to disk and no execution. Bound both compressed and
     # expanded data, including archives with hostile compression ratios.
     if len(data) > _SOURCE_LIMIT:
-        return ""
+        return b""
     if data.startswith(b"\x1f\x8b"):
         decoder = gzip.GzipFile(fileobj=io.BytesIO(data))
     elif data.startswith(b"\xfd7zXZ\x00"):
@@ -113,10 +113,15 @@ def _archive_manifest(data, aliases, cancelled):
         import bz2
         decoder = bz2.BZ2File(io.BytesIO(data))
     else:
-        return ""
+        return b""
     with decoder:
         expanded = decoder.read(_EXPANDED_LIMIT + 1)
-    if len(expanded) > _EXPANDED_LIMIT:
+    return expanded if len(expanded) <= _EXPANDED_LIMIT else b""
+
+
+def _archive_manifest(data, aliases, cancelled):
+    expanded = _expanded_source(data)
+    if not expanded:
         return ""
     matches = []
     with tarfile.open(fileobj=io.BytesIO(expanded), mode="r:") as archive:
@@ -136,13 +141,8 @@ def _archive_manifest(data, aliases, cancelled):
     return matches[0] if len(matches) == 1 else ""
 
 
-def _read_manifest(record, aliases, cancelled):
-    key = (record.self_link, tuple(sorted(aliases)))
-    with _manifest_lock:
-        cached = _manifest_cache.get(key)
-        if cached:
-            _manifest_cache.move_to_end(key)
-            return cached
+def _read_source_archive(record, cancelled):
+    """Reuse the bounded public Debian/native tarball reader."""
     _source_check(cancelled)
     from .repository_links import report_package_progress
     report_package_progress("Dateiliste des veröffentlichten Quellpakets lesen")
@@ -154,27 +154,94 @@ def _read_manifest(record, aliases, cancelled):
               and not re.search(r"\.orig(?:-[^/]+)?\.tar\.", urlsplit(u).path)]
     candidates = debian or native
     if len(candidates) != 1 or not _source_url(candidates[0]):
-        return ""
+        return b""
     deadline = monotonic() + 15
     report_package_progress("Quellpaket-Manifest herunterladen und prüfen")
     with urlopen(candidates[0], timeout=10) as response:
         report_package_progress("Quellpaket-Manifest · HTTP-Antwort erhalten")
         if not _source_url(response.geturl()):
-            return ""
+            return b""
         length = response.headers.get("Content-Length")
         if length and int(length) > _SOURCE_LIMIT:
-            return ""
+            return b""
         data = bytearray()
         while len(data) <= _SOURCE_LIMIT:
             _source_check(cancelled)
             if monotonic() > deadline:
-                return ""
+                return b""
             chunk = response.read(min(128 * 1024, _SOURCE_LIMIT + 1 - len(data)))
             if not chunk:
                 break
             data.extend(chunk)
-    report_package_progress(f"Quellpaket-Manifest auswerten · {len(data)} Bytes")
-    sha = _archive_manifest(bytes(data), aliases, cancelled)
+    report_package_progress(f"Quellpaket-Archiv auswerten · {len(data)} Bytes")
+    return bytes(data)
+
+
+def _archive_packaging_files(data, paths, cancelled):
+    """Read literal Debian paths from one archive, not a patched build tree."""
+    expanded = _expanded_source(data)
+    if not expanded:
+        raise ValueError("Unsupported or oversized source archive")
+    wanted = set(paths)
+    found = {}
+    root = None
+    with tarfile.open(fileobj=io.BytesIO(expanded), mode="r:") as archive:
+        for member in archive:
+            _source_check(cancelled)
+            parts = member.name.removeprefix("./").split("/")
+            if any(part in ("", ".", "..") for part in parts):
+                continue
+            if parts[0] == "debian":
+                prefix, path = "", "/".join(parts)
+            elif len(parts) >= 3 and parts[1] == "debian":
+                prefix, path = parts[0], "/".join(parts[1:])
+            else:
+                continue
+            if path not in wanted:
+                continue
+            if root is not None and prefix != root:
+                raise ValueError("Ambiguous packaging archive roots")
+            root = prefix
+            if path in found:
+                raise ValueError("Duplicate packaging archive entry")
+            # A link, oversized file or non-UTF8 file is not text evidence.
+            found[path] = None
+            if not member.isfile() or not 0 <= member.size <= _MANIFEST_LIMIT:
+                continue
+            stream = archive.extractfile(member)
+            if stream is None:
+                continue
+            with stream:
+                raw = stream.read(_MANIFEST_LIMIT + 1)
+            if len(raw) != member.size:
+                raise ValueError("Incomplete source archive entry")
+            try:
+                found[path] = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                pass
+    return found
+
+
+def read_source_packaging(record, paths, cancelled):
+    """Read bounded packaging evidence including the historical recipe manifest."""
+    wanted = tuple(dict.fromkeys(("debian/git-build-recipe.manifest",
+                                  "debian/changelog", *paths)))[:8]
+    wanted = tuple(path for path in wanted if path.startswith("debian/"))
+    data = _read_source_archive(record, cancelled)
+    if not data:
+        raise ValueError("Source archive unavailable or outside read limits")
+    return _archive_packaging_files(data, wanted, cancelled)
+
+
+def _read_manifest(record, aliases, cancelled):
+    key = (record.self_link, tuple(sorted(aliases)))
+    with _manifest_lock:
+        cached = _manifest_cache.get(key)
+        if cached:
+            _manifest_cache.move_to_end(key)
+            return cached
+    data = _read_source_archive(record, cancelled)
+    sha = _archive_manifest(data, aliases, cancelled) if data else ""
     if sha:
         with _manifest_lock:
             _manifest_cache[key] = sha

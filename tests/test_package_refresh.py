@@ -69,6 +69,43 @@ class RepairFollowupTests(unittest.TestCase):
 
 
 class PackagingAnalysisTests(unittest.TestCase):
+    def test_exact_binary_source_is_inspected_without_recipe(self):
+        from launchpad_desktop.launchpad import LogPreview, missing_install_files, build_log_findings
+        from launchpad_desktop.package_refresh import analyze_failed_packaging
+        api = "https://api.launchpad.net/devel/"
+        link, archive_link, series = api + "build", api + "archive", api + "ubuntu/noble"
+        log = "https://launchpad.net/log"
+        raw = ("dh_install: warning: vdr-plugin-demo missing files: tools/helper.py\n"
+               "dh_install: error: missing files, aborting\n")
+        build = SimpleNamespace(source_package_name="demo", source_package_version="1",
+                                distro_series_link=series)
+        details = SimpleNamespace(log_url=log, state="Failed to build", series="noble",
+                                  architecture="amd64", archive=archive_link, web_link=link)
+        source = SimpleNamespace(self_link=api + "source", source_package_name="demo",
+                                 source_package_version="1", distro_series_link=series,
+                                 archive_link=archive_link, getBuilds=lambda: [SimpleNamespace(self_link=link)])
+        archive = SimpleNamespace(self_link=archive_link, getPublishedSources=lambda **kwargs: [source])
+        lp = SimpleNamespace(load={link: build, archive_link: archive}.__getitem__)
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), \
+             patch("launchpad_desktop.build_management._details", return_value=details), \
+             patch("launchpad_desktop.publication_chain.read_source_packaging",
+                   return_value={"debian/vdr-plugin-demo.install": "tools/helper.py usr/bin\n"}) as read, \
+             patch("launchpad_desktop.package_refresh._package_github_get") as github:
+            preview = LogPreview(raw, False, missing_install_files(raw), build_log_findings(raw))
+            page = analyze_failed_packaging(link, "binary", log, preview, "", Event())
+            read.assert_called_once()
+            self.assertIs(read.call_args.args[0], source)
+            self.assertTrue(any(r.cells[0] == "Published install manifest evidence" and
+                                "tools/helper.py" in r.cells[1] for r in page.rows))
+            self.assertFalse(any(r.cells[0] == "Reviewed repair target" for r in page.rows))
+            archive.getPublishedSources = lambda **kwargs: [source, source]
+            read.reset_mock()
+            page = analyze_failed_packaging(link, "binary", log, preview, "", Event())
+            read.assert_not_called()
+            self.assertTrue(any("No unique matching" in r.cells[1] for r in page.rows))
+            github.assert_not_called()
+
+
     def test_exact_missing_linker_library_can_propose_dependency(self):
         from launchpad_desktop.launchpad import LogPreview, build_log_findings
         from launchpad_desktop.package_refresh import propose_control_diff

@@ -682,6 +682,27 @@ def _packaging_evidence(preview, files, missing):
     return tuple(rows)
 
 
+def _matching_binary_source(lp, build, build_link, archive_link, cancelled):
+    """Require one exact publication linked to this observed binary build."""
+    archive = lp.load(_api_link(archive_link))
+    if archive.self_link != archive_link:
+        raise ValueError("Archive identity mismatch")
+    candidates = archive.getPublishedSources(source_name=build.source_package_name,
+        version=build.source_package_version, exact_match=True,
+        distro_series=build.distro_series_link)[:6]
+    if len(candidates) > 5:
+        return None
+    matched = []
+    for source in candidates:
+        _check(cancelled)
+        if (source.archive_link == archive_link and source.distro_series_link == build.distro_series_link
+                and source.source_package_name == build.source_package_name
+                and source.source_package_version == build.source_package_version
+                and any(b.self_link == build_link for b in source.getBuilds()[:51])):
+            matched.append(source)
+    return matched[0] if len(matched) == 1 else None
+
+
 def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, cancelled):
     """Explicit, bounded read of the observed build and current configuration.
 
@@ -785,6 +806,41 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                 add("Current package publications", archive_link + " · unavailable: " + error(exc))
         if len(archive_links) > 3 or ppa.dependencies_more:
             add("Scope", "Archive scan partial; distribution mirrors and dependency resolution not proven.")
+    # A binary build can identify its published source without any current
+    # recipe or GitHub association. Read that archive once, independently.
+    archived_files = {}
+    if kind == "binary":
+        try:
+            from .publication_chain import read_source_packaging
+            source = _matching_binary_source(lp, build, build_link, details.archive, cancelled)
+            if source is None:
+                add("Source publication", "No unique matching source publication for this build.")
+            else:
+                add("Source publication", str(source.source_package_version), source.self_link)
+                archived_files = read_source_packaging(source, _diagnostic_paths(preview), cancelled)
+                add("Published source scope", "Debian/native source archive from the exact publication; "
+                    "not the unpacked or patched build tree. Orig archives, generated files and "
+                    "actual Quilt application are not verified; archive checksums are not verified.")
+                for path, content in archived_files.items():
+                    add("Published source file", path + (" · text unavailable" if content is None
+                        else " · archived text\n" + content[:1200]))
+                for package, path in _missing_install_entries(preview):
+                    for manifest in ("debian/" + package + ".install", "debian/install"):
+                        for n, line in enumerate((archived_files.get(manifest) or "").splitlines(), 1):
+                            fields = line.split()
+                            if fields and not fields[0].startswith("#") and path in [
+                                    field.removeprefix("./") for field in (fields[:-1] if len(fields) > 1 else fields)]:
+                                add("Published install manifest evidence", f"{manifest}:{n}: {line[:240]}")
+                series = archived_files.get("debian/patches/series") or ""
+                for path in _diagnostic_patch_paths(preview):
+                    name = path.removeprefix("debian/patches/")
+                    for n, line in enumerate(series.splitlines(), 1):
+                        if line.split() and line.split()[0] == name:
+                            add("Published Quilt series evidence", f"{path} · L{n}: {line[:240]} (declared, not proven applied)")
+        except Cancelled:
+            raise
+        except Exception as exc:
+            add("Published source archive", "Unavailable: " + error(exc))
     if not recipe_link:
         add("Source provenance", "No verified recipe/base checkout; GitHub files not inspected.")
         return page()
@@ -821,26 +877,9 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
         if kind == "recipe":
             prefix = _checkout_prefix(preview.text, aliases, branch) if branch and github else ""
         else:
-            # Do not use current HEAD or a successful earlier build as proof.
-            # Match an exact source publication to this binary build and read its manifest.
-            from .publication_chain import _read_manifest
-            archive = lp.load(_api_link(details.archive))
-            if archive.self_link != details.archive:
-                raise ValueError("Archive identity mismatch")
-            candidates = archive.getPublishedSources(source_name=build.source_package_name,
-                version=build.source_package_version, exact_match=True,
-                distro_series=build.distro_series_link)[:6]
-            matched = []
-            for source in candidates[:5]:
-                _check(cancelled)
-                if (source.archive_link == details.archive and source.distro_series_link == build.distro_series_link
-                        and source.source_package_name == build.source_package_name
-                        and source.source_package_version == build.source_package_version
-                        and any(b.self_link == build_link for b in source.getBuilds()[:51])):
-                    matched.append(source)
-            prefix = _read_manifest(matched[0], aliases, cancelled) if len(candidates) <= 5 and len(matched) == 1 and github else ""
-            if prefix:
-                add("Source publication", str(matched[0].source_package_version))
+            from .publication_chain import _manifest_sha
+            manifest = archived_files.get("debian/git-build-recipe.manifest")
+            prefix = _manifest_sha(manifest, aliases) if manifest and github else ""
         if not prefix:
             add("Source provenance", "No unambiguous base checkout or matching source manifest.")
             return page()
@@ -879,6 +918,9 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                 raise ValueError("File size mismatch")
             value = raw.decode("utf-8")
             files[path] = value
+            if isinstance(archived_files.get(path), str):
+                add("Published/base comparison", path + (" · identical text" if archived_files[path] == value
+                    else " · differs from the observed GitHub base; ownership and patch effects not established"))
             excerpt = ""
             if path == "debian/control":
                 match = re.search(r"(?m)^Build-Depends(?:-Arch|-Indep)?:[^\n]*(?:\n[ \t][^\n]*)*", value)

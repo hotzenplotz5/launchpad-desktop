@@ -12,6 +12,35 @@ BASE = "https://api.launchpad.net/devel/"
 
 
 class PublicationChainTests(TestCase):
+    def test_published_packaging_archive_reads_exact_text_and_rejects_duplicates(self):
+        from launchpad_desktop.publication_chain import _archive_packaging_files
+        def packed(entries):
+            result = BytesIO()
+            with tarfile.open(fileobj=result, mode="w:gz") as archive:
+                for name, data in entries:
+                    member = tarfile.TarInfo(name)
+                    member.size = len(data)
+                    archive.addfile(member, BytesIO(data))
+            return result.getvalue()
+        paths = ("debian/control", "debian/patches/series")
+        data = packed([("demo-1/debian/control", b"Source: demo\n"),
+                       ("demo-1/debian/patches/series", b"fix.patch\n"),
+                       ("demo-1/debian/../control", b"wrong"),
+                       ("demo-1/other/control", b"wrong")])
+        self.assertEqual(_archive_packaging_files(data, paths, Event()),
+                         {"debian/control": "Source: demo\n", "debian/patches/series": "fix.patch\n"})
+        with self.assertRaises(ValueError):
+            _archive_packaging_files(packed([("debian/control", b"a"),
+                                             ("debian/control", b"b")]), paths, Event())
+        with self.assertRaises(ValueError):
+            _archive_packaging_files(packed([("a/debian/control", b"a"),
+                                             ("b/debian/patches/series", b"b")]), paths, Event())
+        cancelled = Event()
+        cancelled.set()
+        with self.assertRaises(Cancelled):
+            _archive_packaging_files(data, paths, cancelled)
+
+
     def setUp(self):
         self.cancel = Event()
         self.selected = NS(link=BASE + "pub", name="source", version="1.2", series="noble", pocket="Release")

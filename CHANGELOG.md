@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.179
+
+- Paketierungsanalyse: eindeutig einem fehlgeschlagenen Binär-Build zugeordnete veröffentlichte Debian-/Native-Quellarchive direkt und begrenzt lesen, auch ohne aktuelles Recipe. Historisches Recipe-Manifest, Changelog, ausgewählte Paketdateien und exakte Install-/Quilt-series-Verweise anzeigen; archivierte Texte mit bestätigtem GitHub-Basisstand vergleichen. Keine vollständige Orig-/Quilt-Rekonstruktion, keine Prüfsummenvalidierung und keine automatische Reparatur zusammengesetzter Quellen.
+
 ## 0.1.178
 
 - Paketierungsanalyse: zusätzliche VDR-Header und exakt fehlende Linker-Bibliotheken (ssl, crypto, sqlite3, z) als vorsichtige Build-Depends-Kandidaten; keine Ableitung aus undefinierten Symbolen. Paketbezogene .install-Dateien, wörtliche Pfadverweise, VDR-ABI-Deklarationen, benannte Quilt-Patches/series, Changelog-Version und aktuelle zusammengesetzte Recipe-Anweisungen mit belegten Dateilinks prüfen. Keine automatische Entfernung von Installations- oder Patch-Einträgen, keine ABI- oder Versionsänderung auf Verdacht.

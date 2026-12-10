@@ -68,6 +68,46 @@ class RepairFollowupTests(unittest.TestCase):
             write.assert_not_called()
 
 
+    def test_auto_cycle_dispatches_import_and_build_once(self):
+        from launchpad_desktop.package_refresh import (RepairCycle, advance_repair_cycle,
+            RepairFollowupRow)
+        receipt = replace(self.receipt, repair=replace(self.repair, auto_followup=True))
+        cycle = RepairCycle(receipt)
+        import_page = self.page(self.target)
+        build_page = self.page(replace(self.target, imported_sha=self.receipt.commit, state="build_available"))
+        with patch("launchpad_desktop.package_refresh.repair_followup_page", side_effect=(
+                import_page, build_page, build_page)), \
+             patch("launchpad_desktop.package_refresh.advance_repair_followup", return_value="sent") as send:
+            first = advance_repair_cycle("alice", cycle, self.cancel)
+            self.assertTrue(first.cycle.import_dispatched)
+            self.assertFalse(first.cycle.build_dispatched)
+            second = advance_repair_cycle("alice", first.cycle, self.cancel)
+            self.assertTrue(second.cycle.build_dispatched)
+            third = advance_repair_cycle("alice", second.cycle, self.cancel)
+            self.assertEqual(third.phase, "stopped")
+            self.assertEqual(send.call_count, 2)
+            self.assertTrue(all(call.kwargs["automatic"] for call in send.call_args_list))
+
+    def test_auto_cycle_stops_on_budget_and_unconfirmed_user_action(self):
+        from launchpad_desktop.package_refresh import RepairCycle, advance_repair_cycle, MAX_REPAIR_CHECKS
+        with patch("launchpad_desktop.package_refresh.repair_followup_page") as read:
+            self.assertEqual(advance_repair_cycle("alice", RepairCycle(self.receipt), self.cancel).phase, "stopped")
+            receipt = replace(self.receipt, repair=replace(self.repair, auto_followup=True))
+            self.assertEqual(advance_repair_cycle("alice", RepairCycle(receipt, checks=MAX_REPAIR_CHECKS),
+                                                  self.cancel).phase, "stopped")
+            read.assert_not_called()
+
+    def test_only_new_failure_can_continue_repair(self):
+        from launchpad_desktop.build_management import FailedBuild
+        old = FailedBuild("binary", "old", "log", "Failed to build", "amd64")
+        target = replace(self.target, state="failed", failed_builds=(old,),
+                         binary_build_state="failed", published_sha="b"*40)
+        self.assertEqual(self.page(target).new_failures, ())
+        result = self.page(replace(target, published_sha=self.receipt.commit))
+        self.assertEqual(result.phase, "failed")
+        self.assertEqual(result.new_failures, (old,))
+
+
 class PackagingAnalysisTests(unittest.TestCase):
     def test_exact_binary_source_is_inspected_without_recipe(self):
         from launchpad_desktop.launchpad import LogPreview, missing_install_files, build_log_findings

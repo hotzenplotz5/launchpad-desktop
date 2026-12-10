@@ -535,6 +535,8 @@ class PackagingRepair:
     archive: str = ""
     series: str = ""
     draft: object = None
+    auto_followup: bool = False
+    attempt: int = 1
 
 
 @dataclass(frozen=True)
@@ -1872,7 +1874,8 @@ def compare_team_recipe(owner, recipe_link, cancelled, cache=None, expected_arch
     return result
 
 
-def advance_refresh(account, before, cancelled, cache=None, owner=None):
+def advance_refresh(account, before, cancelled, cache=None, owner=None, *, repair_phase=""):
+
     """Explicit target action: observe import before requesting one build."""
     owner = owner or account
     def current():
@@ -1883,6 +1886,12 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None):
         return target
 
     fresh = current()
+    if repair_phase:
+        if repair_phase not in ACTIONABLE or fresh.state != repair_phase:
+            return "Reparaturstatus geändert; zunächst erneut lesen."
+        if (cache is None or not callable(getattr(cache, "save_refresh_import", None))
+                or not callable(getattr(cache, "save_refresh_build", None))):
+            raise ValueError("Automatische Fortsetzung: lokaler Auftragsbeleg nicht verfügbar.")
     warnings = []
     if cache is not None:
         try:
@@ -1897,6 +1906,8 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None):
     def remember(outcome):
         warning = _save_receipt(cache, owner, fresh, outcome)
         if warning:
+            if repair_phase and outcome == "unconfirmed":
+                raise ValueError(warning + "; kein Import gesendet.")
             warnings.append(warning)
 
     if fresh.state == "building":
@@ -1904,6 +1915,8 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None):
     if fresh.state == "import_available":
         receipt, warning = _read_receipt(cache, owner, fresh)
         if warning:
+            if repair_phase:
+                raise ValueError(warning + "; kein Import gesendet.")
             warnings.append(warning)
         if receipt:
             return message("Import bereits angefordert oder unbestätigt. Erneut vergleichen; bei Bedarf separat in der Importverwaltung anfordern.")
@@ -1925,6 +1938,8 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None):
             remember("rejected")
             return message("Import nicht bestätigt: " + result.outcome)
         remember(result.outcome)
+        if repair_phase == "import_available":
+            return message("Git-Import angefordert; Paketbau erst nach bestätigtem Import.")
         for _ in range(3):
             if cancelled.wait(10):
                 raise Cancelled()
@@ -1944,6 +1959,8 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None):
     def remember_build(outcome, link="", state=""):
         warning = _save_build_receipt(cache, owner, fresh, outcome, link, state)
         if warning:
+            if repair_phase and outcome == "unconfirmed":
+                raise ValueError(warning + "; kein Build gesendet.")
             warnings.append(warning)
 
     remember_build("unconfirmed")
@@ -1983,6 +2000,12 @@ class RepairFollowupRow(DetailRow):
     reviewed: RefreshTarget | None = None
 
 
+@dataclass(frozen=True)
+class RepairFollowupPage(DetailPage):
+    phase: str = "waiting"
+    new_failures: tuple[FailedBuild, ...] = ()
+
+
 def _repair_target_matches(receipt, target):
     p = receipt.repair
     return (target.github.casefold() == p.repository.casefold()
@@ -1998,12 +2021,13 @@ def repair_followup_page(receipt, cancelled, cache=None):
     rows = [DetailRow(("Confirmed repair commit", receipt.commit, receipt.link))]
     def add(label, value, link=""):
         rows.append(DetailRow((label, str(value), link)))
-    def page():
-        return DetailPage("Repair follow-up", ("Check", "Evidence", "Link"), tuple(rows), 0, False,
-                          "Current observations for the confirmed repair commit; no build is requested by this read.")
+    def page(phase="waiting", failures=()):
+        return RepairFollowupPage("Repair follow-up", ("Check", "Evidence", "Link"), tuple(rows), 0, False,
+                          "Current observations for the confirmed repair commit; no build is requested by this read.",
+                          phase=phase, new_failures=failures)
     if not all((p.lp_repository, p.recipe, p.recipe_owner, p.recipe_text, p.import_link, p.archive, p.series)):
         add("Launchpad target", "Exact failed target not available; use the existing package view.")
-        return page()
+        return page("stopped")
     add("Launchpad target", p.recipe_owner + " · " + p.archive + " · " + p.series)
     # Review only the explicit recipe; no discovery by repository name.
     review = refresh_page(p.recipe_owner, (p.lp_repository, p.repository), cancelled,
@@ -2012,7 +2036,7 @@ def repair_followup_page(receipt, cancelled, cache=None):
                and _repair_target_matches(receipt, row.reviewed)]
     if len(matches) != 1:
         add("Target verification", "Recipe, target or GitHub HEAD changed or not confirmed. No repair build proposed.")
-        return page()
+        return page("stopped")
     t = matches[0]
     add("GitHub HEAD", t.github_sha)
     add("Imported commit", t.imported_sha or "Unknown")
@@ -2044,10 +2068,28 @@ def repair_followup_page(receipt, cancelled, cache=None):
              ("Request import, then build only after the commit is imported."
               if t.state == "import_available" else "Request package build for imported repair commit."),
              ""), receipt=receipt, reviewed=t))
-    return page()
+    from .build_management import FAILED_BUILD_STATES
+    requested_link = t.build_receipt[1] if requested and t.build_receipt[0] == "accepted" else ""
+    failures = tuple(f for f in t.failed_builds if
+        (f.kind == "binary" and t.published_sha == receipt.commit and t.binary_build_state == "failed")
+        or (f.kind == "recipe" and f.link == requested_link and t.requested_build_state in FAILED_BUILD_STATES))
+    if requested_link and t.requested_build_state in FAILED_BUILD_STATES and not any(
+            f.kind == "recipe" for f in failures):
+        # The exact request may no longer be the latest recipe attempt.
+        try:
+            details = read_build(_api_link(requested_link), "recipe", cancelled)
+            if (details.link == requested_link and details.archive == t.archive
+                    and details.series == t.series.rstrip("/").rsplit("/", 1)[-1]
+                    and details.state in FAILED_BUILD_STATES):
+                failures += (FailedBuild("recipe", details.link, details.log_url, details.state),)
+        except Cancelled:
+            raise
+        except Exception:
+            pass
+    return page("published" if verified else "failed" if failures else "waiting", failures)
 
 
-def advance_repair_followup(account, row, cancelled, cache=None):
+def advance_repair_followup(account, row, cancelled, cache=None, *, automatic=False):
     """Use the existing explicit refresh owner; do not retry an uncertain build."""
     if (not isinstance(row, RepairFollowupRow) or not row.receipt or not row.reviewed
             or not account or not _repair_target_matches(row.receipt, row.reviewed)
@@ -2057,9 +2099,64 @@ def advance_repair_followup(account, row, cancelled, cache=None):
     if not owner:
         raise RecipeChanged()
     receipt, warning = _read_build_receipt(cache, owner, row.reviewed)
+    if automatic and warning:
+        raise ValueError(warning + "; kein Auftrag gesendet.")
     if receipt and receipt[0] in ("accepted", "unconfirmed"):
         return "Build already requested or unconfirmed; check repair status."
-    return advance_refresh(account, row.reviewed, cancelled, cache=cache, owner=owner)
+    options = {"repair_phase": row.reviewed.state} if automatic else {}
+    return advance_refresh(account, row.reviewed, cancelled, cache=cache, owner=owner, **options)
+
+
+MAX_REPAIR_ATTEMPTS = 3
+MAX_REPAIR_CHECKS = 30
+
+
+@dataclass(frozen=True)
+class RepairCycle:
+    receipt: RepairReceipt
+    checks: int = 0
+    import_dispatched: bool = False
+    build_dispatched: bool = False
+
+
+@dataclass(frozen=True)
+class RepairCycleStep:
+    cycle: RepairCycle
+    page: RepairFollowupPage | None
+    phase: str
+    message: str
+
+
+def advance_repair_cycle(account, cycle, cancelled, cache=None):
+    """One bounded read/dispatch step; never automatically repeat a mutation."""
+    _check(cancelled)
+    repair = cycle.receipt.repair
+    if not repair.auto_followup or not 1 <= repair.attempt <= MAX_REPAIR_ATTEMPTS or not account:
+        return RepairCycleStep(cycle, None, "stopped", "Keine bestätigte automatische Reparaturfortsetzung.")
+    if cycle.checks >= MAX_REPAIR_CHECKS:
+        return RepairCycleStep(cycle, None, "stopped", "Prüflimit erreicht. Remote-Status kann manuell geprüft werden.")
+    cycle = replace(cycle, checks=cycle.checks + 1)
+    page = repair_followup_page(cycle.receipt, cancelled, cache=cache)
+    if page.phase != "waiting":
+        message = {"published": "Veröffentlichte Binärpakete bestätigt.",
+                   "failed": "Der reparierte Quellstand ist erneut fehlgeschlagen.",
+                   "stopped": "Reparaturziel nicht mehr eindeutig bestätigt."}[page.phase]
+        return RepairCycleStep(cycle, page, page.phase, message)
+    row = next((r for r in page.rows if isinstance(r, RepairFollowupRow)), None)
+    if row is None:
+        return RepairCycleStep(cycle, page, "waiting", "Import, Build oder Veröffentlichung wird beobachtet.")
+    if row.reviewed.state == "import_available":
+        if cycle.import_dispatched or cycle.build_dispatched:
+            return RepairCycleStep(cycle, page, "stopped", "Import bereits versucht; kein erneuter automatischer Auftrag.")
+        cycle = replace(cycle, import_dispatched=True)
+    else:
+        if cycle.build_dispatched:
+            return RepairCycleStep(cycle, page, "stopped", "Build bereits versucht; kein erneuter automatischer Auftrag.")
+        cycle = replace(cycle, build_dispatched=True)
+    # The existing refresh owner persists intent before POST and stops after
+    # the import in automatic mode; a later fresh read authorizes the build.
+    message = advance_repair_followup(account, row, cancelled, cache=cache, automatic=True)
+    return RepairCycleStep(cycle, page, "waiting", message)
 
 
 def refresh_package_batch(account, owner, targets, cancelled, cache=None):

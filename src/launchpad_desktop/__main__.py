@@ -1968,7 +1968,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repair_followup_write", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repair_followup_write", "repair_cycle", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -4040,14 +4040,17 @@ class MainWindow(QMainWindow):
         elif choice in (5, 6, 7) and project_context is not None:
             self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
 
-    def repair_build(self, link, kind, log_url="", recipe="", context=None):
+    def repair_build(self, link, kind, log_url="", recipe="", context=None, *, attempt=1):
         if not link or kind not in ("binary", "recipe") or self.write_in_progress():
             return
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
         target = (link, kind, log_url, None, recipe)
         config = self.codex.request() if getattr(self, "codex", None) else None
-        self.enqueue_detail("packaging_analysis", target + (config,) if config else target,
-                            source_name=context or "", build_state=actor)
+        if attempt > 1:
+            target += (config, attempt)
+        elif config:
+            target += (config,)
+        self.enqueue_detail("packaging_analysis", target, source_name=context or "", build_state=actor)
 
     @staticmethod
     def repairable_build_row(row):
@@ -4307,6 +4310,113 @@ class MainWindow(QMainWindow):
         if mode == "recipes":
             self.status.setText("Rezepte werden geladen …")
         self.update_page_buttons()
+
+    def start_repair_cycle(self, receipt):
+        """One existing repair-status dialog, with cancellable bounded observation."""
+        from .package_refresh import RepairCycle, MAX_REPAIR_ATTEMPTS
+        from time import monotonic
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Reparatur · Paketstatus"))
+        dialog.resize(850, 560)
+        layout = QVBoxLayout(dialog)
+        report = QPlainTextEdit()
+        report.setReadOnly(True)
+        report.setPlainText(receipt.link + "\n\nGitHub-Commit bestätigt. Import und Paketbau werden geprüft.")
+        layout.addWidget(report)
+        info = QLabel("Reparaturversuch " + str(receipt.repair.attempt) + "/" + str(MAX_REPAIR_ATTEMPTS))
+        layout.addWidget(info)
+        stop = QPushButton("Automatische Fortsetzung anhalten")
+        stop.setObjectName("stopRepairCycle")
+        layout.addWidget(stop)
+        choices = QComboBox()
+        choices.hide()
+        layout.addWidget(choices)
+        retry = QPushButton("Erneut reparieren")
+        retry.setObjectName("retryRepairCycle")
+        retry.hide()
+        layout.addWidget(retry)
+        check = QPushButton(tr("Reparaturstatus prüfen"))
+        check.hide()
+        layout.addWidget(check)
+        timer = QTimer(dialog)
+        timer.setSingleShot(True)
+        actor = self.github_connection.owner()
+        lp_account = self.active_account
+        deadline = monotonic() + 20 * 60
+        state = {"cycle": RepairCycle(receipt), "active": True, "page": None}
+        def context_matches():
+            return (self.active_account == lp_account and self.authenticated
+                    and self.github_connection.state.state == "connected"
+                    and self.github_connection.owner() == actor and not self.closing)
+        def finish(message=""):
+            state["active"] = False
+            timer.stop()
+            stop.setEnabled(False)
+            check.show()
+            if message:
+                info.setText(message)
+        def tick():
+            if not state["active"]:
+                return
+            if monotonic() >= deadline:
+                finish("Beobachtungszeit beendet. Status kann weiter manuell geprüft werden.")
+                return
+            if not context_matches():
+                finish("Konto oder Verbindung geändert. Keine weiteren automatischen Aufträge.")
+                return
+            if self.job is not None or self.pending is not None or self.pending_account is not None:
+                timer.start(2000)
+                return
+            self.enqueue_detail("repair_cycle", state["cycle"], build_state=actor)
+        def receive(result=None, error=""):
+            if not state["active"]:
+                return
+            if error:
+                finish(error)
+                return
+            if result.cycle.receipt != receipt:
+                return
+            state["cycle"] = result.cycle
+            if result.page is not None:
+                state["page"] = result.page
+                report.setPlainText(receipt.link + "\n\n" + result.message + "\n\n" +
+                    "\n\n".join("\n".join(cell for cell in row.cells if cell) for row in result.page.rows))
+            info.setText(result.message)
+            if result.phase == "waiting":
+                timer.start(min(60, 10 * (1 + result.cycle.checks // 3)) * 1000)
+                return
+            finish(result.message)
+            if result.phase == "failed" and result.page and receipt.repair.attempt < MAX_REPAIR_ATTEMPTS:
+                for failed in result.page.new_failures:
+                    choices.addItem(failed.state + " · " + failed.architecture, failed)
+                choices.show()
+                retry.setEnabled(bool(choices.count()))
+                retry.show()
+            elif result.phase == "failed":
+                info.setText(result.message + " Reparaturlimit erreicht.")
+        def retry_failure():
+            failed = choices.currentData()
+            if failed and context_matches() and not self.write_in_progress():
+                self.repair_build(failed.link, failed.kind, failed.log_url, receipt.repair.recipe,
+                                  attempt=receipt.repair.attempt + 1)
+                dialog.close()
+        def manual():
+            if context_matches() and not self.write_in_progress():
+                self.enqueue_detail("repair_followup", receipt, build_state=actor)
+                dialog.close()
+        def close_cycle(*_):
+            finish()
+            if getattr(self, "repair_cycle_receiver", None) is receive:
+                self.repair_cycle_receiver = None
+        timer.timeout.connect(tick)
+        stop.clicked.connect(lambda: finish("Fortsetzung angehalten. Bereits gesendete Aufträge bleiben bestehen."))
+        retry.clicked.connect(retry_failure)
+        check.clicked.connect(manual)
+        dialog.finished.connect(close_cycle)
+        self.repair_cycle_receiver = receive
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.show()
+        timer.start(0)
 
     @Slot(int, str, object)
     def show_repair_followup(self, receipt, page=None, message=""):
@@ -4708,6 +4818,12 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode == "repair_cycle":
+                receiver = getattr(self, "repair_cycle_receiver", None)
+                if receiver:
+                    receiver(error=str(data))
+                self.status.setText(str(data))
+                return
             if self.job is not None and self.job.mode in ("repair_followup", "repair_followup_write"):
                 receipt = self.job.ppa if self.job.mode == "repair_followup" else self.job.ppa.receipt
                 self.show_repair_followup(receipt, message=str(data))
@@ -4891,7 +5007,16 @@ class MainWindow(QMainWindow):
             return
         if kind == "packaging_repair_committed":
             self.status.setText(tr("GitHub-Commit bestätigt: ") + data.link)
-            self.show_repair_followup(data, message=tr("GitHub-Commit bestätigt: ") + data.link)
+            if getattr(data.repair, "auto_followup", False):
+                self.start_repair_cycle(data)
+            else:
+                self.show_repair_followup(data, message=tr("GitHub-Commit bestätigt: ") + data.link)
+            return
+        if kind == "repair_cycle":
+            receiver = getattr(self, "repair_cycle_receiver", None)
+            if receiver:
+                receiver(data)
+            self.status.setText(data.message)
             return
         if kind == "repair_followup":
             receipt, page = data
@@ -4941,6 +5066,9 @@ class MainWindow(QMainWindow):
                 notice.setWordWrap(True)
                 layout.insertWidget(0, notice)
             if reviewed:
+                repair_attempt = (self.job.ppa[6] if self.job is not None
+                                  and self.job.mode == "packaging_analysis"
+                                  and len(self.job.ppa) > 6 else 1)
                 apply = QPushButton(tr("Geprüften Vorschlag committen …"))
                 apply.setObjectName("commitPackagingRepair")
                 actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
@@ -4950,16 +5078,29 @@ class MainWindow(QMainWindow):
                 def confirm_repair():
                     if self.write_in_progress() or self.github_connection.owner() != actor or self.github_connection.state.state != "connected":
                         return
+                    ai = getattr(reviewed, "draft", None) is not None
+                    automatic = bool(ai and self.active_account and self.authenticated
+                                     and reviewed.recipe and reviewed.archive and reviewed.series)
+                    attempt = repair_attempt
                     question = (reviewed.repository + "\n" + reviewed.branch + "\nHEAD: " + reviewed.head +
-                                "\n\n" + reviewed.diff + "\n" +
-                                (tr("Geprüfte KI-Dateiänderungen committen? Kein Build wird angefordert.")
-                                 if getattr(reviewed, "draft", None) is not None else
-                                 tr("Nur debian/control committen? Kein Build wird angefordert.")))
+                                "\n\n" + reviewed.diff + "\n")
+                    if automatic:
+                        question += ("\nLaunchpad: " + reviewed.archive + "\n" + reviewed.series +
+                            "\nRezept: " + reviewed.recipe +
+                            "\nGeprüfte Korrektur committen, importieren und den Paketbau anfordern? "
+                            "Der Status wird begrenzt beobachtet. Weitere Korrekturen erfordern deine Bestätigung.")
+                    elif ai:
+                        question += tr("Geprüfte KI-Dateiänderungen committen? Kein Build wird angefordert.")
+                    else:
+                        question += tr("Nur debian/control committen? Kein Build wird angefordert.")
                     if QMessageBox.question(dialog, tr("GitHub-Commit bestätigen"), question,
                             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                             QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
                         apply.setEnabled(False)
-                        self.enqueue_detail("github_packaging_repair", (actor, reviewed))
+                        self.enqueue_detail("github_packaging_repair", (actor, replace(reviewed,
+                            auto_followup=automatic, attempt=attempt) if ai else reviewed))
+                        if automatic:
+                            dialog.close()
                 apply.clicked.connect(confirm_repair)
                 layout.addWidget(apply)
             links = [(row.cells[0] + " · " + row.cells[1].split("\n", 1)[0][:80], row.cells[2])

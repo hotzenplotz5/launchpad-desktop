@@ -479,6 +479,10 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .package_refresh import advance_repair_followup, package_github_reads
             with package_github_reads(build_state):
                 data = (target.receipt, advance_repair_followup(account, target, cancelled, cache=cache))
+        elif mode == "repair_cycle":
+            from .package_refresh import advance_repair_cycle, package_github_reads
+            with package_github_reads(build_state):
+                data = advance_repair_cycle(account, target, cancelled, cache=cache)
         elif mode == "codex_account":
             from .chatgpt_auth import account_action as chatgpt_account_action
             data = chatgpt_account_action(*target, cancelled)
@@ -486,7 +490,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .package_refresh import analyze_failed_packaging, package_github_reads
             with package_github_reads(build_state):
                 data = analyze_failed_packaging(*target[:5], cancelled)
-                if len(target) == 6 and target[5]:
+                if len(target) >= 6 and target[5]:
                     from .codex_repair import add_codex_suggestion
                     data = add_codex_suggestion(data, target[5], cancelled)
         elif mode == "log":
@@ -500,6 +504,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 publish("warning", "Kopierstatus lokal nicht gespeichert: " + error_summary(exc))
         if not cancelled.is_set():
             kind = {"codex_account": "codex_account", "repair_followup": "repair_followup", "repair_followup_write": "repair_followup_written",
+                    "repair_cycle": "repair_cycle",
                     "github_packaging_repair": "packaging_repair_committed", "packaging_analysis": "packaging_analysis", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
                     "copy_choices": "copy_choices", "copy_batch_choices": "copy_batch_choices",
                     "copy_batch": "copy_batch_finished", "build_choices": "build_choices",

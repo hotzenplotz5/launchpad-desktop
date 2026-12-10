@@ -592,6 +592,13 @@ def scenario():
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: item("compactTargetSummary_0").isVisible())
             wait(lambda: card.height() <= collapsed + 1)
+            # Same-view refresh changes action revision, not card identity.
+            assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            epoch, revision = remote.viewEpoch, remote.revision
+            remote.refresh()
+            wait(lambda: remote.loaded and not remote.busy)
+            assert remote.viewEpoch == epoch and remote.revision > revision
+            wait(lambda: item("resultCard_0") is not None and item("resultCard_0").property("packageDetails"))
             # Direct build-log action is in the page header; no scrolling to a
             # generic technical "Log" field is required. Clipboard uses actual text.
             from remote_views import Request
@@ -605,6 +612,7 @@ def scenario():
             assert "test-ppa" in item("buildSummaryTarget").property("text")
             assert "amd64" in item("buildSummaryTarget").property("text")
             assert item("mobileScroll").property("count") == 0
+            assert not item("remoteEmptyMessage").isVisible()
             assert QMetaObject.invokeMethod(item("buildTechnicalToggle"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: item("mobileScroll").property("count") > 0)
             assert QMetaObject.invokeMethod(item("buildTechnicalToggle"), "clicked", Qt.ConnectionType.DirectConnection)

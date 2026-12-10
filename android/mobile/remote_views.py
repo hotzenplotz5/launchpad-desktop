@@ -717,6 +717,7 @@ class RemoteViews(QObject):
         self._error = ""
         self._history = []
         self._revision = 0
+        self._view_epoch = 0
         self._command = None
         self._command_message = ""
         self._package_reviews = {}
@@ -739,6 +740,7 @@ class RemoteViews(QObject):
         workspace.changed.connect(self._sync_memberships)
         self._sync_memberships()
         self._setup_jobs_known = False
+        self._setup_poll_error = ""
         self._setup_jobs_active = False
         self._setup_account = ""
         self._setup_timer = QTimer(self)
@@ -756,6 +758,7 @@ class RemoteViews(QObject):
         if self._setup_account != account:
             self._setup_account = account
             self._setup_jobs_known = False
+            self._setup_poll_error = ""
         if self._setup_jobs_known and (not self._setup_jobs_active or not authorized):
             return
         request = Request("account", account, "setup_jobs", lp_account=account)
@@ -775,8 +778,9 @@ class RemoteViews(QObject):
         if job is not self._command or job.cancelled.is_set() or job.request.lp_account != self.workspace.account:
             return
         if error:
-            self._command_message = error
+            self._setup_poll_error = error
         else:
+            self._setup_poll_error = ""
             self._setup_jobs_known = True
             self._setup_jobs_active = any(item.progress.state not in ("complete", "cancelled", "conflict") for item in jobs)
             if self._request == job.request:
@@ -1034,6 +1038,10 @@ class RemoteViews(QObject):
     def commandBusy(self):
         return self._command is not None
 
+    @Property(str, notify=changed)
+    def setupPollError(self):
+        return self._setup_poll_error
+
     @Property(bool, notify=changed)
     def setupPolling(self):
         return isinstance(self._command, ReadJob) and self._command.request.view == "setup_jobs"
@@ -1169,6 +1177,11 @@ class RemoteViews(QObject):
                 return review.single if review else None
             return row
         return None
+
+    @Property(int, notify=changed)
+    def viewEpoch(self):
+        """Navigation identity; unlike revision, stable during same-view readback."""
+        return self._view_epoch
 
     @Property(int, notify=changed)
     def revision(self):
@@ -1585,6 +1598,7 @@ class RemoteViews(QObject):
                              lp_account=self._request.lp_account, github_account=self._request.github_account,
                              refresh_repository=review.page.repository_link)
         self._revision += 1
+        self._view_epoch += 1
         self._request = target
         self._page = review.page
         self._error = ""
@@ -1968,6 +1982,7 @@ class RemoteViews(QObject):
         self._command_message = ""
         if hasattr(self, "_setup_jobs_known"):
             self._setup_jobs_known = False
+            self._setup_poll_error = ""
             command = self._command
             if isinstance(command, ReadJob) or (isinstance(command, CommandJob) and command.command.startswith("assistant_setup_")):
                 command.cancelled.set()
@@ -1978,6 +1993,7 @@ class RemoteViews(QObject):
         self._package_readback = None
         self._history.clear()
         self._revision += 1
+        self._view_epoch += 1
         self._error = ""
         if self._job:
             self._job.cancelled.set()
@@ -2180,6 +2196,8 @@ class RemoteViews(QObject):
     def _submit(self, request, preserve=False):
         self._reset_export()
         self._revision += 1
+        if not preserve or self._request != request:
+            self._view_epoch += 1
         self._request = self._pending = request
         self._package_reviews.clear()
         self._package_errors.clear()

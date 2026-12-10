@@ -2028,6 +2028,13 @@ ApplicationWindow {
                         Layout.fillWidth: true
                     }
                     Secondary {
+                        objectName: "setupPollFeedback"
+                        visible: remote.setupView === "setup_jobs" && remote.setupPollError !== ""
+                        text: root.tr("Automatic check: ", "Automatische Prüfung: ") + remote.displayError(remote.setupPollError, root.german)
+                        color: root.dangerColor
+                        textFormat: Text.PlainText
+                    }
+                    Secondary {
                         visible: remote.summary !== "" && (remote.repositoryScope === "" || remote.repositoryScope.startsWith("project:")) && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
                         text: remote.setupView === "setup_jobs" ? root.tr("Confirmed setup jobs. Build success and publication are checked separately.", "Bestätigte Aufträge. Bauerfolg und Veröffentlichung werden separat geprüft.") : remote.setupView === "setup_review" ? root.tr("Review the plan before confirming.", "Prüfe den Plan vor der Bestätigung.") : remote.setupView === "setup_options" ? root.tr("No changes yet.", "Noch keine Änderungen in Launchpad.") : remote.displaySummary(remote.summary, root.german)
                         textFormat: Text.PlainText
@@ -2312,7 +2319,8 @@ ApplicationWindow {
                     }
 
                     Label {
-                        visible: !remote.isLog && remote.loaded && mainScroll.visibleRows.length === 0
+                        objectName: "remoteEmptyMessage"
+                        visible: !remote.isLog && (!remote.isBuildDetails || root.showBuildTechnical) && remote.loaded && mainScroll.visibleRows.length === 0
                         text: remote.rows.length === 0
                               ? root.tr("No entries on this page.", "Keine Einträge auf dieser Seite.")
                               : root.tr("No matching entries. The current filter hides existing entries.", "Keine passenden Einträge. Der Filter blendet vorhandene Einträge aus.")
@@ -2437,7 +2445,7 @@ ApplicationWindow {
                 objectName: "resultCard_" + rowData.index
                 required property int index
                 readonly property var rowData: mainScroll.visibleRows[index] || mainScroll.emptyRow
-                readonly property string rowIdentity: rowData.setupJob && rowData.setupJob.jobId ? "setup:" + rowData.setupJob.jobId : rowData.revision + ":" + rowData.index
+                readonly property string rowIdentity: remote.viewEpoch + ":" + (rowData.setupJob && rowData.setupJob.jobId ? "setup:" + rowData.setupJob.jobId : rowData.packageKey ? "package:" + rowData.packageKey : rowData.revision + ":" + rowData.index)
                 property bool packageDetails: false
                 onRowIdentityChanged: packageDetails = false
                 ListView.onReused: packageDetails = false

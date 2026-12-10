@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.154
+
+- Phase A: Detailkarten behalten ihre Identität bei erneutem Lesen derselben Ansicht; Aktionsrevisionen bleiben unverändert streng geprüft. Automatische Setup-Lesefehler separat auf der Auftragsseite statt in fremden Ansichten.
+- Keine irreführende Leerlistenmeldung bei bewusst ausgeblendeten technischen Builddetails. QML-Regression ergänzt. CI und Geräteabnahme offen.
+
 ## 0.1.153
 
 - Phase A: Android-Aktualisierungssymbol und Paketierungsschritt-Symbole als lokale Vektorgrafiken statt plattformabhängiger Schriftzeichen.

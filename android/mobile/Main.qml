@@ -2764,7 +2764,9 @@ ApplicationWindow {
                                 if (resultCard.rowData.packageState === "checking") return root.tr("Checking…", "Wird geprüft …")
                                 if (resultCard.rowData.packageState === "queued") return root.tr("Waiting", "Wartet")
                                 if (resultCard.rowData.packageCached) return root.tr("Check again", "Erneut prüfen")
-                                if (resultCard.rowData.packageCanSetup) return root.tr("Set up package", "Paket einrichten")
+                                if (resultCard.rowData.packageCanSetup) return resultCard.rowData.packageCanAutoSetup
+                                    ? root.tr("Set up / resume package", "Paket einrichten / fortsetzen")
+                                    : root.tr("Set up package", "Paket einrichten")
                                 switch (resultCard.rowData.packageState) {
                                 case "available": return resultCard.rowData.packageCanUpdate
                                     ? root.tr("Update", "Aktualisieren")
@@ -2775,7 +2777,7 @@ ApplicationWindow {
                                 case "import_waiting": return root.tr("Check requested import", "Import erneut prüfen")
                                 case "failed": return root.tr("Build failed", "Build fehlgeschlagen")
                                 case "choose": return root.tr("Check recipe / target", "Rezept / Ziel prüfen")
-                                case "unmapped": return resultCard.rowData.teamPackage ? root.tr("Status unknown", "Status unbekannt") : root.tr("Assign Launchpad", "Launchpad zuordnen")
+                                case "unmapped": return root.tr("Check package", "Paketstand prüfen")
                                 case "unknown": return resultCard.rowData.packageHasTargets ? root.tr("Package details", "Paketdetails") : root.tr("Retry check", "Erneut prüfen")
                                 default: return root.tr("Check package", "Paketstand prüfen")
                                 }
@@ -2840,11 +2842,18 @@ ApplicationWindow {
                             onClicked: root.toggleRowDetails(resultCard.rowIdentity)
                         }
                     }
+                    Secondary {
+                        visible: resultCard.packageListRow && resultCard.rowData.packageCanSetup && resultCard.rowData.packageCanAutoSetup
+                        text: root.tr("Existing setup jobs are reused. Otherwise select the PPA and Ubuntu versions; existing resources are checked before changes.",
+                                      "Vorhandene Aufträge werden fortgesetzt. Sonst PPA und Ubuntu-Versionen wählen; vorhandene Ressourcen werden vor Änderungen geprüft.")
+                        textFormat: Text.PlainText
+                    }
                     ActionButton {
                         objectName: "automaticSetup_" + resultCard.rowData.index
                         Layout.fillWidth: true
                         visible: resultCard.packageDetails && !!resultCard.rowData.packageCanAutoSetup && !resultCard.rowData.packageCanSetup
-                        text: root.tr("Set up additional target", "Weiteres Ziel einrichten")
+                        text: resultCard.rowData.packageHasTargets ? root.tr("Set up additional target", "Weiteres Ziel einrichten")
+                              : root.tr("Set up / resume package", "Paket einrichten / fortsetzen")
                         enabled: !remote.busy && !remote.commandBusy
                         onClicked: {
                             const index = resultCard.rowData.index
@@ -2890,7 +2899,8 @@ ApplicationWindow {
                     }
 
                     ActionButton {
-                        visible: !resultCard.rowData.teamPackage && resultCard.packageDetails && (resultCard.rowData.packageCanSetup || (resultCard.rowData.packageState === "unknown" && !resultCard.rowData.packageHasTargets))
+                        objectName: "advancedImportMapping_" + resultCard.rowData.index
+                        visible: root.showRepositoryTools && !resultCard.rowData.teamPackage && resultCard.packageDetails && (resultCard.rowData.packageCanSetup || (resultCard.rowData.packageState === "unknown" && !resultCard.rowData.packageHasTargets))
                         text: root.tr("Choose existing Launchpad import", "Vorhandenen Launchpad-Import zuordnen")
                         enabled: !remote.busy && !remote.commandBusy
                         onClicked: {
@@ -2901,7 +2911,7 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
-                        visible: resultCard.packageDetails && resultCard.rowData.packageEvidence !== ""
+                        visible: resultCard.packageDetails && resultCard.rowData.packageEvidence !== "" && (!resultCard.rowData.packageCanSetup || root.showRepositoryTools)
                         text: resultCard.rowData.packageEvidence
                     }
                     Secondary {
@@ -2929,7 +2939,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "manualSetup_" + resultCard.rowData.index
-                        visible: resultCard.packageDetails && resultCard.rowData.packageCanSetup && resultCard.rowData.packageCanAutoSetup
+                        visible: root.showRepositoryTools && resultCard.packageDetails && resultCard.rowData.packageCanSetup && resultCard.rowData.packageCanAutoSetup
                         text: root.tr("Manual setup", "Manuelle Einrichtung")
                         enabled: !remote.commandBusy && (!remote.busy || resultCard.rowData.packageReadyDuringBatch)
                         onClicked: root.openPackageDestination(resultCard.rowData.index, resultCard.rowData.revision, true)

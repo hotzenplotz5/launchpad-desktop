@@ -78,6 +78,7 @@ class Request:
     expected_archive: str = ""
     setup_inputs: tuple = ()
     setup_preferred: tuple = ()
+    resume_setup: bool = False
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -783,8 +784,9 @@ class RemoteViews(QObject):
             self._setup_poll_error = ""
             self._setup_jobs_known = True
             self._setup_jobs_active = any(item.progress.state not in ("complete", "cancelled", "conflict") for item in jobs)
-            if self._request == job.request:
-                self._page = setup_jobs_page(job.request.lp_account, jobs)
+            if (self._request and self._request.kind == "account" and self._request.view == "setup_jobs"
+                    and self._request.value == job.request.lp_account == self._request.lp_account):
+                self._page = setup_jobs_page(job.request.lp_account, jobs, self._request.plan)
                 self._revision += 1
         self.changed.emit()
 
@@ -1517,7 +1519,7 @@ class RemoteViews(QObject):
         review = self._package_reviews.get(self._package_key(row))
         return bool(self._is_repository_list() and self._request.lp_account and review
                     and (review.state == "unmapped" or
-                         (review.state == "unknown" and not review.page.rows and review.page.repository_link)))
+                         (review.state == "unknown" and not review.page.rows)))
 
     @Slot(int, int, result=bool)
     def openAutomaticSetup(self, index, revision):
@@ -1534,7 +1536,7 @@ class RemoteViews(QObject):
         project, recipe, import_name = name, name, name
         preferred = ("", (), "")
         review = self._package_reviews.get(self._package_key(row))
-        link = review.page.repository_link if review else ""
+        link = (review.page.repository_link if review else "") or self._saved_repository_association(row)
         prefix = f"https://api.launchpad.net/devel/~{account}/"
         if link.startswith(prefix) and "/+git/" in link[len(prefix):]:
             project, import_name = link[len(prefix):].split("/+git/", 1)
@@ -1552,7 +1554,8 @@ class RemoteViews(QObject):
         plan = ProjectPlan(owner, repository, project, import_name, recipe)
         self._history.append(self._request)
         self._submit(Request("assistant", account, "setup_options", lp_account=account,
-                             plan=plan, package_setup=True, setup_preferred=preferred))
+                             plan=plan, package_setup=True, setup_preferred=preferred,
+                             resume_setup=not self._package_has_targets(row)))
         return True
 
     @Slot(int, int, result=bool)
@@ -2316,6 +2319,13 @@ class RemoteViews(QObject):
             if page is not None:
                 self._page = page
                 request = job.request
+                if (request.view == "setup_options" and request.resume_setup and request.plan
+                        and isinstance(page, DetailPage) and page.rows
+                        and all(setup_job_data(row) for row in page.rows)):
+                    # Keep the existing journal page owner and polling route.
+                    # The worker found matching unfinished jobs, not a new plan.
+                    self._request = Request("account", request.lp_account, "setup_jobs",
+                                            lp_account=request.lp_account, plan=request.plan)
                 if (isinstance(page, DetailPage) and request.view == "team_packages" and not request.project_recipe_refs and request.offset == 0
                         and request.lp_account == self._actors()[0]):
                     key = (request.lp_account, request.package_owner)

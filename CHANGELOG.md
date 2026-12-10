@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.157
+
+- Android: Paket einrichten / fortsetzen statt manueller Launchpad-Pfad im normalen Ablauf. Bei bereits bestätigten, laufenden Aufträgen direkt deren Status und Wiederaufnahme anzeigen; andernfalls bestehenden Einrichtungsassistenten verwenden.
+- Manuelle Zuordnung und manueller Assistent nur unter Repository-Werkzeugen; unvollständige Zuordnung verhindert die lesende Einrichtung nicht. Unveränderte Bestätigungs- und Readback-Regeln.
+
 ## 0.1.156
 
 - Android: Position des Update-Buttons über laufende und abgeschlossene Updateprüfung sichern; manuelles Scrollen bleibt möglich. Echter Klick und wiederholte Suche mit vorhandenem Kandidaten in QML-Regression.

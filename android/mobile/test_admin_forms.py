@@ -10,6 +10,32 @@ from remote_views import Request, command_options
 
 
 class AdminTests(unittest.TestCase):
+    def test_setup_resume_uses_only_matching_unfinished_journal_jobs(self):
+        from admin_forms import admin_page, setup_job_data
+        from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupJob, PackageSetupProgress
+        plan = ProjectPlan("alice", "plugin", "plugin", "plugin", "plugin")
+        request = Request("assistant", "alice", "setup_options", lp_account="alice", plan=plan, resume_setup=True)
+        def job(github, state, identity):
+            return PackageSetupJob(github, "main", "archive", PackageSetupProgress(identity, state, "message", ()))
+        active = job("Alice/Plugin", "waiting", "active")
+        other = job("alice/other", "waiting", "other")
+        finished = job("alice/plugin", "complete", "done")
+        conflict = job("alice/plugin", "conflict", "conflict")
+        with patch("admin_forms.package_setup_jobs", return_value=(other, finished, active, conflict)), \
+             patch("admin_forms.package_setup_choices") as choices:
+            page = admin_page(request, Event(), cache=object())
+            self.assertEqual([setup_job_data(row)["jobId"] for row in page.rows], ["active"])
+            choices.assert_not_called()
+            self.assertIn("assistant_setup_advance", command_options(Request("account", "alice", "setup_jobs", lp_account="alice", plan=plan), page.rows[0], lp_actor="alice"))
+        with patch("admin_forms.package_setup_jobs", return_value=(other, finished, conflict)), \
+             patch("admin_forms.package_setup_choices") as choices:
+            page = admin_page(request, Event(), cache=object())
+            choices.assert_called_once()
+            self.assertEqual(page.rows[0].commands, ("assistant_setup_review",))
+        with patch("admin_forms.package_setup_jobs", return_value=(other, active, finished)):
+            page = admin_page(Request("account", "alice", "setup_jobs", lp_account="alice", plan=plan), Event(), cache=object())
+            self.assertEqual([setup_job_data(row)["jobId"] for row in page.rows], ["active", "done"])
+
     def test_ppa_form_actor_and_reviewed_state(self):
         before = PPAInfo("ppa", "link", PPASettings("old", "", True, False, False), "active")
         row = AdminRow(("Settings",), reviewed=before, commands=("save_ppa",), target="alice/ppa")

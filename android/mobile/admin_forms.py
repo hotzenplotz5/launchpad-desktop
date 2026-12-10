@@ -114,9 +114,11 @@ def setup_job_data(entry):
                 total=len(steps))
 
 
-def setup_jobs_page(account, jobs):
+def setup_jobs_page(account, jobs, plan=None):
     rows = []
     for job in jobs:
+        if plan is not None and job.github.casefold() != plan.full_name.casefold():
+            continue
         progress = job.progress
         active = progress.state not in ("complete", "cancelled")
         detail = "\n".join((job.archive, progress.message,
@@ -132,8 +134,16 @@ def setup_jobs_page(account, jobs):
 def admin_page(request, cancelled, cache=None):
     kind, view, value = request.kind, request.view, request.value
     if kind == "account" and view == "setup_jobs":
-        return setup_jobs_page(value, package_setup_jobs(value, cache))
+        return setup_jobs_page(value, package_setup_jobs(value, cache), request.plan)
     if kind == "assistant" and request.plan and view == "setup_options":
+        if request.resume_setup and cache is not None:
+            # Resume the same confirmed job, not a new POST or an inferred
+            # import mapping. Conflict/cancelled plans can be reviewed anew.
+            jobs = tuple(job for job in package_setup_jobs(value, cache)
+                         if job.github.casefold() == request.plan.full_name.casefold()
+                         and job.progress.state not in ("complete", "cancelled", "conflict"))
+            if jobs:
+                return setup_jobs_page(value, jobs, request.plan)
         choices = package_setup_choices(value, request.plan, cancelled)
         return page(request.plan.full_name + " · Package setup", [
             row("Configuration", "Select source, PPA and Ubuntu series / Quelle, PPA und Ubuntu-Serien auswählen",

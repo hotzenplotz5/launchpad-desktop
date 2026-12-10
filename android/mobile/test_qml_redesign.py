@@ -72,6 +72,7 @@ def scenario():
     from threading import Event
     second_release = Event()
     multiple_targets = Event()
+    incomplete_mapping = Event()
     metrics = DashboardMetrics.from_counters(
         "test-ppa", {"total": 12, "pending": 3, "failed": 2, "succeeded": 7},
         "2026-12-06T00:00:00+00:00")
@@ -116,8 +117,15 @@ def scenario():
             from launchpad_desktop.package_refresh import comparison_from_page
             if request.value == "example/second":
                 assert second_release.wait(5), "Second repository released too late"
-            return comparison_from_page(request.value, DetailPage("Test mapping", (), (), 0, False, "No mapping"))
+            summary = "Kontorezepte: Teilprüfung: kein bestätigter Import" if incomplete_mapping.is_set() else "No mapping"
+            return comparison_from_page(request.value, DetailPage("Test mapping", (), (), 0, False, summary))
         if request.kind == "assistant":
+            if incomplete_mapping.is_set() and request.resume_setup:
+                from admin_forms import setup_jobs_page
+                from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
+                job = PackageSetupJob(request.plan.full_name, "main", "test-ppa",
+                                      PackageSetupProgress("existing-job", "waiting", "Import pending", ()))
+                return setup_jobs_page(request.lp_account, (job,), request.plan)
             return DetailPage("Test assistant", ("Field", "Value"),
                               (DetailRow(("GitHub", request.plan.full_name)),), 0, False)
         if request.view == "team_packages" and request.value == "example":
@@ -359,13 +367,15 @@ def scenario():
             # The header may exceed one screen; explicitly reveal the first
             # virtualized result instead of depending on its cacheBuffer.
             scroll.setProperty("contentY", 0.0)
-            wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Paket einrichten", "Set up package"))
+            wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Paket einrichten / fortsetzen", "Set up / resume package"))
             assert item("inlinePackage_0").isEnabled()
             assert item("packageDetails_0") is not None and item("packageDetails_0").isVisible()
             assert not item("resultActions_0").isVisible()
             assert not item("automaticSetup_0").isVisible()
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
             assert item("resultCard_0").property("packageDetails")
+            assert not item("advancedImportMapping_0").isVisible()
+            assert not item("manualSetup_0").isVisible()
             card = item("resultCard_0")
             second_release.set()
             wait(lambda: not remote.busy and remote.rows[1]["packageCanSetup"])
@@ -401,14 +411,19 @@ def scenario():
             item("mobileScroll").setProperty("contentY", 0.0)
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").isVisible())
             assert not item("resultCard_0").property("packageDetails")
+            incomplete_mapping.set()
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: not remote.busy and remote.rows[0]["packageCanSetup"])
+            assert remote.rows[0]["packageState"] == "unknown"
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: not remote.busy and requests[-1].kind == "assistant")
             assert requests[-1].plan.full_name == "example/source"
             assert requests[-1].package_setup
-            assert requests[-1].view == "setup_options"
+            assert requests[-1].view == "setup_options" and requests[-1].resume_setup
+            assert remote.setupView == "setup_jobs"
+            assert remote.rows[0]["setupJob"]["jobId"] == "existing-job"
             assert root.property("remoteSearch") == ""
+            incomplete_mapping.clear()
             remote.clear()
             root.setProperty("page", 0)
             root.setProperty("showHomeTools", True)

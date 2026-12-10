@@ -283,3 +283,26 @@ class MobileLocalizationTests(unittest.TestCase):
         self.assertEqual(display_state("Status", "Unknown provider state", True), "Unknown provider state")
         self.assertEqual(filtered_request(Request("ppa", "owner/ppa", "builds"), "", "Failed to build").filter_state,
                          "Failed to build")
+
+
+class BuildLogEntryTests(unittest.TestCase):
+    def test_build_details_log_navigation_uses_exact_observed_url(self):
+        from launchpad_desktop.build_management import BuildDetails
+        request = Request("build", "build/1", "build_details", build_kind="binary")
+        cancel = Event()
+        for url in ("https://launchpad.net/example/log", ""):
+            from types import SimpleNamespace
+            b = SimpleNamespace(title="Failed build", archive="archive", series="noble", architecture="amd64",
+                                state="Failed to build", created="", started="", finished="", duration="",
+                                web_link="https://launchpad.net/example/build", log_url=url)
+            with patch("remote_views.read_build", return_value=b):
+                page = read_page(request, cancel)
+            actions = [child_requests(request, row) for row in page.rows]
+            if url:
+                target = next(action["log"] for action in actions if "log" in action)
+                self.assertEqual(target.log_url, url)
+                with patch("remote_views.read_public_log") as adapter:
+                    read_page(target, cancel)
+                    adapter.assert_called_once_with(url, cancel)
+            else:
+                self.assertFalse(any("log" in action for action in actions))

@@ -1919,7 +1919,7 @@ ApplicationWindow {
                     TextField {
                         id: search
                         objectName: "localPageFilter"
-                        visible: !remote.isLog && remote.setupView === ""
+                        visible: !remote.isLog && !remote.isBuildDetails && remote.setupView === ""
                         Layout.fillWidth: true
                         text: root.remoteSearch
                         onTextEdited: root.remoteSearch = text
@@ -2124,6 +2124,18 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
+                        objectName: "openBuildLog"
+                        visible: remote.isBuildDetails && remote.loaded && remote.buildLogIndex >= 0
+                        primaryAction: true
+                        text: root.tr("Open build log", "Buildlog öffnen")
+                        enabled: !remote.busy
+                        onClicked: root.followResult(remote.buildLogIndex, "log", remote.revision)
+                    }
+                    Secondary {
+                        visible: remote.isBuildDetails && remote.loaded && !remote.busy && remote.buildLogIndex < 0
+                        text: root.tr("Launchpad has not provided a build log yet.", "Launchpad stellt noch keinen Buildlog bereit.")
+                    }
+                    ActionButton {
                         visible: remote.canCreateRepository && (!remote.isPackageList || root.showRepositoryTools)
                         enabled: !remote.busy && !remote.commandBusy
                         text: root.actionTitle("create_repo")
@@ -2219,7 +2231,7 @@ ApplicationWindow {
                     }
                     Label {
                         visible: remote.isLog && remote.logTruncated
-                        text: root.tr("Preview limited to 2 MiB.", "Vorschau auf 2 MiB begrenzt.")
+                        text: root.tr("Preview limited to 2 MiB. Save the complete log or copy its link.", "Vorschau auf 2 MiB begrenzt. Vollständigen Log speichern oder Link kopieren.")
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }
@@ -2252,6 +2264,25 @@ ApplicationWindow {
                             })
                         }
                         id: logTools
+                        ActionButton {
+                            objectName: "copyBuildLog"
+                            text: remote.logTruncated ? root.tr("Copy log preview", "Log-Vorschau kopieren") : root.tr("Copy log", "Buildlog kopieren")
+                            primaryAction: true
+                            enabled: !remote.busy && remote.logText !== ""
+                            onClicked: {
+                                root.logFeedbackText = remote.copyLog(remote.revision, false)
+                                    ? root.tr("Copied to clipboard", "In Zwischenablage kopiert")
+                                    : root.tr("Copy unavailable", "Kopieren nicht möglich")
+                            }
+                        }
+                        ActionButton {
+                            objectName: "copyBuildLogLink"
+                            visible: remote.publicLogUrl !== ""
+                            enabled: !remote.busy
+                            text: root.tr("Copy log link", "Log-Link kopieren")
+                            onClicked: if (remote.copyLog(remote.revision, true))
+                                root.logFeedbackText = root.tr("Copied to clipboard", "In Zwischenablage kopiert")
+                        }
                         RowLayout {
                             Layout.fillWidth: true
                             TextField {
@@ -2265,20 +2296,6 @@ ApplicationWindow {
                                 text: root.tr("Next", "Weiter")
                                 enabled: logSearch.text.length > 0
                                 onClicked: logTools.findNext()
-                            }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            ActionButton {
-                                text: root.tr("Copy preview", "Vorschau kopieren")
-                                onClicked: if (remote.copyLog(remote.revision, false))
-                                    root.logFeedbackText = root.tr("Copied", "Kopiert")
-                            }
-                            ActionButton {
-                                visible: remote.publicLogUrl !== ""
-                                text: root.tr("Copy log link", "Log-Link kopieren")
-                                onClicked: if (remote.copyLog(remote.revision, true))
-                                    root.logFeedbackText = root.tr("Copied", "Kopiert")
                             }
                         }
                         ActionButton {
@@ -2305,7 +2322,7 @@ ApplicationWindow {
                             }
                             textFormat: Text.PlainText
                         }
-                        Secondary { text: root.logFeedbackText; visible: text !== "" }
+                        Secondary { objectName: "logCopyFeedback"; text: root.logFeedbackText; visible: text !== ""; color: root.accent }
                         TextArea {
                             id: logEditor
                             Layout.fillWidth: true

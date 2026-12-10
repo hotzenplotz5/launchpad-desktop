@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.150
+
+- Android: Buildlog direkt im Kopf der Builddetails öffnen, ohne zum technischen Log-Eintrag scrollen zu müssen. Fehlender Log ausdrücklich angezeigt.
+- Logansicht: zentrale Kopieraktion für den geladenen Logtext, Link kopieren und vollständigen Log speichern weiterhin verfügbar. Begrenzte Vorschau eindeutig gekennzeichnet.
+- Contract- und QML-Zwischenablage-Regressionen ergänzt; CI/Gerät offen.
+
 ## 0.1.149
 
 - Android-Paketliste: bestätigte GitHub-Quelle als Kartenüberschrift, tatsächliche Ziel-PPA und Ubuntu-Serien darunter. Rezeptname in Details; bei noch nicht bestätigter Quelle ausdrücklich als Rezept gekennzeichneter Identifikator.

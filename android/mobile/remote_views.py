@@ -1717,6 +1717,17 @@ class RemoteViews(QObject):
         return self._request.offset if self._request else 0
 
     @Property(bool, notify=changed)
+    def isBuildDetails(self):
+        return bool(self._request and self._request.kind == "build" and self._request.view == "build_details")
+
+    @Property(int, notify=changed)
+    def buildLogIndex(self):
+        if not self.isBuildDetails or not isinstance(self._page, DetailPage):
+            return -1
+        return next((index for index, row in enumerate(self._page.rows)
+                     if "log" in child_requests(self._request, row)), -1)
+
+    @Property(bool, notify=changed)
     def isLog(self):
         return bool(self._request and self._request.view in ("job_log", "build_log"))
 

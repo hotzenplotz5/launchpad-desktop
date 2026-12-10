@@ -2008,3 +2008,7 @@ Maintainer-Gerätefeedback 0.1.147: schneller Paketierungsablauf positiv, Status
 ### 0.1.149 – Quell-/PPA-zentrierte mobile Paketkarten
 
 Maintainer-Korrektur: GitHub-Quellname als Titel, tatsächliche Launchpad-Ziel-PPA (z.B. vdr-suite-daily), nicht Rezeptname, als Ziel. Bestehende geprüfte Rezept-/GitHub-Zuordnung verwenden; vor Prüfung Quelle ausdrücklich unbestätigt und Rezept als identifizierender Fallback. Kein zusätzliches Inventar/HTTP; interne Rezeptidentität und Mutationen unverändert. QML-Regression ergänzt; CI/Gerät NOT_VERIFIED. Bestätigte Quellzuordnung ist in diesem Slice auf die laufende Paketprüfung begrenzt; keine neue persistente Zuordnung.
+
+### 0.1.150 – Buildlog direkt erreichbar
+
+Maintainer-Gerätefeedback: Builddetails müssen einen sofort sichtbaren Buildlog-Zugang und Kopierfunktion bieten. Bestehende Navigation, öffentlicher Logreader und Clipboard wiederverwendet; direkter Header-Button nur bei tatsächlich beobachteter Log-URL. Logtext kopieren prominent, bei 2-MiB-Grenze ausdrücklich Vorschau, vollständiger Export/Link erhalten. Contract- und QML-Regressionsfall mit Zwischenablage ergänzt. CI und Geräteabnahme NOT_VERIFIED.

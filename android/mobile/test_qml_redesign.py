@@ -77,6 +77,18 @@ def scenario():
         "2026-12-06T00:00:00+00:00")
 
     def read(request, cancelled):
+        if request.view == "build_details":
+            from types import SimpleNamespace
+            from remote_views import read_page
+            b = SimpleNamespace(title="Failed build", archive="test-ppa", series="noble", architecture="amd64",
+                                state="Failed to build", created="", started="", finished="", duration="",
+                                web_link="https://launchpad.net/example/build", log_url="https://launchpad.net/example/log")
+            with patch("remote_views.read_build", return_value=b):
+                return read_page(request, cancelled)
+        if request.view == "build_log":
+            from launchpad_desktop.launchpad import LogPreview
+            assert request.log_url == "https://launchpad.net/example/log"
+            return LogPreview("compiler error: missing header\n", False)
         if request.view in ("organizations", "memberships"):
             owner = "example-team" if request.view == "organizations" else "example-lp-team"
             return DetailPage("Memberships", ("Team",), (DetailRow((owner,), project_name=owner),), 0, False)
@@ -545,6 +557,21 @@ def scenario():
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: item("compactTargetSummary_0").isVisible())
             wait(lambda: card.height() <= collapsed + 1)
+            # Direct build-log action is in the page header; no scrolling to a
+            # generic technical "Log" field is required. Clipboard uses actual text.
+            from remote_views import Request
+            remote._submit(Request("build", "build/1", "build_details", build_kind="binary", lp_account="example"))
+            root.setProperty("page", 2)
+            wait(lambda: remote.loaded and not remote.busy)
+            item("mobileScroll").setProperty("contentY", 0.0)
+            wait(lambda: item("openBuildLog").isVisible())
+            assert QMetaObject.invokeMethod(item("openBuildLog"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.isLog and remote.loaded and not remote.busy)
+            wait(lambda: item("copyBuildLog").isVisible())
+            assert QMetaObject.invokeMethod(item("copyBuildLog"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert app.clipboard().text() == "compiler error: missing header\n"
+            assert QMetaObject.invokeMethod(item("copyBuildLogLink"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert app.clipboard().text() == "https://launchpad.net/example/log"
             root.close()
         finally:
             second_release.set()

@@ -1212,6 +1212,29 @@ class BinaryRepairRecipeResolutionTests(unittest.TestCase):
             self.assertEqual(row.reviewed.head, "d"*40)
             self.assertIsNone(row.reviewed.draft)
             prepare.assert_not_called()
+        # A newer branch that still lacks the file is eligible only when
+        # the historical installation declaration has not changed.
+        with patch("launchpad_desktop.package_refresh._package_github_get",
+                   side_effect=[({"name": "packaging", "commit": {"sha": "d"*40}}, {}),
+                                ({"status": "ahead"}, {})]), \
+             patch("launchpad_desktop.packaging_draft.PinnedTree", side_effect=[historical, historical]), \
+             patch("launchpad_desktop.packaging_draft.prepare_files",
+                   return_value=("id", "c"*40, (DraftFile(path, None, payload, "100755"),), "diff", None)) as prepare:
+            row = _review_missing_install_repair(target, reconstructed, preview, (reference,), Event())
+            self.assertIsInstance(row, PackagingRepairRow)
+            self.assertEqual(row.reviewed.base_sha, "a"*40)
+            self.assertEqual(row.reviewed.head, "d"*40)
+            self.assertEqual(row.reviewed.draft.head, "d"*40)
+            self.assertEqual(prepare.call_args.args[0].head, "d"*40)
+        changed = Mock()
+        changed.read.side_effect = lambda p: ("different\n", "100644") if p == manifest else (None, None)
+        with patch("launchpad_desktop.package_refresh._package_github_get",
+                   side_effect=[({"name": "packaging", "commit": {"sha": "d"*40}}, {}),
+                                ({"status": "ahead"}, {})]), \
+             patch("launchpad_desktop.packaging_draft.PinnedTree", side_effect=[historical, changed]), \
+             patch("launchpad_desktop.packaging_draft.prepare_files") as prepare:
+            self.assertIsNone(_review_missing_install_repair(target, reconstructed, preview, (reference,), Event()))
+            prepare.assert_not_called()
 
     def test_manifest_target_must_be_unique_and_complete(self):
         from launchpad_desktop.package_refresh import _recipe_from_binary_manifest

@@ -973,48 +973,61 @@ def _review_missing_install_repair(target, reconstructed, preview, rows, cancell
     if set(manifests) != set(wanted) or any(pinned.read(path) != (None, None) for path in wanted):
         return None
 
+    remaining = wanted
     if head != target.base_sha:
         comparison, _ = _package_github_get(base + "/compare/" + target.base_sha + "..." + head,
                                            cancelled, {"per_page": 1})
         if comparison.get("status") != "ahead":
             return None
         current = PinnedTree(base, head, cancelled, _package_github_get, wanted)
-        if all(current.read(path)[0] and declares(current.read(manifests[path])[0], path) for path in wanted):
+        current_files = {path: current.read(path) for path in wanted}
+        current_manifests = {name: current.read(name)[0] for name in set(manifests.values())}
+        if all(current_files[path][0] and declares(current_manifests[manifests[path]], path) for path in wanted):
             reviewed = replace(target, head=head)
             return RepairExistingSourceRow(("Vorhandener neuer Quellstand",
                 target.repository + " · " + target.branch + "\nAlt: " + target.base_sha + "\nNeu: " + head
                 + "\nAlle fehlenden Installationsdateien im tatsächlichen neueren Rezeptzweig vorhanden: "
                 + ", ".join(wanted) + "\nKein GitHub-Commit nötig. Import, Build und Publikation sind noch zu prüfen.",
                 "https://github.com/" + target.repository + "/commit/" + head), reviewed=reviewed)
-        return None
+        # Rebase only the literal file additions, never an old patch against
+        # changed packaging declarations or a divergent recipe branch.
+        if any(current_manifests[name] != reconstructed.files.get(name)
+               for name in current_manifests):
+            return None
+        if any(not value and (value, mode) != (None, None)
+               for value, mode in current_files.values()):
+            return None
+        remaining = tuple(path for path in wanted if current_files[path] == (None, None))
+        if not remaining:
+            return None
 
     refs = {row.path: row for row in rows if isinstance(row, RepairReferenceRow)
             and row.repository.casefold() == target.repository.casefold()
             and _sha(row.commit) and row.mode in ("100644", "100755")}
-    if not all(path in refs for path in wanted):
+    if not all(path in refs for path in remaining):
         return None
-    if len({refs[path].commit for path in wanted}) != 1:
+    if len({refs[path].commit for path in remaining}) != 1:
         return None
-    restorations = {path: (refs[path].content, refs[path].mode) for path in wanted}
+    restorations = {path: (refs[path].content, refs[path].mode) for path in remaining}
     if (any(not content or not content.endswith("\n") or len(content.encode("utf-8")) > 16000
             for content, mode in restorations.values())):
         return None
     patch = "".join("".join(unified_diff([], content.splitlines(keepends=True),
                                 fromfile="/dev/null", tofile="b/" + path))
                     for path, (content, mode) in restorations.items())
-    source = PackagingSource(target.repository, target.branch, target.base_sha, "", "", ())
+    source = PackagingSource(target.repository, target.branch, head, "", "", ())
     repo_id, tree, changes, diff, _ = prepare_files(source, patch, cancelled, _package_github_get,
         repair_preimages={}, repair_restorations=restorations)
     if repo_id != target.repo_id:
         raise RecipeChanged("GitHub-Repository-Identität hat sich geändert.")
     # Keep the original blob reference visible in the reviewed confirmation.
-    diff = "Originaldateien aus " + target.repository + " @ " + refs[wanted[0]].commit + "\n\n" + diff
-    draft = PackagingDraft(target.repository, target.branch, target.base_sha, repo_id, tree,
-                           changes, diff, (), None, wanted)
-    reviewed = replace(target, diff=diff, draft=draft)
+    diff = "Originaldateien aus " + target.repository + " @ " + refs[remaining[0]].commit + "\n\n" + diff
+    draft = PackagingDraft(target.repository, target.branch, head, repo_id, tree,
+                           changes, diff, (), None, remaining)
+    reviewed = replace(target, head=head, diff=diff, draft=draft)
     return PackagingRepairRow(("Geprüfte Wiederherstellung fehlender Dateien",
-        target.repository + " · " + target.branch + "\nHEAD: " + target.base_sha + "\n" + diff,
-        "https://github.com/" + target.repository + "/commit/" + target.base_sha), reviewed=reviewed)
+        target.repository + " · " + target.branch + "\nHEAD: " + head + "\nFehlerstand: " + target.base_sha + "\n" + diff,
+        "https://github.com/" + target.repository + "/commit/" + head), reviewed=reviewed)
 
 
 def _recipe_from_binary_manifest(lp, manifest, archive, series, cancelled, *, identity=None):

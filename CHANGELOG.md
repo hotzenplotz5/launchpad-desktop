@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.200
+
+- Originaldatei-Wiederherstellung auch auf bestätigtem neuerem Rezept-HEAD möglich, wenn die betroffenen Installationsregeln unverändert sind. Bereits vorhandene Dateien bleiben unverändert; divergierende Zweige oder geänderte Deklarationen werden nicht mit alten Reparaturen überschrieben.
+
 ## 0.1.199
 
 - Geprüfte Wiederherstellung nachweislich fehlender Installationsdateien aus Originalblobs desselben öffentlichen Repositories, einschließlich Git-Dateimodus, als gemeinsamer bestätigbarer Reparaturcommit. Ist der tatsächliche Rezeptzweig bereits weiter und enthält alle Dateien, expliziter Neubau des vorhandenen Quellstands ohne GitHub-Commit über bestehenden Reparaturzyklus. Keine Anwendung bei unklarer Zuordnung oder nicht unterstützter Komposition.

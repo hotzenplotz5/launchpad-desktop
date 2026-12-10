@@ -27,7 +27,8 @@ from launchpad_desktop.ui_state import BUILD_STATES, PUBLICATION_STATES
 from launchpad_desktop.multi_dashboard import multi_dashboard
 from launchpad_desktop.build_management import BuildDetails, dashboard, read_build, change_build
 from launchpad_desktop.actions_commands import dispatch_workflow, change_run
-from launchpad_desktop.launchpad import WriteUnconfirmed, format_build_log_findings
+from launchpad_desktop.launchpad import (WriteUnconfirmed, format_build_log_findings,
+                                         format_build_log_repair_hints, build_log_search_needle)
 from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes, package_read_progress
@@ -1855,6 +1856,22 @@ class RemoteViews(QObject):
         if not self.logFindingCount:
             return ""
         return format_build_log_findings(self._page.findings, german)
+
+    @Property(bool, notify=changed)
+    def logHasRepairHints(self):
+        return bool(self.logMissingInstallCount or self.logFindingCount)
+
+    @Slot(bool, result=str)
+    def logRepairHintsText(self, german):
+        if not self.logHasRepairHints:
+            return ""
+        return format_build_log_repair_hints(self._page, german)
+
+    @Property(str, notify=changed)
+    def logEvidenceNeedle(self):
+        if not self.logHasRepairHints:
+            return ""
+        return build_log_search_needle(self._page)
 
     @Property(bool, notify=changed)
     def logTruncated(self):

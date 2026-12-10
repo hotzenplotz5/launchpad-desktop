@@ -287,6 +287,62 @@ class LogPreview:
     findings: tuple[BuildLogFinding, ...] = ()
 
 
+_BUILD_LOG_REPAIR_HINTS = {
+    "missing_install": (
+        "Die genannten Pfade in debian/install bzw. debian/*.install mit dem tatsächlich ausgepackten Source-Paket vergleichen (dpkg-source -x). Prüfen, ob ein Recipe-Nest, Export oder Quilt-Patch die Dateien auslässt. Einträge erst entfernen, wenn die Dateien nachweislich entbehrlich sind.",
+        "Compare the reported paths in debian/install or debian/*.install with the actual unpacked source package (dpkg-source -x). Check whether a recipe nest, export or quilt patch omits the files. Remove entries only if the files are demonstrably unnecessary."),
+    "build_depends": (
+        "Die gemeldeten Pakete und Versionsbedingungen in debian/control (Build-Depends) prüfen. Verfügbarkeit für die Zielserie und Architektur einschließlich PPA-Abhängigkeiten kontrollieren; dpkg-checkbuilddeps in einer passenden Buildumgebung wiederholen.",
+        "Check the reported packages and version constraints in debian/control (Build-Depends). Verify availability for the target series and architecture, including PPA dependencies; repeat dpkg-checkbuilddeps in a matching build environment."),
+    "compiler": (
+        "Die im Beleg genannte Datei und Quellzeile im tatsächlich gebauten Commit öffnen. Bei fehlenden Headern Include-Pfade, Entwicklungsbibliotheken und Build-Depends prüfen; bei API-Fehlern die verwendeten Header-/Compiler-Versionen vergleichen.",
+        "Open the file and source line reported in the evidence at the commit actually built. For missing headers, check include paths, development libraries and Build-Depends; for API errors, compare the header and compiler versions used."),
+    "linker": (
+        "Das gemeldete Symbol oder die Bibliothek in Makefile/CMakeLists.txt bzw. den Buildregeln suchen. Linkerreihenfolge, -l/-L-Optionen, Bibliotheksversion und Architektur prüfen; ein fehlendes Entwicklungs-Paket von einem ABI-Konflikt unterscheiden.",
+        "Find the reported symbol or library in Makefile/CMakeLists.txt or the build rules. Check link order, -l/-L options, library version and architecture; distinguish a missing development package from an ABI conflict."),
+    "patch": (
+        "Den betroffenen Patch und debian/patches/series gegen die exakte Upstream-Quelle prüfen. In einer sauberen Kopie mit quilt push bzw. dpkg-source -x reproduzieren. Prüfen, ob der Patch bereits enthalten ist; nicht ungeprüft erzwingen oder entfernen.",
+        "Compare the affected patch and debian/patches/series with the exact upstream source. Reproduce in a clean copy using quilt push or dpkg-source -x. Check whether the patch is already included; do not force or remove it without verification."),
+    "vdr_abi": (
+        "VDR-, vdr-dev- und vdr-abi-Versionen sowie Architektur und Zielserie der beteiligten PPAs vergleichen. Generierte Paketabhängigkeiten und pkg-config --variable=apiversion vdr prüfen; Plugin und VDR gegen dieselbe ABI bauen, nicht die ABI-Abhängigkeit umgehen.",
+        "Compare VDR, vdr-dev and vdr-abi versions, architecture and target series of the relevant PPAs. Check generated package dependencies and pkg-config --variable=apiversion vdr; build the plugin and VDR against the same ABI rather than bypassing the ABI dependency."),
+    "apt": (
+        "Paketnamen, Zielserie, Architektur, aktivierte Quellen und PPA-Abhängigkeiten prüfen. In der passenden Buildumgebung apt-cache policy für die gemeldeten Pakete verwenden; fehlende Kandidaten von Versionskonflikten unterscheiden.",
+        "Check package names, target series, architecture, enabled sources and PPA dependencies. Use apt-cache policy for the reported packages in the matching build environment; distinguish missing candidates from version conflicts."),
+    "tests": (
+        "Den gemeldeten Test und seinen vollständigen Traceback im Original-Log öffnen. In einer passenden isolierten Umgebung denselben Test mit denselben Abhängigkeiten reproduzieren; Assertions und Testdaten prüfen, nicht den Test abschalten.",
+        "Open the reported test and its full traceback in the original log. Reproduce the same test with the same dependencies in a matching isolated environment; check assertions and fixtures rather than disabling the test."),
+    "chroot": (
+        "Build-Details und vorhergehende Chroot-/APT-Meldungen prüfen. Zielserie, Architektur und Launchpad-Status kontrollieren. Erst klären, ob ein temporäres Infrastrukturproblem oder eine Paketkonfiguration vorliegt; einen Retry bewusst auslösen.",
+        "Review build details and preceding chroot/APT messages. Check target series, architecture and Launchpad status. Determine whether this is a temporary infrastructure problem or a package configuration issue before explicitly retrying."),
+    "upload": (
+        "Upload-Log, Quellpaketversion und vorhandene Publikationen im Ziel-PPA vergleichen. Ablehnungsgrund, .changes/.dsc und ggf. Signatur prüfen; keine Version überschreiben oder Uploads unkontrolliert wiederholen.",
+        "Compare the upload log, source package version and existing publications in the target PPA. Check the rejection reason, .changes/.dsc and signature if applicable; do not overwrite a version or blindly repeat uploads."),
+}
+
+
+def format_build_log_repair_hints(preview, german):
+    """Advisory next checks only for observed classes; no guessed remote path/ref."""
+    index = 0 if german else 1
+    codes = (["missing_install"] if preview.missing_install_files else [])
+    codes.extend(finding.code for finding in preview.findings)
+    sections = []
+    for code in dict.fromkeys(codes):
+        title = (("Packaging: fehlende Quelldateien", "Packaging: missing source files")[index]
+                 if code == "missing_install" else _BUILD_LOG_TITLES[code][index])
+        sections.append(title + "\n" + _BUILD_LOG_REPAIR_HINTS[code][index])
+    return "\n\n".join(sections)
+
+
+def build_log_search_needle(preview):
+    """Return an exact observed text fragment for the existing log search."""
+    if preview.findings:
+        return preview.findings[0].evidence[0][1]
+    if preview.missing_install_files:
+        return "missing files: " + preview.missing_install_files[0]
+    return ""
+
+
 LOG_PREVIEW_BYTES = 2 * 1024 * 1024
 
 

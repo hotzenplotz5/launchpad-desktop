@@ -18,7 +18,8 @@ from .i18n import tr, language_preference, install_language, resolved_language
 from . import __version__
 from .application import refresh_archives, fetch_sources, fetch_detail, account_action
 from .cache import Cache
-from .launchpad import PAGE_SIZE, configure_public_cache, format_build_log_findings
+from .launchpad import (PAGE_SIZE, configure_public_cache, format_build_log_findings,
+                        format_build_log_repair_hints, build_log_search_needle)
 from .operations import CopyRequest
 from .build_management import FailedBuild
 from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
@@ -4081,9 +4082,9 @@ class MainWindow(QMainWindow):
                 paths.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
                 paths.setWordWrap(True)
                 layout.addWidget(paths)
+            german = resolved_language(self.settings.value("appearance/language", "system", type=str),
+                                       QLocale.system().name()) != "en"
             if preview.findings:
-                german = resolved_language(self.settings.value("appearance/language", "system", type=str),
-                                           QLocale.system().name()) != "en"
                 heading = QLabel(tr("Weitere erkannte Fehlermeldungen"))
                 layout.addWidget(heading)
                 evidence = QLabel(format_build_log_findings(preview.findings, german))
@@ -4096,6 +4097,28 @@ class MainWindow(QMainWindow):
                 scroll.setMaximumHeight(220)
                 scroll.setWidget(evidence)
                 layout.addWidget(scroll)
+            hints = format_build_log_repair_hints(preview, german)
+            if hints:
+                hint_button = QPushButton(tr("Reparaturhinweise anzeigen"))
+                hint_button.setObjectName("buildLogRepairToggle")
+                hint_button.setCheckable(True)
+                layout.addWidget(hint_button)
+                hint_label = QLabel(hints)
+                hint_label.setObjectName("buildLogRepairHints")
+                hint_label.setTextFormat(Qt.TextFormat.PlainText)
+                hint_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                hint_label.setWordWrap(True)
+                hint_scroll = QScrollArea()
+                hint_scroll.setWidgetResizable(True)
+                hint_scroll.setMaximumHeight(240)
+                hint_scroll.setWidget(hint_label)
+                layout.addWidget(hint_scroll)
+                hint_scroll.hide()
+                def toggle_hints(checked):
+                    hint_scroll.setVisible(checked)
+                    hint_button.setText(tr("Reparaturhinweise ausblenden") if checked
+                                        else tr("Reparaturhinweise anzeigen"))
+                hint_button.toggled.connect(toggle_hints)
             if url:
                 original = QPushButton(tr("Original-Buildlog öffnen"))
                 original.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
@@ -4157,6 +4180,17 @@ class MainWindow(QMainWindow):
         search.returnPressed.connect(find)
         next_match.clicked.connect(find)
         next_error.clicked.connect(find_error)
+        needle = build_log_search_needle(preview) if github_target is None else ""
+        if needle:
+            jump = QPushButton(tr("Zur erkannten Belegstelle"))
+            jump.setObjectName("buildLogJumpToEvidence")
+            def jump_to_evidence():
+                search.setText(needle)
+                editor.moveCursor(QTextCursor.MoveOperation.Start)
+                find()
+                editor.ensureCursorVisible()
+            jump.clicked.connect(jump_to_evidence)
+            search_row.addWidget(jump)
         copy_button = QPushButton("Angezeigten Log kopieren")
         copy_button.clicked.connect(lambda: QApplication.clipboard().setText(editor.toPlainText()))
         layout.addWidget(copy_button)

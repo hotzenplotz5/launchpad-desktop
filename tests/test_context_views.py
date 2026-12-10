@@ -51,7 +51,7 @@ class ContextViewTests(TestCase):
                     dialog.close()
 
     def test_build_log_shows_other_findings_with_line_evidence(self):
-        from PySide6.QtWidgets import QDialog, QLabel, QPlainTextEdit
+        from PySide6.QtWidgets import QDialog, QLabel, QPlainTextEdit, QPushButton
         from launchpad_desktop.launchpad import LogPreview, build_log_findings
         raw = "ordinary output\nfoo.cpp:3:9: error: missing declaration\n"
         before = set(self.window.findChildren(QDialog))
@@ -62,7 +62,19 @@ class ContextViewTests(TestCase):
             label = dialog.findChild(QLabel, "buildLogFindings")
             self.assertIsNotNone(label)
             self.assertIn("L2: foo.cpp:3:9: error: missing declaration", label.text())
-            self.assertEqual(dialog.findChild(QPlainTextEdit).toPlainText(), raw)
+            editor = dialog.findChild(QPlainTextEdit)
+            self.assertEqual(editor.toPlainText(), raw)
+            toggle = dialog.findChild(QPushButton, "buildLogRepairToggle")
+            hints = dialog.findChild(QLabel, "buildLogRepairHints")
+            self.assertFalse(hints.isVisible())
+            toggle.click()
+            self.assertTrue(hints.isVisible())
+            self.assertIn("Build-Depends", hints.text())
+            toggle.click()
+            self.assertFalse(hints.isVisible())
+            jump = dialog.findChild(QPushButton, "buildLogJumpToEvidence")
+            jump.click()
+            self.assertEqual(editor.textCursor().selectedText(), "foo.cpp:3:9: error: missing declaration")
         finally:
             dialog.close()
 

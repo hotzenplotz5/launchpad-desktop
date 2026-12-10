@@ -702,6 +702,17 @@ def scenario():
             assert remote.logFindingCount == 1
             assert item("buildLogFindings").isVisible()
             assert "L1: foo.cpp:3:9: error: missing declaration" in item("buildLogFindings").property("text")
+            assert remote.logHasRepairHints
+            assert not item("buildLogRepairHints").isVisible()
+            assert QMetaObject.invokeMethod(item("buildLogRepairToggle"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert item("buildLogRepairHints").isVisible()
+            assert "debian/*.install" in item("buildLogRepairHints").property("text")
+            assert "Build-Depends" in item("buildLogRepairHints").property("text")
+            assert QMetaObject.invokeMethod(item("buildLogRepairToggle"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert not item("buildLogRepairHints").isVisible()
+            assert remote.logEvidenceNeedle == "foo.cpp:3:9: error: missing declaration"
+            assert item("buildLogJumpToEvidence").isVisible()
+            assert QMetaObject.invokeMethod(item("buildLogJumpToEvidence"), "clicked", Qt.ConnectionType.DirectConnection)
             assert item("openOriginalBuildLog").isVisible()
             assert QMetaObject.invokeMethod(item("copyBuildLog"), "clicked", Qt.ConnectionType.DirectConnection)
             assert app.clipboard().text() == ("foo.cpp:3:9: error: missing declaration\n"

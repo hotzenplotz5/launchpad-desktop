@@ -11,7 +11,8 @@ from launchpad_desktop.application import fetch_detail, error_summary
 from launchpad_desktop.launchpad import (
     Cancelled, PAGE_SIZE, list_public_builds, list_public_recipes,
     list_public_recipe_builds, read_public_log, missing_install_files,
-    BuildLogFinding, build_log_findings, format_build_log_findings,
+    BuildLogFinding, LogPreview, build_log_findings, format_build_log_findings,
+    format_build_log_repair_hints, build_log_search_needle,
 )
 
 
@@ -153,6 +154,43 @@ class LogReadTests(unittest.TestCase):
         self.assertIn("VDR-ABI:", format_build_log_findings(expected, True))
         self.assertIn("VDR ABI:", format_build_log_findings(expected, False))
         self.assertIn("L3: " + cases["linker"], format_build_log_findings(expected, True))
+
+    def test_repair_hints_follow_only_detected_categories_in_both_languages(self):
+        cases = {
+            "build_depends": "debian/control",
+            "compiler": "Build-Depends",
+            "linker": "Makefile/CMakeLists.txt",
+            "patch": "debian/patches/series",
+            "vdr_abi": "pkg-config --variable=apiversion vdr",
+            "apt": "apt-cache policy",
+            "tests": "Traceback",
+            "chroot": "Retry",
+            "upload": ".changes/.dsc",
+        }
+        for code, expected in cases.items():
+            preview = LogPreview("evidence", False, findings=(BuildLogFinding(code, ((1, "evidence"),)),))
+            with self.subTest(code=code):
+                german = format_build_log_repair_hints(preview, True)
+                english = format_build_log_repair_hints(preview, False)
+                self.assertIn(expected.lower(), german.lower())
+                self.assertIn(expected.lower(), english.lower())
+                self.assertNotEqual(german, english)
+                self.assertEqual(build_log_search_needle(preview), "evidence")
+        empty = LogPreview("make: *** Error 2", False)
+        self.assertEqual(format_build_log_repair_hints(empty, True), "")
+        self.assertEqual(build_log_search_needle(empty), "")
+        missing = LogPreview("dh_install: warning: package missing files: tools/a.py", False,
+                             ("tools/a.py",))
+        self.assertIn("debian/*.install", format_build_log_repair_hints(missing, True))
+        self.assertIn("dpkg-source -x", format_build_log_repair_hints(missing, False))
+        self.assertEqual(build_log_search_needle(missing), "missing files: tools/a.py")
+        mixed = LogPreview("evidence", False, ("tools/a.py",), (
+            BuildLogFinding("patch", ((2, "evidence"),)),
+            BuildLogFinding("patch", ((3, "evidence"),))))
+        text = format_build_log_repair_hints(mixed, True)
+        self.assertIn("debian/*.install", text)
+        self.assertEqual(text.count("debian/patches/series"), 1)
+        self.assertNotIn("apt-cache policy", text)
 
     def test_generic_status_warnings_and_nonfailures_are_not_causes(self):
         negatives = (

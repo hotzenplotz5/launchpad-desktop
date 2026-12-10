@@ -1206,3 +1206,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.170: read_public_log remains the single diagnostic owner. BuildLogFinding carries explicit tool-message classes and bounded line evidence, with a shared DE/EN presentation formatter. The existing dh_install evidence and raw preview are preserved; partial trailing lines of truncated previews are excluded from diagnosis. No second provider, persistence, extra download, or remote mutation; findings are observed messages, not a proof of root cause.
 
 0.1.171: refine explicit undefined-reference evidence with linker or object/section context, recognize APT package-prefix dependency and pytest collection errors; retain same worker, limits, and UI projection.
+
+0.1.172: shared pure repair-hint projection consumes existing LogPreview evidence only; localized advisory checks for each class and an exact observed search fragment reuse the existing desktop/mobile log-search paths. No extra network, API owner, mutation, dependency, persistence or guessed source link. Existing project-bound navigation remains unchanged; hint panels are local view state.

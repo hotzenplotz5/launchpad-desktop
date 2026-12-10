@@ -436,5 +436,8 @@
 <message><source>Rezepte dieser Seite suchen</source><translation>Search recipes on this page</translation></message>
 <message><source>Binärpakete aktualisieren</source><translation>Refresh binary packages</translation></message>
 <message><source>Weitere erkannte Fehlermeldungen</source><translation>Other detected error messages</translation></message>
+<message><source>Reparaturhinweise anzeigen</source><translation>Show repair hints</translation></message>
+<message><source>Reparaturhinweise ausblenden</source><translation>Hide repair hints</translation></message>
+<message><source>Zur erkannten Belegstelle</source><translation>Jump to detected evidence</translation></message>
 </context>
 </TS>

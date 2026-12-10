@@ -2454,7 +2454,9 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         spacing: 6
                         property int shownRevision: remote.revision
+                        property bool showRepairHints: false
                         onShownRevisionChanged: {
+                            showRepairHints = false
                             logSearch.clear()
                             root.logFeedbackText = ""
                         }
@@ -2512,6 +2514,36 @@ ApplicationWindow {
                                 const revision = remote.revision
                                 const count = remote.logFindingCount
                                 return count > 0 ? remote.logFindingsText(root.german) : ""
+                            }
+                        }
+                        ActionButton {
+                            objectName: "buildLogRepairToggle"
+                            visible: remote.logHasRepairHints
+                            text: logTools.showRepairHints
+                                  ? root.tr("Hide repair hints", "Reparaturhinweise ausblenden")
+                                  : root.tr("Show repair hints", "Reparaturhinweise anzeigen")
+                            onClicked: logTools.showRepairHints = !logTools.showRepairHints
+                        }
+                        Label {
+                            objectName: "buildLogRepairHints"
+                            visible: remote.logHasRepairHints && logTools.showRepairHints
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
+                            text: {
+                                const revision = remote.revision
+                                return remote.logHasRepairHints ? remote.logRepairHintsText(root.german) : ""
+                            }
+                        }
+                        ActionButton {
+                            objectName: "buildLogJumpToEvidence"
+                            visible: remote.logEvidenceNeedle !== ""
+                            enabled: !remote.busy
+                            text: root.tr("Jump to detected evidence", "Zur erkannten Belegstelle")
+                            onClicked: {
+                                logSearch.text = remote.logEvidenceNeedle
+                                logEditor.select(0, 0)
+                                logTools.findNext()
                             }
                         }
                         ActionButton {

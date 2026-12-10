@@ -119,10 +119,13 @@ class PinnedTree:
         raise AssertionError(path)
 
 
-def prepare_files(source, patch, cancelled, getter=None, *, repair_preimages=None):
-    """Reuse exact blob/hunk checks; repair edits are bound to observed preimages."""
+def prepare_files(source, patch, cancelled, getter=None, *, repair_preimages=None, repair_restorations=None):
+    """Bind repair edits to exact preimages, or missing paths to verified original blobs."""
     getter = getter or _github_get
-    repair_paths = tuple(repair_preimages) if repair_preimages is not None else ()
+    restorations = repair_restorations or {}
+    if restorations and repair_preimages is None:
+        raise PackageSetupValidation("Dateiwiederherstellung benötigt einen bestätigten Reparaturkontext.")
+    repair_paths = tuple(dict.fromkeys((*repair_preimages, *restorations))) if repair_preimages is not None else ()
     base = _repo_path(source.github)
     metadata, _ = getter(base, cancelled)
     if (str(metadata.get("full_name", "")).casefold() != source.github.casefold()
@@ -142,7 +145,11 @@ def prepare_files(source, patch, cancelled, getter=None, *, repair_preimages=Non
             raise PackageSetupValidation("Dateiänderung außerhalb des geprüften Kontexts: " + path)
         seen.add(path.casefold())
         before, mode = pinned.read(path)
-        if repair_preimages is not None and (path not in repair_preimages
+        restoration = restorations.get(path)
+        if restoration is not None:
+            if old is not None or before is not None or mode is not None:
+                raise PackageSetupValidation("Wiederherstellungsdatei fehlt nicht eindeutig: " + path)
+        elif repair_preimages is not None and (path not in repair_preimages
                 or before is None or before != repair_preimages[path]):
             raise PackageSetupValidation("Fehlerquellstand nicht als exakte Dateivorlage bestätigt: " + path)
         if (old is None) != (before is None):
@@ -151,8 +158,14 @@ def prepare_files(source, patch, cancelled, getter=None, *, repair_preimages=Non
         if not after or "\x00" in after:
             raise PackageSetupValidation("Leere oder binäre Paketdatei: " + path)
         new_mode = "100755" if path == "debian/rules" else (mode or "100644")
+        if restoration is not None:
+            expected, new_mode = restoration
+            if after != expected or new_mode not in ("100644", "100755"):
+                raise PackageSetupValidation("Wiederherstellung weicht vom bestätigten Original ab: " + path)
         if after != before or new_mode != mode:
             changed[path] = DraftFile(path, before, after, new_mode)
+    if not set(restorations).issubset(changed):
+        raise PackageSetupValidation("Wiederherstellungsentwurf enthält nicht alle bestätigten Dateien.")
     keys = sorted(changed)
     if any(b.casefold().startswith(a.casefold() + "/") for a in keys for b in keys):
         raise PackageSetupValidation("Datei-/Verzeichniskonflikt im KI-Entwurf.")

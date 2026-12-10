@@ -5097,7 +5097,7 @@ class MainWindow(QMainWindow):
             self.status.setText(data[3])
             return
         if kind == "packaging_analysis":
-            from .package_refresh import PackagingRepairRow
+            from .package_refresh import PackagingRepairRow, RepairExistingSourceRow, RepairReceipt
             dialog = QDialog(self)
             german = resolved_language(self.settings.value("appearance/language", "system", type=str),
                                        QLocale.system().name()) != "en"
@@ -5122,7 +5122,9 @@ class MainWindow(QMainWindow):
                 copy_ai.clicked.connect(lambda: QApplication.clipboard().setText("\n".join(ai_diffs)))
                 layout.addWidget(copy_ai)
             reviewed = next((row.reviewed for row in data.rows if isinstance(row, PackagingRepairRow) and row.reviewed), None)
-            if not reviewed:
+            existing = next((row.reviewed for row in data.rows
+                             if isinstance(row, RepairExistingSourceRow) and row.reviewed), None)
+            if not reviewed and not existing:
                 german = resolved_language(self.settings.value("appearance/language", "system", type=str),
                                            QLocale.system().name()) != "en"
                 notice = QLabel("Kein automatisch übernehmbarer Reparaturvorschlag." if german else
@@ -5183,6 +5185,30 @@ class MainWindow(QMainWindow):
                             dialog.close()
                 apply.clicked.connect(confirm_repair)
                 layout.addWidget(apply)
+            if existing is not None:
+                use_existing = QPushButton("Vorhandenen Quellstand bauen …" if german else "Build existing source …")
+                use_existing.setObjectName("buildExistingRepairSource")
+                actor = self.github_connection.owner()
+                lp_account = self.active_account
+                use_existing.setEnabled(bool(actor and lp_account and self.authenticated))
+                attempt = (self.job.ppa[6] if self.job is not None
+                           and self.job.mode == "packaging_analysis" and len(self.job.ppa) > 6 else 1)
+                def confirm_existing():
+                    if (not self.authenticated or self.active_account != lp_account
+                            or self.github_connection.state.state != "connected"
+                            or self.github_connection.owner() != actor or self.write_in_progress()):
+                        return
+                    question = (existing.repository + " · " + existing.branch + "\n" + existing.head
+                                + "\n" + existing.archive + "\n" + existing.series + "\nRezept: " + existing.recipe
+                                + "\n\nVorhandenen Quellstand prüfen, importieren und bei Bedarf bauen? Kein GitHub-Commit.")
+                    if QMessageBox.question(dialog, tr("Paketbau bestätigen"), question,
+                            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+                        receipt = RepairReceipt(replace(existing, auto_followup=True, attempt=attempt), existing.head)
+                        dialog.close()
+                        self.start_repair_cycle(receipt)
+                use_existing.clicked.connect(confirm_existing)
+                layout.addWidget(use_existing)
             links = [(row.cells[0] + " · " + row.cells[1].split("\n", 1)[0][:80], row.cells[2])
                      for row in data.rows if row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))]
             if links:

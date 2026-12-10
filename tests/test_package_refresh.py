@@ -1171,6 +1171,48 @@ class BinaryRepairRecipeResolutionTests(unittest.TestCase):
             self.assertEqual(_missing_file_references(identity, reconstructed, preview, Event()), ())
             tree.assert_not_called()
 
+    def test_missing_install_restoration_and_newer_recipe_source(self):
+        from launchpad_desktop.package_refresh import (_review_missing_install_repair, PackagingRepair,
+            RepairReferenceRow, PackagingRepairRow, RepairExistingSourceRow)
+        from launchpad_desktop.packaging_draft import DraftFile
+        from launchpad_desktop.launchpad import LogPreview, missing_install_files
+        from unittest.mock import Mock
+        path, manifest = "tools/helper.sh", "debian/install"
+        text = path + " usr/bin\n"
+        payload = "#!/bin/sh\necho original\n"
+        raw = ("dh_install: warning: demo missing files: " + path + "\n"
+               "dh_install: error: missing files, aborting\n")
+        preview = LogPreview(raw, False, missing_install_files(raw))
+        reconstructed = SimpleNamespace(patch_state="native",
+            states={path: "no literal entry in reconstructed archive tree"}, files={manifest: text})
+        target = PackagingRepair("owner/demo", "packaging", "a"*40, "a"*40, "", "", "", "id")
+        reference = RepairReferenceRow(("Reference file", path, ""), path=path, content=payload,
+                                       repository="owner/demo", commit="b"*40, mode="100755")
+        historical = Mock()
+        historical.read.side_effect = lambda p: (text, "100644") if p == manifest else (None, None)
+        new = Mock()
+        new.read.side_effect = lambda p: (text, "100644") if p == manifest else (payload, "100755")
+        with patch("launchpad_desktop.package_refresh._package_github_get",
+                   return_value=({"name": "packaging", "commit": {"sha": "a"*40}}, {})), \
+             patch("launchpad_desktop.packaging_draft.PinnedTree", return_value=historical), \
+             patch("launchpad_desktop.packaging_draft.prepare_files",
+                   return_value=("id", "c"*40, (DraftFile(path, None, payload, "100755"),), "diff", None)) as prepare:
+            row = _review_missing_install_repair(target, reconstructed, preview, (reference,), Event())
+            self.assertIsInstance(row, PackagingRepairRow)
+            self.assertEqual(row.reviewed.draft.repair_paths, (path,))
+            self.assertEqual(prepare.call_args.kwargs["repair_restorations"], {path: (payload, "100755")})
+            self.assertIn("b"*40, row.reviewed.diff)
+        with patch("launchpad_desktop.package_refresh._package_github_get",
+                   side_effect=[({"name": "packaging", "commit": {"sha": "d"*40}}, {}),
+                                ({"status": "ahead"}, {})]), \
+             patch("launchpad_desktop.packaging_draft.PinnedTree", side_effect=[historical, new]), \
+             patch("launchpad_desktop.packaging_draft.prepare_files") as prepare:
+            row = _review_missing_install_repair(target, reconstructed, preview, (), Event())
+            self.assertIsInstance(row, RepairExistingSourceRow)
+            self.assertEqual(row.reviewed.head, "d"*40)
+            self.assertIsNone(row.reviewed.draft)
+            prepare.assert_not_called()
+
     def test_manifest_target_must_be_unique_and_complete(self):
         from launchpad_desktop.package_refresh import _recipe_from_binary_manifest
         base = "https://api.launchpad.net/devel/"

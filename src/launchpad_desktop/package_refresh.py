@@ -567,6 +567,15 @@ class RepairReferenceRow(DetailRow):
     """Verified reference text, never an editable target preimage."""
     path: str = ""
     content: str = ""
+    repository: str = ""
+    commit: str = ""
+    mode: str = ""
+
+
+@dataclass(frozen=True)
+class RepairExistingSourceRow(DetailRow):
+    """An existing newer commit on the actual recipe branch, not a new patch."""
+    reviewed: PackagingRepair | None = None
 
 
 def prepare_codex_repair(page, patch, cancelled):
@@ -909,12 +918,103 @@ def _missing_file_references(identity, reconstructed, preview, cancelled):
             else:
                 rows.append(RepairReferenceRow(("Reference file", path + " · found in reference checkout · " + mode,
                     "https://github.com/" + github + "/blob/" + head + "/" + quote(path, safe="/")),
-                    path=path, content=content[:4500]))
+                    path=path, content=content, repository=github, commit=head, mode=mode))
         except Cancelled:
             raise
         except Exception as exc:
             rows.append(DetailRow(("Reference file", path + " · unavailable: " + type(exc).__name__, "")))
     return tuple(rows)
+
+
+def _review_missing_install_repair(target, reconstructed, preview, rows, cancelled):
+    """Offer one exact repair: existing descendant or original-file restoration.
+
+    Only a single-base recipe is supported here. An archived install declaration
+    and absent source path must both be verified before touching the target.
+    Never restore files from a different repository or from an AI excerpt.
+    """
+    from difflib import unified_diff
+    from .packaging_draft import PinnedTree, PackagingDraft, prepare_files, _path_ok
+    from .project_assistant import PackagingSource
+    if target.component or reconstructed is None or reconstructed.patch_state not in ("native", "exact"):
+        return None
+    entries = _missing_install_entries(preview)
+    wanted = tuple(dict.fromkeys(raw.removeprefix("./") for raw in preview.missing_install_files))
+    if (not wanted or len(wanted) > 3 or set(wanted) != {path for _, path in entries}
+            or any(not _path_ok(path, (path,)) for path in wanted)):
+        return None
+    absent = "no literal entry in reconstructed archive tree"
+    for path in wanted:
+        if (reconstructed.states.get(path) != absent or
+                (reconstructed.patch_state == "exact" and reconstructed.patched_states.get(path) != absent)):
+            return None
+
+    def declares(content, path):
+        return isinstance(content, str) and any(
+            path in [field.removeprefix("./") for field in (fields[:-1] if len(fields) > 1 else fields)]
+            for line in content.splitlines()
+            if (fields := line.split()) and not fields[0].startswith("#"))
+
+    base = _repo_path(target.repository)
+    ref, _ = _package_github_get(base + "/branches/" + quote(target.branch, safe=""), cancelled)
+    head = _sha((ref.get("commit") or {}).get("sha"))
+    if ref.get("name") != target.branch or not head:
+        return None
+    pinned = PinnedTree(base, target.base_sha, cancelled, _package_github_get, wanted)
+    manifests = {}
+    for package, path in entries:
+        for name in ("debian/" + package + ".install", "debian/install"):
+            text = reconstructed.files.get(name)
+            if (declares(text, path) and
+                    (reconstructed.patch_state == "native" or reconstructed.patched_files.get(name) == text)
+                    and pinned.read(name)[0] == text):
+                manifests[path] = name
+                break
+    if set(manifests) != set(wanted) or any(pinned.read(path) != (None, None) for path in wanted):
+        return None
+
+    if head != target.base_sha:
+        comparison, _ = _package_github_get(base + "/compare/" + target.base_sha + "..." + head,
+                                           cancelled, {"per_page": 1})
+        if comparison.get("status") != "ahead":
+            return None
+        current = PinnedTree(base, head, cancelled, _package_github_get, wanted)
+        if all(current.read(path)[0] and declares(current.read(manifests[path])[0], path) for path in wanted):
+            reviewed = replace(target, head=head)
+            return RepairExistingSourceRow(("Vorhandener neuer Quellstand",
+                target.repository + " · " + target.branch + "\nAlt: " + target.base_sha + "\nNeu: " + head
+                + "\nAlle fehlenden Installationsdateien im tatsächlichen neueren Rezeptzweig vorhanden: "
+                + ", ".join(wanted) + "\nKein GitHub-Commit nötig. Import, Build und Publikation sind noch zu prüfen.",
+                "https://github.com/" + target.repository + "/commit/" + head), reviewed=reviewed)
+        return None
+
+    refs = {row.path: row for row in rows if isinstance(row, RepairReferenceRow)
+            and row.repository.casefold() == target.repository.casefold()
+            and _sha(row.commit) and row.mode in ("100644", "100755")}
+    if not all(path in refs for path in wanted):
+        return None
+    if len({refs[path].commit for path in wanted}) != 1:
+        return None
+    restorations = {path: (refs[path].content, refs[path].mode) for path in wanted}
+    if (any(not content or not content.endswith("\n") or len(content.encode("utf-8")) > 16000
+            for content, mode in restorations.values())):
+        return None
+    patch = "".join("".join(unified_diff([], content.splitlines(keepends=True),
+                                fromfile="/dev/null", tofile="b/" + path))
+                    for path, (content, mode) in restorations.items())
+    source = PackagingSource(target.repository, target.branch, target.base_sha, "", "", ())
+    repo_id, tree, changes, diff, _ = prepare_files(source, patch, cancelled, _package_github_get,
+        repair_preimages={}, repair_restorations=restorations)
+    if repo_id != target.repo_id:
+        raise RecipeChanged("GitHub-Repository-Identität hat sich geändert.")
+    # Keep the original blob reference visible in the reviewed confirmation.
+    diff = "Originaldateien aus " + target.repository + " @ " + refs[wanted[0]].commit + "\n\n" + diff
+    draft = PackagingDraft(target.repository, target.branch, target.base_sha, repo_id, tree,
+                           changes, diff, (), None, wanted)
+    reviewed = replace(target, diff=diff, draft=draft)
+    return PackagingRepairRow(("Geprüfte Wiederherstellung fehlender Dateien",
+        target.repository + " · " + target.branch + "\nHEAD: " + target.base_sha + "\n" + diff,
+        "https://github.com/" + target.repository + "/commit/" + target.base_sha), reviewed=reviewed)
 
 
 def _recipe_from_binary_manifest(lp, manifest, archive, series, cancelled, *, identity=None):
@@ -1387,16 +1487,26 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                 and series in tuple(str(getattr(s, "self_link", s)) for s in recipe.distroseries)):
             metadata, _ = _package_github_get(_repo_path(github), cancelled)
             preimages = repair_preimages(kind, files, reconstructed)
-            if (preimages and metadata.get("private") is False
+            if (metadata.get("private") is False
                     and metadata.get("archived") is False and metadata.get("node_id")
                     and str(metadata.get("full_name", "")).casefold() == github.casefold()):
                 target = PackagingRepair(github, branch, sha, sha, "", "", "", metadata["node_id"],
                     lp_repository=repo.self_link, recipe=recipe.self_link, recipe_owner=owner.group(1),
                     recipe_text=recipe.recipe_text, import_link=repo.code_import_link,
                     archive=details.archive, series=series, component=component)
-                rows.append(RepairSourceRow(("Exact repair source",
-                    github + " · " + branch + " @ " + sha + "\n" +
-                    "\n".join(path for path, _ in preimages), ""), target=target, preimages=preimages))
+                if kind == "binary" and len(instructions) == len(manifest_body) == 1 and preview.missing_install_files:
+                    try:
+                        repair = _review_missing_install_repair(target, reconstructed, preview, rows, cancelled)
+                        if repair is not None:
+                            rows.append(repair)
+                    except Cancelled:
+                        raise
+                    except Exception as exc:
+                        add("Dateiwiederherstellung", "Nicht bestätigt: " + error(exc))
+                if preimages:
+                    rows.append(RepairSourceRow(("Exact repair source",
+                        github + " · " + branch + " @ " + sha + "\n" +
+                        "\n".join(path for path, _ in preimages), ""), target=target, preimages=preimages))
     except Cancelled:
         raise
     except Exception as exc:

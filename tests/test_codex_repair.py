@@ -138,6 +138,21 @@ class CodexRepairTests(TestCase):
         self.assertFalse(any(row.cells[0] == "AI candidate diff (not applied)" for row in result.rows))
         prepare.assert_not_called()
 
+    def test_codex_does_not_replace_verified_original_recovery(self):
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairExistingSourceRow
+        target = PackagingRepair("owner/demo", "main", "a"*40, "b"*40, "", "", "", "id")
+        existing = RepairExistingSourceRow(("Vorhandener neuer Quellstand", "confirmed", ""), reviewed=target)
+        page = DetailPage("Packaging analysis", (), (DetailRow(("Missing install files", "tools/helper.sh", "")), existing), 0, False)
+        with patch("launchpad_desktop.codex_repair.codex_executable", return_value="codex"), \
+             patch("launchpad_desktop.codex_repair.access_for", return_value="oauth"), \
+             patch("launchpad_desktop.codex_repair.select_model", return_value="test"), \
+             patch("launchpad_desktop.codex_repair.run_agent",
+                   return_value={"cause": "cause", "solution": "solution", "patch": "unnecessary", "uncertainty": ""}) as run:
+            result = add_codex_suggestion(page, ("one", ""), Event())
+        self.assertIn(existing, result.rows)
+        self.assertIn("Return an empty patch", run.call_args.args[3])
+        self.assertFalse(any(row.cells[0] == "AI candidate diff (not applied)" for row in result.rows))
+
     def test_codex_suggestion_connects_to_reviewed_repair(self):
         from launchpad_desktop.package_refresh import PackagingRepairRow, RepairSourceRow
         source = RepairSourceRow(("Exact repair source", "owner/demo", ""),

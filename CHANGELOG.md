@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.199
+
+- Geprüfte Wiederherstellung nachweislich fehlender Installationsdateien aus Originalblobs desselben öffentlichen Repositories, einschließlich Git-Dateimodus, als gemeinsamer bestätigbarer Reparaturcommit. Ist der tatsächliche Rezeptzweig bereits weiter und enthält alle Dateien, expliziter Neubau des vorhandenen Quellstands ohne GitHub-Commit über bestehenden Reparaturzyklus. Keine Anwendung bei unklarer Zuordnung oder nicht unterstützter Komposition.
+
 ## 0.1.198
 
 - Bei fehlenden Installationsdateien im rekonstruierten Quellpaket liest die bestehende Reparaturanalyse die exakten Pfade im gepinnten Default-Branch des durch das historische Manifest bestätigten öffentlichen GitHub-Repositories. Referenzinhalte für Codex, auch ohne eindeutiges aktuelles Recipe; keine Verwechslung mit editierbaren Zielvorlagen.

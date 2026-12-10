@@ -123,6 +123,30 @@ class PackagingDraftTests(TestCase):
                 with self.assertRaises(PackageSetupValidation):
                     prepare_files(self.source, control + code, Event(), self.getter, repair_preimages=preimages)
 
+    def test_restore_only_verified_missing_file_with_original_mode(self):
+        from unittest.mock import patch, Mock
+        values = {"debian/control": "Source: demo\nPackage: demo\n",
+                  "debian/changelog": "demo (1.0-1) unstable; urgency=medium\n",
+                  "debian/rules": "#!/usr/bin/make -f\n"}
+        tree = Mock(root=self.root)
+        tree.read.side_effect = lambda path: (values[path], "100644") if path in values else (None, None)
+        path = "tools/helper.sh"
+        diff = self.patch(path, ["#!/bin/sh", "echo test"])
+        exact = "#!/bin/sh\necho test\n"
+        with patch("launchpad_desktop.packaging_draft.PinnedTree", return_value=tree):
+            _, _, changes, _, _ = prepare_files(self.source, diff, Event(), self.getter,
+                repair_preimages={}, repair_restorations={path: (exact, "100755")})
+            self.assertEqual([(x.path, x.before, x.after, x.mode) for x in changes],
+                             [(path, None, exact, "100755")])
+            for references in ({}, {path: ("different\n", "100755")}, {path: (exact, "120000")}):
+                with self.assertRaises(PackageSetupValidation):
+                    prepare_files(self.source, diff, Event(), self.getter,
+                                  repair_preimages={}, repair_restorations=references)
+            values[path] = exact
+            with self.assertRaises(PackageSetupValidation):
+                prepare_files(self.source, diff, Event(), self.getter,
+                    repair_preimages={}, repair_restorations={path: (exact, "100755")})
+
     def test_binary_repair_needs_verified_archive_and_unchanged_quilt_preimage(self):
         from types import SimpleNamespace
         from launchpad_desktop.package_refresh import repair_preimages

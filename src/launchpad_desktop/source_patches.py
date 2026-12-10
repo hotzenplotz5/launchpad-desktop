@@ -23,19 +23,19 @@ def _literal_path(path):
                 and all(part not in ("", ".", "..") for part in path.split("/")))
 
 
-def _patch_path(header):
+def _patch_path(header, *, packaging_metadata=False):
     raw = header[4:].rstrip("\n").split("\t", 1)[0]
     if raw == "/dev/null":
         return None
     if not _literal_path(raw) or "/" not in raw:
         raise SourcePatchUnsupported("Unsupported patch header path")
     path = raw.split("/", 1)[1]  # dpkg-source always expects -p1
-    if path == ".pc" or path.startswith((".pc/", "debian/patches/")):
+    if path == ".pc" or path.startswith(".pc/") or (not packaging_metadata and path.startswith("debian/patches/")):
         raise SourcePatchUnsupported("Patch modifies patch-management metadata")
     return path
 
 
-def parse_unified_patch(text, cancelled):
+def parse_unified_patch(text, cancelled, *, packaging_metadata=False):
     """Return exact file/hunk operations, rejecting non-text changes."""
     if not isinstance(text, str) or "\x00" in text or "\r" in text or len(text.encode("utf-8")) > 65536:
         raise SourcePatchUnsupported("Patch text outside supported format or size")
@@ -59,7 +59,7 @@ def parse_unified_patch(text, cancelled):
                 match = re.fullmatch(r"diff --git ([^\s]+) ([^\s]+)\n?", line)
                 if not match:
                     raise SourcePatchUnsupported("Unsupported Git diff header paths")
-                git_paths = tuple(_patch_path("--- " + name) for name in match.groups())
+                git_paths = tuple(_patch_path("--- " + name, packaging_metadata=packaging_metadata) for name in match.groups())
         if line.startswith("index "):
             pending_header = True
         if line.startswith(("new file mode ", "deleted file mode ")):
@@ -79,7 +79,8 @@ def parse_unified_patch(text, cancelled):
             continue
         if i + 1 >= len(lines) or not lines[i+1].startswith("+++ "):
             raise SourcePatchUnsupported("Incomplete unified patch header")
-        old, new = _patch_path(line), _patch_path(lines[i+1])
+        old, new = (_patch_path(line, packaging_metadata=packaging_metadata),
+                    _patch_path(lines[i+1], packaging_metadata=packaging_metadata))
         if (old is None and new is None) or (old is not None and new is not None and old != new):
             raise SourcePatchUnsupported("Unsupported patch rename or empty path")
         if git_paths is not None and git_paths != (old or new, new or old):

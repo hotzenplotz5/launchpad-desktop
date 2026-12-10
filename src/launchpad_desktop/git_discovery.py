@@ -366,6 +366,71 @@ def commit_packaging_repair(actor, repair, cancelled):
     return "https://github.com/" + repair.repository + "/commit/" + sha
 
 
+def commit_packaging_draft(actor, draft, cancelled):
+    """Create one multi-file Git commit, preserving executable Debian rules.
+
+    Git Data API supports modes. Use a fresh HEAD check and a non-forced
+    ref update; never retry the mutation after an uncertain result.
+    """
+    from .packaging_draft import PackagingDraft, PinnedTree, _sha, _path_ok
+    if not isinstance(draft, PackagingDraft) or not draft.files:
+        raise ValueError("Invalid reviewed draft")
+    token = _verified_token(actor, cancelled)
+    path = _repo_path(draft.repository)
+    def get(endpoint, cancelled, params=None):
+        return _github_get(endpoint, cancelled, params, token)
+    def head():
+        branch, _ = get(path + "/branches/" + quote(draft.branch, safe=""), cancelled)
+        if branch.get("name") != draft.branch:
+            raise RecipeChanged()
+        return _sha((branch.get("commit") or {}).get("sha"))
+    metadata, _ = get(path, cancelled)
+    if (metadata.get("node_id") != draft.repo_id or metadata.get("archived") is not False
+            or metadata.get("private") is not False
+            or metadata.get("full_name", "").casefold() != draft.repository.casefold()
+            or head() != draft.head):
+        raise RecipeChanged()
+    pinned = PinnedTree(path, draft.head, cancelled, get)
+    if pinned.root != draft.tree:
+        raise RecipeChanged()
+    entries = []
+    for item in draft.files:
+        if not _path_ok(item.path) or item.mode not in ("100644", "100755") or not item.after:
+            raise ValueError("Invalid reviewed file")
+        before, _ = pinned.read(item.path)
+        if before != item.before:
+            raise RecipeChanged()
+        entries.append({"path": item.path, "mode": item.mode, "type": "blob", "content": item.after})
+    tree = _write(path + "/git/trees", cancelled, token, "POST",
+                  {"base_tree": draft.tree, "tree": entries})
+    tree_sha = _sha(tree.get("sha"))
+    commit = _write(path + "/git/commits", cancelled, token, "POST",
+                    {"message": "Add reviewed Debian packaging", "tree": tree_sha, "parents": [draft.head]})
+    sha = _sha(commit.get("sha"))
+    if ((commit.get("tree") or {}).get("sha") != tree_sha
+            or [item.get("sha") for item in commit.get("parents", [])] != [draft.head]):
+        raise WriteUnconfirmed()
+    check = PinnedTree(path, sha, cancelled, get)
+    if check.root != tree_sha or any(check.read(item.path) != (item.after, item.mode) for item in draft.files):
+        raise WriteUnconfirmed()
+    if head() != draft.head:
+        raise RecipeChanged()
+    try:
+        response = _write(path + "/git/refs/heads/" + quote(draft.branch, safe="/"),
+                          cancelled, token, "PATCH", {"sha": sha, "force": False})
+        if (response.get("ref") != "refs/heads/" + draft.branch
+                or (response.get("object") or {}).get("sha") != sha or head() != sha):
+            raise WriteUnconfirmed()
+    except Exception as exc:
+        try:
+            if head() == sha:
+                return sha
+        except Exception:
+            pass
+        raise WriteUnconfirmed() from exc
+    return sha
+
+
 def update_github_description(owner, full_name, previous, description, cancelled):
     # owner denotes the authenticated actor, not necessarily the repository owner.
     token = _verified_token(owner, cancelled)

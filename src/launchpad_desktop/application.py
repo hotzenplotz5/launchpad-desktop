@@ -219,9 +219,29 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     if len(target) > 12 and target[12]:
                         from .codex_repair import add_packaging_draft
                         result = add_packaging_draft(result, exc.source, target[6], target[12], cancelled)
+                    from .packaging_draft import prepare_draft
+                    draft, reason = prepare_draft(account, exc.source, result, target, cancelled)
+                    if reason:
+                        from dataclasses import replace
+                        result = replace(result, notes=result.notes + ("KI-Übernahme nicht möglich: " + reason,))
                     if not cancelled.is_set():
-                        publish("package_setup_templates", (str(exc), result))
+                        publish("package_setup_templates", (str(exc), result, draft))
                     return
+            elif action == "commit_draft":
+                from .git_discovery import commit_packaging_draft
+                actor, draft = target
+                if draft.setup.account != account or draft.setup.source.github != draft.repository:
+                    raise ValueError("Paketierungsentwurf gehört nicht zu diesem Konto.")
+                sha = commit_packaging_draft(actor, draft, cancelled)
+                try:
+                    setup = review_package_setup(account, *draft.request, cancelled)
+                    if setup.source.head != sha:
+                        raise ValueError("GitHub-Branch wurde nach dem Commit geändert.")
+                    data = (sha, setup, "")
+                except Cancelled:
+                    raise
+                except Exception as exc:
+                    data = (sha, None, error_summary(exc))
             elif action == "confirm":
                 data = start_package_setup(account, target, cache, cancelled)
             elif action == "advance":

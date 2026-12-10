@@ -528,6 +528,7 @@ class PackageSetupDialog(QDialog):
         self.preferred_archive = preferred_archive
         self.preferred_branch = branch
         self.reviewed = None
+        self.draft = None
         self.running = False
         self.recheck = False
         self.job_id = ""
@@ -671,28 +672,49 @@ class PackageSetupDialog(QDialog):
             note += "\n" + tr("Drop-Ziel nicht verfügbar; bitte eine andere PPA ausdrücklich auswählen.")
         self.status.setText(note.strip() or tr("Quelle und Ziel konfigurieren."))
 
-    def show_templates(self, message, result):
+    def show_templates(self, message, result, draft=None):
         from .packaging_templates import template_summary
         self.reviewed = None
+        self.draft = draft
         self.form_widget.hide()
         proposal = ("KI-Paketierungsvorschlag (ungeprüft)\n\n" + result.proposal + "\n\n" +
                     result.proposal_patch + "\n\n" if result.proposal else "")
+        if draft:
+            from .project_assistant import package_setup_summary
+            proposal = ("Geprüfter Datei-Entwurf (Build noch nicht getestet)\nGitHub: " +
+                        draft.repository + " · " + draft.branch + " @ " + draft.head +
+                        "\n\n" + draft.diff + "\n\n" + package_setup_summary(draft.setup) +
+                        "\n\n" + result.proposal + "\n\n")
         self.preview.setHtml("<pre style='white-space:pre-wrap'>" + escape(proposal + template_summary(result))
                              + "</pre><p><a href='" + escape(result.global_url, quote=True)
                              + "'>Weitere öffentliche PPAs auf Launchpad suchen</a></p>")
         self.preview.show()
         self.reload.hide()
         self.review_button.hide()
-        self.confirm_button.hide()
+        self.confirm_button.setVisible(draft is not None)
+        self.confirm_button.setText("KI-Paketierung in GitHub committen" if draft else tr("Paketierung bestätigen und starten"))
         self.edit_button.show()
         self.status.setText("KI-Paketierungsvorschlag erstellt (noch nicht geprüft)." if result.proposal_patch else
                             "Paketierung fehlt. Vorlagenkandidaten gefunden." if result.candidates or result.github_candidates
                             else "Paketierung fehlt. Keine Vorlage in den geprüften Quellen gefunden.")
+        if draft:
+            self.status.setText("Dateien und Ziel geprüft. Commit bestätigen; Launchpad-Build folgt separat.")
         self.status.setToolTip(message)
+
+    def show_draft_commit(self, sha, setup, error):
+        self.draft = None
+        if setup is not None:
+            self.show_review(setup)
+            self.status.setText("GitHub-Commit " + sha[:12] + " bestätigt. Launchpad-Paketierung jetzt starten.")
+        else:
+            self.edit()
+            self.status.setText("GitHub-Commit " + sha[:12] + " bestätigt; Launchpad-Plan erneut prüfen: " + error)
 
     def show_review(self, setup):
         from .project_assistant import package_setup_summary
+        self.draft = None
         self.reviewed = setup
+        self.confirm_button.setText(tr("Paketierung bestätigen und starten"))
         self.form_widget.hide()
         self.preview.setPlainText(package_setup_summary(setup))
         self.preview.show()
@@ -703,6 +725,7 @@ class PackageSetupDialog(QDialog):
         self.status.setText(tr("Noch keine Änderungen in Launchpad. Bitte den konkreten Plan bestätigen."))
 
     def edit(self):
+        self.draft = None
         self.reviewed = None
         self.form_widget.show()
         self.preview.hide()
@@ -712,6 +735,12 @@ class PackageSetupDialog(QDialog):
         self.confirm_button.hide()
 
     def confirm(self):
+        if self.draft is not None and not self.running:
+            draft = self.draft
+            self.draft = None
+            self.confirm_button.hide()
+            self.request("commit_draft", draft)
+            return
         if self.reviewed is not None and not self.job_id:
             self.job_id = self.reviewed.job_id
             self.confirm_button.hide()

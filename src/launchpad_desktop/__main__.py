@@ -1968,7 +1968,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repair_followup_write", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repair_followup_write", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -2923,8 +2923,15 @@ class MainWindow(QMainWindow):
                 dialog.show_error(tr("Konto oder Projekt wurde gewechselt."))
                 dialog.busy(False)
                 return
-            if action in ("confirm", "advance"):
+            if action in ("confirm", "advance", "commit_draft"):
                 attempted = True
+            if action == "commit_draft":
+                actor = self.github_connection.owner()
+                if not actor or self.github_connection.state.state != "connected":
+                    dialog.show_error("Bitte GitHub verbinden, um die Paketierung zu committen.")
+                    dialog.busy(False)
+                    return
+                payload = (actor, payload)
             if action == "review":
                 from .packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
                 payload = (*payload, str(self.settings.value("packaging/template_sources", DEFAULT_SOURCES)),
@@ -4423,6 +4430,10 @@ class MainWindow(QMainWindow):
                 dialog.show_review(data)
             elif kind == "package_setup_templates" and dialog is not None:
                 dialog.show_templates(*data)
+            elif kind == "package_setup_commit_draft":
+                if dialog is not None:
+                    dialog.show_draft_commit(*data)
+                self.status.setText("GitHub-Paketierung committet: " + data[0][:12])
             elif kind in ("package_setup_confirm", "package_setup_advance", "package_setup_cancel"):
                 self.status.setText(data.message)
                 if dialog is not None:

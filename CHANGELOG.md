@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.189
+
+- KI-Paketierungsentwurf gegen den exakten GitHub-Dateibaum prüfen, konkrete Dateien/Diff und Launchpad-Ziel anzeigen, nach Nutzerbestätigung als Multi-Datei-Commit übernehmen. Anschließend den normalen Paketierungsplan neu prüfen und zur Build-Bestätigung anzeigen. Keine ungeprüfte Übernahme; neue Debian rules werden ausführbar.
+
 ## 0.1.188
 
 - Paketvorlagen: automatische Abfrage der öffentlichen Launchpad-PPA-Suche als Kandidatenquelle, anschließend exakte Publikationsprüfung per API. Bevorzugte PPAs und GitHub-Vorlagen sowie Codex-Entwurf bleiben erhalten. Begrenzte Suche und Fehler werden ausgewiesen; keine Vollständigkeitsgarantie.

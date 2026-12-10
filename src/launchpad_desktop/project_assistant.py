@@ -396,6 +396,14 @@ def inspect_packaging_source(plan, branch, cancelled, *, packaging_plan=None, pa
             files[name] = raw.decode("utf-8")
         except (KeyError, TypeError, ValueError):
             issues.append("debian/" + name + " ist leer oder nicht lesbar.")
+    package, version = packaging_identity(files, issues)
+    _check(cancelled)
+    return PackagingSource(plan.full_name, branch, source_head, package, version, tuple(issues),
+                           packaging_github, packaging_branch, packaging_head)
+
+
+def packaging_identity(files, issues):
+    """Shared Debian control/changelog/rules identity validation."""
     package = version = ""
     if "control" in files:
         names = re.findall(r"^Source:[ \t]*([a-z0-9][a-z0-9+.-]+)[ \t]*\r?$",
@@ -412,9 +420,7 @@ def inspect_packaging_source(plan, branch, cancelled, *, packaging_plan=None, pa
             issues.append("debian/changelog stimmt nicht eindeutig mit dem Quellpaket überein.")
     if "rules" in files and not files["rules"].strip():
         issues.append("debian/rules ist leer.")
-    _check(cancelled)
-    return PackagingSource(plan.full_name, branch, source_head, package, version, tuple(issues),
-                           packaging_github, packaging_branch, packaging_head)
+    return package, version
 
 
 @dataclass(frozen=True)
@@ -509,7 +515,7 @@ def _same_recipe(entry, person, imported, desired):
 
 
 def review_package_setup(account, plan, branch, version, project_payload,
-                         description, target, series, daily, first_build, cancelled, *, packaging=None, template_owners=None):
+                         description, target, series, daily, first_build, cancelled, *, packaging=None, template_owners=None, prepared_source=None):
     """Prepare a concrete plan; this function never performs a remote write."""
     packaging_plan = None
     packaging_branch = ""
@@ -528,9 +534,15 @@ def review_package_setup(account, plan, branch, version, project_payload,
             raise PackageSetupValidation("Separaten Packaging-Branch auswählen.")
         if packaging_plan is None and not packaging_branch and import_name:
             raise PackageSetupValidation("Separaten Packaging-Branch oder Repository auswählen.")
-    source = (inspect_packaging_source(plan, branch, cancelled, packaging_plan=packaging_plan,
-                                       packaging_branch=packaging_branch)
-              if packaging_plan is not None or packaging_branch else inspect_packaging_source(plan, branch, cancelled))
+    if prepared_source is not None:
+        if (packaging_plan or packaging_branch or prepared_source.github != plan.full_name
+                or prepared_source.branch != branch or not prepared_source.ready):
+            raise PackageSetupValidation("KI-Paketierungsentwurf stimmt nicht mit der gewählten Quelle überein.")
+        source = prepared_source
+    else:
+        source = (inspect_packaging_source(plan, branch, cancelled, packaging_plan=packaging_plan,
+                                           packaging_branch=packaging_branch)
+                  if packaging_plan is not None or packaging_branch else inspect_packaging_source(plan, branch, cancelled))
     if not source.ready:
         message = "\n".join(source.issues)
         if not packaging_plan and not packaging_branch:

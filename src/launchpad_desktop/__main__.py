@@ -4337,6 +4337,58 @@ class MainWindow(QMainWindow):
             self.status.setText("Rezepte werden geladen …")
         self.update_page_buttons()
 
+    def confirm_packaging_repair(self, parent, repair, automatic):
+        """Keep even large multi-file patches scrollable, with fixed actions."""
+        dialog = QDialog(parent)
+        dialog.setObjectName("confirmPackagingRepair")
+        dialog.setWindowTitle(tr("GitHub-Commit bestätigen"))
+        layout = QVBoxLayout(dialog)
+        summary = QLabel()
+        summary.setTextFormat(Qt.TextFormat.PlainText)
+        summary.setWordWrap(True)
+        summary.setText(repair.repository + "\n" + repair.branch + "\nHEAD: " + repair.head)
+        layout.addWidget(summary)
+        if automatic:
+            target = QLabel()
+            target.setTextFormat(Qt.TextFormat.PlainText)
+            target.setWordWrap(True)
+            target.setText("Launchpad: " + repair.archive + "\n" + repair.series +
+                           "\nRezept: " + repair.recipe)
+            layout.addWidget(target)
+        notice = QLabel(tr("Vollständige Dateiänderungen prüfen. Ein erfolgreicher Paketbau ist noch nicht nachgewiesen."))
+        notice.setWordWrap(True)
+        layout.addWidget(notice)
+        report = QPlainTextEdit()
+        report.setObjectName("repairConfirmationDiff")
+        report.setReadOnly(True)
+        report.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        report.setPlainText(repair.diff)
+        layout.addWidget(report, 1)
+        if automatic:
+            action_text = tr("Committen und Paketbau starten")
+        elif repair.draft is not None:
+            action_text = tr("Änderungen committen")
+        else:
+            action_text = tr("Nur debian/control committen")
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        buttons.setObjectName("repairConfirmationButtons")
+        submit = buttons.addButton(action_text, QDialogButtonBox.ButtonRole.AcceptRole)
+        submit.setObjectName("acceptPackagingRepair")
+        submit.setAutoDefault(False)
+        cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        cancel.setDefault(True)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        available = parent.screen().availableGeometry()
+        dialog.resize(min(960, max(320, available.width() - 80)),
+                      min(700, max(280, available.height() - 80)))
+        cancel.setFocus()
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        dialog.setObjectName("")
+        dialog.deleteLater()
+        return accepted
+
     def start_repair_cycle(self, receipt):
         """One existing repair-status dialog, with cancellable bounded observation."""
         from .package_refresh import RepairCycle, MAX_REPAIR_ATTEMPTS
@@ -5164,20 +5216,12 @@ class MainWindow(QMainWindow):
                     automatic = bool(ai and self.active_account and self.authenticated
                                      and reviewed.recipe and reviewed.archive and reviewed.series)
                     attempt = repair_attempt
-                    question = (reviewed.repository + "\n" + reviewed.branch + "\nHEAD: " + reviewed.head +
-                                "\n\n" + reviewed.diff + "\n")
-                    if automatic:
-                        question += ("\nLaunchpad: " + reviewed.archive + "\n" + reviewed.series +
-                            "\nRezept: " + reviewed.recipe +
-                            "\nGeprüfte Korrektur committen, importieren und den Paketbau anfordern? "
-                            "Der Status wird begrenzt beobachtet. Weitere Korrekturen erfordern deine Bestätigung.")
-                    elif ai:
-                        question += tr("Geprüfte KI-Dateiänderungen committen? Kein Build wird angefordert.")
-                    else:
-                        question += tr("Nur debian/control committen? Kein Build wird angefordert.")
-                    if QMessageBox.question(dialog, tr("GitHub-Commit bestätigen"), question,
-                            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+                    if self.confirm_packaging_repair(dialog, reviewed, automatic):
+                        if (self.write_in_progress() or self.github_connection.owner() != actor
+                                or self.github_connection.state.state != "connected"
+                                or self.active_account != lp_account
+                                or (automatic and not self.authenticated)):
+                            return
                         apply.setEnabled(False)
                         self.enqueue_detail("github_packaging_repair", (actor, replace(reviewed,
                             auto_followup=automatic, attempt=attempt) if ai else reviewed))

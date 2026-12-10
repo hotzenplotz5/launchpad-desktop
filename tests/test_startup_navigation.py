@@ -268,6 +268,44 @@ class StartupNavigationTests(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_repair_confirmation_keeps_long_diff_scrollable_and_buttons_visible(self):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QDialog, QPlainTextEdit, QPushButton, QDialogButtonBox
+        from launchpad_desktop.package_refresh import PackagingRepair
+        diff = "\n".join("+line " + str(i) + " " + "x" * 250 for i in range(650))
+        repair = PackagingRepair("owner/demo", "main", "a"*40, "a"*40, "", "", diff, "id",
+                                 "repo", "recipe", "owner", "text", "import", "ppa", "series")
+        observed = []
+        def inspect(accept):
+            dialog = self.window.findChild(QDialog, "confirmPackagingRepair")
+            try:
+                editor = dialog.findChild(QPlainTextEdit, "repairConfirmationDiff")
+                buttons = dialog.findChild(QDialogButtonBox, "repairConfirmationButtons")
+                submit = dialog.findChild(QPushButton, "acceptPackagingRepair")
+                editor.verticalScrollBar().setValue(editor.verticalScrollBar().maximum())
+                observed.append((editor.toPlainText(), editor.isReadOnly(),
+                    editor.verticalScrollBar().maximum(), editor.horizontalScrollBar().maximum(),
+                    buttons.isVisible(), submit.isVisible(), dialog.height(),
+                    dialog.screen().availableGeometry().height(),
+                    buttons.button(QDialogButtonBox.StandardButton.Cancel).isDefault()))
+                if accept:
+                    submit.click()
+                else:
+                    buttons.button(QDialogButtonBox.StandardButton.Cancel).click()
+            except Exception:
+                dialog.reject()
+        QTimer.singleShot(0, lambda: inspect(False))
+        self.assertFalse(self.window.confirm_packaging_repair(self.window, repair, True))
+        QTimer.singleShot(0, lambda: inspect(True))
+        self.assertTrue(self.window.confirm_packaging_repair(self.window, repair, True))
+        self.assertEqual(len(observed), 2)
+        for text, readonly, vertical, horizontal, visible, submit_visible, height, screen, default in observed:
+            self.assertEqual(text, diff)
+            self.assertTrue(readonly and visible and submit_visible and default)
+            self.assertGreater(vertical, 0)
+            self.assertGreater(horizontal, 0)
+            self.assertLessEqual(height, screen)
+
     def test_repair_followup_checks_and_requests_only_after_confirmation(self):
         from PySide6.QtWidgets import QDialog, QPushButton, QMessageBox
         from launchpad_desktop.launchpad import DetailPage

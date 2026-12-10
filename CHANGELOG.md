@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.202
+
+- Reparatur-Commit-Bestätigung mit scrollbarem vollständigem Diff, sichtbaren Zielinformationen und festen Aktionsbuttons statt bildschirmhoher QMessageBox. Abbruch bleibt Standard; Konto und laufende Aufträge nach Bestätigung erneut prüfen.
+
 ## 0.1.201
 
 - Fehlende Installationsdateien auch außerhalb des GitHub-Default-Branches suchen: bis zu drei tatsächlich gelistete alternative Nachfolger, bevorzugt main, alle Pfade aus einem bestätigten Checkout. Historische vollständige Manifest-SHAs über Git-Data-Commit-Endpoint lesen; fehlgeschlagene Abrufe mit Repository, SHA, Phase und HTTP-Status anzeigen.

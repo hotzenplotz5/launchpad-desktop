@@ -2171,3 +2171,5 @@ Maintainer-Entscheidung: ChatGPT-Plan über offizielle Sign in with ChatGPT / Co
 #### 0.1.185 – LPD.AI.1a: erste öffentliche Vorlagensuche
 
 Bei nicht vollständiger direkter Debian-Paketierung sucht der vorhandene Paketassistent gezielt nach dem Quellpaketnamen im Ubuntu-Hauptarchiv und bei VDR in dynamisch ermittelten öffentlichen PPAs von seahawk1986-hotmail/yaVDR. Suchbudget, exakte Publikationsidentität, Zielserie und bevorzugte Owner berücksichtigen; Ausgabe als Kandidaten, keine bestätigte Upstream-Übereinstimmung. Keine automatische Vorlagenübernahme, keine KI-Generierung, keine Launchpad-weite Vollsuche, keine Mutation. Konfigurierbare Owner, historische Treffer, Quellarchiv-/Lizenzprüfung und KI-Anpassung offen. API: https://api.launchpad.net/devel/ . Regressionen ergänzt; CI/Live/Runtime NOT_VERIFIED.
+
+0.1.184: Linux 48599185935 und Android 48599185897 PASS; Windows 48599186549 FAIL wegen alter Erwartung von zwei statt drei Settings-Tabs (483/484 Tests). Regression an den hinzugekommenen KI-Reiter angepasst und dessen Existenz geprüft. Keine Produktänderung; neue CI noch nicht abgenommen.

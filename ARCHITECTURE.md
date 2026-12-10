@@ -1190,3 +1190,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.163: explicitly resized columns remain exact; saved legacy width vectors lock all columns until reset, new vectors record manually resized indices. Only unlocked flexible columns consume spare width. Viewport event filter does not dereference owner during teardown. Existing table keys preserved.
 
 0.1.164: desktop build lists append presentation-only Buildlog action column, using current DetailRow identity and existing log/build_details worker paths. No extra reads until explicit click; no new API or mutation path. Existing DTO order retained.
+
+0.1.165: desktop presentation separates global workspace selection, package-list actions and dashboard filters. Existing PPA table is still selection owner; compact dashboard combo mirrors it. Dashboard filters only the loaded observed rows; aggregate provider counters and read/write workers unchanged. Project administration stays in Overview.

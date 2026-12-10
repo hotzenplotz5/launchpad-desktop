@@ -77,6 +77,52 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(window.sources.item(0, 0).text(), "example-recipe")
         self.assertEqual(window.navigation.currentRow(), 2)
 
+    def test_dashboard_uses_contextual_filters_and_compact_ppa_selection(self):
+        from launchpad_desktop.launchpad import Archive, BUILD_HEADERS, DetailPage, DetailRow
+        from launchpad_desktop.cache import Snapshot
+        from launchpad_desktop.dashboard_metrics import DashboardMetrics
+        window = self.window
+        bootstrap = window.job
+        window.on_result(bootstrap.generation, "live",
+                         Snapshot((Archive("ppa", "PPA"), Archive("daily", "Daily")), "2026-12-05"))
+        window.request_detail("dashboard", "ppa", 0)
+        window.on_finished(bootstrap.generation)
+        def row(name, state):
+            return DetailRow((name, "1", "noble", "amd64", state, "", "ppa"),
+                             build_link=name, build_kind="binary")
+        rows = (row("one", "Failed to build"), row("two", "Needs building"),
+                row("three", "Successfully built"), row("four", "Dependency wait"))
+        page = DetailPage("Builds", BUILD_HEADERS, rows, 0, False,
+                          dashboard_metrics=DashboardMetrics("ppa", (50, 5, 12, 30, 3), "now"))
+        window.on_result(window.job.generation, "detail", page)
+        self.assertTrue(window.table.isHidden())
+        self.assertFalse(window.dashboard_ppa.isHidden())
+        self.assertTrue(window.project_profiles.isHidden())
+        self.assertTrue(window.package_action_bar.isHidden())
+        self.assertFalse(window.dashboard_filter_bar.isHidden())
+        self.assertEqual(window.dashboard_ppa.count(), 2)
+        window.sources.selectRow(1)
+        window.dashboard_filters["failed"].click()
+        self.assertEqual([window.sources.isRowHidden(i) for i in range(4)], [False, True, True, False])
+        self.assertEqual(window.sources.currentRow(), -1)
+        self.assertIn("2/4", window.dashboard_filter_count.text())
+        self.assertEqual(window.dashboard_panel.values[0].text(), "50")
+        self.assertEqual(window.dashboard_panel.values[2].text(), "12")
+        self.assertEqual(window.job.mode, "dashboard")
+        window.on_result(window.job.generation, "detail", page)
+        self.assertTrue(window.sources.isRowHidden(1))
+        window.dashboard_filters["all"].click()
+        self.assertFalse(any(window.sources.isRowHidden(i) for i in range(4)))
+        window.on_finished(window.job.generation)
+        window.select_dashboard_ppa(1)
+        self.assertEqual(window.table.currentRow(), 1)
+        self.assertEqual(self.started[-1], ("dashboard", "daily", 0))
+        window.request_detail("github_repositories", "example", 0)
+        self.assertTrue(window.dashboard_filter_bar.isHidden())
+        self.assertFalse(window.package_action_bar.isHidden())
+        window.set_view("sources")
+        self.assertFalse(window.table.isHidden())
+
     def test_dashboard_inline_log_opens_exact_build_and_falls_back_to_details(self):
         from unittest.mock import Mock
         from launchpad_desktop.launchpad import Archive, BUILD_HEADERS, DetailPage, DetailRow

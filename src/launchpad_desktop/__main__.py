@@ -11,7 +11,7 @@ from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QTextCurs
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
-    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame, QTabWidget, QGroupBox, QSizePolicy, QStackedWidget,
+    QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame, QTabWidget, QGroupBox, QSizePolicy, QStackedWidget, QButtonGroup,
 )
 
 from .i18n import tr, language_preference, install_language
@@ -366,7 +366,8 @@ class MainWindow(QMainWindow):
         self.project_recipe_button.clicked.connect(lambda: self.open_project_recipes(self.project_profiles.selected))
         self.project_recipe_button.hide()
         page_header.addWidget(self.project_recipe_button)
-        self.owner_context = QPushButton(tr("Meine Projekte"))
+        self.owner_context = QPushButton(tr("Arbeitsbereich: Meine Projekte"))
+        self.owner_context.setToolTip(tr("Persönlichen oder Team-Arbeitsbereich wählen und konfigurieren."))
         self.owner_context.setObjectName("ownerContext")
         self.owner_context.clicked.connect(self.configure_owner_context)
         page_header.addWidget(self.owner_context)
@@ -381,39 +382,6 @@ class MainWindow(QMainWindow):
         page_header.addWidget(project_assistant_button)
         layout.addLayout(page_header)
 
-        # The daily tasks are visible independent of the technical navigation.
-        task_bar = QHBoxLayout()
-        self.package_tasks_button = QPushButton(tr("Meine Pakete"))
-        self.package_tasks_button.setObjectName("dailyPackageTasks")
-        self.package_tasks_button.clicked.connect(self.open_personal_package_tasks)
-        self.team_packages_button = QPushButton(tr("Teampakete"))
-        self.team_packages_button.setObjectName("dailyTeamPackages")
-        self.team_packages_button.clicked.connect(self.open_team_package_tasks)
-        self.package_tasks_button.setToolTip(tr("GitHub-Repository auswählen, vergleichen und ein Paket aktualisieren oder einrichten."))
-        self.build_tasks_button = QPushButton(tr("Builds überwachen"))
-        self.build_tasks_button.setObjectName("dailyBuildTasks")
-        self.build_tasks_button.clicked.connect(self.open_build_tasks)
-        task_bar.addWidget(self.package_tasks_button)
-        task_bar.addWidget(self.team_packages_button)
-        task_bar.addWidget(self.build_tasks_button)
-        self.package_updates_shortcut = QPushButton(tr("Aktualisierbar"))
-        self.package_updates_shortcut.clicked.connect(lambda: self.open_filtered_package_tasks("available"))
-        task_bar.addWidget(self.package_updates_shortcut)
-        self.package_failed_shortcut = QPushButton(tr("Buildfehler"))
-        self.package_failed_shortcut.clicked.connect(lambda: self.open_filtered_package_tasks("failed"))
-        task_bar.addWidget(self.package_failed_shortcut)
-        self.compare_page_button = QPushButton(tr("Offene Paketstände prüfen"))
-        self.compare_page_button.setObjectName("compareRepositoryPage")
-        self.compare_page_button.clicked.connect(self.compare_repository_page)
-        self.compare_page_button.hide()
-        task_bar.addWidget(self.compare_page_button)
-        self.update_packages_button = QPushButton(tr("Pakete gesammelt aktualisieren"))
-        self.update_packages_button.clicked.connect(self.open_package_batch)
-        self.update_packages_button.hide()
-        task_bar.addWidget(self.update_packages_button)
-        task_bar.addStretch()
-        layout.addLayout(task_bar)
-
         self.ppa_splitter = QSplitter(Qt.Orientation.Vertical)
         self.ppa_splitter.setChildrenCollapsible(False)
         layout.addWidget(self.ppa_splitter, 1)
@@ -423,6 +391,15 @@ class MainWindow(QMainWindow):
         self.ppa_splitter.addWidget(self.ppa_pane)
         self.count = QLabel(tr("Noch keine Daten geladen"))
         ppa_toolbar = QHBoxLayout()
+        self.dashboard_ppa_label = QLabel(tr("Ziel-PPA"))
+        self.dashboard_ppa = QComboBox()
+        self.dashboard_ppa.setObjectName("dashboardPpaSelector")
+        self.dashboard_ppa.setMinimumContentsLength(18)
+        self.dashboard_ppa.activated.connect(self.select_dashboard_ppa)
+        self.dashboard_ppa_label.hide()
+        self.dashboard_ppa.hide()
+        ppa_toolbar.addWidget(self.dashboard_ppa_label)
+        ppa_toolbar.addWidget(self.dashboard_ppa)
         ppa_toolbar.addWidget(self.count, 1)
         ppa_settings = QPushButton(tr("PPA-Einstellungen"))
         set_help(ppa_settings, "Einstellungen, Architekturen und Abhängigkeiten der gewählten öffentlichen PPA anzeigen.")
@@ -556,6 +533,19 @@ class MainWindow(QMainWindow):
         self.git_load.clicked.connect(self.open_git_scope)
         build_controls.addWidget(self.git_load)
         layout.addLayout(build_controls)
+        self.package_action_bar = QWidget(details_pane)
+        package_actions_layout = QHBoxLayout(self.package_action_bar)
+        package_actions_layout.setContentsMargins(0, 0, 0, 0)
+        self.compare_page_button = QPushButton(tr("Paketstände prüfen"))
+        self.compare_page_button.setObjectName("compareRepositoryPage")
+        self.compare_page_button.clicked.connect(self.compare_repository_page)
+        self.update_packages_button = QPushButton(tr("Pakete gesammelt aktualisieren"))
+        self.update_packages_button.clicked.connect(self.open_package_batch)
+        package_actions_layout.addWidget(self.compare_page_button)
+        package_actions_layout.addWidget(self.update_packages_button)
+        package_actions_layout.addStretch()
+        self.package_action_bar.hide()
+        layout.addWidget(self.package_action_bar)
         row_actions = QHBoxLayout()
         secondary_actions = QHBoxLayout()
         history_button = QPushButton(tr("Rezept-Builds anzeigen"))
@@ -765,6 +755,43 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.project_profiles)
         self.dashboard_panel = DashboardPanel()
         layout.addWidget(self.dashboard_panel)
+        self.dashboard_filter_bar = QWidget(details_pane)
+        dashboard_actions = QVBoxLayout(self.dashboard_filter_bar)
+        dashboard_actions.setContentsMargins(0, 4, 0, 0)
+        dashboard_title_row = QHBoxLayout()
+        dashboard_heading = QLabel(tr("Buildübersicht"))
+        heading_font = dashboard_heading.font()
+        heading_font.setBold(True)
+        heading_font.setPointSize(12)
+        dashboard_heading.setFont(heading_font)
+        dashboard_title_row.addWidget(dashboard_heading)
+        dashboard_title_row.addStretch()
+        self.dashboard_refresh = QPushButton(tr("Aktualisieren"))
+        self.dashboard_refresh.clicked.connect(self.refresh_build_view)
+        dashboard_title_row.addWidget(self.dashboard_refresh)
+        dashboard_actions.addLayout(dashboard_title_row)
+        dashboard_filters = QHBoxLayout()
+        self.dashboard_filter_group = QButtonGroup(self)
+        self.dashboard_filter_group.setExclusive(True)
+        self.dashboard_filters = {}
+        for key, label in (("all", "Alle"), ("active", "Wartend / laufend"),
+                           ("failed", "Fehler / Abhängigkeiten"), ("success", "Erfolgreich")):
+            button = QPushButton(tr(label))
+            button.setCheckable(True)
+            button.setObjectName("dashboardFilter_" + key)
+            button.setMinimumHeight(30)
+            self.dashboard_filter_group.addButton(button)
+            button.clicked.connect(self.filter_dashboard_rows)
+            self.dashboard_filters[key] = button
+            dashboard_filters.addWidget(button)
+        self.dashboard_filters["all"].setChecked(True)
+        dashboard_filters.addStretch()
+        self.dashboard_filter_count = QLabel()
+        self.dashboard_filter_count.setToolTip(tr("Filter gilt nur für die geladene Ergebnisseite, nicht für die Gesamtzähler."))
+        dashboard_filters.addWidget(self.dashboard_filter_count)
+        dashboard_actions.addLayout(dashboard_filters)
+        self.dashboard_filter_bar.hide()
+        layout.addWidget(self.dashboard_filter_bar)
         self.sources = QTableWidget(0, 5)
         self.sources.setHorizontalHeaderLabels([tr("Quellpaket"), tr("Version"), tr("Ubuntu-Serie"), tr("Pocket"), tr("Status")])
         self.sources.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -1223,8 +1250,7 @@ class MainWindow(QMainWindow):
 
     def show_owner_context(self):
         context = load_owner_workspace(self.settings, self.active_account)
-        self.owner_context.setText(context.name if context.team else tr("Meine Projekte"))
-        self.team_packages_button.setText((context.launchpad + " · " if context.launchpad else "") + tr("Teampakete"))
+        self.owner_context.setText(tr("Arbeitsbereich: ") + (context.name if context.team else tr("Meine Projekte")))
 
     @Slot()
     def configure_owner_context(self):
@@ -1442,6 +1468,8 @@ class MainWindow(QMainWindow):
     def clear_details(self):
         self.desktop.tracker.reset()
         self.dashboard_panel.clear()
+        self.dashboard_filters["all"].setChecked(True)
+        self.dashboard_filter_count.clear()
         self.repo_inline_reviews.clear()
         self.repo_cached_statuses.clear()
         self.package_page_headers = ()
@@ -1472,12 +1500,16 @@ class MainWindow(QMainWindow):
         batch = self.job is not None and self.job.mode in ("repository_compare_batch", "team_compare_batch")
         if hasattr(self, "compare_page_button"):
             visible = bool(self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories", "team_recipes"))
+            visible = visible and getattr(self, "view_mode", "") == self.detail_query[0]
+            self.package_action_bar.setVisible(visible)
             self.compare_page_button.setVisible(visible)
-            self.compare_page_button.setText(tr("Vergleich abbrechen") if batch else tr("Offene Paketstände dieser Seite prüfen"))
+            self.compare_page_button.setText(tr("Vergleich abbrechen") if batch else tr("Paketstände dieser Seite prüfen"))
             self.compare_page_button.setEnabled(visible and (batch or (not busy and bool(self.detail_rows))))
             self.update_packages_button.setVisible(visible)
             self.update_packages_button.setEnabled(visible and not busy and bool(self.authenticated) and
                 any(review.actionable for review in self.repo_inline_reviews.values()))
+        if hasattr(self, "dashboard_refresh"):
+            self.dashboard_refresh.setEnabled(not busy and bool(self.detail_query))
         self.previous_button.setVisible(paged)
         self.next_button.setVisible(paged)
         self.previous_button.setEnabled(not busy and paged and self.detail_offset > 0)
@@ -1498,7 +1530,46 @@ class MainWindow(QMainWindow):
                         + rows * self.table.verticalHeader().defaultSectionSize()
                         + 2 * self.table.frameWidth() + 4)
         self.table.setMaximumHeight(table_height)
-        self.ppa_pane.setMaximumHeight(table_height + self.ppa_menu.sizeHint().height() + 18)
+        compact = getattr(self, "view_mode", "") in ("dashboard", "dashboard_multi")
+        self.ppa_pane.setMaximumHeight(self.ppa_menu.sizeHint().height() + 18 + (0 if compact else table_height))
+        self.sync_dashboard_ppa()
+
+    def sync_dashboard_ppa(self):
+        previous = self.dashboard_ppa.blockSignals(True)
+        self.dashboard_ppa.clear()
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            if item is not None:
+                self.dashboard_ppa.addItem(item.text(), row)
+        self.dashboard_ppa.setCurrentIndex(self.dashboard_ppa.findData(self.table.currentRow()))
+        self.dashboard_ppa.blockSignals(previous)
+        self.dashboard_ppa.setEnabled(bool(self.dashboard_ppa.count()))
+
+    @Slot(int)
+    def select_dashboard_ppa(self, index):
+        if self.write_in_progress():
+            self.sync_dashboard_ppa()
+            return
+        row = self.dashboard_ppa.itemData(index)
+        if row is not None and 0 <= row < self.table.rowCount():
+            self.table.selectRow(row)
+            self.open_dashboard()
+
+    @Slot()
+    def filter_dashboard_rows(self):
+        if not self.detail_query or self.detail_query[0] not in ("dashboard", "dashboard_multi", "profile_ppa"):
+            return
+        from .ui_state import dashboard_build_matches
+        category = next((key for key, button in self.dashboard_filters.items() if button.isChecked()), "all")
+        visible = 0
+        for index, row in enumerate(self.detail_rows):
+            match = dashboard_build_matches(row, category)
+            self.sources.setRowHidden(index, not match)
+            visible += int(match)
+        current = self.sources.currentRow()
+        if current >= 0 and self.sources.isRowHidden(current):
+            self.result_table.clear_selection()
+        self.dashboard_filter_count.setText(f"{visible}/{len(self.detail_rows)} · " + tr("diese Seite"))
 
     def set_package_state(self, message):
         self.package_empty.setText(message)
@@ -1612,12 +1683,19 @@ class MainWindow(QMainWindow):
         if new_label:
             self.resource_new.setText(tr(new_label))
         self.project_assistant_button.setVisible(new_label is not None or mode in ("dashboard", "dashboard_multi", "repository_recipes"))
-        self.table.setVisible(mode in PPA_MODES)
+        compact_ppa = mode in ("dashboard", "dashboard_multi")
+        self.table.setVisible(mode in PPA_MODES and not compact_ppa)
+        self.dashboard_ppa_label.setVisible(compact_ppa)
+        self.dashboard_ppa_label.setText(tr("Einzel-PPA") if mode == "dashboard_multi" else tr("Ziel-PPA"))
+        self.dashboard_ppa.setVisible(compact_ppa)
         self.count.setVisible(mode in PPA_MODES)
         self.window_layout.set_ppa_visible(mode in PPA_MODES)
         dashboard = mode in ("dashboard", "dashboard_multi", "profile_ppa")
-        self.project_profiles.setVisible(dashboard)
+        # Project administration belongs to the existing Overview workspace.
+        self.project_profiles.hide()
         self.dashboard_panel.setVisible(dashboard)
+        self.dashboard_filter_bar.setVisible(dashboard)
+        self.package_action_bar.setVisible(mode in ("github_repositories", "github_private_repositories", "team_recipes"))
         self.fit_ppa_list()
         package_message = mode == "sources" and bool(self.package_empty.text())
         self.package_empty.setVisible(package_message)
@@ -1642,7 +1720,7 @@ class MainWindow(QMainWindow):
         for widget in self.log_actions:
             widget.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds"))
         self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds"))
-        self.build_refresh.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds"))
+        self.build_refresh.setVisible(mode in ("builds", "recipe_builds"))
 
         self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
         self.recipes_button.setText(tr("Rezepte aktualisieren") if mode == "recipes" else tr("Zurück zu Rezepten"))
@@ -1722,9 +1800,9 @@ class MainWindow(QMainWindow):
         primary = {
             "sources": (self.package_actions[5], self.package_actions[1]),
             "recipes": (self.recipe_actions[0], self.recipe_actions[5]),
-            "dashboard": (self.build_details, self.build_refresh),
-            "dashboard_multi": (self.build_details, self.build_refresh),
-            "profile_ppa": (self.build_details, self.build_refresh),
+            "dashboard": (),
+            "dashboard_multi": (),
+            "profile_ppa": (),
             "builds": (self.build_details, self.log_actions[0]),
             "recipe_builds": (self.build_details, self.log_actions[0]),
             "binaries": (self.binary_refresh,),
@@ -4502,6 +4580,8 @@ class MainWindow(QMainWindow):
                 for index, row in enumerate(rows):
                     if row.build_link == data.link:
                         self.render_build_log_button(index, row)
+            if self.detail_query and self.detail_query[0] in ("dashboard", "dashboard_multi", "profile_ppa"):
+                self.filter_dashboard_rows()
             self.status.setText("Build-Zustand von Launchpad bestätigt: " + data.state)
             return
         if kind == "github_job_log_exported":
@@ -4679,6 +4759,8 @@ class MainWindow(QMainWindow):
                 self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
                                          [detail_identity(mode, r) for r in data.rows])
             self.sources.setVisible(mode not in ("dashboard", "dashboard_multi", "profile_ppa") or bool(data.rows))
+            if mode in ("dashboard", "dashboard_multi", "profile_ppa"):
+                self.filter_dashboard_rows()
             if mode in ("github_repositories", "github_private_repositories"):
                 self.set_github_list_message("" if data.rows else tr("Keine Repositories auf dieser Ergebnisseite.") + "\n" + data.summary)
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")

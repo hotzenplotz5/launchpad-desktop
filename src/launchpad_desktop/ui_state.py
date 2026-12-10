@@ -57,3 +57,21 @@ def splitter_sizes(value, default):
     except (ValueError, TypeError):
         return list(default)
     return sizes if all(0 < v <= 100000 for v in sizes) else list(default)
+
+
+def dashboard_build_matches(row, category):
+    """Filter only an observed build state, not the package name or a server counter."""
+    if category == "all":
+        return True
+    column = {"binary": 4, "recipe": 3}.get(row.build_kind)
+    if column is None or column >= len(row.cells):
+        return False
+    state = row.cells[column]
+    if category == "active":
+        return state in ("Needs building", "Currently building", "Gathering build output",
+                         "Uploading build", "Cancelling build")
+    if category == "failed":
+        return state in ("Failed to build", "Failed to upload", "Chroot problem", "Dependency wait")
+    if category == "success":
+        return state == "Successfully built"
+    return False

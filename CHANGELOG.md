@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.165
+
+- Desktop: globale Schnellbuttons entfernt, Arbeitsbereich und Paketaktionen klar getrennt. Dashboard mit kompakter PPA-Auswahl, Buildfiltern für die geladene Seite und eigener Aktualisierung; Projektverwaltung in Übersicht.
+
 ## 0.1.164
 
 - Desktop: direkter Buildlog pro Build-Zeile in Dashboard und Buildlisten; ohne bekannte Log-URL Builddetails erneut prüfen. Kein geratener Link.

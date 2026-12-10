@@ -29,7 +29,8 @@ class TemplateSearchTests(TestCase):
                    return_value={"debian/control": "Homepage: https://github.com/other/demo\n",
                                  "debian/rules": "rules"}) as read:
             result = search_templates("vdr-plugin-web", ("noble",), Event(),
-                                      session_factory=lambda: lp, github="owner/vdr-plugin-web")
+                                      session_factory=lambda: lp, github="owner/vdr-plugin-web",
+                                      discover=lambda *args: ((), "abgefragt"))
         self.assertEqual(read.call_count, 2)
         self.assertIn("Zuordnung offen", result.candidates[0].upstream)
         self.assertIn("Erfolgreicher Build", result.candidates[0].build)
@@ -37,7 +38,7 @@ class TemplateSearchTests(TestCase):
         self.assertEqual(result.checked, 2)
         self.assertEqual(result.candidates[0].archive, external.self_link)
         self.assertIn("seahawk1986-hotmail", template_summary(result))
-        self.assertIn("keine Launchpad-weite Vollsuche", template_summary(result))
+        self.assertIn("Keine Garantie einer vollständigen Launchpad-weiten Inventur", template_summary(result))
         private.getPublishedSources.assert_not_called()
         external.getPublishedSources.assert_called_once_with(
             source_name="vdr-plugin-web", exact_match=True, status="Published")
@@ -57,7 +58,7 @@ class TemplateSearchTests(TestCase):
         person = NS(getPPAByName=Mock(return_value=ppa))
         lp = NS(distributions={}, people={"other": person})
         result = search_templates("demo", ("noble",), Event(), owners=("other/demo",),
-                                  session_factory=lambda: lp)
+                                  session_factory=lambda: lp, discover=lambda *args: ((), "abgefragt"))
         self.assertEqual(result.candidates[0].status, "Superseded")
         self.assertFalse(result.candidates[0].files)
         person.getPPAByName.assert_called_once_with(name="demo")
@@ -119,3 +120,38 @@ class TemplateSearchTests(TestCase):
         cancelled.set()
         with self.assertRaises(Cancelled):
             search_templates("demo", (), cancelled, session_factory=unavailable)
+
+    def test_global_archive_hint_is_api_verified(self):
+        from launchpad_desktop.packaging_templates import PublicPPAResults
+        parser = PublicPPAResults()
+        parser.feed('<input name="name_filter"><a href="/~external/+archive/ubuntu/demo">PPA</a>'
+                    '<a href="https://evil.example/~external/+archive/ubuntu/demo">bad</a>')
+        link, = parser.archives
+        archive = NS(self_link=link, name="demo", private=False, enabled=True)
+        archive.getPublishedSources = Mock(return_value=[NS(source_package_name="demo",
+            archive_link=link, status="Published", source_package_version="1",
+            distro_series_link="noble", self_link=link + "/+sourcepub/1",
+            getBuilds=Mock(return_value=[]), hasRestrictedFiles=Mock(return_value=True))])
+        lp = NS(distributions={}, people={}, load=Mock(return_value=archive))
+        result = search_templates("demo", ("noble",), Event(), session_factory=lambda: lp,
+                                  discover=lambda *args: ((link,), "abgefragt"))
+        self.assertEqual(result.candidates[0].archive, link)
+        self.assertEqual(result.global_state, "abgefragt")
+        lp.load.assert_called_once_with(link)
+
+    def test_global_failure_does_not_hide_preferred_results(self):
+        from launchpad_desktop.packaging_templates import API
+        link = API + "~external/+archive/ubuntu/demo"
+        archive = NS(self_link=link, name="demo", private=False, enabled=True)
+        archive.getPublishedSources = Mock(return_value=[NS(source_package_name="demo",
+            archive_link=link, status="Published", source_package_version="1",
+            distro_series_link="noble", self_link=link + "/+sourcepub/1",
+            getBuilds=Mock(return_value=[]), hasRestrictedFiles=Mock(return_value=True))])
+        lp = NS(distributions={}, people={"external": NS(ppas=[archive])})
+        def fail(*args):
+            raise OSError()
+        result = search_templates("demo", ("noble",), Event(), owners=("external",),
+                                  session_factory=lambda: lp, discover=fail)
+        self.assertEqual(len(result.candidates), 1)
+        self.assertTrue(result.incomplete)
+        self.assertEqual(result.global_state, "nicht verfügbar")

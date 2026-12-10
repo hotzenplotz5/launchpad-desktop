@@ -3,7 +3,9 @@ from base64 import b64decode
 from dataclasses import dataclass, replace
 import re
 from time import monotonic
-from urllib.parse import urlencode, quote
+from urllib.parse import urlencode, quote, urlsplit, urljoin, parse_qs
+from html.parser import HTMLParser
+from urllib.request import build_opener, HTTPRedirectHandler, Request
 from urllib.error import HTTPError
 
 from .git_discovery import _github_get, _repo_path
@@ -15,7 +17,9 @@ VDR_OWNERS = ("seahawk1986-hotmail", "yavdr")
 DEFAULT_SOURCES = ", ".join(VDR_OWNERS)
 DEFAULT_GITHUB_SOURCES = "seahawk1986, yavdr"
 API = "https://api.launchpad.net/devel/"
-MAX_ARCHIVES = 12
+MAX_ARCHIVES = 16
+GLOBAL_SEARCH = "https://launchpad.net/ubuntu/+ppas"
+ARCHIVE_PATH = re.compile(r"/~[a-z0-9][a-z0-9.+-]*/\+archive/ubuntu/[a-z0-9][a-z0-9.+-]*/?")
 MAX_RESULTS = 8
 
 
@@ -52,6 +56,63 @@ class TemplateSearch:
     github_candidates: tuple[GitHubTemplate, ...] = ()
     proposal: str = ""
     proposal_patch: str = ""
+    global_state: str = "nicht abgefragt"
+
+
+class PublicPPAResults(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.archives = []
+        self.next_links = []
+        self.search_form = False
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "input" and values.get("name") == "name_filter":
+            self.search_form = True
+        if tag != "a":
+            return
+        href = urlsplit(urljoin(GLOBAL_SEARCH, values.get("href") or ""))
+        if href.scheme != "https" or href.netloc != "launchpad.net":
+            return
+        if ARCHIVE_PATH.fullmatch(href.path) and not href.query and not href.fragment:
+            self.archives.append(API.rstrip("/") + href.path.rstrip("/"))
+        if href.path == "/ubuntu/+ppas" and "next" in (values.get("rel") or "").split():
+            self.next_links.append(href.geturl())
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def discover_public_ppas(package, cancelled):
+    """Explicit public PPA web search: archive hints, never publication proof."""
+    url = GLOBAL_SEARCH + "?" + urlencode({"name_filter": package})
+    archives = []
+    deadline = monotonic() + 10
+    for _ in range(2):
+        _check(cancelled)
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return tuple(dict.fromkeys(archives)), "teilweise abgefragt"
+        with build_opener(_NoRedirect()).open(Request(url, headers={
+                "User-Agent": "Launchpad Desktop (public package template search)",
+                "Accept": "text/html"}), timeout=min(5, remaining)) as response:
+            payload = response.read(1024 * 1024 + 1)
+        if len(payload) > 1024 * 1024:
+            return tuple(dict.fromkeys(archives)), "teilweise abgefragt"
+        parser = PublicPPAResults()
+        parser.feed(payload.decode("utf-8", errors="replace"))
+        if not parser.search_form:
+            return tuple(dict.fromkeys(archives)), "nicht verfügbar"
+        archives.extend(parser.archives)
+        links = [link for link in parser.next_links
+                 if parse_qs(urlsplit(link).query).get("name_filter") == [package] and link != url]
+        if not links:
+            return tuple(dict.fromkeys(archives)), "abgefragt"
+        url = links[0]
+    return tuple(dict.fromkeys(archives)), "teilweise abgefragt"
 
 
 def preferred_sources(value):
@@ -243,7 +304,8 @@ def _archive_priority(archive):
     return (0, *(-int(n) for n in match.groups()), name) if match else (1, 0, 0, 0, name)
 
 
-def search_templates(package, series, cancelled, *, owners=None, session_factory=None, github=""):
+def search_templates(package, series, cancelled, *, owners=None, session_factory=None, github="",
+                     discover=None):
     """Search exact source names in preferred public PPAs and Ubuntu.
 
     A name match is only a candidate, not confirmed upstream identity.
@@ -256,8 +318,9 @@ def search_templates(package, series, cancelled, *, owners=None, session_factory
     owners = tuple(owners if owners is not None else
                    (VDR_OWNERS if package == "vdr" or package.startswith("vdr-") else ()))
     _check(cancelled)
-    deadline = monotonic() + 15
+    deadline = monotonic() + 35
     archives = []
+    global_links, global_state = (), "nicht verfügbar"
     incomplete = False
     checked = 0
     candidates = []
@@ -270,6 +333,12 @@ def search_templates(package, series, cancelled, *, owners=None, session_factory
         raise
     except Exception:
         return TemplateSearch((), 0, True, global_url, ("Launchpad nicht erreichbar.",))
+    try:
+        global_links, global_state = (discover or discover_public_ppas)(package, cancelled)
+    except Cancelled:
+        raise
+    except Exception as exc:
+        notes.append("Öffentliche PPA-Suche: " + type(exc).__name__)
     # Reserve room for Ubuntu even when the preferred owner has many archives.
     try:
         ubuntu = lp.distributions["ubuntu"].main_archive
@@ -294,7 +363,7 @@ def search_templates(package, series, cancelled, *, owners=None, session_factory
                       and getattr(a, "enabled", True)]
             public.sort(key=_archive_priority)
             # Each preferred owner has a fair share of the request budget.
-            limit = max(1, (MAX_ARCHIVES - 1) // max(1, min(len(owners), 4)))
+            limit = max(1, 8 // max(1, min(len(owners), 4)))
             archives.extend(public[:limit])
             incomplete |= len(public) > limit
         except Cancelled:
@@ -304,6 +373,27 @@ def search_templates(package, series, cancelled, *, owners=None, session_factory
             incomplete = True
     if ubuntu is not None:
         archives.insert(0, ubuntu)
+    known = {str(a.self_link) for a in archives}
+    remaining_links = [link for link in dict.fromkeys(global_links) if link not in known]
+    web_archives = []
+    for link in remaining_links[:max(0, MAX_ARCHIVES - len(archives))]:
+        _check(cancelled)
+        if monotonic() >= deadline:
+            incomplete = True
+            break
+        try:
+            if not link.startswith(API) or not ARCHIVE_PATH.fullmatch(urlsplit(link).path.removeprefix("/devel")):
+                continue
+            archive = lp.load(link)
+            if str(archive.self_link) == link and getattr(archive, "private", True) is False:
+                web_archives.append(archive)
+        except Cancelled:
+            raise
+        except Exception:
+            incomplete = True
+    incomplete |= len(remaining_links) > len(web_archives) or global_state != "abgefragt"
+    # Preserve preferred owner order, but reserve places for other public PPAs.
+    archives.extend(web_archives)
     for archive in archives[:MAX_ARCHIVES]:
         _check(cancelled)
         if monotonic() >= deadline:
@@ -373,7 +463,8 @@ def search_templates(package, series, cancelled, *, owners=None, session_factory
                 notes.append(candidate.name + " " + candidate.version + ": Quell-/Buildbelege " + type(exc).__name__)
         inspected.append(candidate)
     return TemplateSearch(tuple(inspected), checked,
-                          incomplete or len(candidates) > MAX_RESULTS, global_url, tuple(notes))
+                          incomplete or len(candidates) > MAX_RESULTS, global_url, tuple(notes),
+                          global_state=global_state)
 
 
 def template_summary(result):
@@ -397,7 +488,8 @@ def template_summary(result):
             if candidate.license_hint:
                 lines.append("Repository-Lizenzhinweis (keine Freigabe): " + candidate.license_hint)
             lines.append("Gelesen: " + ", ".join(path for path, _ in candidate.files))
-    lines.append(str(result.checked) + " Archive geprüft; keine Launchpad-weite Vollsuche." +
-                 (" Suche unvollständig." if result.incomplete else ""))
+    lines.append(str(result.checked) + " Archive per API geprüft · öffentliche PPA-Suche: " + result.global_state +
+                 (" · Suchabdeckung begrenzt." if result.incomplete else ""))
+    lines.append("Keine Garantie einer vollständigen Launchpad-weiten Inventur.")
     lines.extend(result.notes)
     return "\n".join(lines)

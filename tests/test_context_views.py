@@ -50,6 +50,30 @@ class ContextViewTests(TestCase):
                 finally:
                     dialog.close()
 
+    def test_repair_button_is_visible_without_known_error_class(self):
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QDialog, QPushButton
+        from launchpad_desktop.launchpad import LogPreview
+        window = self.window
+        url = "https://launchpad.net/example/log"
+        target = ("https://api.launchpad.net/devel/example/build", "binary", "")
+        preview = LogPreview("unrecognized failure\n", False)
+        before = set(window.findChildren(QDialog))
+        with patch.object(window, "enqueue_detail") as enqueue:
+            window.show_log(url, preview, analysis_target=target)
+            dialog, = set(window.findChildren(QDialog)) - before
+            try:
+                button = dialog.findChild(QPushButton, "buildLogPackagingAnalysis")
+                self.assertIsNotNone(button)
+                self.assertTrue(button.isVisible())
+                self.assertTrue(button.isEnabled())
+                self.assertIs(dialog.layout().itemAt(1).widget(), button)
+                button.click()
+                enqueue.assert_called_once_with("packaging_analysis",
+                    (target[0], target[1], url, preview, target[2]), build_state="")
+            finally:
+                dialog.close()
+
     def test_build_log_shows_other_findings_with_line_evidence(self):
         from PySide6.QtWidgets import QDialog, QLabel, QPlainTextEdit, QPushButton
         from launchpad_desktop.launchpad import LogPreview, build_log_findings

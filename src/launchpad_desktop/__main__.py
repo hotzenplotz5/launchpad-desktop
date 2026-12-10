@@ -4127,18 +4127,22 @@ class MainWindow(QMainWindow):
                 hint_button.toggled.connect(toggle_hints)
             if project_context is not None:
                 analysis_target = (project_context.build.link, project_context.build.kind, project_context.recipe)
-            if (hints and analysis_target and analysis_target[0] and analysis_target[1] in ("binary", "recipe")):
-                analysis = QPushButton(tr("Paketierung prüfen (lesend)"))
-                analysis.setObjectName("buildLogPackagingAnalysis")
-                def analyze():
-                    if self.write_in_progress():
-                        return
-                    link, kind, recipe = analysis_target
-                    actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
-                    self.enqueue_detail("packaging_analysis", (link, kind, url, preview, recipe),
-                                        build_state=actor)
-                analysis.clicked.connect(analyze)
-                layout.addWidget(analysis)
+            analysis = QPushButton("Fehler reparieren …" if german else "Repair failure …")
+            analysis.setObjectName("buildLogPackagingAnalysis")
+            has_target = bool(analysis_target and analysis_target[0] and analysis_target[1] in ("binary", "recipe"))
+            analysis.setEnabled(has_target)
+            if not has_target:
+                analysis.setToolTip("Buildlog über den zugehörigen Build öffnen." if german else
+                                    "Open the log from its associated build.")
+            def analyze():
+                if not has_target or self.write_in_progress():
+                    return
+                link, kind, recipe = analysis_target
+                actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+                self.enqueue_detail("packaging_analysis", (link, kind, url, preview, recipe),
+                                    build_state=actor)
+            analysis.clicked.connect(analyze)
+            layout.insertWidget(1, analysis)
             if url:
                 original = QPushButton(tr("Original-Buildlog öffnen"))
                 original.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
@@ -4865,6 +4869,14 @@ class MainWindow(QMainWindow):
                 copy_diff.clicked.connect(lambda: QApplication.clipboard().setText("\n".join(diffs)))
                 layout.addWidget(copy_diff)
             reviewed = next((row.reviewed for row in data.rows if isinstance(row, PackagingRepairRow) and row.reviewed), None)
+            if not reviewed:
+                german = resolved_language(self.settings.value("appearance/language", "system", type=str),
+                                           QLocale.system().name()) != "en"
+                notice = QLabel("Kein automatisch übernehmbarer Reparaturvorschlag." if german else
+                                "No repair proposal available for automatic application.")
+                notice.setObjectName("packagingRepairUnavailable")
+                notice.setWordWrap(True)
+                layout.insertWidget(0, notice)
             if reviewed:
                 apply = QPushButton(tr("Geprüften Vorschlag committen …"))
                 apply.setObjectName("commitPackagingRepair")

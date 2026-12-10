@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.182
+
+- Windows/Linux: direkter Reparaturbutton oben im Launchpad-Buildlog, unabhängig von erkannten Fehlerklassen. Vorhandene Analyse und bestätigter Reparaturablauf bleiben erhalten; wenn keine automatische Übernahme möglich ist, wird dies im Ergebnis angezeigt.
+
 ## 0.1.181
 
 - Quellpaketdiagnose: tatsächliche Quilt-series aus dem geprüften Debian-Archiv (Ubuntu-/Debian-Variante nur bei bekanntem Ziel) in Reihenfolge als exakte Unified-Textdiffs rekonstruieren, einschließlich Datei-Erzeugung und -Löschung. Vorher-/Nachher-Zustände getrennt, kein zweiter Archivdownload. Bei nicht unterstützten Patchformaten, Kontext/Offsets, Links oder fehlendem Patch keine erfolgreiche Rekonstruktion behaupten; bereits geprüfte Archivbelege erhalten. Keine dpkg-source-Ausführung, Build-Reproduktion oder automatische Reparatur.

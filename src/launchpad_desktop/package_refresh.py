@@ -833,11 +833,27 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                         + "\nOpenPGP signature not verified.")
                     add("Reconstructed source scope", str(reconstructed.entry_count)
                         + " logical archive entries · original and Debian archive overlay; "
-                        "Quilt patches not applied, generated files and link targets not verified.")
+                        "generated files, metadata/modes and link targets not verified.")
                     for path in _diagnostic_paths(preview):
                         if path in reconstructed.states:
                             add("Reconstructed source file", path + " · " + reconstructed.states[path]
                                 + " (before Quilt/build)")
+                    if reconstructed.patch_state == "exact":
+                        add("Quilt replay", str(len(reconstructed.applied_patches)) + " patches replayed in series order"
+                            + ("\n" + "\n".join(reconstructed.applied_patches) if reconstructed.applied_patches else "")
+                            + "\n" + reconstructed.patch_note)
+                        for path in _diagnostic_paths(preview):
+                            if path in reconstructed.patched_states:
+                                state = reconstructed.patched_states[path]
+                                before = reconstructed.files.get(path)
+                                after = reconstructed.patched_files.get(path)
+                                changed = (state != reconstructed.states.get(path) or before != after)
+                                add("Patched source file", path + " · " + state
+                                    + (" · changed by Quilt" if changed else " · unchanged by Quilt")
+                                    + ("\n" + after[:1200] if changed and isinstance(after, str) else "")
+                                    + "\nReconstructed text, not generated build output.")
+                    else:
+                        add("Quilt replay", reconstructed.patch_state + " · " + reconstructed.patch_note)
                     archived_files = {path: content for path, content in reconstructed.files.items()
                                       if path.startswith("debian/")}
                 else:

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.181
+
+- Quellpaketdiagnose: tatsächliche Quilt-series aus dem geprüften Debian-Archiv (Ubuntu-/Debian-Variante nur bei bekanntem Ziel) in Reihenfolge als exakte Unified-Textdiffs rekonstruieren, einschließlich Datei-Erzeugung und -Löschung. Vorher-/Nachher-Zustände getrennt, kein zweiter Archivdownload. Bei nicht unterstützten Patchformaten, Kontext/Offsets, Links oder fehlendem Patch keine erfolgreiche Rekonstruktion behaupten; bereits geprüfte Archivbelege erhalten. Keine dpkg-source-Ausführung, Build-Reproduktion oder automatische Reparatur.
+
 ## 0.1.180
 
 - Quellpaketdiagnose: veröffentlichte DSC-Identität und SHA-256/Größen aller deklarierten Dateien prüfen. Native und Quilt-Archive einschließlich zusätzlicher Orig-Komponenten begrenzt zu einem logischen Quellbaum vor Quilt zusammenführen; ausgewählte Pfade und Texte ohne Plattenextraktion anzeigen. Abweichende Prüfsummen nicht als verifizierte Quelle verwenden. Keine Signaturprüfung, tatsächliche Quilt-Anwendung oder Build-Reproduktion.

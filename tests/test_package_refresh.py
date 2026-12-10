@@ -106,6 +106,44 @@ class PackagingAnalysisTests(unittest.TestCase):
             self.assertTrue(any("No unique matching" in r.cells[1] for r in page.rows))
             github.assert_not_called()
 
+    def test_verified_reconstruction_projects_patch_state_and_integrity_failure(self):
+        from launchpad_desktop.launchpad import LogPreview, missing_install_files, build_log_findings
+        from launchpad_desktop.package_refresh import analyze_failed_packaging
+        from launchpad_desktop.publication_chain import ReconstructedSource, SourceIntegrityError
+        api = "https://api.launchpad.net/devel/"
+        link, archive_link, series = api + "build", api + "archive", api + "ubuntu/noble"
+        log = "https://launchpad.net/log"
+        raw = ("dh_install: warning: vdr-plugin-demo missing files: tools/helper.py\n"
+               "dh_install: error: missing files, aborting\n")
+        build = SimpleNamespace(source_package_name="demo", source_package_version="1",
+                                distro_series_link=series)
+        details = SimpleNamespace(log_url=log, state="Failed to build", series="noble",
+                                  architecture="amd64", archive=archive_link, web_link=link)
+        source = SimpleNamespace(self_link=api + "source", source_package_version="1")
+        lp = SimpleNamespace(load=lambda link: build)
+        result = ReconstructedSource("3.0 (quilt)", ("demo.orig.tar.gz", "demo.debian.tar.gz"),
+                                    {}, {"tools/helper.py": "no literal entry in reconstructed archive tree"}, 3,
+                                    "exact", "Exact text replay", ("fix.patch",),
+                                    {"tools/helper.py": "created\n"}, {"tools/helper.py": "file"})
+        preview = LogPreview(raw, False, missing_install_files(raw), build_log_findings(raw))
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), \
+             patch("launchpad_desktop.build_management._details", return_value=details), \
+             patch("launchpad_desktop.package_refresh._matching_binary_source", return_value=source), \
+             patch("launchpad_desktop.publication_chain.reconstruct_published_source", return_value=result) as reconstruct, \
+             patch("launchpad_desktop.publication_chain.read_source_packaging") as fallback:
+            page = analyze_failed_packaging(link, "binary", log, preview, "", Event())
+            self.assertTrue(any(r.cells[0] == "Source archive integrity" and
+                                "SHA-256" in r.cells[1] for r in page.rows))
+            self.assertTrue(any(r.cells[0] == "Quilt replay" and "fix.patch" in r.cells[1] for r in page.rows))
+            self.assertTrue(any(r.cells[0] == "Patched source file" and
+                                "changed by Quilt" in r.cells[1] for r in page.rows))
+            reconstruct.side_effect = SourceIntegrityError("test checksum mismatch")
+            page = analyze_failed_packaging(link, "binary", log, preview, "", Event())
+            self.assertTrue(any(r.cells[0] == "Source archive integrity" and
+                                "Mismatch" in r.cells[1] for r in page.rows))
+            self.assertFalse(any(r.cells[0] == "Patched source file" for r in page.rows))
+            fallback.assert_not_called()
+
 
     def test_exact_missing_linker_library_can_propose_dependency(self):
         from launchpad_desktop.launchpad import LogPreview, build_log_findings

@@ -12,6 +12,81 @@ BASE = "https://api.launchpad.net/devel/"
 
 
 class PublicationChainTests(TestCase):
+    def test_exact_quilt_replay_from_verified_archives(self):
+        from hashlib import sha256
+        from launchpad_desktop.publication_chain import reconstruct_published_source
+        def packed(entries):
+            result = BytesIO()
+            with tarfile.open(fileobj=result, mode="w:gz") as archive:
+                for name, data in entries:
+                    member = tarfile.TarInfo(name)
+                    member.size = len(data)
+                    archive.addfile(member, BytesIO(data))
+            return result.getvalue()
+        fix = (b"--- a/tools/helper.py\n+++ b/tools/helper.py\n@@ -1 +1 @@\n-old\n+new\n"
+               b"--- /dev/null\n+++ b/tools/created.py\n@@ -0,0 +1 @@\n+created\n")
+        remove = b"--- a/tools/remove.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n"
+        payloads = {
+            "demo_1.orig.tar.gz": packed([("demo-1/tools/helper.py", b"old\n"),
+                                           ("demo-1/tools/remove.py", b"gone\n")]),
+            "demo_1-1.debian.tar.gz": packed([("debian/control", b"Source: demo\n"),
+                ("debian/patches/series", b"wrong.patch\n"),
+                ("debian/patches/ubuntu.series", b"fix.patch\nremove.patch\n"),
+                ("debian/patches/fix.patch", fix), ("debian/patches/remove.patch", remove)])
+        }
+        payloads["demo_1-1.dsc"] = ("Format: 3.0 (quilt)\nSource: demo\nVersion: 1-1\nChecksums-Sha256:\n" +
+            "".join(f" {sha256(value).hexdigest()} {len(value)} {name}\n"
+                    for name, value in payloads.items())).encode()
+        record = NS(source_package_name="demo", source_package_version="1-1",
+                    distro_series_link=BASE + "ubuntu/noble",
+                    sourceFileUrls=Mock(return_value=["https://launchpadlibrarian.net/1/" + name
+                                                      for name in payloads]))
+        with patch("launchpad_desktop.publication_chain._download_source_file",
+                   side_effect=lambda url, *args: payloads[url.rsplit("/", 1)[-1]]) as download:
+            result = reconstruct_published_source(record, ("tools/helper.py", "tools/created.py",
+                                                           "tools/remove.py"), Event())
+        self.assertEqual(download.call_count, 3)
+        self.assertEqual(result.patch_state, "exact")
+        self.assertEqual(result.applied_patches, ("fix.patch", "remove.patch"))
+        self.assertEqual(result.files["tools/helper.py"], "old\n")
+        self.assertEqual(result.patched_files["tools/helper.py"], "new\n")
+        self.assertEqual(result.patched_files["tools/created.py"], "created\n")
+        self.assertIn("no literal entry", result.patched_states["tools/remove.py"])
+
+    def test_quilt_exact_context_and_atomic_failure(self):
+        from launchpad_desktop.source_patches import (parse_unified_patch, apply_quilt_plan,
+                                                     SourcePatchUnsupported)
+        first = parse_unified_patch("--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n+new\n", Event())
+        second = parse_unified_patch("--- a/a\n+++ b/a\n@@ -1 +1 @@\n-new\n+final\n", Event())
+        tree = {"a": ("file", "old\n")}
+        self.assertEqual(apply_quilt_plan(tree, (("first", first), ("second", second)), Event())["a"],
+                         ("file", "final\n"))
+        with self.assertRaises(SourcePatchUnsupported):
+            apply_quilt_plan(tree, (("first", first), ("again", first)), Event())
+        self.assertEqual(tree["a"], ("file", "old\n"))
+        with self.assertRaises(SourcePatchUnsupported):
+            parse_unified_patch("--- a/../a\n+++ b/../a\n@@ -1 +1 @@\n-old\n+new\n", Event())
+        with self.assertRaises(SourcePatchUnsupported):
+            parse_unified_patch("GIT binary patch\nliteral 4\n", Event())
+        with self.assertRaises(SourcePatchUnsupported):
+            parse_unified_patch("diff --git a/a b/a\n"
+                                "--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n+new\n"
+                                "diff --git a/another b/another\nnew file mode 100644\n", Event())
+        with self.assertRaises(SourcePatchUnsupported):
+            parse_unified_patch("diff --git a/other b/other\n"
+                                "--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n+new\n", Event())
+        from launchpad_desktop.source_patches import quilt_plan
+        with self.assertRaises(SourcePatchUnsupported):
+            quilt_plan({"debian/patches": ("link or special entry", None)}, "ubuntu", Event())
+        with self.assertRaises(SourcePatchUnsupported):
+            apply_quilt_plan({"a": ("file", "prefix\nold\n")}, (("first", first),), Event())
+        no_lf = parse_unified_patch("--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n"
+                                    "\\ No newline at end of file\n+new\n"
+                                    "\\ No newline at end of file\n", Event())
+        self.assertEqual(apply_quilt_plan({"a": ("file", "old")}, (("fix", no_lf),), Event())["a"],
+                         ("file", "new"))
+
+
     def test_dsc_verified_quilt_overlay_and_checksum_mismatch(self):
         from hashlib import sha256
         from launchpad_desktop.publication_chain import reconstruct_published_source, SourceIntegrityError
@@ -47,6 +122,9 @@ class PublicationChainTests(TestCase):
             result = reconstruct_published_source(record, paths, Event())
             self.assertEqual(result.format, "3.0 (quilt)")
             self.assertEqual(len(result.verified_files), 3)
+            self.assertEqual(result.patch_state, "partial")
+            self.assertIn("fix.patch", result.patch_note)
+            self.assertFalse(result.patched_states)
             self.assertEqual(result.files["tools/helper.py"], "overlaid\n")
             self.assertEqual(result.files["debian/control"], "Source: demo\n")
             self.assertEqual(result.files["addon/new"], "component\n")

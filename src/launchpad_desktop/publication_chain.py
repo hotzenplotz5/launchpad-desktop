@@ -1,5 +1,5 @@
 """Read exact source publication relationships, never infer recipe provenance."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, replace, field
 from collections import OrderedDict
 from threading import Lock
 from urllib.parse import urlsplit, unquote
@@ -256,6 +256,11 @@ class ReconstructedSource:
     files: dict
     states: dict
     entry_count: int
+    patch_state: str = "not verified"
+    patch_note: str = ""
+    applied_patches: tuple[str, ...] = ()
+    patched_files: dict = field(default_factory=dict)
+    patched_states: dict = field(default_factory=dict)
     # The source archive set, not a local build or OpenPGP signature, is verified.
 
 
@@ -315,13 +320,14 @@ def _source_filename(url):
     return unquote(urlsplit(url).path.rsplit("/", 1)[-1])
 
 
-def _source_archive_entries(data, wanted, cancelled, *, strip_root):
+def _source_archive_entries(data, wanted, cancelled, *, strip_root, read_patch_files=False):
     """Inspect one logical archive tree. No extraction, links or executables."""
     expanded = _expanded_source(data)
     if not expanded:
         raise SourceReconstructionUnavailable("Source archive outside expanded read limits")
     entries = {}
     root = None
+    patch_bytes = 0
     with tarfile.open(fileobj=io.BytesIO(expanded), mode="r:") as archive:
         for index, member in enumerate(archive):
             _source_check(cancelled)
@@ -348,7 +354,11 @@ def _source_archive_entries(data, wanted, cancelled, *, strip_root):
                     continue
                 raise SourceReconstructionUnavailable("Duplicate archive path")
             value = None
-            if kind == "file" and path in wanted and 0 <= member.size <= _MANIFEST_LIMIT:
+            patch_text = (read_patch_files and path.startswith("debian/patches/")
+                          and patch_bytes + member.size <= 2 * 1024 * 1024)
+            if kind == "file" and (path in wanted or patch_text) and 0 <= member.size <= _MANIFEST_LIMIT:
+                if patch_text:
+                    patch_bytes += member.size
                 stream = archive.extractfile(member)
                 if stream is None:
                     raise SourceIntegrityError("Unreadable source archive member")
@@ -393,7 +403,7 @@ def _selected_source_states(tree, wanted):
 
 
 def reconstruct_published_source(record, paths, cancelled):
-    """Checksum-verified archive overlay, prior to Quilt patch application.
+    """Checksum-verified archive overlay with bounded exact Quilt text replay.
 
     None means the publication does not expose a unique DSC. A mismatching
     checksum or identity never becomes successful reconstructed evidence.
@@ -448,9 +458,10 @@ def reconstruct_published_source(record, paths, cancelled):
                                  "debian/control", "debian/patches/series",
                                  "debian/patches/ubuntu.series", "debian/patches/debian.series",
                                  *paths)))[:16]
+    from .source_patches import SourcePatchUnsupported, quilt_plan, quilt_targets, apply_quilt_plan
     tree = {}
     verified = []
-    for component, name in order + [(None, name) for name in sorted(signatures)]:
+    def fetch_verified(name):
         _source_check(cancelled)
         size, digest = expected[name]
         payload = _download_source_file(by_name[name], size + 1, deadline, cancelled)
@@ -459,10 +470,33 @@ def reconstruct_published_source(record, paths, cancelled):
         if len(payload) != size or sha256(payload).hexdigest() != digest:
             raise SourceIntegrityError("DSC size or SHA-256 mismatch: " + name)
         verified.append(name)
+        return payload
+
+    # Inspect the Debian archive first to identify actual patch preimages,
+    # then overlay it in the documented order. No second network download.
+    plan = None
+    patch_note = ""
+    debian_payload = None
+    read_paths = set(wanted)
+    if fmt == "3.0 (quilt)":
+        debian_payload = fetch_verified(debs[0])
+        debian_entries = _source_archive_entries(debian_payload, read_paths, cancelled,
+                                                strip_root=False, read_patch_files=True)
+        series_link = str(getattr(record, "distro_series_link", "") or "")
+        vendor = urlsplit(series_link).path.strip("/").split("/")[-2:-1]
+        try:
+            plan = quilt_plan(debian_entries, vendor[0] if vendor else "", cancelled)
+            read_paths.update(quilt_targets(plan))
+        except SourcePatchUnsupported as exc:
+            patch_note = str(exc)
+        del debian_entries
+
+    for component, name in order + [(None, name) for name in sorted(signatures)]:
+        payload = debian_payload if component == "debian overlay" else fetch_verified(name)
         if component is None:
             continue
         if component == "debian overlay":
-            entries = _source_archive_entries(payload, set(wanted), cancelled, strip_root=False)
+            entries = _source_archive_entries(payload, read_paths, cancelled, strip_root=False)
             if not any(path.startswith("debian/") for path in entries):
                 raise SourceReconstructionUnavailable("Debian archive has no debian directory")
             tree = {path: entry for path, entry in tree.items()
@@ -470,19 +504,34 @@ def reconstruct_published_source(record, paths, cancelled):
         elif component:
             prefix = component + "/"
             entries = _source_archive_entries(payload,
-                {path[len(prefix):] for path in wanted if path.startswith(prefix)},
+                {path[len(prefix):] for path in read_paths if path.startswith(prefix)},
                 cancelled, strip_root=True)
             tree = {path: entry for path, entry in tree.items()
                     if path != component and not path.startswith(prefix)}
             entries = {prefix + path: entry for path, entry in entries.items()}
             entries[component] = ("directory", None)
         else:
-            entries = _source_archive_entries(payload, set(wanted), cancelled, strip_root=True)
+            entries = _source_archive_entries(payload, read_paths, cancelled, strip_root=True)
         _overlay_source_entries(tree, entries)
         if len(tree) > 40000:
             raise SourceReconstructionUnavailable("Combined archive entry limit")
     files, states = _selected_source_states(tree, wanted)
-    return ReconstructedSource(fmt, tuple(verified), files, states, len(tree))
+    if fmt == "3.0 (native)":
+        return ReconstructedSource(fmt, tuple(verified), files, states, len(tree),
+                                   "native", "No Quilt replay required.")
+    if plan is not None:
+        try:
+            if plan and any(path == ".pc" or path.startswith(".pc/") for path in tree):
+                raise SourcePatchUnsupported("Existing Quilt state metadata is not reconstructed")
+            patched = apply_quilt_plan(tree, plan, cancelled)
+            patched_files, patched_states = _selected_source_states(patched, wanted)
+            return ReconstructedSource(fmt, tuple(verified), files, states, len(tree),
+                                       "exact", "Exact text replay; not a build or dpkg-source execution.",
+                                       tuple(name for name, _ in plan), patched_files, patched_states)
+        except SourcePatchUnsupported as exc:
+            patch_note = str(exc)
+    return ReconstructedSource(fmt, tuple(verified), files, states, len(tree),
+                               "partial", patch_note or "Quilt series not verified.")
 
 
 def _read_manifest(record, aliases, cancelled):

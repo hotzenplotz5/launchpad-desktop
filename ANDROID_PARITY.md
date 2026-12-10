@@ -200,3 +200,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.157 CI 48505876713: both APKs PASS; host 150/151 FAIL because the scenario left advanced tools open. Test-only correction verifies both normal hidden and explicitly enabled advanced mapping/manual setup. New CI pending.
 
 0.1.158: live observed read phase and batch progress outside scroll header; last observed package state separate from waiting/checking, diagnostic for unknown results. QML regression added; CI and device acceptance pending.
+
+0.1.159: desktop presentation-only project tabs; Android setup device failure remains open. Windows observed recipe setup is not proof of Android setup or publication.

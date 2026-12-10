@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QTimer, QMimeData
 from PySide6.QtGui import QColor, QBrush, QPalette, QDrag
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication,
-                               QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox, QProgressBar, QPlainTextEdit)
+                               QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox, QProgressBar, QPlainTextEdit, QTabWidget)
 from .i18n import tr
 from .package_overview import overview_counts
 from .package_refresh import COMPARISON_LABELS
@@ -258,6 +258,11 @@ class PackageHome(QWidget):
         self.project_phase_timer = QTimer(self)
         self.project_phase_timer.setInterval(1000)
         self.project_phase_timer.timeout.connect(self.update_project_phase_clock)
+        self.project_tabs = QTabWidget()
+        self.project_tabs.setDocumentMode(True)
+        self.packages_tab = QWidget()
+        packages_layout = QVBoxLayout(self.packages_tab)
+        packages_layout.setContentsMargins(0, 8, 0, 0)
         monitor_row = QHBoxLayout()
         self.project_monitor = QComboBox()
         for label, seconds in (("Paketverfolgung: aus", 0), ("Paketverfolgung: 60 s", 60),
@@ -270,12 +275,12 @@ class PackageHome(QWidget):
         self.project_monitor_note = QLabel()
         self.project_monitor_note.setWordWrap(True)
         monitor_row.addWidget(self.project_monitor_note, 1)
-        column.addLayout(monitor_row)
+        packages_layout.addLayout(monitor_row)
         self.policy_summary = QLabel()
         self.policy_summary.setTextFormat(Qt.TextFormat.PlainText)
         self.policy_summary.setWordWrap(True)
         self.policy_summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        column.addWidget(self.policy_summary)
+        packages_layout.addWidget(self.policy_summary)
         self.policy_summary.hide()
         self.picker = QWidget()
         picker_layout = QVBoxLayout(self.picker)
@@ -299,7 +304,7 @@ class PackageHome(QWidget):
         actions.addWidget(retry)
         actions.addStretch()
         close = QPushButton(tr("Schließen"))
-        close.clicked.connect(self.picker.hide)
+        close.clicked.connect(self.close_project_picker)
         actions.addWidget(close)
         self.picker_save = QPushButton(tr("Ausgewählte hinzufügen"))
         self.picker_save.setObjectName("overviewPrimary")
@@ -320,7 +325,7 @@ class PackageHome(QWidget):
         self.setup_branch = QLineEdit()
         self.setup_branch.setPlaceholderText(tr("Quellbranch (leer = Standardbranch)"))
         self.setup_sources = SetupSourceList(self.setup_branch)
-        self.setup_sources.setMaximumHeight(105)
+        self.setup_sources.setMinimumHeight(140)
         left.addWidget(self.setup_sources)
         left.addWidget(self.setup_branch)
         right = QVBoxLayout()
@@ -331,14 +336,21 @@ class PackageHome(QWidget):
         target_heading.addWidget(load_targets)
         right.addLayout(target_heading)
         self.setup_targets = SetupTargetList(self.setup_sources, self.submit_setup)
-        self.setup_targets.setMaximumHeight(105)
+        self.setup_targets.setMinimumHeight(140)
         right.addWidget(self.setup_targets)
         self.setup_add = QPushButton(tr("Zu Launchpad hinzufügen"))
         self.setup_add.clicked.connect(self.setup_selected)
         right.addWidget(self.setup_add)
         setup_row.addLayout(left, 1)
         setup_row.addLayout(right, 1)
-        column.addWidget(self.setup_panel)
+        self.setup_tab = QWidget()
+        setup_layout = QVBoxLayout(self.setup_tab)
+        setup_layout.setContentsMargins(0, 8, 0, 0)
+        setup_hint = QLabel(tr("GitHub-Quelle und Ziel-PPA auswählen, anschließend Paket einrichten. Bereits vorhandene Ressourcen werden geprüft."))
+        setup_hint.setWordWrap(True)
+        setup_layout.addWidget(setup_hint)
+        setup_layout.addWidget(self.setup_panel)
+        setup_layout.addStretch()
         self.setup_jobs = ()
         self.setup_job_panel = QWidget()
         job_layout = QVBoxLayout(self.setup_job_panel)
@@ -357,7 +369,7 @@ class PackageHome(QWidget):
         job_bar.addWidget(refresh_jobs)
         job_layout.addLayout(job_bar)
         self.setup_job_list = QListWidget()
-        self.setup_job_list.setMaximumHeight(95)
+        self.setup_job_list.setMinimumHeight(100)
         job_layout.addWidget(self.setup_job_list)
         self.setup_job_status = QLabel()
         self.setup_job_status.setWordWrap(True)
@@ -373,14 +385,17 @@ class PackageHome(QWidget):
         job_actions.addWidget(self.setup_job_cancel)
         job_layout.addLayout(job_actions)
         self.setup_job_list.currentRowChanged.connect(self.show_setup_job)
-        column.addWidget(self.setup_job_panel)
-        self.set_setup_jobs(())
+        self.jobs_tab = QWidget()
+        jobs_layout = QVBoxLayout(self.jobs_tab)
+        jobs_layout.setContentsMargins(0, 8, 0, 0)
+        jobs_layout.addWidget(self.setup_job_panel)
+        jobs_layout.addStretch()
         self.package_heading = QLabel(tr("Launchpad-Pakete"))
         font = self.package_heading.font()
         font.setPointSize(15)
         font.setBold(True)
         self.package_heading.setFont(font)
-        column.addWidget(self.package_heading)
+        packages_layout.addWidget(self.package_heading)
         self.project_table = QTableWidget(0, 6)
         self.project_table.setHorizontalHeaderLabels([tr("GitHub-Repository"), tr("Paket / Rezept"),
                                                        tr("Ubuntu"), tr("Rezeptprüfung"), tr("Status"), tr("Details")])
@@ -391,7 +406,12 @@ class PackageHome(QWidget):
         self.project_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         for index in (2, 3, 4, 5):
             self.project_table.horizontalHeader().setSectionResizeMode(index, QHeaderView.ResizeMode.ResizeToContents)
-        column.addWidget(self.project_table, 1)
+        packages_layout.addWidget(self.project_table, 1)
+        self.project_tabs.addTab(self.packages_tab, tr("Pakete"))
+        self.project_tabs.addTab(self.setup_tab, tr("Paket einrichten"))
+        self.project_tabs.addTab(self.jobs_tab, tr("Aufträge"))
+        column.addWidget(self.project_tabs, 1)
+        self.set_setup_jobs(())
         outer.addWidget(self.workspace, 1)
         self.show_project(None, None)
 
@@ -410,6 +430,7 @@ class PackageHome(QWidget):
             self.project_log.clear()
             self.project_phase_text = ""
             self.picker.hide()
+            self.project_tabs.setCurrentIndex(0)
         self.project_title.setText(project.name if project else tr("Projekt auswählen"))
         self.project_add.setVisible(project is not None)
         self.project_refresh.setVisible(bool(project and project.repositories))
@@ -422,6 +443,8 @@ class PackageHome(QWidget):
         self.project_monitor_note.setVisible(has_sources)
         self.package_heading.setVisible(has_sources)
         self.project_table.setVisible(has_sources)
+        self.project_tabs.setVisible(bool(project) and self.picker.isHidden())
+        self.project_tabs.setTabEnabled(1, has_sources)
         self.setup_panel.setVisible(has_sources)
         self.setup_job_panel.setVisible(bool(project))
         self.render_setup_choices()
@@ -437,6 +460,8 @@ class PackageHome(QWidget):
         item = self.setup_job_list.currentItem()
         previous = item.data(Qt.ItemDataRole.UserRole) if item else None
         self.setup_jobs = tuple(jobs)
+        active_count = sum(job.progress.state not in ("complete", "cancelled") for job in self.setup_jobs)
+        self.project_tabs.setTabText(2, tr("Aufträge") + (f" ({active_count})" if active_count else ""))
         self.setup_job_list.clear()
         labels = {"waiting": "Wartet", "error": "Fehler", "unconfirmed": "Unbestätigt",
                   "conflict": "Konflikt", "complete": "Einrichtung bestätigt", "cancelled": "Angehalten"}
@@ -525,7 +550,12 @@ class PackageHome(QWidget):
         self.picker_list.clear()
         self.picker_message.setText(tr("GitHub-Repositories werden geladen …") if owner else tr("Bitte GitHub in den Einstellungen verbinden."))
         self.picker_save.setEnabled(False)
+        self.project_tabs.hide()
         self.picker.show()
+
+    def close_project_picker(self):
+        self.picker.hide()
+        self.project_tabs.setVisible(self.project is not None)
 
     def receive_project_choices(self, choices, partial, error):
         if self.picker.isHidden() or self.project is None:
@@ -563,7 +593,7 @@ class PackageHome(QWidget):
     def save_project_choices(self):
         choices = self.selected_project_choices()
         if self.project and choices:
-            self.picker.hide()
+            self.close_project_picker()
             self.window.add_project_sources(self.project, choices)
 
     def begin_project_check(self, refs):

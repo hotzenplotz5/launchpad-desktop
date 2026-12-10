@@ -19,6 +19,45 @@ class DesktopTests(TestCase):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_project_home_separates_packages_setup_and_jobs(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.ui_package_home import PackageHome
+        from launchpad_desktop.project_profiles import profile
+        from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
+        with TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+            window = Mock(settings=settings, active_account="alice")
+            home = PackageHome(window)
+            project = profile("Example", repositories=("alice/plugin",), ppas=("alice/daily",))
+            home.show_project(project, project.id)
+            home.resize(1000, 700)
+            home.show()
+            self.app.processEvents()
+            self.assertTrue(home.project_table.isVisible())
+            self.assertFalse(home.setup_panel.isVisible())
+            self.assertFalse(home.setup_job_panel.isVisible())
+            home.project_tabs.setCurrentIndex(1)
+            self.assertTrue(home.setup_panel.isVisible())
+            self.assertFalse(home.project_table.isVisible())
+            job = PackageSetupJob("alice/plugin", "main", "archive", PackageSetupProgress("job", "waiting", "Import pending", ()))
+            home.set_setup_jobs((job,))
+            self.assertIn("(1)", home.project_tabs.tabText(2))
+            self.assertEqual(home.project_tabs.currentIndex(), 1)
+            home.project_tabs.setCurrentIndex(2)
+            self.assertTrue(home.setup_job_panel.isVisible())
+            self.assertFalse(home.setup_panel.isVisible())
+            home.begin_project_picker("alice")
+            self.assertTrue(home.picker.isVisible())
+            self.assertFalse(home.project_tabs.isVisible())
+            home.close_project_picker()
+            self.assertTrue(home.project_tabs.isVisible())
+            other = profile("Other", repositories=("alice/other",))
+            home.show_project(other, other.id)
+            self.assertEqual(home.project_tabs.currentIndex(), 0)
+            self.assertTrue(home.project_table.isVisible())
+            home.close()
+
     def test_unavailable_tray_does_not_hide_window_even_if_preferred(self):
         from launchpad_desktop.ui_desktop import DesktopIntegration
         with TemporaryDirectory() as directory:

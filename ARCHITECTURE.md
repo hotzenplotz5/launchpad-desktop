@@ -1178,3 +1178,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.157 Phase A: normal package setup entry routes to the existing journal for exact repository matches with unfinished, non-conflict jobs before obtaining fresh setup options. Journal view scopes by ProjectPlan.full_name and existing account; background polling retains the scope. New/re-reviewed plans use existing setup_options and confirmation, including existing-resource verification. Raw manual mapping stays in repository tools. No new mutation owner or API.
 
 0.1.158 Phase A: existing package_read_progress context feeds mobile ReadJob.progress, GUI validates active job, revision and package key; no new read path. Pinned package read strip and separate card observation vs. read activity, unknown diagnostics from existing review. No new persistence or write authority.
+
+0.1.159 Phase A: desktop PackageHome separates existing project table, setup controls and local job journal into tabs; explicit repository picker temporarily replaces tabs. No new state owner, provider reads, mutations or journal changes. Android setup device failure still open.

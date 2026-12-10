@@ -41,7 +41,7 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                refresh_package_batch, package_list_category, package_target_summary, package_history_targets,
                                                recipe_review_observations, package_read_error, package_source_states)
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
-                         assistant_template, automatic_setup_inputs, setup_jobs_page)
+                         assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
 
@@ -1591,6 +1591,11 @@ class RemoteViews(QObject):
     def isPackageList(self):
         return self._is_package_list()
 
+    @Property(str, notify=changed)
+    def setupView(self):
+        view = self._request.view if self._request else ""
+        return view if view in ("setup_options", "setup_review", "setup_jobs") else ""
+
     @Property("QVariantList", notify=changed)
     def rows(self):
         if not isinstance(self._page, DetailPage) or self._request is None:
@@ -1603,6 +1608,7 @@ class RemoteViews(QObject):
                  "fields": [{"label": label, "value": cell}
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),
+                 "setupJob": setup_job_data(row) if self._request.view == "setup_jobs" else {},
                  "packageState": self._package_state(row),
                  "packageEvidence": self._package_evidence(row),
                  "packageSourceStates": package_source_states(self._package_reviews.get(self._package_key(row))),

@@ -2000,3 +2000,7 @@ Bedienabnahme 0.1.144 FAIL laut Maintainer: Startseite entspricht nicht der frei
 ### 0.1.147 – Kompakte mobile Paketliste
 
 0.1.146 Android Host 148/148 Regressionen und QML-Start PASS (48424234394, Job 148733409013); Linux 48424234413 PASS; übrige Jobs zum Zeitpunkt der Änderung noch laufend. Paketliste nach Designreferenz A2: mehrere beobachtete Ziele werden in genau einer kompakten PPA-/Zielzeile zusammengefasst, alle einzelnen Zielzustände, Versionen, Commits und Diagnosen bleiben nach Aufklappen sichtbar. Kein Zusammenführen von Providerzuständen oder Änderung der Schreiblogik. Einzelziel zeigt weiterhin Importrelation und optional beobachtete PPA-Version; Projektstatistik und zusätzliche Projektaktionen hinter bestehende Optionen verschoben. QML-Regressionsfall mit vier Zielkombinationen und Auf-/Zuklappen ergänzt. Neue CI/Geräteabnahme NOT_VERIFIED; exakte Mockup-Parität bleibt offen.
+
+### 0.1.148 – Sichtbare Paketierungsfortschritte (2026-12-10)
+
+Maintainer-Gerätefeedback 0.1.147: schneller Paketierungsablauf positiv, Statusmeldungen zu unscheinbar; Screenshot zeigt bestätigte Projektanlage, unbestätigte Importanlage, weitere Schritte ausstehend. Android stellt Journalzustände und einzelne Schritte strukturiert mit Fortschrittsbalken, Farben, Text und technischen Links auf Wunsch dar. Buildannahme nicht mit Bauerfolg verwechselt; kein zweiter POST. Keine Live-Provider-Mutation durch Agenten. Neue Regression, CI und Geräteabnahme offen. Importanlage des konkreten Auftrags nicht durch Screenshot bestätigt.

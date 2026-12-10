@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.148
+
+- Android: Paketierungsaufträge mit hervorgehobenem Zustand, Schritt-für-Schritt-Fortschritt und Fortschrittsbalken. Unbestätigte Schreibvorgänge gelb, bestätigte Schritte grün; Buildanforderung ist kein Bauerfolg. Technische Links auf Wunsch.
+- Eigene Überschriften für Paketierungsseiten, keine generische Filterzeile und kein irreführendes „Öffentliche Daten“. Laufender Auftrag mit sichtbarem Aktivitätsbalken.
+- Projektionstest für unbestätigten Import und Buildbeleg. Keine Änderung der Remote-Schreiblogik; CI und Geräteabnahme offen.
+
 ## 0.1.147
 
 - Android: Paketkarten mit mehreren Zielkombinationen auf eine kompakte PPA-/Zielzeile reduziert, vollständige Einzelziele und technische Nachweise nach Aufklappen. Einzelziel mit kompakter beobachteter Versionszeile.

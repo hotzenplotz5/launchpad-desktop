@@ -96,6 +96,24 @@ class AutomaticSetupReview:
     preferred: tuple = ()
 
 
+def setup_job_data(entry):
+    """Project the journal receipts, not an inferred provider success."""
+    from launchpad_desktop.project_assistant import PackageSetupJob
+    job = getattr(entry, "reviewed", None)
+    if not isinstance(job, PackageSetupJob):
+        return {}
+    progress = job.progress
+    steps = []
+    for key, raw_state, link in progress.steps:
+        state, _, detail = raw_state.partition(" · ")
+        steps.append(dict(key=key, state=state, detail=detail, link=link))
+    return dict(jobId=progress.job_id, github=job.github, branch=job.branch,
+                archive=job.archive.rsplit("/", 1)[-1], archiveLink=job.archive,
+                state=progress.state, message=progress.message, steps=steps,
+                done=sum(step["state"] in ("confirmed", "accepted", "observed") for step in steps),
+                total=len(steps))
+
+
 def setup_jobs_page(account, jobs):
     rows = []
     for job in jobs:

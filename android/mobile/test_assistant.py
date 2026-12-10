@@ -117,3 +117,28 @@ class AssistantTests(unittest.TestCase):
             self.assertEqual(admin_options(review_request, entry, "", "alice"), [])
             self.assertEqual(execute_admin(review_request, entry, "assistant_setup_confirm", "lp-user", "", cancel, "cache"), "waiting")
             start.assert_called_once_with("lp-user", setup, "cache", cancel)
+
+
+    def test_setup_progress_projection_keeps_uncertain_import_distinct(self):
+        from admin_forms import setup_job_data, setup_jobs_page
+        from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
+        progress = PackageSetupProgress("job", "unconfirmed", "Import pending", (
+            ("project", "confirmed", "https://api.launchpad.net/devel/project"),
+            ("import", "unconfirmed", ""),
+            ("import_ref", "pending", ""),
+            ("recipe", "pending", ""),
+            ("build:noble", "pending", ""),
+        ))
+        job = PackageSetupJob("alice/repo", "main", "https://api.launchpad.net/devel/~lp-user/+archive/ubuntu/ppa", progress)
+        entry = setup_jobs_page("lp-user", (job,)).rows[0]
+        data = setup_job_data(entry)
+        self.assertEqual((data["done"], data["total"], data["state"]), (1, 5, "unconfirmed"))
+        self.assertEqual(data["archive"], "ppa")
+        self.assertEqual([step["state"] for step in data["steps"]],
+                         ["confirmed", "unconfirmed", "pending", "pending", "pending"])
+        self.assertEqual(setup_job_data(AdminRow(("Other",))), {})
+        from dataclasses import replace
+        receipt = replace(progress, steps=(("build:noble", "accepted · Needs building", "build"),))
+        data = setup_job_data(setup_jobs_page("lp-user", (replace(job, progress=receipt),)).rows[0])
+        self.assertEqual(data["steps"][0]["detail"], "Needs building")
+        self.assertEqual(data["steps"][0]["state"], "accepted")

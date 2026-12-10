@@ -378,6 +378,39 @@ ApplicationWindow {
         }
         return first[0] + " +" + (groups.size - 1) + " PPA · " + sources.length + tr(" targets", " Ziele")
     }
+    function setupStateText(state) {
+        const labels = {
+            complete: tr("Setup confirmed", "Einrichtung bestätigt"),
+            cancelled: tr("Paused", "Angehalten"),
+            conflict: tr("Review required", "Konflikt – Plan prüfen"),
+            error: tr("Read failed", "Prüfung fehlgeschlagen"),
+            unconfirmed: tr("Confirmation pending", "Bestätigung steht aus"),
+            waiting: tr("Waiting for Launchpad", "Warte auf Launchpad"),
+            confirmed: tr("Confirmed", "Bestätigt"),
+            accepted: tr("Build requested", "Build beauftragt"),
+            observed: tr("Build observed", "Build beobachtet"),
+            pending: tr("Pending", "Ausstehend")
+        }
+        return labels[state] || state
+    }
+    function setupStateColor(state) {
+        if (["complete", "confirmed", "accepted", "observed"].includes(state)) return successColor
+        if (["unconfirmed", "waiting"].includes(state)) return warningColor
+        if (["conflict", "error"].includes(state)) return dangerColor
+        return muted
+    }
+    function setupStepText(key) {
+        const labels = {
+            project: tr("Launchpad project", "Launchpad-Projekt"),
+            import: tr("Create Git import", "Git-Import anlegen"),
+            import_ref: tr("Imported branch", "Importierten Branch bestätigen"),
+            packaging_import: tr("Packaging import", "Packaging-Import anlegen"),
+            packaging_import_ref: tr("Imported packaging branch", "Packaging-Import bestätigen"),
+            packaging_ref: tr("Packaging branch", "Packaging-Branch bestätigen"),
+            recipe: tr("Build recipe", "Build-Rezept")
+        }
+        return key.startsWith("build:") ? tr("Request build · ", "Build anfordern · ") + key.slice(6) : (labels[key] || key)
+    }
     function statusColor(state) {
         return state === "package_current" ? successColor : state === "failed" ? dangerColor :
                state === "available" ? accent : state === "building" ? warningColor : muted
@@ -459,8 +492,8 @@ ApplicationWindow {
             assistant_build: tr("Request build", "Build anfordern"),
             assistant_setup_review: tr("Configure package setup", "Paketierung konfigurieren"),
             assistant_setup_confirm: tr("Start automatic package setup", "Automatische Paketierung starten"),
-            assistant_setup_advance: tr("Continue / check setup", "Paketierung fortsetzen / prüfen"),
-            assistant_setup_cancel: tr("Pause setup job", "Paketierungsauftrag anhalten"),
+            assistant_setup_advance: tr("Check again", "Erneut prüfen"),
+            assistant_setup_cancel: tr("Pause setup job", "Anhalten"),
             copy_review: tr("Copy or compare source", "Quelle kopieren oder vergleichen"),
             copy_package: tr("Submit package copy", "Kopierauftrag senden"),
             copy_batch: tr("Copy multiple packages", "Mehrere Pakete kopieren"),
@@ -791,13 +824,28 @@ ApplicationWindow {
                     }
                 }
 
-                Label {
+                Panel {
+                    objectName: "commandStatusPanel"
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    visible: remote.commandBusy || remote.commandMessage !== ""
-                    text: remote.commandBusy ? root.tr("Command in progress…", "Auftrag läuft…") : remote.displayMessage(remote.commandMessage, root.german)
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
+                    visible: remote.commandBusy || (remote.commandMessage !== "" && remote.setupView !== "setup_jobs")
+                    padding: 10
+                    contentItem: ColumnLayout {
+                        spacing: 5
+                        Label {
+                            Layout.fillWidth: true
+                            color: remote.commandBusy ? root.accent : root.ink
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: remote.commandBusy ? root.tr("Command in progress…", "Auftrag läuft…") : remote.displayMessage(remote.commandMessage, root.german)
+                        }
+                        ProgressBar {
+                            Layout.fillWidth: true
+                            visible: remote.commandBusy
+                            indeterminate: true
+                        }
+                    }
                 }
 
                 Panel {
@@ -1867,11 +1915,11 @@ ApplicationWindow {
                     visible: root.page === 2
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    SectionTitle { text: remote.repositoryScope !== "" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + root.personalGithubOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
+                    SectionTitle { text: remote.setupView === "setup_jobs" ? root.tr("Package setup jobs", "Paketierungsaufträge") : remote.setupView === "setup_review" ? root.tr("Review package setup", "Paketierungsplan prüfen") : remote.setupView === "setup_options" ? root.tr("Package configuration", "Paket konfigurieren") : remote.repositoryScope !== "" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + root.personalGithubOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
                     TextField {
                         id: search
                         objectName: "localPageFilter"
-                        visible: !remote.isLog
+                        visible: !remote.isLog && remote.setupView === ""
                         Layout.fillWidth: true
                         text: root.remoteSearch
                         onTextEdited: root.remoteSearch = text
@@ -1918,6 +1966,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         objectName: "remoteScopeSummary"
+                        visible: remote.setupView === ""
                         text: remote.repositoryScope === "public" || remote.repositoryScope === "team_public"
                             ? root.tr("Public repositories", "Öffentliche Repositories")
                             : remote.repositoryScope === "own" ? root.tr("My repositories", "Meine Repositories")
@@ -1928,7 +1977,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         visible: remote.summary !== "" && (remote.repositoryScope === "" || remote.repositoryScope.startsWith("project:")) && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
-                        text: remote.displaySummary(remote.summary, root.german)
+                        text: remote.setupView === "setup_jobs" ? root.tr("Confirmed setup jobs. Build success and publication are checked separately.", "Bestätigte Aufträge. Bauerfolg und Veröffentlichung werden separat geprüft.") : remote.setupView === "setup_review" ? root.tr("Review the plan before confirming.", "Prüfe den Plan vor der Bestätigung.") : remote.setupView === "setup_options" ? root.tr("No changes yet.", "Noch keine Änderungen in Launchpad.") : remote.displaySummary(remote.summary, root.german)
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
@@ -2281,6 +2330,8 @@ ApplicationWindow {
                 ListView.onReused: packageDetails = false
                 property bool packageListRow: rowData.packageState !== ""
                 readonly property var sources: rowData.packageSourceStates || []
+                readonly property var setup: rowData.setupJob || ({})
+                readonly property bool setupJobRow: !!setup.jobId
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16
                 padding: packageListRow ? 8 : 14
@@ -2292,7 +2343,7 @@ ApplicationWindow {
                         OverviewGlyph { visible: resultCard.packageListRow; kind: resultCard.rowData.teamPackage ? "package" : "git"; Layout.preferredWidth: 20; Layout.preferredHeight: 20 }
                         Label {
                             Layout.fillWidth: true
-                            text: resultCard.rowData.headingIsLabel ? remote.displayLabel(resultCard.rowData.heading, root.german)
+                            text: resultCard.setupJobRow ? resultCard.setup.github.split("/").pop() : resultCard.rowData.headingIsLabel ? remote.displayLabel(resultCard.rowData.heading, root.german)
                                 : resultCard.packageListRow && !resultCard.rowData.teamPackage ? resultCard.rowData.heading.split("/").pop() : resultCard.rowData.heading
                             color: root.ink
                             font.pixelSize: 14
@@ -2306,6 +2357,110 @@ ApplicationWindow {
                             Layout.preferredHeight: 8
                             radius: 4
                             color: root.statusColor(resultCard.rowData.packageState)
+                        }
+                    }
+                    ColumnLayout {
+                        objectName: "setupProgress_" + resultCard.rowData.index
+                        visible: resultCard.setupJobRow
+                        Layout.fillWidth: true
+                        spacing: 9
+                        Secondary {
+                            text: resultCard.setupJobRow ? resultCard.setup.archive + " · " + resultCard.setup.branch : ""
+                            textFormat: Text.PlainText
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: setupStatus.implicitHeight + 20
+                            radius: 9
+                            color: Qt.rgba(setupStatus.color.r, setupStatus.color.g, setupStatus.color.b, 0.12)
+                            border.color: setupStatus.color
+                            Label {
+                                id: setupStatus
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                objectName: "setupState_" + resultCard.rowData.index
+                                text: root.setupStateText(resultCard.setup.state || "")
+                                color: root.setupStateColor(resultCard.setup.state || "")
+                                font.pixelSize: 16
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
+                            }
+                        }
+                        ProgressBar {
+                            objectName: "setupProgressBar_" + resultCard.rowData.index
+                            Layout.fillWidth: true
+                            from: 0
+                            to: Math.max(1, resultCard.setup.total || 0)
+                            value: resultCard.setup.done || 0
+                        }
+                        Secondary {
+                            text: (resultCard.setup.done || 0) + " / " + (resultCard.setup.total || 0) +
+                                  root.tr(" steps confirmed / requested", " Schritte bestätigt / beauftragt")
+                        }
+                        Repeater {
+                            model: resultCard.setup.steps || []
+                            delegate: RowLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 9
+                                Rectangle {
+                                    Layout.preferredWidth: 24
+                                    Layout.preferredHeight: 24
+                                    radius: 12
+                                    color: Qt.rgba(stepIcon.color.r, stepIcon.color.g, stepIcon.color.b, 0.15)
+                                    border.color: stepIcon.color
+                                    Label {
+                                        id: stepIcon
+                                        anchors.centerIn: parent
+                                        color: root.setupStateColor(modelData.state)
+                                        font.weight: Font.Bold
+                                        text: ["confirmed", "accepted", "observed"].includes(modelData.state) ? "✓" : modelData.state === "unconfirmed" ? "!" : "·"
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: root.setupStepText(modelData.key)
+                                        color: root.ink
+                                        font.weight: Font.DemiBold
+                                        wrapMode: Text.Wrap
+                                    }
+                                    Secondary {
+                                        text: root.setupStateText(modelData.state) + (modelData.detail ? " · " + modelData.detail : "")
+                                        color: root.setupStateColor(modelData.state)
+                                    }
+                                    Secondary {
+                                        visible: resultCard.packageDetails && !!modelData.link
+                                        text: modelData.link
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.WrapAnywhere
+                                        font.pixelSize: 11
+                                    }
+                                }
+                            }
+                        }
+                        Secondary {
+                            text: resultCard.setup.message || ""
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
+                        Secondary {
+                            visible: resultCard.setup.state === "waiting" || resultCard.setup.state === "unconfirmed"
+                            color: root.warningColor
+                            text: root.tr("The app checks again automatically while active. Uncertain requests are not sent twice.", "Die aktive App prüft automatisch erneut. Unbestätigte Aufträge werden nicht doppelt gesendet.")
+                        }
+                        ToolButton {
+                            text: resultCard.packageDetails ? root.tr("Hide technical details", "Technische Details ausblenden") : root.tr("Technical details", "Technische Details")
+                            onClicked: resultCard.packageDetails = !resultCard.packageDetails
+                        }
+                        Secondary {
+                            visible: resultCard.packageDetails
+                            text: resultCard.setup.archiveLink || ""
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
                         }
                     }
                     Secondary {
@@ -2530,7 +2685,7 @@ ApplicationWindow {
                               : root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")
                     }
                     Repeater {
-                        model: !resultCard.packageListRow || resultCard.packageDetails ? resultCard.rowData.fields : []
+                        model: !resultCard.setupJobRow && (!resultCard.packageListRow || resultCard.packageDetails) ? resultCard.rowData.fields : []
                         delegate: Label {
                             required property var modelData
                             Layout.fillWidth: true
@@ -2590,6 +2745,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             text: root.actionTitle(modelData)
+                            primaryAction: modelData === "assistant_setup_confirm" || modelData === "assistant_setup_advance"
                             updateAvailable: modelData === "package_refresh"
                             destructive: ["delete_repo", "remove_source", "cancel_build", "cancel_run", "remove_dependency"].includes(modelData)
                             enabled: !remote.busy && !remote.commandBusy

@@ -113,3 +113,22 @@ class CodexRepairTests(TestCase):
         self.assertFalse(any(hasattr(row, "reviewed") for row in result.rows))
         with self.assertRaises(ChatGPTError):
             _validate_answer('{"cause":"incomplete"}')
+
+    def test_codex_suggestion_connects_to_reviewed_repair(self):
+        from launchpad_desktop.package_refresh import PackagingRepairRow, RepairSourceRow
+        source = RepairSourceRow(("Exact repair source", "owner/demo", ""),
+                                 preimages=(("debian/control", "Source: demo\n"),))
+        page = DetailPage("Packaging analysis", ("Check", "Evidence", "Link"),
+                          (DetailRow(("Build error evidence", "missing header", "")), source), 0, False)
+        self.assertIn("TARGET FILE debian/control", repair_prompt(page))
+        reviewed = PackagingRepairRow(("Geprüfter KI-Reparaturvorschlag", "diff", ""))
+        with patch("launchpad_desktop.codex_repair.codex_executable", return_value="codex"), \
+             patch("launchpad_desktop.codex_repair.access_for", return_value="oauth"), \
+             patch("launchpad_desktop.codex_repair.select_model", return_value="test"), \
+             patch("launchpad_desktop.codex_repair.run_agent",
+                   return_value={"cause": "cause", "solution": "solution", "patch": "diff", "uncertainty": ""}), \
+             patch("launchpad_desktop.package_refresh.prepare_codex_repair", return_value=reviewed) as prepare:
+            result = add_codex_suggestion(page, ("one", ""), Event())
+        self.assertIn(reviewed, result.rows)
+        self.assertEqual(prepare.call_args.args[:2], (page, "diff"))
+

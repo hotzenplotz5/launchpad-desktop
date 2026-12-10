@@ -312,6 +312,13 @@ def commit_packaging_repair(actor, repair, cancelled):
     from .package_refresh import PackagingRepair, _control_at
     if not isinstance(repair, PackagingRepair) or not re.fullmatch(r"[a-f0-9]{40}", repair.head):
         raise ValueError("Invalid reviewed repair")
+    if repair.draft is not None:
+        draft = repair.draft
+        if (draft.repository, draft.branch, draft.head, draft.repo_id, draft.diff) != (
+                repair.repository, repair.branch, repair.head, repair.repo_id, repair.diff):
+            raise ValueError("Repair and reviewed draft differ")
+        sha = commit_packaging_draft(actor, draft, cancelled)
+        return "https://github.com/" + repair.repository + "/commit/" + sha
     token = _verified_token(actor, cancelled)
     path = _repo_path(repair.repository)
     def get(path, cancelled, params=None):
@@ -390,12 +397,14 @@ def commit_packaging_draft(actor, draft, cancelled):
             or metadata.get("full_name", "").casefold() != draft.repository.casefold()
             or head() != draft.head):
         raise RecipeChanged()
-    pinned = PinnedTree(path, draft.head, cancelled, get)
+    pinned = PinnedTree(path, draft.head, cancelled, get, draft.repair_paths)
     if pinned.root != draft.tree:
         raise RecipeChanged()
     entries = []
     for item in draft.files:
-        if not _path_ok(item.path) or item.mode not in ("100644", "100755") or not item.after:
+        if (not _path_ok(item.path, draft.repair_paths)
+                or (draft.repair_paths and item.path not in draft.repair_paths)
+                or item.mode not in ("100644", "100755") or not item.after):
             raise ValueError("Invalid reviewed file")
         before, _ = pinned.read(item.path)
         if before != item.before:
@@ -405,12 +414,13 @@ def commit_packaging_draft(actor, draft, cancelled):
                   {"base_tree": draft.tree, "tree": entries})
     tree_sha = _sha(tree.get("sha"))
     commit = _write(path + "/git/commits", cancelled, token, "POST",
-                    {"message": "Add reviewed Debian packaging", "tree": tree_sha, "parents": [draft.head]})
+                    {"message": "Repair reviewed package build" if draft.repair_paths else "Add reviewed Debian packaging",
+                     "tree": tree_sha, "parents": [draft.head]})
     sha = _sha(commit.get("sha"))
     if ((commit.get("tree") or {}).get("sha") != tree_sha
             or [item.get("sha") for item in commit.get("parents", [])] != [draft.head]):
         raise WriteUnconfirmed()
-    check = PinnedTree(path, sha, cancelled, get)
+    check = PinnedTree(path, sha, cancelled, get, draft.repair_paths)
     if check.root != tree_sha or any(check.read(item.path) != (item.after, item.mode) for item in draft.files):
         raise WriteUnconfirmed()
     if head() != draft.head:

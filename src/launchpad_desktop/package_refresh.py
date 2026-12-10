@@ -534,11 +534,63 @@ class PackagingRepair:
     import_link: str = ""
     archive: str = ""
     series: str = ""
+    draft: object = None
 
 
 @dataclass(frozen=True)
 class PackagingRepairRow(DetailRow):
     reviewed: PackagingRepair | None = None
+
+
+@dataclass(frozen=True)
+class RepairSourceRow(DetailRow):
+    """Observed failure source, separate from a model's untrusted suggestion."""
+    target: PackagingRepair | None = None
+    preimages: tuple[tuple[str, str], ...] = ()
+
+
+def prepare_codex_repair(page, patch, cancelled):
+    """Prepare a reviewed repair using the existing multi-file draft owner."""
+    from .packaging_draft import PackagingDraft, prepare_files
+    from .project_assistant import PackagingSource, PackageSetupValidation
+
+    sources = [row for row in page.rows if isinstance(row, RepairSourceRow) and row.target]
+    if len(sources) != 1:
+        raise PackageSetupValidation("Kein eindeutig belegter Reparaturquellstand.")
+    row = sources[0]
+    target = row.target
+    ref, _ = _package_github_get(_repo_path(target.repository) + "/branches/" +
+                                 quote(target.branch, safe=""), cancelled)
+    if ref.get("name") != target.branch or _sha((ref.get("commit") or {}).get("sha")) != target.base_sha:
+        raise RecipeChanged("GitHub-Branch entspricht nicht mehr dem fehlgeschlagenen Quellstand.")
+    source = PackagingSource(target.repository, target.branch, target.base_sha, "", "", ())
+    repo_id, tree, changes, diff, _ = prepare_files(
+        source, patch, cancelled, _package_github_get, repair_preimages=dict(row.preimages))
+    draft = PackagingDraft(target.repository, target.branch, target.base_sha, repo_id, tree,
+                           changes, diff, (), None, tuple(path for path, _ in row.preimages))
+    repair = replace(target, head=target.base_sha, repo_id=repo_id, diff=diff, draft=draft)
+    return PackagingRepairRow(("Geprüfter KI-Reparaturvorschlag",
+        repair.repository + " · " + repair.branch + "\nHEAD: " + repair.head + "\n" + repair.diff,
+        "https://github.com/" + repair.repository + "/commit/" + repair.head), reviewed=repair)
+
+
+def repair_preimages(kind, files, reconstructed):
+    """Only existing, attributable file text; never promote partial archive evidence."""
+    from .packaging_draft import _path_ok
+    if kind == "binary" and (reconstructed is None or reconstructed.patch_state not in ("native", "exact")):
+        return ()
+    result = []
+    for path, value in files.items():
+        if not _path_ok(path, (path,)) or not value or len(value) > 16000:
+            continue
+        if kind == "binary":
+            if reconstructed.files.get(path) != value:
+                continue
+            if (reconstructed.patch_state == "exact" and
+                    reconstructed.patched_files.get(path) != value):
+                continue
+        result.append((path, value))
+    return tuple(result)
 
 
 def _control_at(repository, sha, cancelled, getter):
@@ -832,6 +884,7 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
     # A binary build can identify its published source without any current
     # recipe or GitHub association. Read that archive once, independently.
     archived_files = {}
+    reconstructed = None
     if kind == "binary":
         try:
             from .publication_chain import (read_source_packaging, reconstruct_published_source,
@@ -841,7 +894,6 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                 add("Source publication", "No unique matching source publication for this build.")
             else:
                 add("Source publication", str(source.source_package_version), source.self_link)
-                reconstructed = None
                 try:
                     reconstructed = reconstruct_published_source(source, _diagnostic_paths(preview), cancelled)
                 except (Cancelled, SourceIntegrityError):
@@ -1040,6 +1092,36 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
             add("Base file", path + " · " + error(exc))
     for label, message, path in _packaging_evidence(preview, files, missing):
         add(label, message, "https://github.com/" + github + "/blob/" + sha + "/" + quote(path, safe="/") if path else "")
+
+    # A single base recipe with an exact historical checkout is attributable.
+    # A binary build additionally needs the checksum-verified source manifest
+    # and identical pre-/post-Quilt text. Never infer ownership from a filename.
+    try:
+        owner = re.fullmatch(r"https://api\.launchpad\.net/devel/~([A-Za-z0-9][A-Za-z0-9+.-]*)",
+                             str(getattr(recipe, "owner_link", "")))
+        series = str(getattr(build, "distro_series_link", "") or "")
+        manifest_body = [line for line in (archived_files.get("debian/git-build-recipe.manifest") or "").splitlines()
+                         if line.strip() and not line.lstrip().startswith("#")]
+        provenance = (kind == "recipe" or (reconstructed is not None and len(manifest_body) == 1))
+        if (len(instructions) == 1 and branch and owner and series and provenance
+                and recipe.daily_build_archive_link == details.archive
+                and series in tuple(str(getattr(s, "self_link", s)) for s in recipe.distroseries)):
+            metadata, _ = _package_github_get(_repo_path(github), cancelled)
+            preimages = repair_preimages(kind, files, reconstructed)
+            if (preimages and metadata.get("private") is False
+                    and metadata.get("archived") is False and metadata.get("node_id")
+                    and str(metadata.get("full_name", "")).casefold() == github.casefold()):
+                target = PackagingRepair(github, branch, sha, sha, "", "", "", metadata["node_id"],
+                    lp_repository=repo.self_link, recipe=recipe.self_link, recipe_owner=owner.group(1),
+                    recipe_text=recipe.recipe_text, import_link=repo.code_import_link,
+                    archive=details.archive, series=series)
+                rows.append(RepairSourceRow(("Exact repair source",
+                    github + " · " + branch + " @ " + sha + "\n" +
+                    "\n".join(path for path, _ in preimages), ""), target=target, preimages=preimages))
+    except Cancelled:
+        raise
+    except Exception as exc:
+        add("Repair source", "Not confirmed: " + error(exc))
     return page()
 
 

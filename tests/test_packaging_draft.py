@@ -103,3 +103,36 @@ class PackagingDraftTests(TestCase):
             with self.assertRaises(RecipeChanged):
                 commit_packaging_draft("actor", draft, Event())
             write.assert_not_called()
+
+    def test_repair_uses_observed_preimages_for_multiple_files(self):
+        from unittest.mock import patch, Mock
+        values = {"debian/control": "Source: demo\nBuild-Depends: make\n",
+                  "debian/changelog": "demo (1.0-1) unstable; urgency=medium\n",
+                  "debian/rules": "#!/usr/bin/make -f\n",
+                  "src/main.c": "int value = 0;\n"}
+        tree = Mock(root=self.root)
+        tree.read.side_effect = lambda path: (values.get(path), "100755" if path == "debian/rules" else "100644")
+        control = "--- a/debian/control\n+++ b/debian/control\n@@ -1,2 +1,2 @@\n Source: demo\n-Build-Depends: make\n+Build-Depends: make, gcc\n"
+        code = "--- a/src/main.c\n+++ b/src/main.c\n@@ -1 +1 @@\n-int value = 0;\n+int value = 1;\n"
+        with patch("launchpad_desktop.packaging_draft.PinnedTree", return_value=tree):
+            _, _, changes, _, _ = prepare_files(self.source, control + code, Event(), self.getter,
+                repair_preimages={"debian/control": values["debian/control"], "src/main.c": values["src/main.c"]})
+            self.assertEqual([item.path for item in changes], ["debian/control", "src/main.c"])
+            for preimages in ({"debian/control": values["debian/control"]},
+                              {"debian/control": values["debian/control"], "src/main.c": "different\n"}):
+                with self.assertRaises(PackageSetupValidation):
+                    prepare_files(self.source, control + code, Event(), self.getter, repair_preimages=preimages)
+
+    def test_binary_repair_needs_verified_archive_and_unchanged_quilt_preimage(self):
+        from types import SimpleNamespace
+        from launchpad_desktop.package_refresh import repair_preimages
+        files = {"debian/control": "control\n", "src/main.c": "old\n"}
+        self.assertEqual(repair_preimages("binary", files, None), ())
+        partial = SimpleNamespace(patch_state="partial", files=files)
+        self.assertEqual(repair_preimages("binary", files, partial), ())
+        exact = SimpleNamespace(patch_state="exact", files=files,
+                                patched_files={"debian/control": "control\n", "src/main.c": "patched\n"})
+        self.assertEqual(repair_preimages("binary", files, exact), (("debian/control", "control\n"),))
+        native = SimpleNamespace(patch_state="native", files=files)
+        self.assertEqual(repair_preimages("binary", files, native), tuple(files.items()))
+

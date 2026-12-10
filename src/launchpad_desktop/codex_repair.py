@@ -1,8 +1,8 @@
 """Bounded Codex App Server repair suggestions, using only ChatGPT plan OAuth.
 
 No GitHub/Launchpad credentials or mutation tools are provided to the model.
-The first integration is advisory; the existing reviewed repair writer stays
-independent. Model output is not an authoritative build or patch result.
+Model output remains advisory until exact preimages are validated by the
+existing repair/draft owners; the model never receives a write capability.
 """
 import json
 import os
@@ -117,7 +117,19 @@ def repair_prompt(page):
             break
         selected.append(text[:remaining])
         remaining -= len(text[:remaining])
-    evidence = "\n\n".join(selected)
+    from .package_refresh import RepairSourceRow
+    # Reserve context for actual candidate files rather than only log excerpts.
+    exact = []
+    budget = MAX_CONTEXT // 2
+    for row in page.rows:
+        if isinstance(row, RepairSourceRow):
+            for path, value in row.preimages:
+                block = _safe_evidence("TARGET FILE " + path + "\n" + value)
+                if len(block) <= budget:
+                    exact.append(block)
+                    budget -= len(block)
+    evidence = "\n\n".join(selected)[:MAX_CONTEXT - sum(len(x) + 2 for x in exact)]
+    evidence += "\n\n" + "\n\n".join(exact)
     return ("Analyze this failed Launchpad Debian package build. Answer in German. "
             "Return a concise cause with cited evidence, a concrete solution, a unified diff only "
             "if its file/path and preimage are supported by the evidence (otherwise empty), "
@@ -283,6 +295,18 @@ def add_codex_suggestion(page, config, cancelled):
                            result["solution"] + "\n\n" + result["uncertainty"], ""))]
         if result["patch"].strip():
             rows.append(DetailRow(("AI candidate diff (not applied)", result["patch"], "")))
+            from .package_refresh import RepairSourceRow, prepare_codex_repair
+            if any(isinstance(row, RepairSourceRow) for row in page.rows):
+                try:
+                    rows.append(prepare_codex_repair(page, result["patch"], cancelled))
+                except Cancelled:
+                    raise
+                except Exception as exc:
+                    from .project_assistant import PackageSetupValidation
+                    from .source_patches import SourcePatchUnsupported
+                    from .launchpad import RecipeChanged
+                    message = str(exc) if isinstance(exc, (PackageSetupValidation, SourcePatchUnsupported, RecipeChanged)) else type(exc).__name__
+                    rows.append(DetailRow(("KI-Vorschlag nicht übernehmbar", message, "")))
     except Cancelled:
         raise
     except ChatGPTError as exc:

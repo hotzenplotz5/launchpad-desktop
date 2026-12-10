@@ -486,9 +486,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .package_refresh import analyze_failed_packaging, package_github_reads
             with package_github_reads(build_state):
                 data = analyze_failed_packaging(*target[:5], cancelled)
-            if len(target) == 6 and target[5]:
-                from .codex_repair import add_codex_suggestion
-                data = add_codex_suggestion(data, target[5], cancelled)
+                if len(target) == 6 and target[5]:
+                    from .codex_repair import add_codex_suggestion
+                    data = add_codex_suggestion(data, target[5], cancelled)
         elif mode == "log":
             data = (target, read_public_log(target, cancelled))
         else:

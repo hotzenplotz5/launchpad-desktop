@@ -33,6 +33,7 @@ class PackagingDraft:
     diff: str
     request: tuple
     setup: object
+    repair_paths: tuple[str, ...] = ()
 
 
 def _check(cancelled):
@@ -46,9 +47,11 @@ def _sha(value):
     return value
 
 
-def _path_ok(path):
-    return (path.startswith("debian/") and all(part not in ("", ".", "..")
-            and part.casefold() != ".git" for part in path.split("/"))
+def _path_ok(path, repair_paths=()):
+    return ((path.startswith("debian/") or path in repair_paths)
+            and all(part not in ("", ".", "..")
+                    and part.casefold() not in (".git", ".github", ".pc")
+                    for part in path.split("/"))
             and re.fullmatch(r"[A-Za-z0-9._+/-]{1,240}", path))
 
 
@@ -57,8 +60,9 @@ def _blob_hash(raw):
 
 
 class PinnedTree:
-    def __init__(self, base, head, cancelled, getter):
+    def __init__(self, base, head, cancelled, getter, repair_paths=()):
         self.base, self.cancelled, self.getter = base, cancelled, getter
+        self.repair_paths = repair_paths
         self.trees = {}
         commit, _ = getter(base + "/git/commits/" + _sha(head), cancelled)
         if commit.get("sha") != head:
@@ -81,8 +85,8 @@ class PinnedTree:
         return self.trees[sha]
 
     def read(self, path):
-        if not _path_ok(path):
-            raise PackageSetupValidation("Nur reguläre Dateien unter debian/ können übernommen werden.")
+        if not _path_ok(path, self.repair_paths):
+            raise PackageSetupValidation("Dateipfad liegt außerhalb des geprüften Änderungskontexts: " + path)
         tree = self.root
         parts = path.split("/")
         for i, part in enumerate(parts):
@@ -115,15 +119,17 @@ class PinnedTree:
         raise AssertionError(path)
 
 
-def prepare_files(source, patch, cancelled, getter=None):
+def prepare_files(source, patch, cancelled, getter=None, *, repair_preimages=None):
+    """Reuse exact blob/hunk checks; repair edits are bound to observed preimages."""
     getter = getter or _github_get
+    repair_paths = tuple(repair_preimages) if repair_preimages is not None else ()
     base = _repo_path(source.github)
     metadata, _ = getter(base, cancelled)
     if (str(metadata.get("full_name", "")).casefold() != source.github.casefold()
             or metadata.get("private") is not False or metadata.get("archived") is not False
             or not metadata.get("node_id")):
         raise PackageSetupValidation("Öffentliche GitHub-Quelle nicht bestätigt.")
-    pinned = PinnedTree(base, source.head, cancelled, getter)
+    pinned = PinnedTree(base, source.head, cancelled, getter, repair_paths)
     ops = parse_unified_patch(patch, cancelled, packaging_metadata=True)
     if len(ops) > 24:
         raise PackageSetupValidation("Zu viele Dateien im KI-Entwurf.")
@@ -132,10 +138,13 @@ def prepare_files(source, patch, cancelled, getter=None):
     for old, new, hunks in ops:
         _check(cancelled)
         path = old or new
-        if not _path_ok(path) or new is None or path.casefold() in seen:
-            raise PackageSetupValidation("Nur eindeutige neue/geänderte debian-Dateien unterstützt: " + path)
+        if not _path_ok(path, repair_paths) or new is None or path.casefold() in seen:
+            raise PackageSetupValidation("Dateiänderung außerhalb des geprüften Kontexts: " + path)
         seen.add(path.casefold())
         before, mode = pinned.read(path)
+        if repair_preimages is not None and (path not in repair_preimages
+                or before is None or before != repair_preimages[path]):
+            raise PackageSetupValidation("Fehlerquellstand nicht als exakte Dateivorlage bestätigt: " + path)
         if (old is None) != (before is None):
             raise PackageSetupValidation("Dateizustand stimmt nicht mit KI-Diff überein: " + path)
         after = _apply_hunks(before or "", hunks)
@@ -154,7 +163,7 @@ def prepare_files(source, patch, cancelled, getter=None):
         value, mode = (changed[path].after, changed[path].mode) if path in changed else pinned.read(path)
         if not value:
             raise PackageSetupValidation("KI-Entwurf unvollständig: " + path)
-        if path == "debian/rules" and mode != "100755":
+        if repair_preimages is None and path == "debian/rules" and mode != "100755":
             changed[path] = DraftFile(path, value, value, "100755")
         files[path.split("/", 1)[1]] = value
     issues = []

@@ -4357,16 +4357,13 @@ class MainWindow(QMainWindow):
             for row in failures:
                 failure_choices.addItem(row.cells[1].split("\n", 1)[0], row)
             layout.addWidget(failure_choices)
-            inspect = QPushButton(tr("Fehlgeschlagenen Build prüfen"))
+            inspect = QPushButton(tr("Erneut reparieren"))
             def inspect_failure():
                 if not same_context():
                     return
                 row = failure_choices.currentData()
-                if row.log_url:
-                    self.enqueue_detail("log", row.log_url,
-                        build_state=(row.build_link, row.build_kind, receipt.repair.recipe))
-                else:
-                    self.enqueue_detail("build_details", (row.build_link, row.build_kind))
+                self.repair_build(row.build_link, row.build_kind, row.log_url, receipt.repair.recipe)
+                dialog.close()
             inspect.clicked.connect(inspect_failure)
             layout.addWidget(inspect)
         link = QPushButton(tr("Beleg öffnen"))
@@ -4955,7 +4952,9 @@ class MainWindow(QMainWindow):
                         return
                     question = (reviewed.repository + "\n" + reviewed.branch + "\nHEAD: " + reviewed.head +
                                 "\n\n" + reviewed.diff + "\n" +
-                                tr("Nur debian/control committen? Kein Build wird angefordert."))
+                                (tr("Geprüfte KI-Dateiänderungen committen? Kein Build wird angefordert.")
+                                 if getattr(reviewed, "draft", None) is not None else
+                                 tr("Nur debian/control committen? Kein Build wird angefordert.")))
                     if QMessageBox.question(dialog, tr("GitHub-Commit bestätigen"), question,
                             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                             QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:

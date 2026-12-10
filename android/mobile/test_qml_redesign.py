@@ -463,11 +463,15 @@ def scenario():
             assert not workspace.ownerContext["team"]
             assert requests[-1].value == requests[-1].package_owner == "example"
             assert remote.rows[0]["heading"] == "suite-package" and remote.rows[0]["packageDailyPpa"] == "test-ppa"
+            assert remote.rows[0]["packageSourceName"] == ""
             assert QMetaObject.invokeMethod(item("compareVisiblePackages"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: not remote.busy and remote.rows[0]["packageState"] == "available")
             assert requests[-1].value == "own-recipe" and requests[-1].package_owner == "example"
             assert remote.rows[0]["packageCanUpdate"]
+            assert remote.rows[0]["packageSourceName"] == "example/source"
             item("mobileScroll").setProperty("contentY", 0.0)
+            wait(lambda: item("packageSourceTitle_0") is not None and item("packageSourceTitle_0").property("text") == "source")
+            assert not item("packageRecipeName_0").isVisible()
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Update", "Aktualisieren"))
             wait(lambda: item("packageUpdateStatus_0") is not None and item("packageUpdateStatus_0").isVisible())
             assert item("packageUpdateStatus_0").property("text") in ("Outdated · update available", "Veraltet · aktualisierbar")
@@ -478,6 +482,8 @@ def scenario():
             assert item("inlinePackage_0").height() >= 44
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
             assert item("packageCommitDetails_0").isVisible()
+            assert item("packageRecipeName_0").isVisible()
+            assert "suite-package" in item("packageRecipeName_0").property("text")
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
             assert QMetaObject.invokeMethod(item("inlinePackage_0"), "clicked", Qt.ConnectionType.DirectConnection)
             dialog = root.findChild(QObject, "packageCommandDialog")

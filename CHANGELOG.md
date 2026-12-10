@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.149
+
+- Android-Paketliste: bestätigte GitHub-Quelle als Kartenüberschrift, tatsächliche Ziel-PPA und Ubuntu-Serien darunter. Rezeptname in Details; bei noch nicht bestätigter Quelle ausdrücklich als Rezept gekennzeichneter Identifikator.
+- Suche berücksichtigt Quelle, Rezept und PPA; Aktionen bleiben an unveränderte Rezeptidentität gebunden. Keine Namensheuristik, keine zusätzlichen Remote-Abfragen. Neue QML-Regression; CI offen.
+
 ## 0.1.148
 
 - Android: Paketierungsaufträge mit hervorgehobenem Zustand, Schritt-für-Schritt-Fortschritt und Fortschrittsbalken. Unbestätigte Schreibvorgänge gelb, bestätigte Schritte grün; Buildanforderung ist kein Bauerfolg. Technische Links auf Wunsch.

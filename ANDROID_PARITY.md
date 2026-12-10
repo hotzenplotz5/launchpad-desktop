@@ -176,3 +176,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.147: compact multi-target package card with observed PPA/target summary; exact target rows and technical evidence available on expansion, single-target version preview, less verbose project header. Existing actions remain. Four-target QML regression added; new CI/device acceptance pending.
 
 0.1.148: mobile setup journal has structured progress and localized status labels, technical details expandable, existing action authorization unchanged. Pending/uncertain/confirmed receipts visually distinct; build acceptance is not build success. Projection regression added; CI and runtime pending.
+
+0.1.149: recipe-list card title uses exact reviewed GitHub base source; PPA remains actual archive, recipe technical detail or explicitly marked fallback before source verification. No guessed source names, no new network requests. QML regression added, CI pending.

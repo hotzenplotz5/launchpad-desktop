@@ -1596,6 +1596,18 @@ class RemoteViews(QObject):
         view = self._request.view if self._request else ""
         return view if view in ("setup_options", "setup_review", "setup_jobs") else ""
 
+    def _package_source_name(self, row):
+        if not self._is_team_package_list():
+            return row.github_name if self._is_repository_list() else ""
+        review = self._package_reviews.get(row.recipe_link)
+        if review is None:
+            return ""
+        # Only the observed base of this exact recipe, never a name heuristic.
+        names = {item.reviewed.github for item in review.page.rows
+                 if isinstance(item, RefreshRow) and item.reviewed
+                 and item.reviewed.recipe == row.recipe_link and item.reviewed.github}
+        return next(iter(names)) if len(names) == 1 else ""
+
     @Property("QVariantList", notify=changed)
     def rows(self):
         if not isinstance(self._page, DetailPage) or self._request is None:
@@ -1609,6 +1621,7 @@ class RemoteViews(QObject):
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),
                  "setupJob": setup_job_data(row) if self._request.view == "setup_jobs" else {},
+                 "packageSourceName": self._package_source_name(row),
                  "packageState": self._package_state(row),
                  "packageEvidence": self._package_evidence(row),
                  "packageSourceStates": package_source_states(self._package_reviews.get(self._package_key(row))),

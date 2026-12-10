@@ -2004,3 +2004,7 @@ Bedienabnahme 0.1.144 FAIL laut Maintainer: Startseite entspricht nicht der frei
 ### 0.1.148 – Sichtbare Paketierungsfortschritte (2026-12-10)
 
 Maintainer-Gerätefeedback 0.1.147: schneller Paketierungsablauf positiv, Statusmeldungen zu unscheinbar; Screenshot zeigt bestätigte Projektanlage, unbestätigte Importanlage, weitere Schritte ausstehend. Android stellt Journalzustände und einzelne Schritte strukturiert mit Fortschrittsbalken, Farben, Text und technischen Links auf Wunsch dar. Buildannahme nicht mit Bauerfolg verwechselt; kein zweiter POST. Keine Live-Provider-Mutation durch Agenten. Neue Regression, CI und Geräteabnahme offen. Importanlage des konkreten Auftrags nicht durch Screenshot bestätigt.
+
+### 0.1.149 – Quell-/PPA-zentrierte mobile Paketkarten
+
+Maintainer-Korrektur: GitHub-Quellname als Titel, tatsächliche Launchpad-Ziel-PPA (z.B. vdr-suite-daily), nicht Rezeptname, als Ziel. Bestehende geprüfte Rezept-/GitHub-Zuordnung verwenden; vor Prüfung Quelle ausdrücklich unbestätigt und Rezept als identifizierender Fallback. Kein zusätzliches Inventar/HTTP; interne Rezeptidentität und Mutationen unverändert. QML-Regression ergänzt; CI/Gerät NOT_VERIFIED. Bestätigte Quellzuordnung ist in diesem Slice auf die laufende Paketprüfung begrenzt; keine neue persistente Zuordnung.

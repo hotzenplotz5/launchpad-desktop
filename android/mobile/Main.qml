@@ -423,10 +423,10 @@ ApplicationWindow {
     function filteredRemoteRows() {
         let rows = remote.rows.filter(r => remote.isPackageList
             ? (packageFilter === "all" || r.packageCategory === packageFilter) &&
-              r.heading.toLowerCase().includes(remoteSearch.trim().toLowerCase())
+              [r.heading, r.packageSourceName || "", r.packageDailyPpa || ""].some(value => value.toLowerCase().includes(remoteSearch.trim().toLowerCase()))
             : JSON.stringify(r).toLowerCase().includes(remoteSearch.toLowerCase()))
         if (remote.isPackageList && packageSort !== 0)
-            rows.sort((a, b) => (packageSort === 1 ? 1 : -1) * a.heading.toLowerCase().localeCompare(b.heading.toLowerCase()))
+            rows.sort((a, b) => (packageSort === 1 ? 1 : -1) * (a.packageSourceName || a.heading).toLowerCase().localeCompare((b.packageSourceName || b.heading).toLowerCase()))
         return rows
     }
     function backRemote() { root.remoteSearch = ""; root.packageFilter = "all"; if (!remote.back()) page = remoteReturnPage; else resetScroll() }
@@ -2340,11 +2340,13 @@ ApplicationWindow {
                     spacing: 3
                     RowLayout {
                         Layout.fillWidth: true
-                        OverviewGlyph { visible: resultCard.packageListRow; kind: resultCard.rowData.teamPackage ? "package" : "git"; Layout.preferredWidth: 20; Layout.preferredHeight: 20 }
+                        OverviewGlyph { visible: resultCard.packageListRow; kind: resultCard.rowData.teamPackage && !resultCard.rowData.packageSourceName ? "package" : "git"; Layout.preferredWidth: 20; Layout.preferredHeight: 20 }
                         Label {
+                            objectName: "packageSourceTitle_" + resultCard.rowData.index
                             Layout.fillWidth: true
                             text: resultCard.setupJobRow ? resultCard.setup.github.split("/").pop() : resultCard.rowData.headingIsLabel ? remote.displayLabel(resultCard.rowData.heading, root.german)
-                                : resultCard.packageListRow && !resultCard.rowData.teamPackage ? resultCard.rowData.heading.split("/").pop() : resultCard.rowData.heading
+                                : resultCard.packageListRow && resultCard.rowData.teamPackage ? (resultCard.rowData.packageSourceName ? resultCard.rowData.packageSourceName.split("/").pop() : root.tr("Source not verified", "Quelle nicht bestätigt"))
+                                : resultCard.packageListRow ? resultCard.rowData.heading.split("/").pop() : resultCard.rowData.heading
                             color: root.ink
                             font.pixelSize: 14
                             textFormat: Text.PlainText
@@ -2464,6 +2466,15 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
+                        objectName: "packageRecipeName_" + resultCard.rowData.index
+                        visible: resultCard.packageListRow && resultCard.rowData.teamPackage &&
+                                 (resultCard.packageDetails || !resultCard.rowData.packageSourceName)
+                        text: root.tr("Recipe: ", "Rezept: ") + resultCard.rowData.heading
+                        font.pixelSize: 11
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WrapAnywhere
+                    }
+                    Secondary {
                         objectName: "packageUpdateStatus_" + resultCard.rowData.index
                         visible: resultCard.packageListRow
                         text: (resultCard.rowData.packageCached && resultCard.rowData.packageNeedsCheck ? root.tr("Last known: ", "Letzter Stand: ") : "") +
@@ -2475,7 +2486,7 @@ ApplicationWindow {
                         objectName: "compactTargetSummary_" + resultCard.rowData.index
                         visible: resultCard.packageListRow && !resultCard.packageDetails &&
                                  (resultCard.sources.length > 1 || (resultCard.sources.length === 0 && !!resultCard.rowData.packageDailyPpa))
-                        text: root.compactTargetSummary(resultCard.sources, resultCard.rowData.packageDailyPpa)
+                        text: "PPA: " + root.compactTargetSummary(resultCard.sources, resultCard.rowData.packageDailyPpa)
                         font.pixelSize: 12
                         elide: Text.ElideRight
                         wrapMode: Text.NoWrap
@@ -2500,7 +2511,7 @@ ApplicationWindow {
                             Secondary {
                                 objectName: "packageTargetState_" + resultCard.rowData.index
                                 font.pixelSize: 12
-                                text: modelData.archive + " · " + modelData.series + (resultCard.packageDetails ? " · " + (modelData.state === "package_current" ? "✓ " : modelData.state === "failed" ? "✗ " : modelData.state === "available" ? "↑ " : "") + root.statusText(modelData.state) : "")
+                                text: "PPA: " + modelData.archive + " · " + modelData.series + (resultCard.packageDetails ? " · " + (modelData.state === "package_current" ? "✓ " : modelData.state === "failed" ? "✗ " : modelData.state === "available" ? "↑ " : "") + root.statusText(modelData.state) : "")
                                 color: resultCard.packageDetails ? root.statusColor(modelData.state) : root.muted
                                 font.weight: resultCard.packageDetails ? Font.DemiBold : Font.Normal
                                 wrapMode: Text.Wrap

@@ -518,6 +518,16 @@ def propose_control_diff(preview, control):
 
 
 @dataclass(frozen=True)
+class PackagingComponent:
+    root_github: str
+    root_repository: str
+    root_branch: str
+    root_sha: str
+    name: str
+    source_name: str
+
+
+@dataclass(frozen=True)
 class PackagingRepair:
     repository: str
     branch: str
@@ -537,6 +547,7 @@ class PackagingRepair:
     draft: object = None
     auto_followup: bool = False
     attempt: int = 1
+    component: PackagingComponent | None = None
 
 
 @dataclass(frozen=True)
@@ -568,6 +579,8 @@ def prepare_codex_repair(page, patch, cancelled):
     source = PackagingSource(target.repository, target.branch, target.base_sha, "", "", ())
     repo_id, tree, changes, diff, _ = prepare_files(
         source, patch, cancelled, _package_github_get, repair_preimages=dict(row.preimages))
+    if repo_id != target.repo_id:
+        raise RecipeChanged("GitHub-Repository-Identität hat sich geändert.")
     draft = PackagingDraft(target.repository, target.branch, target.base_sha, repo_id, tree,
                            changes, diff, (), None, tuple(path for path, _ in row.preimages))
     repair = replace(target, head=target.base_sha, repo_id=repo_id, diff=diff, draft=draft)
@@ -593,6 +606,40 @@ def repair_preimages(kind, files, reconstructed):
                 continue
         result.append((path, value))
     return tuple(result)
+
+
+def _resolve_packaging_component(lp, recipe, root_repo, cancelled):
+    """Only the existing assistant's explicit single nest-part recipe shape."""
+    from urllib.parse import urlsplit
+    body = [line.strip().split() for line in recipe.recipe_text.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    if len(body) != 2 or not recipe_branch(recipe.recipe_text, root_repo):
+        raise RecipeChanged("Nicht eindeutig unterstützter Recipe-Aufbau.")
+    fields = body[1]
+    if (len(fields) != 6 or fields[0] != "nest-part" or fields[3:5] != ["debian", "debian"]
+            or not re.fullmatch(r"[A-Za-z0-9._-]+", fields[1])):
+        raise RecipeChanged("Packaging muss genau als nest-part debian debian eingebunden sein.")
+    url = fields[2]
+    if url.startswith("lp:"):
+        path = url[3:]
+    else:
+        parts = urlsplit(url)
+        path = parts.path.lstrip("/") if (parts.scheme in ("https", "git")
+                and parts.netloc == "git.launchpad.net" and not parts.query and not parts.fragment) else ""
+    if not re.fullmatch(r"[A-Za-z0-9~+._/-]+", path) or ".." in path:
+        raise RecipeChanged("Packaging-Repository nicht eindeutig.")
+    _check(cancelled)
+    repo = lp.git_repositories.getByPath(path=path)
+    if not repo or url not in _repo_aliases(repo) or not repo.code_import_link:
+        raise RecipeChanged("Packaging-Git-Import nicht bestätigt.")
+    branch = recipe_branch(url + " " + fields[5], repo)
+    if not branch:
+        raise RecipeChanged("Packaging-Branch ist kein beweglicher Git-Branch.")
+    entry = lp.load(_api_link(repo.code_import_link))
+    github = github_source_name(entry.url)
+    if not github or entry.git_repository_link != repo.self_link or entry.review_status != "Reviewed":
+        raise RecipeChanged("Packaging-GitHub-Quelle nicht bestätigt.")
+    return fields[1], repo, github, branch
 
 
 def _control_at(repository, sha, cancelled, getter):
@@ -1007,14 +1054,32 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
         if not sha.startswith(prefix):
             raise ValueError("Checkout commit not confirmed")
         add("Observed base checkout", github + " · " + sha, "https://github.com/" + github + "/commit/" + sha)
-        add("Scope", "Base checkout only; recipe merges, nests, patches and generated source files are not reconstructed.")
+        add("Scope", "Base checkout only; general recipe merges and generated source files are not reconstructed.")
+        component = None
+        if kind == "binary" and reconstructed is not None and len(instructions) > 1:
+            from .publication_chain import _packaging_manifest_sha
+            from .packaging_draft import PinnedTree
+            name, package_repo, package_github, package_branch = _resolve_packaging_component(lp, recipe, repo, cancelled)
+            package_sha = _packaging_manifest_sha(manifest or "", aliases, sha, name, _repo_aliases(package_repo))
+            if not package_sha:
+                raise RecipeChanged("Historical packaging manifest is not an exact match.")
+            root_tree = PinnedTree(_repo_path(github), sha, cancelled, _package_github_get)
+            if any(path.casefold() == "debian" for path in root_tree._tree(root_tree.root)):
+                raise RecipeChanged("Base checkout already contains debian; ownership ambiguous.")
+            root_ref, _ = _package_github_get(_repo_path(github) + "/branches/" + quote(branch, safe=""), cancelled)
+            if root_ref.get("name") != branch or _sha((root_ref.get("commit") or {}).get("sha")) != sha:
+                raise RecipeChanged("Base branch changed since failed build.")
+            component = PackagingComponent(github, repo.self_link, branch, sha, name, str(source.source_package_name))
+            repo, github, branch, sha = package_repo, package_github, package_branch, package_sha
+            add("Observed packaging checkout", github + " · " + branch + " @ " + sha,
+                "https://github.com/" + github + "/commit/" + sha)
     except Cancelled:
         raise
     except Exception as exc:
         add("Source provenance", "Unavailable: " + error(exc))
         return page()
 
-    paths = _diagnostic_paths(preview)
+    paths = tuple(p for p in _diagnostic_paths(preview) if not component or p.startswith("debian/"))
     files = {}
     missing = set()
     deadline = monotonic() + 10
@@ -1104,8 +1169,9 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
         series = str(getattr(build, "distro_series_link", "") or "")
         manifest_body = [line for line in (archived_files.get("debian/git-build-recipe.manifest") or "").splitlines()
                          if line.strip() and not line.lstrip().startswith("#")]
-        provenance = (kind == "recipe" or (reconstructed is not None and len(manifest_body) == 1))
-        if (len(instructions) == 1 and branch and owner and series and provenance
+        provenance = (kind == "recipe" or (reconstructed is not None and
+                      (len(manifest_body) == 1 or component is not None)))
+        if ((len(instructions) == 1 or component is not None) and branch and owner and series and provenance
                 and recipe.daily_build_archive_link == details.archive
                 and series in tuple(str(getattr(s, "self_link", s)) for s in recipe.distroseries)):
             metadata, _ = _package_github_get(_repo_path(github), cancelled)
@@ -1116,7 +1182,7 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                 target = PackagingRepair(github, branch, sha, sha, "", "", "", metadata["node_id"],
                     lp_repository=repo.self_link, recipe=recipe.self_link, recipe_owner=owner.group(1),
                     recipe_text=recipe.recipe_text, import_link=repo.code_import_link,
-                    archive=details.archive, series=series)
+                    archive=details.archive, series=series, component=component)
                 rows.append(RepairSourceRow(("Exact repair source",
                     github + " · " + branch + " @ " + sha + "\n" +
                     "\n".join(path for path, _ in preimages), ""), target=target, preimages=preimages))
@@ -1874,13 +1940,16 @@ def compare_team_recipe(owner, recipe_link, cancelled, cache=None, expected_arch
     return result
 
 
-def advance_refresh(account, before, cancelled, cache=None, owner=None, *, repair_phase=""):
+def advance_refresh(account, before, cancelled, cache=None, owner=None, *, repair_phase="", repair_context=None):
 
     """Explicit target action: observe import before requesting one build."""
     owner = owner or account
     def current():
-        values = review_recipe(owner, before.github, before.repository, before.recipe, cancelled)
-        target = next((t for t in values if t.series == before.series), None)
+        if repair_context is not None:
+            target = _review_component_repair(repair_context, cancelled)
+        else:
+            values = review_recipe(owner, before.github, before.repository, before.recipe, cancelled)
+            target = next((t for t in values if t.series == before.series), None)
         if target is None or target.identity != before.identity:
             raise RecipeChanged("Source or configured target changed; review again")
         return target
@@ -2015,6 +2084,66 @@ def _repair_target_matches(receipt, target):
             and target.archive == p.archive and target.series == p.series)
 
 
+def _review_component_repair(receipt, cancelled):
+    """Project the verified packaging ref onto the existing refresh action owner."""
+    p = receipt.repair
+    c = p.component
+    base = next((t for t in review_recipe(p.recipe_owner, c.root_github, c.root_repository,
+                 p.recipe, cancelled) if t.series == p.series), None)
+    if (base is None or base.text != p.recipe_text or base.archive != p.archive
+            or base.branch != c.root_branch or base.github_sha != c.root_sha
+            or base.imported_sha != c.root_sha or base.recipe_check != "base_target_confirmed"
+            or base.build_history not in ("building", "failed", "never", "no_success", "successful", "incomplete")):
+        raise RecipeChanged("Basis-Recipe oder Basis-Commit nicht mehr bestätigt.")
+    lp = public_session()
+    recipe = lp.load(_api_link(p.recipe))
+    root = lp.load(_api_link(c.root_repository))
+    if (recipe.self_link != p.recipe or recipe.recipe_text != p.recipe_text
+            or root.self_link != c.root_repository):
+        raise RecipeChanged()
+    name, repo, github, branch = _resolve_packaging_component(lp, recipe, root, cancelled)
+    if (name, repo.self_link, github.casefold(), branch, repo.code_import_link) != (
+            c.name, p.lp_repository, p.repository.casefold(), p.branch, p.import_link):
+        raise RecipeChanged("Packaging-Quelle geändert.")
+    meta, _ = _package_github_get(_repo_path(github), cancelled)
+    ref, _ = _package_github_get(_repo_path(github) + "/branches/" + quote(branch, safe=""), cancelled)
+    head = _sha((ref.get("commit") or {}).get("sha"))
+    if meta.get("node_id") != p.repo_id or ref.get("name") != branch or head != receipt.commit:
+        raise RecipeChanged("Packaging-Repository oder HEAD geändert.")
+    imported = _sha(getattr(repo.getRefByPath(path="refs/heads/" + branch), "commit_sha1", ""))
+    comparison = ""
+    if imported and imported != head:
+        response, _ = _package_github_get(_repo_path(github) + "/compare/" + imported + "..." + head,
+                                           cancelled, {"per_page": 1})
+        comparison = response.get("status", "")
+    published = PublishedSourceEvidence()
+    state = "unknown"
+    if base.build_history == "building":
+        state = "building"
+    elif imported and imported != head and comparison == "ahead":
+        state = "import_available"
+    elif imported == head:
+        archive = lp.load(_api_link(p.archive))
+        series = lp.load(_api_link(p.series))
+        if archive.self_link != p.archive or series.self_link != p.series:
+            raise RecipeChanged()
+        published = published_source_evidence(archive, series, c.source_name, _repo_aliases(root), head, cancelled,
+            component=(c.root_sha, name, tuple(sorted(_repo_aliases(repo)))))
+        if published.sha == head:
+            state = {"built": "package_current", "building": "building", "failed": "failed"}.get(published.state, "unknown")
+        elif published.sha == p.base_sha and base.build_history != "incomplete":
+            state = "build_available"
+    return replace(base, github=github, repository=repo.self_link, import_link=repo.code_import_link,
+                   branch=branch, github_sha=head, imported_sha=imported, import_comparison=comparison,
+                   state=state, evidence="Packaging-Komponente " + name + " · " + published.note,
+                   built_sha=published.sha, published_sha=published.sha, published_version=published.version,
+                   binary_build_state=published.state if published.sha == head else "",
+                   binary_publication_state=published.binary_publication_state,
+                   binary_publication_note=published.binary_publication_note,
+                   source_publication_link=published.source_link, source_publication_name=published.source_name,
+                   failed_builds=tuple(f for f in base.failed_builds if f.kind == "recipe") + published.failed_builds)
+
+
 def repair_followup_page(receipt, cancelled, cache=None):
     """Reuse the existing package review and receipts for the exact failed target."""
     p = receipt.repair
@@ -2030,10 +2159,26 @@ def repair_followup_page(receipt, cancelled, cache=None):
         return page("stopped")
     add("Launchpad target", p.recipe_owner + " · " + p.archive + " · " + p.series)
     # Review only the explicit recipe; no discovery by repository name.
-    review = refresh_page(p.recipe_owner, (p.lp_repository, p.repository), cancelled,
-                          p.recipe, cache=cache)
-    matches = [row.reviewed for row in review.rows if isinstance(row, RefreshRow) and row.reviewed
-               and _repair_target_matches(receipt, row.reviewed)]
+    if p.component:
+        t = _review_component_repair(receipt, cancelled)
+        stored, warning = _read_receipt(cache, p.recipe_owner, t)
+        if warning:
+            raise ValueError(warning)
+        if stored and t.imported_sha == t.github_sha:
+            _save_receipt(cache, p.recipe_owner, t, "observed")
+        elif stored and t.state == "import_available":
+            t = replace(t, state="import_waiting")
+        build_receipt, warning = _read_build_receipt(cache, p.recipe_owner, t)
+        if warning:
+            raise ValueError(warning)
+        if build_receipt:
+            t = observe_requested_build(replace(t, build_receipt=build_receipt), cancelled)
+        matches = [t] if _repair_target_matches(receipt, t) else []
+    else:
+        review = refresh_page(p.recipe_owner, (p.lp_repository, p.repository), cancelled,
+                              p.recipe, cache=cache)
+        matches = [row.reviewed for row in review.rows if isinstance(row, RefreshRow) and row.reviewed
+                   and _repair_target_matches(receipt, row.reviewed)]
     if len(matches) != 1:
         add("Target verification", "Recipe, target or GitHub HEAD changed or not confirmed. No repair build proposed.")
         return page("stopped")
@@ -2103,7 +2248,9 @@ def advance_repair_followup(account, row, cancelled, cache=None, *, automatic=Fa
         raise ValueError(warning + "; kein Auftrag gesendet.")
     if receipt and receipt[0] in ("accepted", "unconfirmed"):
         return "Build already requested or unconfirmed; check repair status."
-    options = {"repair_phase": row.reviewed.state} if automatic else {}
+    options = {"repair_phase": row.reviewed.state} if automatic or row.receipt.repair.component else {}
+    if row.receipt.repair.component:
+        options["repair_context"] = row.receipt
     return advance_refresh(account, row.reviewed, cancelled, cache=cache, owner=owner, **options)
 
 

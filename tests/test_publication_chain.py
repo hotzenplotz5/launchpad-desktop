@@ -329,3 +329,19 @@ class PublicationChainTests(TestCase):
         self.assertEqual(evidence.state, "built")
         self.assertEqual(evidence.binary_publication_state, "unknown")
         self.assertEqual(evidence.source_link, self.record.self_link)
+
+
+class PackagingManifestTests(TestCase):
+    def test_exact_component_and_base_are_required(self):
+        from launchpad_desktop.publication_chain import _packaging_manifest_sha
+        root = "a" * 40
+        packaging = "b" * 40
+        manifest = ("# git-build-recipe format 0.4 deb-version 1\n"
+                    "lp:base git-commit:" + root + "\n"
+                    "nest-part packaging lp:pack debian debian git-commit:" + packaging + "\n")
+        args = ({"lp:base"}, root, "packaging", {"lp:pack"})
+        self.assertEqual(_packaging_manifest_sha(manifest, *args), packaging)
+        for invalid in (manifest.replace(root, "c"*40), manifest.replace("lp:pack", "lp:wrong"),
+                        manifest.replace("debian debian", "debian other"),
+                        manifest + "merge extra lp:other git-commit:" + root + "\n"):
+            self.assertEqual(_packaging_manifest_sha(invalid, *args), "")

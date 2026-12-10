@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.192
+
+- KI-Reparatur für eindeutig belegte Binary-Builds mit genau einer separaten `nest-part`-Packaging-Komponente; Import und Veröffentlichung müssen den reparierten Packaging-Commit und unveränderten Basiscommit nachweisen. Laufende Reparaturprüfung abbrechbar. CI/Live-Abnahme offen.
+
 ## 0.1.191
 
 - Bestätigte KI-Reparatur mit anschließender automatischer, begrenzter Import-/Build-/Publikationsbeobachtung im Reparaturdialog. Ein Import und ein Build je Versuch, keine blinde Wiederholung; erneute Korrektur nur für beobachteten Fehler des reparierten Quellstands und nach neuer Bestätigung. Maximal drei Versuche, anhaltbar. CI und Live-Abnahme offen.

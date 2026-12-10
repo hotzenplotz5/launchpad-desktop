@@ -100,6 +100,22 @@ def _manifest_sha(text, aliases):
     return match.group(1).lower() if match else ""
 
 
+def _packaging_manifest_sha(text, root_aliases, root_sha, name, component_aliases):
+    """Match precisely one debian -> debian nest-part in a historical manifest."""
+    if _manifest_sha(text, root_aliases) != root_sha or not root_sha:
+        return ""
+    body = [line.strip().split() for line in text.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    if len(body) != 2:
+        return ""
+    fields = body[1]
+    if (len(fields) != 6 or fields[:2] != ["nest-part", name]
+            or fields[2] not in component_aliases or fields[3:5] != ["debian", "debian"]):
+        return ""
+    match = re.fullmatch(r"git-commit:([0-9a-fA-F]{40})", fields[5])
+    return match.group(1).lower() if match else ""
+
+
 def _expanded_source(data):
     # No extraction to disk and no execution. Bound both compressed and
     # expanded data, including archives with hostile compression ratios.
@@ -120,7 +136,7 @@ def _expanded_source(data):
     return expanded if len(expanded) <= _EXPANDED_LIMIT else b""
 
 
-def _archive_manifest(data, aliases, cancelled):
+def _archive_manifest(data, aliases, cancelled, *, component=()):
     expanded = _expanded_source(data)
     if not expanded:
         return ""
@@ -138,7 +154,9 @@ def _archive_manifest(data, aliases, cancelled):
             if stream is None:
                 return ""
             with stream:
-                matches.append(_manifest_sha(stream.read(_MANIFEST_LIMIT + 1).decode("utf-8"), aliases))
+                content = stream.read(_MANIFEST_LIMIT + 1).decode("utf-8")
+                matches.append(_packaging_manifest_sha(content, aliases, *component)
+                               if component else _manifest_sha(content, aliases))
     return matches[0] if len(matches) == 1 else ""
 
 
@@ -534,15 +552,16 @@ def reconstruct_published_source(record, paths, cancelled):
                                "partial", patch_note or "Quilt series not verified.")
 
 
-def _read_manifest(record, aliases, cancelled):
-    key = (record.self_link, tuple(sorted(aliases)))
+def _read_manifest(record, aliases, cancelled, *, component=()):
+    key = (record.self_link, tuple(sorted(aliases)), component) if component else (record.self_link, tuple(sorted(aliases)))
     with _manifest_lock:
         cached = _manifest_cache.get(key)
         if cached:
             _manifest_cache.move_to_end(key)
             return cached
     data = _read_source_archive(record, cancelled)
-    sha = _archive_manifest(data, aliases, cancelled) if data else ""
+    sha = (_archive_manifest(data, aliases, cancelled, component=component) if component else
+           _archive_manifest(data, aliases, cancelled)) if data else ""
     if sha:
         with _manifest_lock:
             _manifest_cache[key] = sha
@@ -604,7 +623,7 @@ def binary_publication_coverage(record, builds, cancelled):
         return "unknown", "Binärpublikation nicht vollständig lesbar: " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__)
 
 
-def published_source_evidence(archive, series, source_name, aliases, head, cancelled, *, verify_commit=True):
+def published_source_evidence(archive, series, source_name, aliases, head, cancelled, *, verify_commit=True, component=()):
     """The actual source published in this exact PPA/series, not a name guess.
 
     The name is only a lookup hint: the manifest must independently identify
@@ -631,7 +650,8 @@ def published_source_evidence(archive, series, source_name, aliases, head, cance
         link = _text(getattr(record, "self_link", ""))
         if not verify_commit:
             return PublishedSourceEvidence(version=version, note="PPA-Quellversion zu " + source_name + " beobachtet; Rezeptzuordnung nicht bestätigt.", source_link=link, source_name=source_name)
-        sha = _read_manifest(record, aliases, cancelled)
+        sha = (_read_manifest(record, aliases, cancelled, component=component) if component else
+               _read_manifest(record, aliases, cancelled))
         if not sha:
             return PublishedSourceEvidence(version=version, note="Quellpaket-Manifest fehlt oder ist nicht eindeutig lesbar.", source_link=link, source_name=source_name)
         if sha != head:

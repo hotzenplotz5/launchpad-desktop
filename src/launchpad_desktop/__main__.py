@@ -4315,7 +4315,11 @@ class MainWindow(QMainWindow):
         """One existing repair-status dialog, with cancellable bounded observation."""
         from .package_refresh import RepairCycle, MAX_REPAIR_ATTEMPTS
         from time import monotonic
+        previous = getattr(self, "repair_cycle_dialog", None)
+        if previous is not None:
+            previous.close()
         dialog = QDialog(self)
+        self.repair_cycle_dialog = dialog
         dialog.setWindowTitle(tr("Reparatur · Paketstatus"))
         dialog.resize(850, 560)
         layout = QVBoxLayout(dialog)
@@ -4404,12 +4408,19 @@ class MainWindow(QMainWindow):
             if context_matches() and not self.write_in_progress():
                 self.enqueue_detail("repair_followup", receipt, build_state=actor)
                 dialog.close()
+        def halt(message=""):
+            if (self.job is not None and self.job.mode == "repair_cycle"
+                    and getattr(self.job.ppa, "receipt", None) == receipt):
+                self.job.cancelled.set()
+            finish(message)
         def close_cycle(*_):
-            finish()
+            halt()
             if getattr(self, "repair_cycle_receiver", None) is receive:
                 self.repair_cycle_receiver = None
+            if getattr(self, "repair_cycle_dialog", None) is dialog:
+                self.repair_cycle_dialog = None
         timer.timeout.connect(tick)
-        stop.clicked.connect(lambda: finish("Fortsetzung angehalten. Bereits gesendete Aufträge bleiben bestehen."))
+        stop.clicked.connect(lambda: halt("Fortsetzung angehalten. Bereits gesendete Aufträge bleiben bestehen."))
         retry.clicked.connect(retry_failure)
         check.clicked.connect(manual)
         dialog.finished.connect(close_cycle)

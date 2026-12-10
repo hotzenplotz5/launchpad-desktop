@@ -90,11 +90,12 @@ def scenario():
             with patch("remote_views.read_build", return_value=b):
                 return read_page(request, cancelled)
         if request.view == "build_log":
-            from launchpad_desktop.launchpad import LogPreview, missing_install_files
+            from launchpad_desktop.launchpad import LogPreview, missing_install_files, build_log_findings
             assert request.log_url == "https://launchpad.net/example/log"
-            raw = ("dh_install: warning: package missing files: tools/missing.py\n"
+            raw = ("foo.cpp:3:9: error: missing declaration\n"
+                   "dh_install: warning: package missing files: tools/missing.py\n"
                    "dh_install: error: missing files, aborting\n")
-            return LogPreview(raw, False, missing_install_files(raw))
+            return LogPreview(raw, False, missing_install_files(raw), build_log_findings(raw))
         if request.view in ("organizations", "memberships"):
             owner = "example-team" if request.view == "organizations" else "example-lp-team"
             return DetailPage("Memberships", ("Team",), (DetailRow((owner,), project_name=owner),), 0, False)
@@ -698,9 +699,13 @@ def scenario():
             assert "(1)" in item("buildLogDiagnosis").property("text")
             assert remote.logMissingInstallCount == 1
             assert remote.logMissingInstallFiles == "tools/missing.py"
+            assert remote.logFindingCount == 1
+            assert item("buildLogFindings").isVisible()
+            assert "L1: foo.cpp:3:9: error: missing declaration" in item("buildLogFindings").property("text")
             assert item("openOriginalBuildLog").isVisible()
             assert QMetaObject.invokeMethod(item("copyBuildLog"), "clicked", Qt.ConnectionType.DirectConnection)
-            assert app.clipboard().text() == ("dh_install: warning: package missing files: tools/missing.py\n"
+            assert app.clipboard().text() == ("foo.cpp:3:9: error: missing declaration\n"
+                                              "dh_install: warning: package missing files: tools/missing.py\n"
                                               "dh_install: error: missing files, aborting\n")
             assert QMetaObject.invokeMethod(item("copyBuildLogLink"), "clicked", Qt.ConnectionType.DirectConnection)
             assert app.clipboard().text() == "https://launchpad.net/example/log"

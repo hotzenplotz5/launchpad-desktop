@@ -50,6 +50,22 @@ class ContextViewTests(TestCase):
                 finally:
                     dialog.close()
 
+    def test_build_log_shows_other_findings_with_line_evidence(self):
+        from PySide6.QtWidgets import QDialog, QLabel, QPlainTextEdit
+        from launchpad_desktop.launchpad import LogPreview, build_log_findings
+        raw = "ordinary output\nfoo.cpp:3:9: error: missing declaration\n"
+        before = set(self.window.findChildren(QDialog))
+        self.window.show_log("https://launchpad.net/example/log",
+                             LogPreview(raw, False, findings=build_log_findings(raw)))
+        dialog, = set(self.window.findChildren(QDialog)) - before
+        try:
+            label = dialog.findChild(QLabel, "buildLogFindings")
+            self.assertIsNotNone(label)
+            self.assertIn("L2: foo.cpp:3:9: error: missing declaration", label.text())
+            self.assertEqual(dialog.findChild(QPlainTextEdit).toPlainText(), raw)
+        finally:
+            dialog.close()
+
     def test_ppa_table_only_in_relevant_views(self):
         window = self.window
         self.assertFalse(window.table.isHidden())

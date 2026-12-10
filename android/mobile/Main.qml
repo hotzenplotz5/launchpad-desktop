@@ -2494,6 +2494,26 @@ ApplicationWindow {
                             wrapMode: Text.WrapAnywhere
                             text: remote.logMissingInstallFiles
                         }
+                        Label {
+                            visible: remote.logFindingCount > 0
+                            Layout.fillWidth: true
+                            font.bold: true
+                            text: root.tr("Other detected error messages", "Weitere erkannte Fehlermeldungen")
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            objectName: "buildLogFindings"
+                            visible: remote.logFindingCount > 0
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
+                            text: {
+                                // Revision is the notification dependency for the localized slot.
+                                const revision = remote.revision
+                                const count = remote.logFindingCount
+                                return count > 0 ? remote.logFindingsText(root.german) : ""
+                            }
+                        }
                         ActionButton {
                             objectName: "openOriginalBuildLog"
                             visible: remote.publicLogUrl !== ""

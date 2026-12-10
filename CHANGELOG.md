@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.170
+
+- Buildlog: zusätzliche regelbasierte Diagnose für Build-Depends, Compiler, Linker, Quilt/patch, VDR-ABI, APT, Tests, Chroot und Upload. Konkrete Logzeilen und Originaltext bleiben sichtbar; Desktop und Android, DE/EN.
+
 ## 0.1.169
 
 - Desktop: Quellpakete und Rezepte lokal auf der geladenen Seite suchen; Suchfilter bei gleicher Abfrage erhalten, ausgeblendete Auswahl verwerfen. Aktualisierung neben der Suche, PPA-Erstellung nur über + PPA; Einstellungen und Paketaktionen unverändert erreichbar.

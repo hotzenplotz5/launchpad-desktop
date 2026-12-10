@@ -435,5 +435,6 @@
 <message><source>Quellpakete dieser Seite suchen</source><translation>Search source packages on this page</translation></message>
 <message><source>Rezepte dieser Seite suchen</source><translation>Search recipes on this page</translation></message>
 <message><source>Binärpakete aktualisieren</source><translation>Refresh binary packages</translation></message>
+<message><source>Weitere erkannte Fehlermeldungen</source><translation>Other detected error messages</translation></message>
 </context>
 </TS>

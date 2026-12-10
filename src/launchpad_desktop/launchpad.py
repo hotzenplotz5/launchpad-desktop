@@ -221,11 +221,70 @@ def missing_install_files(text):
         r"(?m)^dh_install: warning: [^\r\n]+? missing files: ([^\r\n]+)\r?$", text)))
 
 
+# Explicit tool messages only; generic make/dpkg exit-status lines are not causes.
+_BUILD_LOG_RULES = tuple((code, re.compile(pattern, re.I)) for code, pattern in (
+    ("vdr_abi", r"\b(?:Depends|PreDepends|Breaks|Conflicts):\s*vdr-abi-[\w.+~:-]+.*(?:but |not installable|not installed)|\b(?:undefined symbol|version mismatch).*\bvdr[_ -]?abi\b"),
+    ("build_depends", r"^dpkg-checkbuilddeps: error: Unmet build dependencies:|^dpkg-buildpackage: error: build dependencies/conflicts unsatisfied|^E: (?:Could not satisfy|Unable to satisfy) build-dep"),
+    ("linker", r"\bundefined reference to\b|\b(?:ld(?:\.lld|\.gold)?|lld): (?:error: )?(?:cannot find|unable to find library|duplicate symbol|multiple definition|undefined symbol)|\bld(?:\.lld|\.gold)?:.*\b(?:undefined symbol|multiple definition of)\b"),
+    ("compiler", r"^.+?:\d+(?::\d+)?:\s*(?:fatal error|error):\s*\S|^(?:[\w.+-]+-)?(?:gcc|g\+\+|clang(?:\+\+)?|cc1(?:plus)?):\s*fatal error:|^(?:[\w.+-]+-)?(?:gcc|g\+\+|clang(?:\+\+)?):\s*error: (?!linker command failed\b)"),
+    ("patch", r"^Patch .+ does not apply\b|^Hunk #\d+ FAILED\b|^dpkg-source: error: .*\b(?:patch .* does not apply|cannot apply patch|failed to apply patch)\b|^quilt: (?:error: )?.*\b(?:does not apply|failed to apply|cannot apply)\b"),
+    ("apt", r"^E: (?:Unable to locate package|Package .+ has no installation candidate|Unable to correct problems|Unmet dependencies|Error, pkgProblemResolver::Resolve generated breaks|Could not resolve dependencies)|^\s*(?:Depends|PreDepends): .+ but (?:it is not (?:going to be installed|installable)|.+ is to be installed)\b"),
+    ("tests", r"^FAIL: \S|^FAILED (?:[^\s]+::[^\s]+|tests?[/\\][^\s]+)|^FAILED \((?:failures|errors)=[1-9]\d*|^=+\s*(?:\d+ passed,\s*)?[1-9]\d* failed\b|^\s*\d+% tests passed,\s*[1-9]\d* tests failed out of\b|^not ok\s+\d+\b(?!.*#\s*(?:TODO|SKIP)\b)"),
+    ("chroot", r"^(?:E: |ERROR: )?(?:Failed to (?:unpack|mount|create|start|set up|prepare) (?:the )?chroot|Chroot setup failed|Chroot problem)\b|^schroot: (?:E: |error: )"),
+    ("upload", r"^(?:E: |ERROR: )?(?:Failed to upload\b|Upload (?:failed|rejected)\b|Error uploading\b)|^dput: (?:error: |fatal: )"),
+))
+
+_BUILD_LOG_TITLES = {
+    "vdr_abi": ("VDR-ABI: Abhängigkeits- oder Versionskonflikt", "VDR ABI: dependency or version conflict"),
+    "build_depends": ("Build-Depends: unerfüllte Build-Abhängigkeiten", "Build-Depends: unsatisfied build dependencies"),
+    "linker": ("Linker: Symbol- oder Bibliotheksfehler", "Linker: symbol or library error"),
+    "compiler": ("Compiler: GCC-/Clang-Fehlermeldung", "Compiler: GCC/Clang error"),
+    "patch": ("Patch-Fehler: Quilt/patch", "Patch error: quilt/patch"),
+    "apt": ("APT: Paket- oder Abhängigkeitsfehler", "APT: package or dependency error"),
+    "tests": ("Tests: fehlgeschlagener Test", "Tests: test failure"),
+    "chroot": ("Launchpad: Chroot-Fehler", "Launchpad: chroot error"),
+    "upload": ("Launchpad: Upload-Fehler", "Launchpad: upload error"),
+}
+
+
+@dataclass(frozen=True)
+class BuildLogFinding:
+    code: str
+    evidence: tuple[tuple[int, str], ...]
+
+
+def build_log_findings(text):
+    """Classify concrete messages in the loaded preview, not inferred root causes."""
+    groups = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        if len(line) > 4096:
+            continue
+        for code, pattern in _BUILD_LOG_RULES:
+            if pattern.search(line):
+                evidence = groups.setdefault(code, [])
+                if len(evidence) < 3 and all(previous != line for _, previous in evidence):
+                    evidence.append((number, line))
+                break
+    return tuple(BuildLogFinding(code, tuple(evidence)) for code, evidence in groups.items())
+
+
+def format_build_log_findings(findings, german):
+    """Bound the UI projection; the full raw preview remains unchanged."""
+    sections = []
+    for finding in findings:
+        title = _BUILD_LOG_TITLES[finding.code][0 if german else 1]
+        lines = [f"L{number}: {line[:240]}" + ("…" if len(line) > 240 else "")
+                 for number, line in finding.evidence]
+        sections.append("\n".join((title, *lines)))
+    return "\n\n".join(sections)
+
+
 @dataclass(frozen=True)
 class LogPreview:
     text: str
     truncated: bool
     missing_install_files: tuple[str, ...] = ()
+    findings: tuple[BuildLogFinding, ...] = ()
 
 
 LOG_PREVIEW_BYTES = 2 * 1024 * 1024
@@ -262,8 +321,9 @@ def read_public_log(url, cancelled):
     if cancelled.is_set():
         raise Cancelled()
     preview = data[:LOG_PREVIEW_BYTES].decode("utf-8", errors="replace")
+    complete_lines = preview if len(data) <= LOG_PREVIEW_BYTES else preview.rsplit("\n", 1)[0] if "\n" in preview else ""
     return LogPreview(preview, len(data) > LOG_PREVIEW_BYTES,
-                      missing_install_files(preview))
+                      missing_install_files(complete_lines), build_log_findings(complete_lines))
 
 
 def export_public_log(url, destination, cancelled):

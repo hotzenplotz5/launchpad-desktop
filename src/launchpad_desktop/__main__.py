@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import Event
 
-from PySide6.QtCore import QUrl, QRegularExpression, QObject, QRunnable, QSettings, QStandardPaths, QThreadPool, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import QLocale, QUrl, QRegularExpression, QObject, QRunnable, QSettings, QStandardPaths, QThreadPool, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor, QPalette
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
@@ -14,11 +14,11 @@ from PySide6.QtWidgets import (
     QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame, QTabWidget, QGroupBox, QSizePolicy, QStackedWidget, QButtonGroup,
 )
 
-from .i18n import tr, language_preference, install_language
+from .i18n import tr, language_preference, install_language, resolved_language
 from . import __version__
 from .application import refresh_archives, fetch_sources, fetch_detail, account_action
 from .cache import Cache
-from .launchpad import PAGE_SIZE, configure_public_cache
+from .launchpad import PAGE_SIZE, configure_public_cache, format_build_log_findings
 from .operations import CopyRequest
 from .build_management import FailedBuild
 from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
@@ -4081,6 +4081,21 @@ class MainWindow(QMainWindow):
                 paths.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
                 paths.setWordWrap(True)
                 layout.addWidget(paths)
+            if preview.findings:
+                german = resolved_language(self.settings.value("appearance/language", "system", type=str),
+                                           QLocale.system().name()) != "en"
+                heading = QLabel(tr("Weitere erkannte Fehlermeldungen"))
+                layout.addWidget(heading)
+                evidence = QLabel(format_build_log_findings(preview.findings, german))
+                evidence.setObjectName("buildLogFindings")
+                evidence.setTextFormat(Qt.TextFormat.PlainText)
+                evidence.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                evidence.setWordWrap(True)
+                scroll = QScrollArea()
+                scroll.setWidgetResizable(True)
+                scroll.setMaximumHeight(220)
+                scroll.setWidget(evidence)
+                layout.addWidget(scroll)
             if url:
                 original = QPushButton(tr("Original-Buildlog öffnen"))
                 original.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))

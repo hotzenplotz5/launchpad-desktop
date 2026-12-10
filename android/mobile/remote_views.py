@@ -27,7 +27,7 @@ from launchpad_desktop.ui_state import BUILD_STATES, PUBLICATION_STATES
 from launchpad_desktop.multi_dashboard import multi_dashboard
 from launchpad_desktop.build_management import BuildDetails, dashboard, read_build, change_build
 from launchpad_desktop.actions_commands import dispatch_workflow, change_run
-from launchpad_desktop.launchpad import WriteUnconfirmed
+from launchpad_desktop.launchpad import WriteUnconfirmed, format_build_log_findings
 from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes, package_read_progress
@@ -1843,6 +1843,18 @@ class RemoteViews(QObject):
             return ""
         missing = self._page.missing_install_files
         return "\n".join(missing[:12]) + ("\n…" if len(missing) > 12 else "")
+
+    @Property(int, notify=changed)
+    def logFindingCount(self):
+        if not (self._request and self._request.view == "build_log" and isinstance(self._page, LogPreview)):
+            return 0
+        return len(self._page.findings)
+
+    @Slot(bool, result=str)
+    def logFindingsText(self, german):
+        if not self.logFindingCount:
+            return ""
+        return format_build_log_findings(self._page.findings, german)
 
     @Property(bool, notify=changed)
     def logTruncated(self):

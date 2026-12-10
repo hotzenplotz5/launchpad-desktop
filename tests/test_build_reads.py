@@ -11,6 +11,7 @@ from launchpad_desktop.application import fetch_detail, error_summary
 from launchpad_desktop.launchpad import (
     Cancelled, PAGE_SIZE, list_public_builds, list_public_recipes,
     list_public_recipe_builds, read_public_log, missing_install_files,
+    BuildLogFinding, build_log_findings, format_build_log_findings,
 )
 
 
@@ -119,6 +120,63 @@ class LogReadTests(unittest.TestCase):
             preview = read_public_log("https://launchpad.net/log", Event())
             self.assertTrue(preview.truncated)
             self.assertEqual(preview.missing_install_files, ())
+
+    def test_explicit_error_classes_and_original_evidence(self):
+        cases = {
+            "vdr_abi": "vdr-plugin-web : Depends: vdr-abi-2.8.3-0yavdr but it is not installable",
+            "build_depends": "dpkg-checkbuilddeps: error: Unmet build dependencies: libthrift-dev",
+            "linker": "/usr/bin/ld: foo.o: undefined reference to 'main'",
+            "compiler": "service/foo.cpp:17:9: fatal error: vdr/plugin.h: No such file or directory",
+            "patch": "Hunk #2 FAILED at 122.",
+            "apt": "E: Unable to locate package libfoo-dev",
+            "tests": "FAILED tests/test_build.py::test_error - AssertionError",
+            "chroot": "E: Failed to unpack chroot",
+            "upload": "Upload rejected: source already exists",
+        }
+        for code, line in cases.items():
+            with self.subTest(code=code):
+                self.assertEqual(build_log_findings(line), (BuildLogFinding(code, ((1, line),)),))
+        raw = "\n".join(cases.values())
+        expected = tuple(BuildLogFinding(code, ((i, line),))
+                         for i, (code, line) in enumerate(cases.items(), 1))
+        for data in (raw.encode(), gzip.compress(raw.encode())):
+            with patch("urllib.request.urlopen", return_value=LogResponse(data)):
+                preview = read_public_log("https://launchpad.net/log", Event())
+                self.assertEqual(preview.findings, expected)
+                self.assertEqual(preview.text, raw)
+        self.assertIn("VDR-ABI:", format_build_log_findings(expected, True))
+        self.assertIn("VDR ABI:", format_build_log_findings(expected, False))
+        self.assertIn("L3: " + cases["linker"], format_build_log_findings(expected, True))
+
+    def test_generic_status_warnings_and_nonfailures_are_not_causes(self):
+        negatives = (
+            "make: *** [all] Error 2",
+            "dpkg-buildpackage: error: debian/rules binary subprocess failed with exit status 2",
+            "foo.cpp:1:2: warning: unused",
+            "dpkg-buildpackage: warning: build dependencies/conflicts unsatisfied; aborting anyway is disabled",
+            "=== 0 failed, 12 passed ===",
+            "100% tests passed, 0 tests failed out of 12",
+            "not ok 3 # TODO intentional",
+            "not ok 3 # SKIP not configured",
+            "clang: error: linker command failed with exit code 1",
+            "collect2: error: ld returned 1 exit status",
+            "Dependency wait",
+            "vdr-abi-2.8.3-0yavdr installed",
+        )
+        self.assertEqual(build_log_findings("\n".join(negatives)), ())
+
+    def test_evidence_is_deduplicated_bounded_and_excludes_partial_line(self):
+        repeated = ["a.cpp:1:2: error: duplicate"] * 10
+        raw = "\n".join(repeated + [f"a.cpp:{i}:2: error: other" for i in range(2, 7)])
+        findings = build_log_findings(raw)
+        self.assertEqual(len(findings[0].evidence), 3)
+        self.assertEqual(findings[0].evidence[1][0], 11)
+        partial = "ordinary output\nE: Unable to locate package foo"
+        with patch("launchpad_desktop.launchpad.LOG_PREVIEW_BYTES", len(partial) - 1), patch(
+                "urllib.request.urlopen", return_value=LogResponse(partial.encode())):
+            preview = read_public_log("https://launchpad.net/log", Event())
+            self.assertTrue(preview.truncated)
+            self.assertEqual(preview.findings, ())
 
     def test_plain_and_gzip_preview(self):
         for data in (b"build failed\n", gzip.compress(b"build failed\n")):

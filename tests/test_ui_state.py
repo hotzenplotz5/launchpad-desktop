@@ -8,6 +8,7 @@ class UIStateTests(TestCase):
         self.assertEqual(status_category("builds", "Build-Status", "Failed to build"), "error")
         self.assertEqual(status_category("recipe_builds", "Build-Status", "Dependency wait"), "warning")
         self.assertEqual(status_category("dashboard", "Build-Status", "Currently building"), "running")
+        self.assertEqual(status_category("profile_ppa", "Build-Status", "Failed to build"), "error")
         self.assertIsNone(status_category("builds", "Paket / Build", "Successfully built"))
         self.assertIsNone(status_category("builds", "Build-Status", "new server status"))
 

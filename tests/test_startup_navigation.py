@@ -109,6 +109,8 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(window.dashboard_panel.values[0].text(), "50")
         self.assertEqual(window.dashboard_panel.values[2].text(), "12")
         self.assertEqual(window.job.mode, "dashboard")
+        window.set_view("dashboard")
+        self.assertEqual([window.sources.isRowHidden(i) for i in range(4)], [False, True, True, False])
         window.on_result(window.job.generation, "detail", page)
         self.assertTrue(window.sources.isRowHidden(1))
         window.dashboard_filters["all"].click()

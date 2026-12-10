@@ -244,12 +244,20 @@ class ContextViewTests(TestCase):
         p = profile("yaVDR", ["seahawk1986/repo"], ["yavdr"], ["other/ppa"])
         w.project_profiles.store([p], p)
         w.set_view("dashboard")
-        self.assertFalse(w.project_profiles.isHidden())
+        self.assertTrue(w.project_profiles.isHidden())
+        self.assertFalse(w.project_resource_menu.isHidden())
+        # The visible project resource menu replaces the old embedded panel.
+        action = next(a for a in w.project_resource_menu.menu().actions()
+                      if a.text() == "PPA · other/ppa")
         with patch.object(w, "request_detail") as request:
-            w.project_profiles.resources.setCurrentIndex(2)
-            w.project_profiles.activate(False)
+            action.trigger()
             request.assert_called_once_with("profile_ppa", ("other", "ppa"), 0)
         self.assertEqual(w.active_account, "me")
+        with patch.object(w, "load_home_preview"):
+            w.open_home()
+        self.assertEqual(w.view_mode, "home")
+        self.assertFalse(w.project_profiles.isHidden())
+        self.assertIs(w.project_profiles.parentWidget(), w.home_panel)
         w.set_view("sources")
         self.assertTrue(w.project_profiles.isHidden())
 

@@ -1192,3 +1192,5 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 0.1.164: desktop build lists append presentation-only Buildlog action column, using current DetailRow identity and existing log/build_details worker paths. No extra reads until explicit click; no new API or mutation path. Existing DTO order retained.
 
 0.1.165: desktop presentation separates global workspace selection, package-list actions and dashboard filters. Existing PPA table is still selection owner; compact dashboard combo mirrors it. Dashboard filters only the loaded observed rows; aggregate provider counters and read/write workers unchanged. Project administration stays in Overview.
+
+0.1.166: dashboard same-mode transitions preserve local filter until new results arrive. Project-resource menu remains the explicit foreign-PPA navigation surface; Overview owns project administration. Status classification covers profile_ppa.

@@ -1788,7 +1788,11 @@ class MainWindow(QMainWindow):
         self.github_archive.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.github_create.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.repository_delete.setVisible(mode in ("github_repositories", "github_private_repositories", "git_repositories", "personal_repositories"))
-        if not git:
+        if dashboard and self.detail_query and self.detail_query[0] == mode:
+            # Refreshing the same dashboard must not temporarily show rows
+            # excluded by the current filter while the request is in flight.
+            self.filter_dashboard_rows()
+        elif not git:
             for row in range(self.sources.rowCount()):
                 self.sources.setRowHidden(row, False)
         self.source_filter.setVisible(mode in ("builds", "binaries"))

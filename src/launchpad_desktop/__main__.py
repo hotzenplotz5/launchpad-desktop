@@ -5104,6 +5104,19 @@ class MainWindow(QMainWindow):
                 notice.setObjectName("packagingRepairUnavailable")
                 notice.setWordWrap(True)
                 layout.insertWidget(0, notice)
+            unavailable = next((row for row in data.rows if row.cells[0] == "Build log unavailable"
+                                and row.build_link and row.build_kind), None)
+            if unavailable is not None:
+                retry_details = QPushButton("Builddetails / erneut bauen …" if german else "Build details / retry …")
+                retry_details.setObjectName("repairMissingLogDetails")
+                observed_account = self.active_account
+                def open_retry_details():
+                    if self.active_account != observed_account or self.write_in_progress():
+                        return
+                    dialog.close()
+                    self.enqueue_detail("build_details", (unavailable.build_link, unavailable.build_kind))
+                retry_details.clicked.connect(open_retry_details)
+                layout.addWidget(retry_details)
             if reviewed:
                 repair_attempt = (self.job.ppa[6] if self.job is not None
                                   and self.job.mode == "packaging_analysis"

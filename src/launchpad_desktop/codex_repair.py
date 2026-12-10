@@ -277,23 +277,27 @@ def run_agent(executable, token, model, prompt, cancelled):
 
 
 def add_codex_suggestion(page, config, cancelled):
-    if not any(row.cells[0] in ("Build error evidence", "Missing install files", "Build error")
-               for row in page.rows):
-        return page
-    # If the build has no readable log, do not spend a model request on it.
-    if not any(row.cells[0] in ("Build error evidence", "Missing install files") or
-               (row.cells[0] == "Build error" and "loaded log preview:" in row.cells[1])
-               for row in page.rows):
+    # A sibling log is useful advisory evidence, never the selected build's
+    # error or a sufficient basis for an applicable patch.
+    exact = any(row.cells[0] in ("Build error evidence", "Missing install files") or
+                (row.cells[0] == "Build error" and "loaded log preview:" in row.cells[1])
+                for row in page.rows)
+    related = any(row.cells[0] == "Related build error evidence" for row in page.rows)
+    if not (exact or related):
         return page
     try:
         client, selected = config
         executable = codex_executable(selected)
         token = access_for(client, cancelled)
         model = select_model(token)
-        result = run_agent(executable, token, model, repair_prompt(page), cancelled)
+        prompt = repair_prompt(page)
+        if not exact:
+            prompt += "\nThe selected build log is missing. Related build evidence is advisory only. " \
+                      "Explain the uncertainty, propose diagnostic next steps and return an empty patch."
+        result = run_agent(executable, token, model, prompt, cancelled)
         rows = [DetailRow(("KI-Vorschlag (nicht verifiziert)", result["cause"] + "\n\n" +
                            result["solution"] + "\n\n" + result["uncertainty"], ""))]
-        if result["patch"].strip():
+        if exact and result["patch"].strip():
             rows.append(DetailRow(("AI candidate diff (not applied)", result["patch"], "")))
             from .package_refresh import RepairSourceRow, prepare_codex_repair
             if any(isinstance(row, RepairSourceRow) for row in page.rows):

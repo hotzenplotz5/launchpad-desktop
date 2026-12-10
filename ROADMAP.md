@@ -2205,3 +2205,7 @@ Binary-Builds mit exakt einem `nest-part NAME SOURCE debian debian BRANCH`: hist
 #### 0.1.193 – LPD.AI.2: Binary-Build-Direkteinstieg und nächste Fehleranalyse (IN_PROGRESS)
 
 Bei fehlendem Recipe-Kontext darf nur aus einem DSC-verifizierten Quellmanifest der tatsächliche Launchpad-Basisimport aufgelöst werden. Bestehende assoziierte Recipe-Liste, eindeutige Basis/PPA/Serie und Manifest-Komposition erforderlich; keine Namensheuristik. Bei genau einem bestätigten neuen Fehler startet der Desktop-Folgezyklus automatisch die nächste KI-Analyse; bei mehreren bleibt die konkrete Auswahl erforderlich. Keine automatische Commit-Freigabe. Versuchslimit auch im manuellen Folgefenster; Wechsel des Launchpad-Kontos vor Bestätigung stoppt. CI/Live-Abnahme offen.
+
+#### 0.1.194 – LPD.AI.2: reale Desktop-Fehlermeldung ohne Buildlog (IN_PROGRESS)
+
+Nutzerbeleg 0.1.193, Binary-Build 34097789: kein Log und vorzeitiger Analyseabbruch. Fehlendes/nicht lesbares Log lässt Quellen- und Konfigurationsprüfung weiterlaufen. Ein anderer fehlgeschlagener Build derselben exakten Quellpublikation liefert optional klar getrennte KI-Hinweise, keine übernehmbare Korrektur. Reparaturdialog bietet die vorhandenen Builddetails und expliziten Retry, soweit Launchpad ihn zulässt. API erlaubt fehlende Logs; konkreter Live-Abruf hier nicht verfügbar. Regressionen ergänzt; CI/Live/Windows-Runtime NOT_VERIFIED.

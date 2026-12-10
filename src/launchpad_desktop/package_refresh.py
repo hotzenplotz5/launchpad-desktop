@@ -809,6 +809,30 @@ def _matching_binary_source(lp, build, build_link, archive_link, cancelled):
     return matched[0] if len(matched) == 1 else None
 
 
+def _related_failed_log(source, selected_link, cancelled):
+    """At most one readable sibling log from the same exact source publication.
+
+    Different architecture/attempt is advisory context only, never the selected
+    build's evidence. No guessed log URLs or unrelated source versions.
+    """
+    from .build_management import FAILED_BUILD_STATES, _details
+    for sibling in source.getBuilds()[:10]:
+        _check(cancelled)
+        link = str(getattr(sibling, "self_link", "") or "")
+        if (not link or link == selected_link
+                or getattr(sibling, "buildstate", "") not in FAILED_BUILD_STATES
+                or not (getattr(sibling, "build_log_url", "") or getattr(sibling, "upload_log_url", ""))):
+            continue
+        if (sibling.archive_link != source.archive_link
+                or sibling.distro_series_link != source.distro_series_link
+                or sibling.source_package_name != source.source_package_name
+                or sibling.source_package_version != source.source_package_version):
+            continue
+        details = _details(sibling, "binary", link)
+        return details, read_public_log(details.log_url, cancelled)
+    return None
+
+
 def _recipe_from_binary_manifest(lp, manifest, archive, series, cancelled):
     """Resolve the current repair target from the verified historical source.
 
@@ -898,22 +922,28 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
     add("Build", details.state + " · " + details.series + " · " + details.architecture, details.web_link)
     if preview is None:
         log_url = details.log_url
-        if not log_url:
-            add("Build error", "Launchpad has not provided a build log for this failed build.")
-            return page()
-        try:
-            preview = read_public_log(log_url, cancelled)
-        except Cancelled:
-            raise
-        except Exception as exc:
-            add("Build error", "Build log unavailable: " + error(exc), log_url)
-            return page()
+        if log_url:
+            try:
+                preview = read_public_log(log_url, cancelled)
+            except Cancelled:
+                raise
+            except Exception as exc:
+                add("Build error", "Build log unavailable: " + error(exc), log_url)
+    log_missing = preview is None
+    if log_missing:
+        from .launchpad import LogPreview
+        rows.append(DetailRow(("Build log unavailable",
+            "Launchpad stellt für diesen Build kein lesbares Log bereit. "
+            "Quellpaket und Konfiguration werden trotzdem geprüft. "
+            "Ohne Fehlerbeleg keine gesicherte Korrektur; Builddetails erlauben ggf. einen neuen Versuch.",
+            details.web_link), build_link=build_link, build_kind=kind))
+        preview = LogPreview("", False)
     from .launchpad import format_build_log_findings
     if preview.missing_install_files:
         add("Missing install files", "\n".join(preview.missing_install_files[:12]), log_url)
     if preview.findings:
         add("Build error evidence", format_build_log_findings(preview.findings, True), log_url)
-    elif not preview.missing_install_files:
+    elif not preview.missing_install_files and not log_missing:
         lines = [line[:240] for line in preview.text.splitlines() if line.strip()]
         add("Build error", "No recognized cause. Last lines of the loaded log preview:\n" +
             "\n".join(lines[-15:]), log_url)
@@ -924,6 +954,9 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
         version = str(getattr(build, "source_package_version", "") or "")
         if version:
             add("Observed build source version", version)
+    paths_for_source = _diagnostic_paths(preview)
+    if log_missing:
+        paths_for_source = ("debian/control", "debian/rules", "debian/changelog")
     # Reuse the public PPA reader; its dependency list is explicitly bounded.
     ppa = None
     parsed = urlsplit(details.archive)
@@ -1004,8 +1037,28 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                 add("Source publication", "No unique matching source publication for this build.")
             else:
                 add("Source publication", str(source.source_package_version), source.self_link)
+                if log_missing:
+                    try:
+                        related = _related_failed_log(source, build_link, cancelled)
+                        if related is not None:
+                            related_details, related_preview = related
+                            findings = format_build_log_findings(related_preview.findings, True)
+                            if related_preview.missing_install_files:
+                                findings += "\n" + "\n".join(related_preview.missing_install_files[:12])
+                            if not findings.strip():
+                                findings = "\n".join(line[:240] for line in
+                                    related_preview.text.splitlines()[-15:])
+                            if findings.strip():
+                                add("Related build error evidence", "Anderer Build desselben Quellpakets; "
+                                    "nicht der Fehlerbeleg des ausgewählten Builds. "
+                                    + related_details.series + " · " + related_details.architecture
+                                    + "\n" + findings, related_details.web_link)
+                    except Cancelled:
+                        raise
+                    except Exception as exc:
+                        add("Related build log", "Unavailable: " + error(exc))
                 try:
-                    reconstructed = reconstruct_published_source(source, _diagnostic_paths(preview), cancelled)
+                    reconstructed = reconstruct_published_source(source, paths_for_source, cancelled)
                 except (Cancelled, SourceIntegrityError):
                     raise
                 except SourceReconstructionUnavailable as exc:
@@ -1042,7 +1095,7 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                     archived_files = {path: content for path, content in reconstructed.files.items()
                                       if path.startswith("debian/")}
                 else:
-                    archived_files = read_source_packaging(source, _diagnostic_paths(preview), cancelled)
+                    archived_files = read_source_packaging(source, paths_for_source, cancelled)
                     add("Published source scope", "Debian/native source archive from the exact publication; "
                         "not the unpacked or patched build tree. Orig archives, generated files and "
                         "actual Quilt application are not verified; archive checksums are not verified.")
@@ -1151,7 +1204,7 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
         add("Source provenance", "Unavailable: " + error(exc))
         return page()
 
-    paths = tuple(p for p in _diagnostic_paths(preview) if not component or p.startswith("debian/"))
+    paths = tuple(p for p in paths_for_source if not component or p.startswith("debian/"))
     files = {}
     missing = set()
     deadline = monotonic() + 10
@@ -1243,7 +1296,7 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                          if line.strip() and not line.lstrip().startswith("#")]
         provenance = (kind == "recipe" or (reconstructed is not None and
                       (len(manifest_body) == 1 or component is not None)))
-        if ((len(instructions) == 1 or component is not None) and branch and owner and series and provenance
+        if (not log_missing and (len(instructions) == 1 or component is not None) and branch and owner and series and provenance
                 and recipe.daily_build_archive_link == details.archive
                 and series in tuple(str(getattr(s, "self_link", s)) for s in recipe.distroseries)):
             metadata, _ = _package_github_get(_repo_path(github), cancelled)

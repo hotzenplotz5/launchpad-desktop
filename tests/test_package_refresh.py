@@ -325,7 +325,39 @@ class PackagingAnalysisTests(unittest.TestCase):
             read.reset_mock()
             page = analyze_failed_packaging(link, "binary", "", None, "", Event())
             read.assert_not_called()
-            self.assertTrue(any("has not provided" in r.cells[1] for r in page.rows))
+            self.assertTrue(any(r.cells[0] == "Build log unavailable" and
+                                r.build_link == link for r in page.rows))
+            self.assertTrue(any(r.cells[0] == "Target PPA" for r in page.rows))
+            self.assertTrue(any("No unique matching" in r.cells[1] for r in page.rows))
+
+    def test_missing_log_still_reads_exact_source_and_labels_sibling_evidence(self):
+        from launchpad_desktop.launchpad import LogPreview
+        from launchpad_desktop.package_refresh import analyze_failed_packaging, RepairSourceRow
+        api = "https://api.launchpad.net/devel/"
+        link, archive, series = api + "build", api + "archive", api + "ubuntu/noble"
+        build = SimpleNamespace(source_package_name="demo", source_package_version="1",
+                                distro_series_link=series)
+        details = SimpleNamespace(log_url="", state="Failed to build", series="noble",
+                                  architecture="amd64", archive=archive, web_link=link)
+        source = SimpleNamespace(self_link=api + "source", source_package_version="1")
+        sibling = SimpleNamespace(series="noble", architecture="arm64", web_link=api + "other")
+        with patch("launchpad_desktop.package_refresh.public_session",
+                   return_value=SimpleNamespace(load=lambda link: build)), \
+             patch("launchpad_desktop.build_management._details", return_value=details), \
+             patch("launchpad_desktop.package_refresh._matching_binary_source", return_value=source), \
+             patch("launchpad_desktop.package_refresh._related_failed_log",
+                   return_value=(sibling, LogPreview("fatal error: example", False))), \
+             patch("launchpad_desktop.publication_chain.reconstruct_published_source",
+                   return_value=None) as reconstruct, \
+             patch("launchpad_desktop.publication_chain.read_source_packaging",
+                   return_value={"debian/control": "Source: demo\n"}):
+            page = analyze_failed_packaging(link, "binary", "", None, "", Event())
+        self.assertIn("debian/control", reconstruct.call_args.args[1])
+        self.assertTrue(any(r.cells[0] == "Source publication" for r in page.rows))
+        self.assertTrue(any(r.cells[0] == "Related build error evidence" and
+                            "arm64" in r.cells[1] for r in page.rows))
+        self.assertFalse(any(isinstance(r, RepairSourceRow) for r in page.rows))
+        self.assertFalse(any(r.cells[0] == "Build error evidence" for r in page.rows))
 
     def test_stale_log_never_reads_configuration_or_github(self):
         from launchpad_desktop.launchpad import LogPreview

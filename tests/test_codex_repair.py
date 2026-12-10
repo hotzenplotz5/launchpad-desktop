@@ -114,6 +114,20 @@ class CodexRepairTests(TestCase):
         with self.assertRaises(ChatGPTError):
             _validate_answer('{"cause":"incomplete"}')
 
+    def test_related_log_is_advisory_only(self):
+        page = DetailPage("Packaging analysis", ("Check", "Evidence", "Link"),
+                          (DetailRow(("Related build error evidence", "other build failed", "")),), 0, False)
+        with patch("launchpad_desktop.codex_repair.codex_executable", return_value="codex"), \
+             patch("launchpad_desktop.codex_repair.access_for", return_value="oauth"), \
+             patch("launchpad_desktop.codex_repair.select_model", return_value="test"), \
+             patch("launchpad_desktop.codex_repair.run_agent",
+                   return_value={"cause": "cause", "solution": "solution", "patch": "diff", "uncertainty": ""}) as run, \
+             patch("launchpad_desktop.package_refresh.prepare_codex_repair") as prepare:
+            result = add_codex_suggestion(page, ("one", ""), Event())
+        self.assertIn("advisory only", run.call_args.args[3])
+        self.assertFalse(any(row.cells[0] == "AI candidate diff (not applied)" for row in result.rows))
+        prepare.assert_not_called()
+
     def test_codex_suggestion_connects_to_reviewed_repair(self):
         from launchpad_desktop.package_refresh import PackagingRepairRow, RepairSourceRow
         source = RepairSourceRow(("Exact repair source", "owner/demo", ""),

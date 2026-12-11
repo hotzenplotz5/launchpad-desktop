@@ -102,9 +102,52 @@ def target_candidates(rows):
                                and row[5].recipe_check != "stale"))
 
 
+def _composition(body):
+    """Bounded flat non-overlapping component declarations, not recipe execution."""
+    if not body or len(body[0].split()) not in (1, 2) or len(body) > 4:
+        return None
+    components, names, destinations = [], set(), set()
+    for line in body[1:]:
+        fields = line.split()
+        if line != line.lstrip():
+            return None
+        if len(fields) == 5 and fields[0] == "nest":
+            _, name, url, dest, ref = fields
+            source = ""
+        elif len(fields) == 6 and fields[0] == "nest-part":
+            _, name, url, source, dest, ref = fields
+            if (not re.fullmatch(r"[A-Za-z0-9._+/-]{1,240}", source)
+                    or len(source.split("/")) > 4
+                    or any(x.casefold() in ("", ".", "..", ".git", ".github", ".pc") for x in source.split("/"))):
+                return None
+        else:
+            return None
+        if (not re.fullmatch(r"[A-Za-z0-9._-]+", name)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", dest)
+                or name.casefold() in names or dest.casefold() in destinations
+                or (dest.casefold() == "debian" and (dest != "debian" or source != "debian"))):
+            return None
+        names.add(name.casefold())
+        destinations.add(dest.casefold())
+        components.append((name, url, source, dest, ref))
+    return tuple(components)
+
+
+def _component_directory(pinned, root, source):
+    for part in source.split("/") if source else ():
+        keys = [key for key in root if key.casefold() == part.casefold()]
+        if keys != [part]:
+            return False
+        entry = root[part]
+        if entry.get("type") != "tree" or entry.get("mode") != "040000":
+            return False
+        root = pinned._tree(entry["sha"])
+    return True
+
+
 def inspect_target(target, cancelled, *, getter=None, session_factory=None):
-    """Inspect a pinned base and, for the supported nest-part shape, its Debian tree."""
-    from .package_refresh import _package_github_get, _resolve_packaging_component, recipe_branch
+    """Inspect pinned trees for a bounded, disjoint static recipe composition."""
+    from .package_refresh import _package_github_get, _resolve_recipe_component, recipe_branch
     from .launchpad import public_session, _api_link
     getter = getter or _package_github_get
     checks = []
@@ -113,15 +156,14 @@ def inspect_target(target, cancelled, *, getter=None, session_factory=None):
     def report(**kwargs):
         return PreflightReport(target, tuple(checks), **kwargs)
     _check(cancelled)
-    body = [line.strip().split() for line in target.text.splitlines()
+    body = [line.rstrip() for line in target.text.splitlines()
             if line.strip() and not line.lstrip().startswith("#")]
     if (target.recipe_check == "stale" or not target.branch or
             not re.fullmatch(r"[a-f0-9]{40}", target.github_sha or "")):
         add("unknown", "Recipe / GitHub", "No current verified branch snapshot.")
         return report()
-    composed = (len(body) == 2 and len(body[1]) == 6 and
-                body[1][0] == "nest-part" and body[1][3:5] == ["debian", "debian"])
-    if not body or len(body[0]) not in (1, 2) or (len(body) != 1 and not composed):
+    composed = _composition(body)
+    if composed is None:
         add("unknown", "Recipe composition", "Unsupported composition; assembled source has not been verified.")
         return report()
     if composed and target.recipe_check != "base_target_confirmed":
@@ -145,8 +187,10 @@ def inspect_target(target, cancelled, *, getter=None, session_factory=None):
         add("observed", "GitHub HEAD", target.github_sha)
         root = pinned._tree(pinned.root)
         if composed:
-            if any(name.casefold() == "debian" for name in root):
-                add("warning", "Recipe composition", "Base checkout already contains a Debian path; nest-part overlay not verified.")
+            collisions = {name.casefold() for name in root}.intersection(
+                dest.casefold() for _, _, _, dest, _ in composed)
+            if collisions:
+                add("warning", "Recipe composition", "Base checkout already contains destination: " + ", ".join(sorted(collisions)))
                 return report()
             try:
                 _check(cancelled)
@@ -161,23 +205,37 @@ def inspect_target(target, cancelled, *, getter=None, session_factory=None):
                         or recipe_branch(recipe.recipe_text, base_repo) != target.branch):
                     add("unknown", "Recipe composition", "Recipe, base or target changed; refresh project first.")
                     return report()
-                name, component, github, branch = _resolve_packaging_component(lp, recipe, base_repo, cancelled)
-                component_base = _repo_path(github)
-                component_meta, _ = getter(component_base, cancelled)
-                component_ref, _ = getter(component_base + "/branches/" + quote(branch, safe=""), cancelled)
-                component_head = (component_ref.get("commit") or {}).get("sha") or ""
-                if (str(component_meta.get("full_name", "")).casefold() != github.casefold()
-                        or component_ref.get("name") != branch or not re.fullmatch(r"[a-f0-9]{40}", component_head)):
-                    add("unknown", "Packaging HEAD", "Component repository or branch not confirmed.")
-                    return report()
-                _check(cancelled)
-                imported = getattr(component.getRefByPath(path="refs/heads/" + branch), "commit_sha1", "") or ""
-                add("observed", "Packaging HEAD", name + " · " + github + " · " + branch + " @ " + component_head)
-                add("observed" if imported == component_head else "warning",
-                    "Packaging import", imported or "Component import ref unverified.")
-                pinned = PinnedTree(component_base, component_head, cancelled, getter)
-                root = pinned._tree(pinned.root)
-                add("observed", "Recipe composition", "Single explicit nest-part debian -> debian; metadata from pinned component.")
+                resolved, snapshots = {}, {}
+                for name, url, source, dest, explicit_ref in composed:
+                    _check(cancelled)
+                    key = (url, explicit_ref)
+                    if key not in resolved:
+                        resolved[key] = _resolve_recipe_component(lp, url, explicit_ref, cancelled)
+                    component, github, branch = resolved[key]
+                    if key not in snapshots:
+                        component_base = _repo_path(github)
+                        component_meta, _ = getter(component_base, cancelled)
+                        component_ref, _ = getter(component_base + "/branches/" + quote(branch, safe=""), cancelled)
+                        component_head = (component_ref.get("commit") or {}).get("sha") or ""
+                        if (str(component_meta.get("full_name", "")).casefold() != github.casefold()
+                                or component_ref.get("name") != branch or not re.fullmatch(r"[a-f0-9]{40}", component_head)):
+                            add("unknown", "Component HEAD", "Component repository or branch not confirmed.")
+                            return report()
+                        _check(cancelled)
+                        imported = getattr(component.getRefByPath(path="refs/heads/" + branch), "commit_sha1", "") or ""
+                        tree = PinnedTree(component_base, component_head, cancelled, getter)
+                        snapshots[key] = (component_head, imported, tree, tree._tree(tree.root))
+                    component_head, imported, tree, component_root = snapshots[key]
+                    label = "Packaging" if dest == "debian" else "Component"
+                    add("observed", label + " HEAD", name + " · " + github + " · " + branch + " @ " + component_head + " → " + dest)
+                    add("observed" if imported == component_head else "warning",
+                        label + " import", imported or "Component import ref unverified.")
+                    if not _component_directory(tree, component_root, source):
+                        add("unknown", "Recipe composition", "Component source directory not verified: " + name)
+                        return report()
+                    if dest == "debian":
+                        pinned, root = tree, component_root
+                add("observed", "Recipe composition", "Disjoint pinned component trees: " + ", ".join(dest for _, _, _, dest, _ in composed))
                 add("unknown", "Assembled source", "Recipe execution, generated files and resulting version not tested.")
             except Cancelled:
                 raise

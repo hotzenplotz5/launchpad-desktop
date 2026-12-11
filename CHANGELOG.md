@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.222
+
+- WF.2: gemeinsame statische Rezeptprüfung für bis zu drei explizite, disjunkte `nest`-/`nest-part`-Komponenten. Exakte Git- und Importbelege, keine Rezept-Ausführung; überlappende, verschachtelte oder Merge-/Run-Kompositionen bleiben unbekannt.
+
 ## 0.1.221
 
 - WF.2: begrenzte tatsächliche virtuelle Provides aus SHA256-/größenverifiziertem Control exakt beobachteter Binärpublikationen, einschließlich bereitgestellter Version und belegtem Multi-Arch: allowed. Keine globale Suche, keine Paketausführung, fehlende Metadaten/Kompressionsunterstützung ausdrücklich unbekannt.

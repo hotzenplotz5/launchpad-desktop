@@ -665,7 +665,12 @@ def _resolve_packaging_component(lp, recipe, root_repo, cancelled):
     if (len(fields) != 6 or fields[0] != "nest-part" or fields[3:5] != ["debian", "debian"]
             or not re.fullmatch(r"[A-Za-z0-9._-]+", fields[1])):
         raise RecipeChanged("Packaging muss genau als nest-part debian debian eingebunden sein.")
-    url = fields[2]
+    repo, github, branch = _resolve_recipe_component(lp, fields[2], fields[5], cancelled)
+    return fields[1], repo, github, branch
+
+
+def _resolve_recipe_component(lp, url, ref, cancelled):
+    """Resolve an explicit Launchpad Git import and moving GitHub branch."""
     path = _launchpad_git_path(url)
     if not path:
         raise RecipeChanged("Packaging-Repository nicht eindeutig.")
@@ -673,14 +678,14 @@ def _resolve_packaging_component(lp, recipe, root_repo, cancelled):
     repo = lp.git_repositories.getByPath(path=path)
     if not repo or url not in _repo_aliases(repo) or not repo.code_import_link:
         raise RecipeChanged("Packaging-Git-Import nicht bestätigt.")
-    branch = recipe_branch(url + " " + fields[5], repo)
+    branch = recipe_branch(url + " " + ref, repo)
     if not branch:
         raise RecipeChanged("Packaging-Branch ist kein beweglicher Git-Branch.")
     entry = lp.load(_api_link(repo.code_import_link))
     github = github_source_name(entry.url)
     if not github or entry.git_repository_link != repo.self_link or entry.review_status != "Reviewed":
         raise RecipeChanged("Packaging-GitHub-Quelle nicht bestätigt.")
-    return fields[1], repo, github, branch
+    return repo, github, branch
 
 
 def _control_at(repository, sha, cancelled, getter):

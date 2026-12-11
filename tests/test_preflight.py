@@ -267,6 +267,19 @@ class PreflightTests(TestCase):
         self.assertEqual(trees.call_args_list[1].args[:2], ("/repos/owner/pack", "b"*40))
         self.assertIn(("warning", "Packaging import", "c"*40), report.checks)
         base_tree.read.assert_not_called()
+        many = replace(target, text=target.text + "\nnest sources lp:pack vendor main")
+        recipe.recipe_text = many.text
+        with patch("launchpad_desktop.preflight.PinnedTree", side_effect=[base_tree, packaging_tree]) as trees:
+            report = inspect_target(many, Event(), getter=getter, session_factory=lambda: lp)
+        self.assertTrue(report.control_verified)
+        self.assertEqual(trees.call_count, 2)
+        self.assertTrue(any(subject == "Component HEAD" for _, subject, _ in report.checks))
+        base_tree._tree.return_value = {"vendor": {"type": "tree"}}
+        with patch("launchpad_desktop.preflight.PinnedTree", return_value=base_tree) as trees:
+            self.assertFalse(inspect_target(many, Event(), getter=getter, session_factory=lambda: lp).control_verified)
+        trees.assert_called_once()
+        base_tree._tree.return_value = {}
+        recipe.recipe_text = target.text
         recipe.recipe_text += "\nmerge other lp:other main"
         with patch("launchpad_desktop.preflight.PinnedTree", return_value=base_tree) as trees:
             report = inspect_target(target, Event(), getter=getter, session_factory=lambda: lp)
@@ -276,6 +289,19 @@ class PreflightTests(TestCase):
         with patch("launchpad_desktop.preflight.PinnedTree", return_value=base_tree):
             report = inspect_target(target, Event(), getter=getter, session_factory=lambda: lp)
         self.assertIn("already contains", dict((subject, detail) for _, subject, detail in report.checks)["Recipe composition"])
+
+
+class CompositionShapeTests(TestCase):
+    def test_only_disjoint_flat_components(self):
+        from launchpad_desktop.preflight import _composition
+        base = ["lp:base main"]
+        self.assertEqual(len(_composition(base + ["nest lib lp:lib vendor main",
+            "nest-part docs lp:docs doc manuals main"])), 2)
+        for extra in ([" nest lib lp:lib vendor main"], ["merge lib lp:lib main"],
+                ["nest lib lp:lib debian main"], ["nest lib lp:lib vendor/main main"],
+                ["nest lib lp:lib vendor main", "nest lib2 lp:lib VENDOR main"],
+                ["nest-part lib lp:lib ../doc vendor main"]):
+            self.assertIsNone(_composition(base + extra))
 
 
 class PublishedProvidesTests(TestCase):

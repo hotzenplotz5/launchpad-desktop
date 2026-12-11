@@ -2272,6 +2272,17 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
+                        objectName: "openFailureGroups"
+                        visible: remote.isPackageList
+                        enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
+                        text: root.tr("Compare build failures", "Buildfehler vergleichen")
+                        onClicked: {
+                            failureGroupsDialog.openedRevision = remote.revision
+                            if (remote.startFailureGroups(mainScroll.visibleRows.map(r => r.index), remote.revision))
+                                failureGroupsDialog.open()
+                        }
+                    }
+                    ActionButton {
                         objectName: "compareVisiblePackages"
                         visible: remote.isPackageList
                         enabled: !remote.busy && !remote.commandBusy &&
@@ -3556,6 +3567,83 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: failureGroupsDialog
+        objectName: "failureGroupsDialog"
+        title: root.tr("Compare build failures", "Buildfehler vergleichen")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 24, 720)
+        standardButtons: Dialog.Close
+        property int openedRevision: -1
+        readonly property var failureData: remote.failureGroupsResult
+        onClosed: remote.cancelFailureGroups()
+        contentItem: ColumnLayout {
+            Secondary {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.tr("Up to 12 current exact-source binary logs. Matching messages do not authorize a common repair.",
+                              "Bis zu 12 aktuelle Binärlogs zum exakten Quellstand. Gleiche Meldungen geben keine gemeinsame Reparatur frei.")
+            }
+            Secondary {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.tr("AI summary · AI required · mobile runtime not available", "KI-Zusammenfassung · KI erforderlich · mobile Laufzeit nicht verfügbar")
+            }
+            BusyIndicator {
+                Layout.alignment: Qt.AlignHCenter
+                running: failureGroupsDialog.visible && remote.busy
+                visible: running
+            }
+            Secondary {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                visible: !!failureGroupsDialog.failureData.error
+                text: failureGroupsDialog.failureData.error === "No current verified binary failures in the visible selection."
+                      ? root.tr("No current verified binary failures in the visible selection.", "Keine aktuellen bestätigten Binärfehler in der sichtbaren Auswahl.")
+                      : (failureGroupsDialog.failureData.error || "")
+            }
+            Secondary {
+                text: (failureGroupsDialog.failureData.entries || []).length + root.tr(" inspected builds", " geprüfte Builds")
+                      + ((failureGroupsDialog.failureData.skipped || 0) ? " · +" + failureGroupsDialog.failureData.skipped + root.tr(" omitted", " ausgelassen") : "")
+            }
+            ListView {
+                id: failureList
+                objectName: "failureGroupEntries"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(root.height * 0.48, 380)
+                clip: true
+                spacing: 8
+                model: failureGroupsDialog.failureData.entries || []
+                delegate: ColumnLayout {
+                    required property var modelData
+                    width: failureList.width
+                    Secondary {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: (modelData.group ? root.tr("Group ", "Gruppe ") + modelData.group + " (" + modelData.count + ")" : root.tr("Unverified", "Unbestätigt")) + " · " + modelData.repository + " · " + modelData.version
+                    }
+                    Secondary {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: modelData.archive + " · " + modelData.series + " · " + modelData.architecture + "\n" + modelData.recipe + " @ " + modelData.revision + "\n" + modelData.publication + "\n" + modelData.evidence
+                    }
+                    ActionButton {
+                        text: root.tr("Build details", "Build-Details")
+                        enabled: !remote.busy && !remote.commandBusy && failureGroupsDialog.openedRevision === remote.revision
+                        onClicked: {
+                            if (remote.openFailureGroupBuild(modelData.link, failureGroupsDialog.openedRevision)) {
+                                failureGroupsDialog.close()
+                                root.remoteSearch = ""
+                                Qt.callLater(root.resetScroll)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: preflightDialog
         objectName: "preflightDialog"
         title: root.tr("Preflight / dependencies", "Vorabprüfung / Abhängigkeiten")
@@ -3579,6 +3667,11 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 text: root.tr("Up to 8 reviewed targets on the visible page. Arrows are advisory, not an APT solution or build permission.",
                               "Bis zu 8 geprüfte Ziele der sichtbaren Seite. Pfeile sind Hinweise, keine APT-Lösung oder Baufreigabe.")
+            }
+            Secondary {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.tr("AI explanation · AI required · mobile runtime not available", "KI-Erklärung · KI erforderlich · mobile Laufzeit nicht verfügbar")
             }
             BusyIndicator {
                 Layout.alignment: Qt.AlignHCenter

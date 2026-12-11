@@ -44,6 +44,7 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
                                                advance_repair_followup, package_github_reads)
 from launchpad_desktop.preflight import run_preflight, project_dependency_graph
+from launchpad_desktop.package_overview import project_package_rows, project_failure_candidates, group_project_failures
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
                          assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
@@ -88,6 +89,7 @@ class Request:
     analysis_preview: LogPreview | None = None
     repair_receipt: RepairReceipt | None = None
     preflight_targets: tuple = ()
+    failure_targets: tuple = ()
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -369,6 +371,8 @@ def read_page(request, cancelled, cache=None):
     kind, value, view, offset = request.kind, request.value, request.view, request.offset
     if cancelled.is_set():
         raise Cancelled()
+    if view == "package_failure_groups":
+        return group_project_failures(request.failure_targets, cancelled)
     if view == "package_preflight":
         reports, skipped = run_preflight(request.preflight_targets, cancelled, request.github_account)
         return reports, project_dependency_graph(reports), skipped
@@ -779,6 +783,8 @@ class RemoteViews(QObject):
         self._preflight = None
         self._preflight_context = None
         self._preflight_error = ""
+        self._failure_groups = self._failure_context = None
+        self._failure_error = ""
         self._package_errors = {}
         self._package_command_results = {}
         self._package_readback = None
@@ -1671,6 +1677,70 @@ class RemoteViews(QObject):
                              lp_account=self._request.lp_account, plan=plan, package_setup=True))
         return True
 
+    def _failure_candidates(self, indices):
+        rows = []
+        for index in indices:
+            if type(index) is not int:
+                continue
+            row = self._command_row(index)
+            review = self._package_reviews.get(self._package_key(row)) if row else None
+            if review and review.checked_at and review.github:
+                rows.extend(project_package_rows((review.github,), {review.github.casefold(): (review,)}))
+        return project_failure_candidates(rows)
+
+    @Slot("QVariantList", int, result=bool)
+    def startFailureGroups(self, indices, revision):
+        if self.busy or self.commandBusy or revision != self._revision or not self._is_package_list():
+            return False
+        candidates = self._failure_candidates(indices)
+        self._failure_context = (self._request, self._revision)
+        self._failure_groups = None
+        self._failure_error = ""
+        if not candidates:
+            self._failure_error = "No current verified binary failures in the visible selection."
+            self.changed.emit()
+            return True
+        self._start_inline_read(Request("account", self._request.lp_account, "package_failure_groups",
+                                        lp_account=self._request.lp_account, failure_targets=candidates))
+        return True
+
+    @Slot()
+    def cancelFailureGroups(self):
+        if self._job and self._job.request.view == "package_failure_groups":
+            self.cancelRead()
+
+    @Property("QVariantMap", notify=changed)
+    def failureGroupsResult(self):
+        if self._failure_context != (self._request, self._revision):
+            return {}
+        entries = []
+        skipped = 0
+        if self._failure_groups is not None:
+            groups, unresolved, skipped = self._failure_groups
+            def entry(number, count, context, build, evidence):
+                repo, recipe, archive, series, sha, publication, version = context
+                return dict(group=number, count=count, repository=repo, recipe=recipe, archive=archive,
+                            series=series, revision=sha, publication=publication, version=version,
+                            architecture=build.architecture, link=build.link, evidence=evidence)
+            for number, (context, signature, builds) in enumerate(groups, 1):
+                evidence = "\n".join(code + ": " + line for code, line in signature)
+                entries.extend(entry(number, len(builds), context, build, evidence) for build in builds)
+            entries.extend(entry(0, 1, context, build, reason) for context, build, reason in unresolved)
+        return {"entries": entries, "skipped": skipped, "error": self._failure_error}
+
+    @Slot(str, int, result=bool)
+    def openFailureGroupBuild(self, link, revision):
+        if (self.busy or self.commandBusy or revision != self._revision or not self._is_package_list()
+                or self._failure_context != (self._request, self._revision) or self._failure_groups is None):
+            return False
+        groups, unresolved, _ = self._failure_groups
+        observed = [(context, build) for context, _, builds in groups for build in builds]
+        observed.extend((context, build) for context, build, _ in unresolved)
+        matches = [i for i in range(len(self._page.rows))
+                   if any(build.link == link and (context, build) in observed
+                          for context, build in self._failure_candidates((i,)))]
+        return len(matches) == 1 and self.openPackageBuild(matches[0], revision, "binary", link)
+
     def _preflight_candidates(self, indices):
         # Only exact current, non-stale review DTOs from the visible source rows.
         result = []
@@ -2317,6 +2387,8 @@ class RemoteViews(QObject):
         self._request = self._pending = self._page = None
         self._preflight = self._preflight_context = None
         self._preflight_error = ""
+        self._failure_groups = self._failure_context = None
+        self._failure_error = ""
         self._package_reviews.clear()
         self._package_errors.clear()
         self._package_command_results.clear()
@@ -2531,6 +2603,8 @@ class RemoteViews(QObject):
         self._request = self._pending = request
         self._preflight = self._preflight_context = None
         self._preflight_error = ""
+        self._failure_groups = self._failure_context = None
+        self._failure_error = ""
         self._package_reviews.clear()
         self._package_errors.clear()
         self._package_command_results.clear()
@@ -2618,6 +2692,11 @@ class RemoteViews(QObject):
         if getattr(job, "inline_context", None) is not None:
             if (job is self._job and not job.cancelled.is_set() and
                     job.inline_context == (self._request, self._revision)):
+                if job.request.view == "package_failure_groups":
+                    self._failure_groups = page
+                    self._failure_error = error
+                    self.changed.emit()
+                    return
                 if job.request.view == "package_preflight":
                     self._preflight = page
                     self._preflight_error = error

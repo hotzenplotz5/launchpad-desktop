@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.223
+
+- WF.1: mobiler klassischer Buildfehlervergleich über denselben Kandidaten- und Gruppierungsowner wie am Desktop, aktuelle exakte Publikationsbelege und Buildnavigation; sichtbare KI-Hinweise für Zusammenfassung und Preflight bei fehlender mobiler Laufzeit.
+
 ## 0.1.222
 
 - WF.2: gemeinsame statische Rezeptprüfung für bis zu drei explizite, disjunkte `nest`-/`nest-part`-Komponenten. Exakte Git- und Importbelege, keine Rezept-Ausführung; überlappende, verschachtelte oder Merge-/Run-Kompositionen bleiben unbekannt.

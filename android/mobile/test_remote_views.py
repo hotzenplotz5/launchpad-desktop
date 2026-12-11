@@ -374,3 +374,19 @@ class MobilePreflightTests(unittest.TestCase):
             with self.assertRaises(Cancelled):
                 read_page(request, event)
             read.assert_not_called()
+
+
+class MobileFailureGroupsTests(unittest.TestCase):
+    def test_mobile_dispatch_reuses_shared_grouping_and_cancellation(self):
+        request = Request("account", "alice", "package_failure_groups", lp_account="alice",
+                          failure_targets=(("context", "build"),))
+        event = Event()
+        result = ((("context", "signature", ("build",)),), (), 0)
+        with patch("remote_views.group_project_failures", return_value=result) as read:
+            self.assertEqual(read_page(request, event), result)
+            read.assert_called_once_with(request.failure_targets, event)
+        event.set()
+        with patch("remote_views.group_project_failures") as read:
+            with self.assertRaises(Cancelled):
+                read_page(request, event)
+            read.assert_not_called()

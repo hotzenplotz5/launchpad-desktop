@@ -2582,7 +2582,7 @@ ApplicationWindow {
                         property bool showLogDetails: false
                         readonly property string problemSummary: {
                             const revision = remote.revision
-                            return remote.logFindingCount ? remote.logUploadCollisionSummary(root.german) : ""
+                            return remote.logProblemSummary(root.german)
                         }
                         readonly property bool technicalVisible: !problemSummary || showLogDetails
                         onShownRevisionChanged: {
@@ -2707,8 +2707,8 @@ ApplicationWindow {
                             objectName: "buildLogPackagingAnalysis"
                             visible: remote.logCanAnalyze
                             enabled: !remote.busy && !remote.commandBusy
-                            text: logTools.problemSummary ? root.tr("Inspect source and recipe", "Quellstand und Rezept prüfen")
-                                  : root.tr("Inspect packaging (read-only)", "Paketierung prüfen (lesend)")
+                            primaryAction: !remote.logCanOpenRecipe
+                            text: root.tr("Inspect source and packaging", "Quellstand und Paketierung prüfen")
                             onClicked: if (remote.openLogAnalysis(remote.revision)) {
                                 root.remoteSearch = ""
                                 Qt.callLater(root.resetScroll)

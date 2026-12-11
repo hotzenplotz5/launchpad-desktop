@@ -158,6 +158,23 @@ class BuildManagementTests(unittest.TestCase):
         orig = build_log_findings("File example_1.0.orig.tar.xz already exists in Example PPA, but uploaded version has different contents.")
         self.assertIn("Upstream-Version", upload_collision_summary(orig, True))
 
+    def test_problem_summary_uses_observed_findings_and_next_steps(self):
+        from launchpad_desktop.launchpad import LogPreview, build_log_findings, build_log_problem_summary
+        raw = "foo.cpp:3:9: error: missing declaration"
+        preview = LogPreview(raw, True, ("tools/missing.py",), build_log_findings(raw))
+        german = build_log_problem_summary(preview, True)
+        english = build_log_problem_summary(preview, False)
+        self.assertIn("tools/missing.py", german)
+        self.assertIn("Nächster Schritt:", german)
+        self.assertIn("Compiler", german)
+        self.assertIn("Nur Log-Vorschau", german)
+        self.assertIn("Next step:", english)
+        self.assertIn("tools/missing.py", english)
+        self.assertEqual(build_log_problem_summary(LogPreview("exit code 1", False), True), "")
+        upload = LogPreview("Failed to upload", False, (), build_log_findings("Failed to upload"))
+        self.assertIn("Upload-Protokoll", build_log_problem_summary(upload, True))
+        self.assertNotIn("existiert bereits", build_log_problem_summary(upload, True))
+
     def test_upload_failure_prefers_upload_log_across_existing_views(self):
         from launchpad_desktop.build_management import failed_build_reference
         from launchpad_desktop.launchpad import binary_build_row, list_public_recipe_builds

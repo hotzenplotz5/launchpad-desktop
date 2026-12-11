@@ -19,7 +19,8 @@ from . import __version__
 from .application import refresh_archives, fetch_sources, fetch_detail, account_action
 from .cache import Cache
 from .launchpad import (PAGE_SIZE, configure_public_cache, format_build_log_findings,
-                        format_build_log_repair_hints, build_log_search_needle, upload_collision_summary)
+                        format_build_log_repair_hints, build_log_search_needle, upload_collision_summary,
+                        build_log_problem_summary)
 from .operations import CopyRequest
 from .build_management import FailedBuild, FAILED_BUILD_STATES
 from .recipe_admin import RecipeSettings, CreateRecipe, CreateImport
@@ -4258,9 +4259,10 @@ class MainWindow(QMainWindow):
         german = resolved_language(self.settings.value("appearance/language", "system", type=str),
                                    QLocale.system().name()) != "en"
         collision = upload_collision_summary(preview.findings, german) if github_target is None else ""
+        problem = build_log_problem_summary(preview, german) if github_target is None else ""
         technical_widgets = [log_information]
-        if collision:
-            summary = QLabel(collision)
+        if problem:
+            summary = QLabel(problem)
             summary.setObjectName("uploadProblemSummary")
             summary.setTextFormat(Qt.TextFormat.PlainText)
             summary.setWordWrap(True)
@@ -4277,6 +4279,7 @@ class MainWindow(QMainWindow):
                 paths.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
                 paths.setWordWrap(True)
                 layout.addWidget(paths)
+                technical_widgets.extend((heading, paths))
             if preview.findings:
                 heading = QLabel(tr("Weitere erkannte Fehlermeldungen"))
                 layout.addWidget(heading)
@@ -4332,13 +4335,13 @@ class MainWindow(QMainWindow):
                 self.enqueue_detail("packaging_analysis", target + (config,) if config else target,
                                     build_state=actor)
             analysis.clicked.connect(lambda: analyze())
-            layout.insertWidget(1 if not collision else 2, analysis)
+            layout.insertWidget(1 if not problem else 2, analysis)
             if getattr(self, "codex", None):
                 ai_action = self.codex.action_button("Mit KI analysieren …" if german else "Analyze with AI …",
                                                      analyze, german=german, parent=dialog)
                 ai_action.setObjectName("buildLogAIAnalysis")
                 ai_action.setEnabled(has_target)
-                layout.insertWidget(2 if not collision else 3, ai_action)
+                layout.insertWidget(2 if not problem else 3, ai_action)
             if url:
                 original = QPushButton(tr("Original-Buildlog öffnen"))
                 original.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
@@ -4428,7 +4431,7 @@ class MainWindow(QMainWindow):
                     self.enqueue_detail("export_log", (url, path))
         export.clicked.connect(export_log)
         layout.addWidget(export)
-        if collision:
+        if problem:
             technical_widgets.extend((search_panel, editor, copy_button, export))
             toggle = QPushButton(tr("Technische Details / Originalprotokoll"))
             toggle.setObjectName("uploadLogDetailsToggle")

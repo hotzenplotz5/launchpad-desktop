@@ -806,6 +806,14 @@ def scenario():
             wait(lambda: item("mobileScroll").property("count") == 0)
             assert QMetaObject.invokeMethod(item("openBuildLog"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.isLog and remote.loaded and not remote.busy)
+            wait(lambda: item("uploadProblemSummary").isVisible())
+            summary = item("uploadProblemSummary").property("text")
+            assert "tools/missing.py" in summary
+            assert "Nächster Schritt:" in summary or "Next step:" in summary
+            assert not item("copyBuildLog").isVisible()
+            assert not item("rawBuildLog").isVisible()
+            assert item("buildLogPackagingAnalysis").isVisible()
+            assert QMetaObject.invokeMethod(item("uploadLogDetailsToggle"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: item("copyBuildLog").isVisible())
             assert item("buildLogDiagnosis").isVisible()
             assert "(1)" in item("buildLogDiagnosis").property("text")

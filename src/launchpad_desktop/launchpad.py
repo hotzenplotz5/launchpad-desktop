@@ -379,6 +379,60 @@ def format_build_log_repair_hints(preview, german):
     return "\n\n".join(sections)
 
 
+# Compact next actions for the existing evidence classes; no new classifier.
+_BUILD_LOG_NEXT_ACTIONS = {
+    "missing_install": ("Prüfe, warum die Dateien im Quellpaket fehlen, und korrigiere die betroffenen Installationslisten.",
+                        "Check why the files are absent from the source package and correct the affected install lists."),
+    "build_depends": ("Prüfe die gemeldeten Build-Abhängigkeiten für die betroffene Ubuntu-Version und das Ziel-PPA.",
+                      "Check the reported build dependencies for the affected Ubuntu release and target PPA."),
+    "vdr_abi": ("Vergleiche die VDR-Version und die Plugin-Abhängigkeiten im Ziel-PPA.",
+                "Compare the VDR version and plugin dependencies in the target PPA."),
+    "compiler": ("Öffne die gemeldete Quellzeile und prüfe den Compilerfehler im tatsächlich gebauten Stand.",
+                 "Open the reported source line and check the compiler error in the actual built revision."),
+    "linker": ("Prüfe die gemeldeten fehlenden oder widersprüchlichen Symbole und Bibliotheken.",
+               "Check the reported missing or conflicting symbols and libraries."),
+    "patch": ("Prüfe den betroffenen Patch gegen den tatsächlich verwendeten Quellstand.",
+              "Check the affected patch against the actual source revision."),
+    "apt": ("Prüfe die gemeldeten Paketversionen und verfügbaren Paketquellen für dieses Build-Ziel.",
+            "Check the reported package versions and available repositories for this build target."),
+    "tests": ("Öffne den fehlgeschlagenen Test und reproduziere ihn vor einer Korrektur.",
+              "Open and reproduce the failing test before making a correction."),
+    "chroot": ("Prüfe die Buildumgebung und unterscheide einen Infrastrukturfehler von einer Paketkonfiguration.",
+               "Check the build environment and distinguish an infrastructure failure from package configuration."),
+    "upload": ("Öffne die genaue Ablehnung im Upload-Protokoll. Prüfe Version und vorhandene Paketdateien, bevor du den Build erneut anforderst.",
+               "Open the exact rejection in the upload log. Check the version and existing package files before requesting another build."),
+}
+
+
+def build_log_problem_summary(preview, german):
+    """Task-oriented explanation of observed messages, not an inferred root cause."""
+    collision = upload_collision_summary(preview.findings, german)
+    if collision:
+        return collision
+    index = 0 if german else 1
+    sections = []
+    next_step = "Nächster Schritt: " if german else "Next step: "
+    if preview.missing_install_files:
+        files = preview.missing_install_files
+        names = ", ".join(name[:160] for name in files[:2])
+        if len(files) > 2:
+            names += f" (+{len(files) - 2})"
+        sections.append(("Dateien fehlen im Paket: " if german else "Files missing from package: ")
+                        + names + "\n" + next_step + _BUILD_LOG_NEXT_ACTIONS["missing_install"][index])
+    for finding in preview.findings:
+        if finding.code not in _BUILD_LOG_NEXT_ACTIONS:
+            continue
+        sections.append(_BUILD_LOG_TITLES[finding.code][index] + "\n"
+                        + next_step + _BUILD_LOG_NEXT_ACTIONS[finding.code][index])
+    if len(sections) > 3:
+        omitted = len(sections) - 3
+        sections = sections[:3] + [(f"{omitted} weitere Hinweise in den technischen Details." if german else
+                                   f"{omitted} additional findings in technical details.")]
+    if preview.truncated and sections:
+        sections.append("Nur Log-Vorschau geprüft." if german else "Only the log preview was checked.")
+    return "\n\n".join(sections)
+
+
 def build_log_search_needle(preview):
     """Return an exact observed text fragment for the existing log search."""
     if preview.findings:

@@ -483,5 +483,12 @@
 <message><source>Gleiche beobachtete Logmeldungen im selben Quell- und Zielkontext. Keine gemeinsame Reparaturfreigabe.</source><translation>Matching observed log messages in the same source and target context. No shared repair approval.</translation></message>
 <message><source>Gruppe</source><translation>Group</translation></message>
 <message><source>Weitere Logs nicht geprüft</source><translation>Additional logs not checked</translation></message>
+<message><source>Build-Vorabprüfung</source><translation>Build preflight</translation></message>
+<message><source>Sichtbare Ziele prüfen (bis zu 8)</source><translation>Check visible targets (up to 8)</translation></message>
+<message><source>Prüfumfang</source><translation>Check scope</translation></message>
+<message><source>Statische Vorabprüfung des beobachteten Rezeptstands. Keine Build-Garantie, keine Pflichtprüfung und keine Änderungen.</source><translation>Static preflight of the observed recipe snapshot. No build guarantee, mandatory check or changes.</translation></message>
+<message><source>Beobachtet</source><translation>Observed</translation></message>
+<message><source>Hinweis</source><translation>Notice</translation></message>
+<message><source>Weitere Ziele nicht geprüft</source><translation>Additional targets not checked</translation></message>
 </context>
 </TS>

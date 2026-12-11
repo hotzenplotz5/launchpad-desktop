@@ -487,6 +487,11 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "codex_account":
             from .chatgpt_auth import account_action as chatgpt_account_action
             data = chatgpt_account_action(*target, cancelled)
+        elif mode == "project_preflight":
+            from .preflight import inspect_targets
+            from .package_refresh import package_github_reads
+            with package_github_reads(build_state):
+                data = inspect_targets(target, cancelled)
         elif mode == "project_failure_groups":
             from .package_overview import group_project_failures
             data = group_project_failures(target, cancelled)
@@ -508,7 +513,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 publish("warning", "Kopierstatus lokal nicht gespeichert: " + error_summary(exc))
         if not cancelled.is_set():
             kind = {"codex_account": "codex_account", "repair_followup": "repair_followup", "repair_followup_write": "repair_followup_written",
-                    "repair_cycle": "repair_cycle", "project_failure_groups": "project_failure_groups",
+                    "repair_cycle": "repair_cycle", "project_failure_groups": "project_failure_groups", "project_preflight": "project_preflight",
                     "github_packaging_repair": "packaging_repair_committed", "packaging_analysis": "packaging_analysis", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
                     "copy_choices": "copy_choices", "copy_batch_choices": "copy_batch_choices",
                     "copy_batch": "copy_batch_finished", "build_choices": "build_choices",

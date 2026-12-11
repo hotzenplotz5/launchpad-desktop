@@ -2276,7 +2276,7 @@ Reihenfolge und Abnahmevertrag; bestehende LPD-Owner erweitern statt neu impleme
 - Fehlergruppen mit gleicher normalisierter Signatur, Quellidentität und relevantem Kontext; kein Übertragen eines ungeprüften Fixes auf andere Builds. Klassischer Logvergleich; optional KI-Zusammenfassung.
 - Abnahme: mehrere PPAs/Serien, alte fehlgeschlagene Builds, unvollständige Abdeckung, Konto-/Projektwechsel und direkte Kontextnavigation.
 
-### LPD.WF.2 – Preflight und Paketabhängigkeitsgraph (PLANNED)
+### LPD.WF.2 – Preflight und Paketabhängigkeitsgraph (IN_PROGRESS)
 - Read-only Preflight aus bestehender Rezept-/Quellrekonstruktion und GitHub-Vergleich: Versionsschema, debian/control, rules, install, Quilt, Build-Depends/Alternativen, verfügbare Zielserie/Architektur. Ungeklärte APT-Auflösung, virtuelle Pakete und Profilmarker kennzeichnen, keine Build-Garantie.
 - Projektinterne Paketkanten anhand tatsächlicher Quell-/Binärnamen, Versionen und Ziel-PPA; Zyklen, Alternativen, fehlende/mehrdeutige Kanten sichtbar. Vorgeschlagene Reihenfolge ohne zwingende Sperre für manuelle Builds. Optionale KI-Erklärung komplexer Befunde.
 - Abnahme: fehlende Dateien, divergente Refs, Multi-Series, alternative/virtuelle Abhängigkeiten, Versionskonflikt, Zyklus und unvollständige Daten.
@@ -2338,3 +2338,8 @@ Explizite Aktion Fehler vergleichen im Desktop-Projektfilter: maximal 12 Logvors
 #### 0.1.212 – LPD.WF.1 mobile Kompatibilitätsansicht (IN_PROGRESS)
 
 Android: native QML-Matrix als schmale, scrollbare Zielkarten aus bereits beobachteten Paketdaten der sichtbaren Seite; genaue PPA-/Serien-/Aufgabenfilter, Anzahl der beobachteten Ziele, unbekannte Architekturwerte, separate Publikationshinweise und bestehende revision-gebundene Buildnavigation. Keine zusätzlichen Provideraufrufe und keine KI. Ungeprüfte Quellen bleiben sichtbar; kein Gesamtinventar behauptet. Gemeinsames Architektur-DTO unterscheidet historische Buildlinks von exakten aktuellen Architekturbelegen. QML- und Domain-Regressionen ergänzt; Android-Fehlergruppen und Geräteabnahme bleiben offen. 0.1.210 Windows 48734432195 und Linux 48734432231 success, 0.1.212 CI offen.
+
+
+#### 0.1.213 – LPD.WF.2 statischer Build-Preflight (IN_PROGRESS)
+
+Explizite Desktop-Aktion für einzelnes oder bis zu acht sichtbare beobachtete Paketziele. Bestehender GitHub-Adapter und PinnedTree prüfen Branch-HEAD, gebundene Debian-Textblobs und Modi; Rezept-/Import-/PPA-/Serienstand aus beobachtetem Ziel, keine erneute Rezeptbestätigung behauptet. Control-/Changelog-Identität, Debian-Version, rules-Modus, deklarierte Binärnamen/Build-Depends, Source-Format, bis acht Install-Manifeste und Quilt-Pfade. Zusammengesetzte Rezepte, generierte Install-Dateien, Quilt-Ausführung, APT-/Architekturauflösung bleiben unbestätigt. Keine Build-Sperre, Mutation, KI oder automatische Vollprüfung. Tests für Branchwechsel, fehlende Dateien, ungültige Control-Stanzas und Lesefehler ergänzt. Graph und Android folgen. 0.1.212 Linux 48735572898 und Windows 48735572866 success; neue CI offen.

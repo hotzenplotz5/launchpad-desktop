@@ -5171,6 +5171,11 @@ class MainWindow(QMainWindow):
             self.codex.receive(data)
             self.status.setText(data[3])
             return
+        if kind == "project_preflight":
+            if (self.view_mode == "home" and self.job is not None
+                    and self.job.source_name == self.home_panel.project_identity):
+                self.home_panel.show_project_preflight(data)
+            return
         if kind == "project_failure_groups":
             if (self.view_mode == "home" and self.job is not None
                     and self.job.source_name == self.home_panel.project_identity):

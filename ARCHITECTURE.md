@@ -1298,3 +1298,6 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 
 0.1.212: package_source_states exposes canonical target identifiers and a separate exact-current architecture list. Mobile compatibility dialog projects the visible package page into scrollable target cards, filters by exact archive/series and task category, shows missing observations as unknown, uses the existing revision-bound openPackageBuild action. No provider, writer, polling or persisted data added.
+
+
+0.1.213: preflight is an explicit read-only worker over observed RefreshTarget snapshots, using the existing account-scoped GitHub transport and PinnedTree. It validates the selected HEAD and bounded Debian metadata, retains unresolved stages and refuses to infer assembled composed recipes. No new writer, provider, persistent state, APT solver, build execution or mandatory preflight gate. Control metadata is a conservative deb822 projection for subsequent graph work.

@@ -434,6 +434,10 @@ class PackageHome(QWidget):
         self.project_failures_button.clicked.connect(self.compare_project_failures)
         filters.addWidget(self.project_failures_button)
         task_layout.addLayout(filters)
+        self.project_preflight_button = QPushButton(tr("Build-Vorabprüfung"))
+        self.project_preflight_button.setObjectName("projectPreflight")
+        self.project_preflight_button.clicked.connect(self.check_project_preflight)
+        task_layout.addWidget(self.project_preflight_button, alignment=Qt.AlignmentFlag.AlignLeft)
         self.project_task_feedback = QLabel()
         self.project_task_feedback.setWordWrap(True)
         task_layout.addWidget(self.project_task_feedback)
@@ -893,6 +897,9 @@ class PackageHome(QWidget):
         from .package_overview import project_failure_candidates
         self.project_failure_targets = project_failure_candidates(shown)
         self.project_failures_button.setEnabled(bool(self.project_failure_targets))
+        from .preflight import target_candidates
+        self.project_preflight_targets = target_candidates(shown)
+        self.project_preflight_button.setEnabled(bool(self.project_preflight_targets))
         groups = project_package_groups(shown)
         recipes, ppas = project_package_counts(entries)
         if self.project and hasattr(self.window, "project_profiles"):
@@ -995,6 +1002,52 @@ class PackageHome(QWidget):
                 self.project_table.setCellWidget(index, 5, details)
                 self.project_table.setRowHeight(index, max(36, button.sizeHint().height() + 4))
         self.update_project_check_rows()
+
+    def check_project_preflight(self):
+        if not self.project_preflight_targets or self.window.write_in_progress():
+            return
+        from PySide6.QtWidgets import QInputDialog
+        targets = self.project_preflight_targets
+        labels = [str(i + 1) + ". " + t.github + " · " + t.name + " · " + t.series.rsplit("/", 1)[-1]
+                  + " · " + t.archive for i, t in enumerate(targets)]
+        all_label = tr("Sichtbare Ziele prüfen (bis zu 8)")
+        label, ok = QInputDialog.getItem(self, tr("Build-Vorabprüfung"), tr("Prüfumfang"),
+                                         [all_label, *labels], 0, False)
+        if not ok:
+            return
+        chosen = targets if label == all_label else (targets[labels.index(label)],)
+        connection = self.window.github_connection
+        actor = connection.owner() if connection.state.state == "connected" else ""
+        self.window.enqueue_detail("project_preflight", chosen, source_name=self.project_identity,
+                                   build_state=actor)
+
+    def show_project_preflight(self, data):
+        reports, skipped = data
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Build-Vorabprüfung"))
+        dialog.resize(1000, 660)
+        layout = QVBoxLayout(dialog)
+        note = QLabel(tr("Statische Vorabprüfung des beobachteten Rezeptstands. Keine Build-Garantie, keine Pflichtprüfung und keine Änderungen."))
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        report = QPlainTextEdit()
+        report.setObjectName("projectPreflightReport")
+        report.setReadOnly(True)
+        labels = {"observed": tr("Beobachtet"), "warning": tr("Hinweis"), "unknown": tr("Unbestätigt")}
+        blocks = []
+        for result in reports:
+            t = result.target
+            blocks.append(t.github + " · " + t.name + "\n" + t.archive + " · " + t.series + "\n"
+                          + "\n".join(labels[state] + " | " + subject + " | " + detail
+                                      for state, subject, detail in result.checks))
+        if skipped:
+            blocks.append(tr("Weitere Ziele nicht geprüft") + ": " + str(skipped))
+        report.setPlainText("\n\n".join(blocks))
+        layout.addWidget(report, 1)
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(dialog.reject)
+        layout.addWidget(close)
+        dialog.exec()
 
     def compare_project_failures(self):
         if not self.project_failure_targets or self.window.write_in_progress():

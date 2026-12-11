@@ -1283,3 +1283,6 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 
 0.1.207 / LPD.WF.0: product principle classical-first with visible optional AI. Desktop repair and package-setup standard actions pass no Codex config to the existing workers, even when the account is enabled. Explicit AI actions use the same worker contracts, with visible AI-required text and settings navigation when unavailable. No second diagnostic or mutation owner. Classic template preferences use a distinct settings group, existing keys unchanged. Follow-up analysis remains classical; further AI requests are explicit. New UI tests, Android parity and runtime acceptance separate. Subsequent LPD.WF phases extend existing project, refresh and publication owners.
+
+
+0.1.208: desktop separates template settings into their own tab, keeping existing keys and owner; the optional AI settings tab retains its explicit index. Android uses visible, localized availability hints in the log and package setup contexts, without implying a functional Codex runtime. No Android provider, extra gate or mutation path introduced.

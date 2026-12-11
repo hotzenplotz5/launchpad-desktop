@@ -7,6 +7,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QPushButton, QVBoxLayout)
 from .chatgpt_auth import USAGE_URL
+from .i18n import tr
 
 
 class AIActionButton(QPushButton):
@@ -36,7 +37,7 @@ class AIActionButton(QPushButton):
 
 
 class CodexControls:
-    def __init__(self, window, settings, layout):
+    def __init__(self, window, settings, layout, *, template_layout=None):
         self.window, self.settings = window, settings
         self.group = QGroupBox("ChatGPT · Codex")
         content = QVBoxLayout(self.group)
@@ -78,7 +79,7 @@ class CodexControls:
         browse.clicked.connect(select)
         path_row.addWidget(browse)
         content.addLayout(path_row)
-        self.enabled = QCheckBox("Optionale KI-Aktionen aktivieren · Zusatzcredits deaktiviert")
+        self.enabled = QCheckBox(tr("Optionale KI-Aktionen aktivieren · Zusatzcredits deaktiviert"))
         self.enabled.setObjectName("codexEnabled")
         self.enabled.setChecked(settings.value("codex/enabled", False, type=bool))
         self.enabled.toggled.connect(lambda checked: settings.setValue("codex/enabled", checked))
@@ -95,22 +96,22 @@ class CodexControls:
         layout.addWidget(self.group)
 
         from .packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
-        self.templates = QGroupBox("Paketvorlagen · ohne KI")
+        self.templates = QGroupBox(tr("Paketvorlagen · ohne KI"))
         templates_layout = QVBoxLayout(self.templates)
-        templates_layout.addWidget(QLabel("Bevorzugte Paketvorlagen (Launchpad-Konten oder owner/PPA)"))
+        templates_layout.addWidget(QLabel(tr("Bevorzugte Paketvorlagen (Launchpad-Konten oder owner/PPA)")))
         self.template_sources = QLineEdit(str(settings.value("packaging/template_sources", DEFAULT_SOURCES)))
         self.template_sources.setObjectName("packagingTemplateSources")
         self.template_sources.editingFinished.connect(lambda: settings.setValue(
             "packaging/template_sources", self.template_sources.text().strip()))
         templates_layout.addWidget(self.template_sources)
-        templates_layout.addWidget(QLabel("Bevorzugte GitHub-Paketierungsquellen (Owner oder owner/repository)"))
+        templates_layout.addWidget(QLabel(tr("Bevorzugte GitHub-Paketierungsquellen (Owner oder owner/repository)")))
         self.github_template_sources = QLineEdit(str(settings.value(
             "packaging/github_template_sources", DEFAULT_GITHUB_SOURCES)))
         self.github_template_sources.setObjectName("packagingGitHubTemplateSources")
         self.github_template_sources.editingFinished.connect(lambda: settings.setValue(
             "packaging/github_template_sources", self.github_template_sources.text().strip()))
         templates_layout.addWidget(self.github_template_sources)
-        layout.addWidget(self.templates)
+        (template_layout if template_layout is not None else layout).addWidget(self.templates)
 
     def action_button(self, label, action, *, german=True, parent=None):
         button = AIActionButton(label, self.request, self.window.open_ai_settings,

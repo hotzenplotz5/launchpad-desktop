@@ -521,7 +521,8 @@ class ProjectAssistantDialog(QDialog):
 class PackageSetupDialog(QDialog):
     """Compact automatic mode of the same project assistant, using its worker."""
     def __init__(self, account, github, submit, parent=None, *, target="", branch="",
-                 project="", recipe="", import_name="", preferred_series=(), preferred_archive="", codex=None):
+                 project="", recipe="", import_name="", preferred_series=(), preferred_archive="", codex=None,
+                 german=True):
         super().__init__(parent)
         self.account, self.github, self.submit = account, github, submit
         self.preferred_target, self.preferred_series = target, tuple(preferred_series)
@@ -597,11 +598,14 @@ class PackageSetupDialog(QDialog):
         self.review_button = QPushButton(tr("Paketierungsplan prüfen"))
         self.review_button.clicked.connect(lambda: self.review())
         from .ui_codex import AIActionButton
-        self.ai_review_button = (codex.action_button(tr("KI-Paketierung vorschlagen …"),
-                                 lambda config: self.review(use_ai=True), parent=self) if codex else
-                                 AIActionButton(tr("KI-Paketierung vorschlagen …"), lambda: None,
-                                 lambda: self.status.setText(tr("KI erforderlich: optionale KI in den Einstellungen einrichten.")),
-                                 lambda config: None, parent=self))
+        ai_label = "KI-Paketierung vorschlagen …" if german else "Suggest packaging with AI …"
+        ai_setup_note = ("KI erforderlich: optionale KI in den Einstellungen einrichten." if german else
+                         "AI required: configure optional AI in Settings.")
+        self.ai_review_button = (codex.action_button(ai_label,
+                                 lambda config: self.review(use_ai=True), german=german, parent=self) if codex else
+                                 AIActionButton(ai_label, lambda: None,
+                                 lambda: self.status.setText(ai_setup_note),
+                                 lambda config: None, german=german, parent=self))
         self.ai_review_button.setObjectName("packageSetupAIReview")
         layout.addWidget(self.ai_review_button)
         self.confirm_button = QPushButton(tr("Paketierung bestätigen und starten"))

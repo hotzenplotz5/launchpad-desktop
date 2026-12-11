@@ -726,6 +726,8 @@ def scenario():
             assert QMetaObject.invokeMethod(item("copyBuildLogLink"), "clicked", Qt.ConnectionType.DirectConnection)
             assert app.clipboard().text() == "https://launchpad.net/example/log"
             assert item("buildLogPackagingAnalysis").isVisible()
+            assert item("buildLogOptionalAI").isVisible()
+            assert "AI required" in item("buildLogOptionalAI").property("text") or "KI erforderlich" in item("buildLogOptionalAI").property("text")
             assert QMetaObject.invokeMethod(item("buildLogPackagingAnalysis"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy and remote.title == "Packaging analysis")
             wait(lambda: item("copyPackagingDiff_0") is not None and item("copyPackagingDiff_0").isVisible())

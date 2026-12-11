@@ -456,5 +456,11 @@
 <message><source>Diesen Import / Paketbau für das angezeigte Ziel anfordern?</source><translation>Request this import / package build for the displayed target?</translation></message>
 <message><source>Reparaturbuild bestätigen</source><translation>Confirm repair build</translation></message>
 <message><source>Fehlgeschlagenen Build prüfen</source><translation>Inspect failed build</translation></message>
+<message><source>Paketvorlagen</source><translation>Packaging templates</translation></message>
+<message><source>KI</source><translation>AI</translation></message>
+<message><source>Paketvorlagen · ohne KI</source><translation>Packaging templates · no AI required</translation></message>
+<message><source>Optionale KI-Aktionen aktivieren · Zusatzcredits deaktiviert</source><translation>Enable optional AI actions · extra credits disabled</translation></message>
+<message><source>Bevorzugte Paketvorlagen (Launchpad-Konten oder owner/PPA)</source><translation>Preferred packaging templates (Launchpad accounts or owner/PPA)</translation></message>
+<message><source>Bevorzugte GitHub-Paketierungsquellen (Owner oder owner/repository)</source><translation>Preferred GitHub packaging sources (owner or owner/repository)</translation></message>
 </context>
 </TS>

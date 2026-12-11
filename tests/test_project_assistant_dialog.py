@@ -295,7 +295,9 @@ class OptionalAIActionTests(TestCase):
                                 lambda: calls.append("setup"), lambda value: calls.append(value))
         self.addCleanup(button.close)
         self.assertIn("KI erforderlich", button.text())
-        self.assertFalse(button.isHidden() and button.parent() is not None)
+        button.show()
+        self.app.processEvents()
+        self.assertTrue(button.isVisible())
         button.click()
         self.assertEqual(calls, ["setup"])
         config[0] = ("client", "")
@@ -303,6 +305,10 @@ class OptionalAIActionTests(TestCase):
         self.assertNotIn("KI erforderlich", button.text())
         button.click()
         self.assertEqual(calls, ["setup", ("client", "")])
+        english = AIActionButton("Analyze with AI", lambda: None, lambda: None,
+                                 lambda value: None, german=False)
+        self.addCleanup(english.close)
+        self.assertIn("AI required", english.text())
 
     def test_classic_package_review_stays_independent_of_enabled_ai(self):
         from PySide6.QtCore import Qt

@@ -2313,3 +2313,8 @@ Reihenfolge und Abnahmevertrag; bestehende LPD-Owner erweitern statt neu impleme
 #### 0.1.207 – LPD.WF.0 erster Desktop-Slice (IN_PROGRESS)
 
 Klassische Buildanalyse auch bei aktiviertem Codex standardmäßig ohne Provider-Aufruf; zusätzliche sichtbare KI-Aktion im Log und Ergebnis, bei nicht eingerichteter KI mit Hinweis und direktem Einstellungsweg. Paketassistent: getrennte klassische Plan-/Vorlagensuche und optionaler KI-Entwurf, einschließlich erneuter Aktion nach Vorlagensuche. Bestehender Worker und Schreibowner unverändert. Separate Settings-Gruppe für klassische Vorlagen. DE/EN-Kennzeichnung der neuen KI-Aktionen. Regressionen ergänzt; CI/Live/Windows-Runtime und Android-Kennzeichnung/Parität noch offen. Keine externen Mutationen.
+
+
+#### 0.1.208 – LPD.WF.0 Sichtbarkeit und Plattformhinweise (IN_PROGRESS)
+
+Klassische Paketvorlagen erhalten eigenen Einstellungsreiter (vor KI), unveränderte gespeicherte Präferenzen. Optionale KI-Aktionen DE/EN; Android-Log und Paketassistent zeigen sichtbaren Hinweis „KI erforderlich · derzeit nur am Desktop verfügbar“, ohne vorgetäuschten Provider-Aufruf und ohne Einschränkung klassischer Funktionen. Desktop-UI- und QML-Regressionen ergänzt. Vollständige Android-KI-Ausführung, tatsächliche Konto-/CLI-Abnahme und CI bleiben separat offen. Kein neuer Remote-Auftrag.

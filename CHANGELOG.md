@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.208
+
+- Eigener klassischer Paketvorlagen-Einstellungsreiter, deutsche und englische Kennzeichnung der optionalen KI-Aktionen, sichtbare Hinweise auf die noch fehlende Android-KI-Laufzeit in Log- und Paketierungsansicht.
+
 ## 0.1.207
 
 - Klassische Builddiagnose und Paketvorlagensuche standardmäßig ohne KI; zusätzliche KI-Aktionen bleiben sichtbar und führen bei fehlender Einrichtung zu den optionalen KI-Einstellungen.

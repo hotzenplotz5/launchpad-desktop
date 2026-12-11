@@ -343,11 +343,15 @@ class MainWindow(QMainWindow):
         outer.insertWidget(1, self.connection_bar, 0)
         self.auth_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.github_connection.label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        template_panel = QWidget()
+        template_layout = QVBoxLayout(template_panel)
         codex_panel = QWidget()
         codex_layout = QVBoxLayout(codex_panel)
-        self.codex = CodexControls(self, settings, codex_layout)
+        self.codex = CodexControls(self, settings, codex_layout, template_layout=template_layout)
+        template_layout.addStretch()
+        self.settings_tabs.addTab(template_panel, tr("Paketvorlagen"))
         codex_layout.addStretch()
-        self.settings_tabs.addTab(codex_panel, "KI")
+        self.ai_settings_index = self.settings_tabs.addTab(codex_panel, tr("KI"))
         close_settings = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close_settings.rejected.connect(self.settings_dialog.reject)
         settings_layout.addWidget(close_settings)
@@ -1421,7 +1425,7 @@ class MainWindow(QMainWindow):
         self.settings_dialog.activateWindow()
 
     def open_ai_settings(self):
-        self.settings_tabs.setCurrentIndex(self.settings_tabs.count() - 1)
+        self.settings_tabs.setCurrentIndex(self.ai_settings_index)
         self.open_settings()
 
     @Slot()
@@ -2973,7 +2977,9 @@ class MainWindow(QMainWindow):
                                     branch=branch or preferred_branch,
                                     project=project_name, import_name=import_name,
                                     recipe=recipe, preferred_series=series, preferred_archive=archive,
-                                    codex=getattr(self, "codex", None))
+                                    codex=getattr(self, "codex", None),
+                                    german=resolved_language(self.settings.value("appearance/language", "system", type=str),
+                                                             QLocale.system().name()) != "en")
         self.project_assistant_dialog = dialog
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         def closed():

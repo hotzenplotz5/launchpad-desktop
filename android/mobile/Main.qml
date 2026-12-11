@@ -2140,6 +2140,14 @@ ApplicationWindow {
                         Layout.fillWidth: true
                     }
                     Secondary {
+                        objectName: "setupOptionalAI"
+                        visible: remote.setupView === "setup_options" || remote.setupView === "setup_review"
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.tr("AI packaging · AI required · currently available on desktop only",
+                                      "KI-Paketierung · KI erforderlich · derzeit nur am Desktop verfügbar")
+                    }
+                    Secondary {
                         objectName: "setupPollFeedback"
                         visible: remote.setupView === "setup_jobs" && remote.setupPollError !== ""
                         text: root.tr("Automatic check: ", "Automatische Prüfung: ") + remote.displayError(remote.setupPollError, root.german)
@@ -2557,6 +2565,14 @@ ApplicationWindow {
                                 root.remoteSearch = ""
                                 Qt.callLater(root.resetScroll)
                             }
+                        }
+                        Secondary {
+                            objectName: "buildLogOptionalAI"
+                            visible: remote.logCanAnalyze
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: root.tr("AI failure analysis · AI required · currently available on desktop only",
+                                          "KI-Fehleranalyse · KI erforderlich · derzeit nur am Desktop verfügbar")
                         }
                         ActionButton {
                             objectName: "openOriginalBuildLog"

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.212
+
+- Mobile Kompatibilitätsmatrix mit lokalen PPA-, Ubuntu- und Aufgabenfiltern, beobachteten Architektur-Builds und direkter Buildnavigation.
+
 ## 0.1.211
 
 - Klassischer Vergleich konkreter Buildfehlermeldungen mit Gruppen pro exaktem Quell- und Zielkontext, einzelnen Builddetails und sichtbaren Prüfgrenzen.

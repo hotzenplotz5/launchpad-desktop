@@ -1295,3 +1295,6 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 
 0.1.211: explicit project_failure_groups worker reuses read_public_log and a pure package_overview signature projection. Only observed exact-source current binary failures enter; same recipe/archive/series/source publication/SHA and matching concrete non-truncated log evidence are required. No cross-target repair reuse, persistence, additional writer or model call. Mobile package_observed_builds exposes existing exact architecture tuples in the current package card and existing validated build navigation. Full mobile project matrix remains open.
+
+
+0.1.212: package_source_states exposes canonical target identifiers and a separate exact-current architecture list. Mobile compatibility dialog projects the visible package page into scrollable target cards, filters by exact archive/series and task category, shows missing observations as unknown, uses the existing revision-bound openPackageBuild action. No provider, writer, polling or persisted data added.

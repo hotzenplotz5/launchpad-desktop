@@ -2243,9 +2243,15 @@ def package_source_states(review):
                            publicationState=target.binary_publication_state,
                            sourcePublished=bool(target.published_version),
                            sourceCurrent=bool(target.github_sha and target.published_sha == target.github_sha),
+                           archiveLink=target.archive, seriesLink=target.series,
+                           stale=target.recipe_check == "stale",
                            architectureObserved=bool(target.recipe_check != "stale" and target.github_sha
                                and target.published_sha == target.github_sha and target.source_publication_link
                                and target.binary_builds),
+                           architectureBuilds=[dict(architecture=arch, state=state, link=link)
+                               for arch, state, link in target.binary_builds
+                               if arch and state and link and target.recipe_check != "stale" and target.github_sha
+                               and target.published_sha == target.github_sha and target.source_publication_link],
                            builds=package_observed_builds(target)))
     return result
 

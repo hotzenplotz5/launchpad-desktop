@@ -156,7 +156,9 @@ def scenario():
                 if multiple_targets.is_set():
                     from dataclasses import replace
                     rows = tuple(replace(row, reviewed=replace(target, archive=archive, series=series,
-                                          state="building", observed_recipe_state="Needs building"))
+                                          state="building", observed_recipe_state="Needs building",
+                                          published_sha="a", source_publication_link="source/" + archive + "/" + series,
+                                          binary_builds=(("amd64", "Needs building", "binary/" + archive + "/" + series),)))
                                  for archive in ("test-ppa", "test-daily") for series in ("noble", "resolute"))
                 return RepositoryComparison(request.value, DetailPage("Status", ("Recipe",), rows, 0, False),
                                             "available", "2026-12-08T19:00:00+00:00")
@@ -659,6 +661,20 @@ def scenario():
             item("mobileScroll").setProperty("contentY", 0.0)
             wait(lambda: item("compactTargetSummary_0") is not None and item("compactTargetSummary_0").isVisible())
             assert "+1 PPA" in item("compactTargetSummary_0").property("text")
+            before_matrix = len(requests)
+            assert QMetaObject.invokeMethod(item("openCompatibilityMatrix"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("compatibilityDialog").property("visible"))
+            assert item("matrixTargets").property("count") == 4
+            matrix_ppa = item("matrixPpaFilter")
+            matrix_ppa.setProperty("currentIndex", 1)
+            assert QMetaObject.invokeMethod(matrix_ppa, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
+            wait(lambda: item("matrixTargets").property("count") == 2)
+            matrix_series = item("matrixSeriesFilter")
+            matrix_series.setProperty("currentIndex", 1)
+            assert QMetaObject.invokeMethod(matrix_series, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
+            wait(lambda: item("matrixTargets").property("count") == 1)
+            assert len(requests) == before_matrix
+            assert QMetaObject.invokeMethod(item("compatibilityDialog"), "close", Qt.ConnectionType.DirectConnection)
             assert item("packageTargetState_0") is None or not item("packageTargetState_0").isVisible()
             card = item("resultCard_0")
             collapsed = card.height()

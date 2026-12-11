@@ -410,6 +410,20 @@ ApplicationWindow {
             Qt.callLater(resetScroll)
         }
     }
+    function matrixRows(rows) {
+        let entries = []
+        for (const row of rows) {
+            for (const source of (row.packageSourceStates || [])) {
+                entries.push({name: row.packageSourceName || row.heading, index: row.index,
+                              revision: row.revision, source: source})
+            }
+            if (!(row.packageSourceStates || []).length)
+                entries.push({name: row.packageSourceName || row.heading, index: row.index,
+                              revision: row.revision, source: {archive: "", archiveLink: "", series: "",
+                                  seriesLink: "", state: "unknown", architectureBuilds: []}})
+        }
+        return entries
+    }
     function compactTargetSummary(sources, fallback) {
         if (!sources.length) return fallback || ""
         let groups = new Map()
@@ -2236,6 +2250,17 @@ ApplicationWindow {
                         text: root.tr("GitHub source → Launchpad import → PPA build", "GitHub-Quellstand → Launchpad-Import → PPA-Build")
                     }
                     ActionButton {
+                        objectName: "openCompatibilityMatrix"
+                        visible: remote.isPackageList
+                        enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
+                        text: root.tr("Compatibility matrix", "Kompatibilitätsmatrix")
+                        onClicked: {
+                            compatibilityDialog.entries = root.matrixRows(mainScroll.visibleRows)
+                            compatibilityDialog.openedRevision = remote.revision
+                            compatibilityDialog.open()
+                        }
+                    }
+                    ActionButton {
                         objectName: "compareVisiblePackages"
                         visible: remote.isPackageList
                         enabled: !remote.busy && !remote.commandBusy &&
@@ -3370,6 +3395,140 @@ ApplicationWindow {
                             root.remoteSearch = ""
                             Qt.callLater(root.resetScroll)
                             serverFilter.close()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: compatibilityDialog
+        objectName: "compatibilityDialog"
+        title: root.tr("Compatibility matrix", "Kompatibilitätsmatrix")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 24, 720)
+        standardButtons: Dialog.Close
+        property var entries: []
+        property int openedRevision: -1
+        property string archiveFilter: ""
+        property string seriesFilter: ""
+        property string statusFilter: ""
+        readonly property var archiveKeys: ["", ...Array.from(new Set(entries.map(e => e.source.archiveLink).filter(v => !!v))).sort()]
+        readonly property var seriesKeys: ["", ...Array.from(new Set(entries.map(e => e.source.seriesLink).filter(v => !!v))).sort()]
+        readonly property var architectures: Array.from(new Set(entries.flatMap(e => (e.source.architectureBuilds || []).map(b => b.architecture)))).sort()
+        function category(s) {
+            if (s.stale) return "unknown"
+            if (s.state === "failed" || s.state === "recipe_error") return "failed"
+            if (s.state === "available") return "available"
+            if (s.state === "building" || s.state === "import_waiting" || s.publicationState === "waiting") return "pending"
+            if (s.state === "package_current" && s.publicationState === "observed") return "current"
+            return "unknown"
+        }
+        readonly property var filteredEntries: entries.filter(e =>
+            (!archiveFilter || e.source.archiveLink === archiveFilter) &&
+            (!seriesFilter || e.source.seriesLink === seriesFilter) &&
+            (!statusFilter || category(e.source) === statusFilter))
+        onAboutToShow: {
+            archiveFilter = ""; seriesFilter = ""; statusFilter = ""
+            matrixPpa.currentIndex = 0; matrixSeries.currentIndex = 0; matrixStatus.currentIndex = 0
+        }
+        contentItem: ColumnLayout {
+            Secondary {
+                text: root.tr("Observed targets on the visible page. Missing architectures are unknown; build success is not publication.",
+                              "Beobachtete Ziele der sichtbaren Seite. Fehlende Architekturen sind unbekannt; Bauerfolg ist keine Veröffentlichung.")
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
+            ComboBox {
+                id: matrixPpa
+                objectName: "matrixPpaFilter"
+                Layout.fillWidth: true
+                model: compatibilityDialog.archiveKeys.map(k => k || root.tr("All PPAs", "Alle PPAs"))
+                onActivated: compatibilityDialog.archiveFilter = compatibilityDialog.archiveKeys[currentIndex]
+            }
+            ComboBox {
+                id: matrixSeries
+                objectName: "matrixSeriesFilter"
+                Layout.fillWidth: true
+                model: compatibilityDialog.seriesKeys.map(k => k ? k.split("/").pop() : root.tr("All Ubuntu series", "Alle Ubuntu-Serien"))
+                onActivated: compatibilityDialog.seriesFilter = compatibilityDialog.seriesKeys[currentIndex]
+            }
+            ComboBox {
+                id: matrixStatus
+                objectName: "matrixStatusFilter"
+                Layout.fillWidth: true
+                readonly property var choices: [{key:"",label:root.tr("All tasks","Alle Aufgaben")},
+                    {key:"failed",label:root.tr("Failures","Fehler")},
+                    {key:"available",label:root.tr("Updates","Aktualisierungen")},
+                    {key:"pending",label:root.tr("In progress","Laufend")},
+                    {key:"current",label:root.tr("Publication observed","Publikation nachgewiesen")},
+                    {key:"unknown",label:root.tr("Unverified","Unbestätigt")}]
+                textRole: "label"
+                model: choices
+                onActivated: compatibilityDialog.statusFilter = choices[currentIndex].key
+            }
+            Secondary {
+                objectName: "matrixResultCount"
+                text: compatibilityDialog.filteredEntries.length + " / " + compatibilityDialog.entries.length + root.tr(" observed targets / sources", " beobachtete Ziele / Quellen")
+            }
+            ListView {
+                id: matrixList
+                objectName: "matrixTargets"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(root.height * 0.46, 420)
+                clip: true
+                spacing: 6
+                model: compatibilityDialog.filteredEntries
+                ScrollBar.vertical: ScrollBar {}
+                delegate: ColumnLayout {
+                    id: matrixEntry
+                    required property var modelData
+                    width: matrixList.width
+                    Label {
+                        Layout.fillWidth: true
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        font.bold: true
+                        text: matrixEntry.modelData.name + " · " + (matrixEntry.modelData.source.archive || "—") + " · " + (matrixEntry.modelData.source.series || "—")
+                    }
+                    Secondary {
+                        text: root.packageLifecycle(matrixEntry.modelData.source) || root.tr("Target unverified", "Ziel unbestätigt")
+                    }
+                    Secondary {
+                        visible: !compatibilityDialog.architectures.length
+                        text: root.tr("Architecture coverage unverified", "Architekturabdeckung unbestätigt")
+                    }
+                    Repeater {
+                        model: compatibilityDialog.architectures
+                        delegate: ColumnLayout {
+                            id: archEntry
+                            required property string modelData
+                            Layout.fillWidth: true
+                            readonly property var attempts: (matrixEntry.modelData.source.architectureBuilds || []).filter(b => b.architecture === modelData)
+                            Secondary {
+                                visible: !archEntry.attempts.length
+                                text: archEntry.modelData + " · " + root.tr("Unknown", "Unbekannt")
+                            }
+                            Repeater {
+                                model: archEntry.attempts
+                                delegate: ActionButton {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: modelData.architecture + " · " + remote.displayState("State", modelData.state, root.german)
+                                    enabled: !remote.busy && !remote.commandBusy && compatibilityDialog.openedRevision === remote.revision
+                                    onClicked: {
+                                        const entry = matrixEntry.modelData
+                                        const link = modelData.link
+                                        if (remote.openPackageBuild(entry.index, entry.revision, "binary", link)) {
+                                            compatibilityDialog.close()
+                                            root.remoteSearch = ""
+                                            Qt.callLater(root.resetScroll)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

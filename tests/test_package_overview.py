@@ -550,3 +550,19 @@ class ProjectTaskFilterTests(unittest.TestCase):
         self.assertFalse(project_failure_candidates((row(replace(t, recipe_check="stale")),)))
         self.assertFalse(project_failure_candidates((row(replace(t, published_sha="old")),)))
         self.assertEqual({b["link"] for b in package_observed_builds(t)}, {"ok", "failed"})
+
+
+    def test_mobile_projection_separates_historical_attempts_and_exact_architectures(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, RepositoryComparison, package_source_states
+        t = RefreshTarget("owner/repo", "repo", "recipe", "daily", "", "import", "main",
+                          "head", "head", "archive", "noble", "building", published_sha="head",
+                          source_publication_link="source", binary_builds=(("amd64", "Needs building", "build"),))
+        def states(target):
+            review = RepositoryComparison("recipe", DetailPage("Test", (), (RefreshRow((), reviewed=target),),
+                  0, False), "building")
+            return package_source_states(review)[0]
+        self.assertEqual(states(t)["architectureBuilds"], [{"architecture": "amd64", "state": "Needs building", "link": "build"}])
+        self.assertEqual(states(t)["archiveLink"], "archive")
+        self.assertEqual(states(replace(t, published_sha="old"))["architectureBuilds"], [])
+        self.assertEqual(states(replace(t, recipe_check="stale"))["architectureBuilds"], [])

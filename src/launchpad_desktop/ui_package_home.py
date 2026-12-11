@@ -392,7 +392,7 @@ class PackageHome(QWidget):
         jobs_layout.setContentsMargins(0, 8, 0, 0)
         jobs_layout.addWidget(self.setup_job_panel)
         jobs_layout.addStretch()
-        self.package_heading = QLabel(tr("Launchpad-Pakete"))
+        self.package_heading = QLabel(tr("Was ist zu tun?"))
         font = self.package_heading.font()
         font.setPointSize(15)
         font.setBold(True)
@@ -421,7 +421,22 @@ class PackageHome(QWidget):
         self.project_task_search = QLineEdit()
         self.project_task_search.setObjectName("projectTaskSearch")
         self.project_task_search.setPlaceholderText(tr("Projektpakete suchen"))
-        filters.addWidget(self.project_task_filter)
+        # Existing category selector remains the sole filter state; task buttons
+        # only select its existing values, without triggering provider reads.
+        self.project_task_filter.hide()
+        self.project_task_buttons = {}
+        task_buttons = QGridLayout()
+        for index, (key, label) in enumerate((
+                ("", "Alle"), ("failed", "Probleme prüfen"), ("available", "Pakete aktualisieren"),
+                ("pending", "Laufende Builds"), ("unknown", "Paketstände prüfen"),
+                ("current", "Aktuelle Pakete"), ("github_only", "Nur GitHub"))):
+            button = QPushButton(tr(label))
+            button.setObjectName("projectTask_" + (key or "all"))
+            button.setCheckable(True)
+            button.clicked.connect(lambda _, k=key: self.select_project_task(k))
+            self.project_task_buttons[key] = (button, label)
+            task_buttons.addWidget(button, index // 4, index % 4)
+        task_layout.addLayout(task_buttons)
         filters.addWidget(self.project_ppa_filter)
         filters.addWidget(self.project_series_filter)
         filters.addWidget(self.project_task_search, 1)
@@ -891,11 +906,11 @@ class PackageHome(QWidget):
         github_only = {rule.repository.casefold() for rule, state, _ in audit
                        if rule.mode == "github_only" and state == "ok"}
         counts = project_task_counts(entries, github_only)
-        categories = (("failed", "Probleme"), ("available", "Aktualisieren / Erstbau"),
-                      ("pending", "Laufende Vorgänge"), ("current", "Veröffentlichung bestätigt"),
-                      ("unknown", "Unbestätigt / nicht geprüft"), ("github_only", "Nur GitHub"))
-        self.project_task_summary.setText(" · ".join(tr(label) + ": " + str(counts[key])
-                                                    for key, label in categories))
+        self.project_task_summary.setText(tr("Aufgabe auswählen. Die Liste zeigt nur bereits beobachtete Paketstände."))
+        selected = self.project_task_filter.currentData() or ""
+        for key, (button, label) in self.project_task_buttons.items():
+            button.setText(tr(label) + " (" + str(counts[key] if key else len(entries)) + ")")
+            button.setChecked(key == selected)
         self.fill_project_filter(self.project_ppa_filter,
             [(key, tr(project_archive_label(key))) for key in sorted({row[2] for row in entries})],
             "Alle PPAs")
@@ -1018,6 +1033,15 @@ class PackageHome(QWidget):
                 self.project_table.setCellWidget(index, 5, details)
                 self.project_table.setRowHeight(index, max(36, button.sizeHint().height() + 4))
         self.update_project_check_rows()
+
+    def select_project_task(self, key):
+        index = self.project_task_filter.findData(key)
+        if index < 0:
+            return
+        if index == self.project_task_filter.currentIndex():
+            self.render_project_packages()
+        else:
+            self.project_task_filter.setCurrentIndex(index)
 
     def check_project_preflight(self):
         if not self.project_preflight_targets or self.window.write_in_progress():
@@ -1333,6 +1357,7 @@ class PackageHome(QWidget):
             f"QPushButton {{ background: {button}; color: {button_text}; border: 1px solid {border}; border-radius: 6px; padding: 5px 9px; }}"
             f"QPushButton:disabled {{ color: {disabled}; }}"
             f"QPushButton:hover:enabled {{ border-color: {c(r.Link)}; }}"
+            f"QPushButton:checked {{ border: 2px solid {c(r.Link)}; font-weight: bold; }}"
             "QPushButton#overviewPrimary { background: #1264cf; color: #ffffff; border-radius: 7px; padding: 9px 16px; }"
         )
         for key, label in self.values.items():

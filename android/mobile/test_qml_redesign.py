@@ -262,7 +262,11 @@ def scenario():
             assert item("overviewPage").isVisible()
             assert item("homeHero").isVisible()
             assert item("homeProviderTiles").isVisible()
-            assert item("homeStatusGrid").property("columns") == 3
+            assert item("homeStatusGrid").property("columns") == 2
+            assert item("homeStatusGrid").y() < item("homeProviderTiles").y()
+            assert item("homeCheckOwnPackages").y() < item("homeProviderTiles").y()
+            assert item("homeStatus_failed").isVisible()
+            assert item("homeStatus_unknown").isVisible()
             assert not root.property("showHomeTeams")
             assert not root.property("showHomeTools")
             assert not item("workspaceSettings").isVisible()

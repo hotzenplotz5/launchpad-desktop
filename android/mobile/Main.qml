@@ -390,8 +390,8 @@ ApplicationWindow {
     }
     function mainNavigation() {
         return [{key: "home", glyph: "home", label: tr("Home", "Start")},
-                {key: "packages", glyph: "package", label: tr("Projects", "Projekte")},
-                {key: "builds", glyph: "build", label: tr("Builds", "Builds")},
+                {key: "packages", glyph: "package", label: tr("Packages", "Pakete")},
+                {key: "builds", glyph: "build", label: tr("Activity", "Aktivität")},
                 {key: "accounts", glyph: "account", label: tr("Accounts", "Konten")}]
     }
     function matchesPackageTask(row, category) {
@@ -1362,10 +1362,77 @@ ApplicationWindow {
                     spacing: 8
                     SectionTitle {
                         objectName: "homeHero"
-                        text: root.tr("My development projects", "Meine Entwicklungsprojekte")
+                        text: root.tr("What needs attention?", "Was ist zu tun?")
                         font.pixelSize: 22
                     }
-                    Secondary { text: root.tr("Manage GitHub and Launchpad centrally", "GitHub und Launchpad zentral verwalten"); font.pixelSize: 13 }
+                    Secondary { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.tr("Choose a task or check the current status of your packages.", "Wähle eine Aufgabe oder prüfe den aktuellen Stand deiner Pakete."); font.pixelSize: 13 }
+                    GridLayout {
+                        objectName: "homeStatusGrid"
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 5
+                        rowSpacing: 5
+                        Repeater {
+                            model: [{key: "failed", label: root.tr("Review problems", "Probleme prüfen")},
+                                    {key: "available", label: root.tr("Update packages", "Pakete aktualisieren")},
+                                    {key: "building", label: root.tr("Running builds", "Laufende Builds")},
+                                    {key: "unknown", label: root.tr("Check package status", "Paketstände prüfen")},
+                                    {key: "package_current", label: root.tr("Current packages", "Aktuelle Pakete")}]
+                            delegate: Button {
+                                id: statusTile
+                                required property var modelData
+                                objectName: modelData.key === "available" ? "homePackageUpdates" : "homeStatus_" + modelData.key
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.minimumHeight: 64
+                                padding: 8
+                                enabled: !!workspace.account && !remote.commandBusy
+                                background: Rectangle {
+                                    radius: 10
+                                    color: statusTile.down ? root.subtleColor : root.surfaceColor
+                                    border.color: root.outline
+                                }
+                                contentItem: ColumnLayout {
+                                    spacing: 3
+                                    Label {
+                                        text: remote.personalSummary.loaded ? String(remote.personalSummary[statusTile.modelData.key]) : "—"
+                                        font.pixelSize: 22
+                                        font.weight: Font.DemiBold
+                                        color: root.statusColor(statusTile.modelData.key)
+                                    }
+                                    Secondary { Layout.fillWidth: true; text: statusTile.modelData.label; font.pixelSize: 13; wrapMode: Text.Wrap }
+                                }
+                                onClicked: root.openPersonalRecipes(false, statusTile.modelData.key)
+                            }
+                        }
+                    }
+                    Secondary {
+                        objectName: "homeInventoryStatus"
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 12
+                        text: !remote.personalSummary.loaded
+                            ? (remote.personalSummary.busy ? root.tr("Loading package inventory…", "Paketbestand wird geladen …")
+                                : root.tr("Package status not loaded yet.", "Paketstände noch nicht geladen."))
+                            : root.tr("Own recipes loaded: ", "Eigene Rezepte geladen: ") + remote.personalSummary.total
+                              + (remote.personalSummary.partial ? root.tr(" · partial inventory", " · Teilbestand") : "")
+                              + root.tr(". Counts reflect saved observations, not a complete error check.", ". Zähler beruhen auf bisherigen Prüfungen, nicht auf einer vollständigen Fehlerprüfung.")
+                    }
+                    ActionButton {
+                        objectName: "homeCheckOwnPackages"
+                        text: root.tr("Check my packages", "Meine Pakete prüfen")
+                        primaryAction: true
+                        enabled: !!workspace.account && !remote.commandBusy
+                        onClicked: root.openPersonalRecipes(true)
+                    }
+                    ActionButton {
+                        objectName: "homeFullInventory"
+                        visible: remote.personalSummary.loaded && remote.personalSummary.partial
+                        enabled: !remote.personalSummary.busy
+                        text: root.tr("Load more recipes", "Weitere Rezepte laden")
+                        onClicked: remote.loadPersonalInventory()
+                    }
+                    SectionTitle { text: root.tr("Browse", "Durchsuchen"); font.pixelSize: 19 }
                     GridLayout {
                         objectName: "homeProviderTiles"
                         Layout.fillWidth: true
@@ -1436,62 +1503,6 @@ ApplicationWindow {
                                 Label { text: "›"; color: root.ink; font.pixelSize: 19 }
                             }
                             onClicked: root.openPersonalRecipes(false)
-                        }
-                    }
-                    GridLayout {
-                        objectName: "homeStatusGrid"
-                        Layout.fillWidth: true
-                        columns: 3
-                        columnSpacing: 5
-                        rowSpacing: 5
-                        Repeater {
-                            model: [{key: "package_current", label: root.tr("Current", "Aktuell")},
-                                    {key: "available", label: root.tr("Updates", "Updates")},
-                                    {key: "failed", label: root.tr("Build errors", "Buildfehler")}]
-                            delegate: Button {
-                                id: statusTile
-                                required property var modelData
-                                objectName: modelData.key === "available" ? "homePackageUpdates" : "homeStatus_" + modelData.key
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                Layout.minimumHeight: 42
-                                padding: 4
-                                enabled: !!workspace.account && !remote.commandBusy
-                                background: Rectangle {
-                                    radius: 10
-                                    color: statusTile.down ? root.subtleColor : root.surfaceColor
-                                    border.color: root.outline
-                                }
-                                contentItem: RowLayout {
-                                    spacing: 4
-                                    Label {
-                                        text: remote.personalSummary.loaded ? String(remote.personalSummary[statusTile.modelData.key]) : "—"
-                                        font.pixelSize: 15
-                                        font.weight: Font.DemiBold
-                                        color: root.statusColor(statusTile.modelData.key)
-                                    }
-                                    Secondary { text: statusTile.modelData.label; font.pixelSize: 11 }
-                                }
-                                onClicked: root.openPersonalRecipes(false, statusTile.modelData.key)
-                            }
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Secondary {
-                            objectName: "homeInventoryStatus"
-                            font.pixelSize: 11
-                            text: remote.personalSummary.loaded
-                                ? root.tr("Own recipes · unchecked / stale: ", "Eigene Rezepte · ungeprüft / veraltet: ") + remote.personalSummary.unknown
-                                : remote.personalSummary.busy ? root.tr("Loading recipes…", "Rezepte werden geladen …")
-                                : root.tr("Recipe inventory not loaded", "Rezeptbestand noch nicht geladen")
-                        }
-                        ToolButton {
-                            objectName: "homeStatus_building"
-                            visible: remote.personalSummary.loaded && remote.personalSummary.building > 0
-                            text: remote.personalSummary.building + root.tr(" building ›", " Builds laufen ›")
-                            enabled: !!workspace.account && !remote.commandBusy
-                            onClicked: root.openPersonalRecipes(false, "building")
                         }
                     }
                     RowLayout {
@@ -1580,13 +1591,6 @@ ApplicationWindow {
                     Secondary {
                         visible: root.homePreviewEntries().length === 0
                         text: root.tr("No recent entries loaded.", "Noch keine Einträge geladen.")
-                    }
-                    ActionButton {
-                        objectName: "homeCheckOwnPackages"
-                        text: root.tr("Check my packages", "Meine Pakete prüfen")
-                        primaryAction: true
-                        enabled: !!workspace.account && !remote.commandBusy
-                        onClicked: root.openPersonalRecipes(true)
                     }
                     Repeater {
                         model: remote.personalResources.filter(g => !!g.error)
@@ -1729,13 +1733,6 @@ ApplicationWindow {
                                     root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 0; root.page = 2
                                 } else root.page = 3
                             }
-                        }
-                        ActionButton {
-                            objectName: "homeFullInventory"
-                            visible: remote.personalSummary.loaded && remote.personalSummary.partial
-                            enabled: !remote.personalSummary.busy
-                            text: root.tr("Load complete recipe inventory", "Gesamten Rezeptbestand laden")
-                            onClicked: remote.loadPersonalInventory()
                         }
                         ActionButton {
                             text: root.tr("Local projects", "Lokale Projekte")
@@ -2556,6 +2553,10 @@ ApplicationWindow {
                         visible: !remote.isLog && (!remote.isBuildDetails || root.showBuildTechnical) && remote.loaded && mainScroll.visibleRows.length === 0
                         text: remote.rows.length === 0
                               ? root.tr("No entries on this page.", "Keine Einträge auf dieser Seite.")
+                              : remote.isPackageList && root.packageFilter === "failed" && !root.remoteSearch
+                                ? root.tr("No known problems on this page. Unchecked packages may still have errors.", "Keine bekannten Probleme auf dieser Seite. Ungeprüfte Pakete können noch Fehler enthalten.")
+                              : remote.isPackageList && root.packageFilter === "available" && !root.remoteSearch
+                                ? root.tr("No known updates on this page. Check unchecked packages first.", "Keine bekannten Updates auf dieser Seite. Prüfe zuerst ungeprüfte Pakete.")
                               : root.tr("No matching entries. The current filter hides existing entries.", "Keine passenden Einträge. Der Filter blendet vorhandene Einträge aus.")
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap

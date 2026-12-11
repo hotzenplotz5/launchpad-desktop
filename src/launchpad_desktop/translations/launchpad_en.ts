@@ -532,5 +532,10 @@
 <message><source>Technische Details / Originalprotokoll</source><translation>Technical details / original log</translation></message>
 <message><source>Technische Details ausblenden</source><translation>Hide technical details</translation></message>
 <message><source>Rezeptversion prüfen</source><translation>Check recipe version</translation></message>
+<message><source>Was ist zu tun?</source><translation>What needs attention?</translation></message>
+<message><source>Probleme prüfen</source><translation>Review problems</translation></message>
+<message><source>Laufende Builds</source><translation>Running builds</translation></message>
+<message><source>Aktuelle Pakete</source><translation>Current packages</translation></message>
+<message><source>Aufgabe auswählen. Die Liste zeigt nur bereits beobachtete Paketstände.</source><translation>Choose a task. The list shows only observed package states.</translation></message>
 </context>
 </TS>

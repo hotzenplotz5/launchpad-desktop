@@ -2353,3 +2353,9 @@ Aus denselben Preflight-Reports ohne zusätzliche API-Aufrufe: eindeutige direkt
 ### 0.1.215 – LPD.WF.2 – Öffentliche Binärpublikationsbelege
 
 IMPLEMENTED / NOT_VERIFIED: explizite Vorabprüfung erweitert um exakte Published-Binärnamen pro Ubuntu-Serie in Ziel-PPA, Ubuntu-Hauptarchiv und bis zu zwei konfigurierten Abhängigkeitsarchiven; Versionsrelationen und Alternativen, Architektur-/Pocket-Belege, begrenzte und memoized Reads. Virtuelle Provides, Multi-Arch/Profile, Pinning und APT-Installierbarkeit bleiben unbestätigt. Android-Matrix verwendet numerisches Modell wie die Paketliste; Regression behält vier Ziele bei. 0.1.214: Windows 48736930706 und Linux 48736930751 erfolgreich, Android-Host 48736930831 (Job 149819679636) FAIL bei Matrixanzahl. Ursache des Laufzeitfehlers nicht abschließend verifiziert; neue CI ausstehend. Graphische Ansicht, komponierte Rezepte, Android-Preflight und WF.3 weiter offen. Keine Mutation.
+
+
+### LPD.WF.2 – 0.1.216
+- Publikationsbelege pro konfigurierter Architektur, einfache positive/negative Architekturlisten und Alternativen; begrenzte bestehende Reads. Fehlender Treffer bleibt unbekannt, keine APT- oder Buildgarantie. Virtuelle Provides aus gepinntem Control werden nur als deklarierte Kandidaten mit Versionshinweisen dargestellt. Wildcards, Profile, Multi-Arch und tatsächliche virtuelle Publikationen bleiben offen.
+- Android 0.1.215: APK x86_64/arm64 und Emulator erfolgreich, Host-QML-Test 180/181 (Popup-Suche im Seitenbaum, AttributeError). Regression sucht im Popup-Content-Item, Filterprüfungen bleiben erhalten. Neue CI/Laufzeitabnahme ausstehend.
+- Weiter offen: zusammengesetzte Rezepte, native Graphvisualisierung und Navigation, Android-Preflight; WF.3 erst auf belastbaren Publikationsbelegen.

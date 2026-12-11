@@ -1307,3 +1307,7 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 
 0.1.215 / LPD.WF.2: explicit preflight extends the existing worker with bounded public binary publication observations using launchpadlib, read_ppa and compare_debian_versions. Per-run caches reuse configuration and exact series/name/archive reads; limits and unavailable data remain visible. Matching versions/alternatives are publication evidence only, not APT resolution, architecture eligibility, virtual Provides or build success. No writer, new provider, mandatory gate or persistence. Mobile matrix uses the same numeric ListView model pattern as the existing package list, with independently bound row data. CI and runtime verification remain open.
+
+
+### LPD.WF.2 – Architekturbezogene Publikationsbelege (0.1.216)
+Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je konfigurierter PPA-Architektur aus; literal eingeschränkte Alternativen werden pro Architektur ausgewertet. Cache, Lesegrenzen und API-Adapter bleiben unverändert. Keine Gleichsetzung fehlender Belege mit Nichtverfügbarkeit, kein APT-Solver. PinnedTree-Control liefert deklarierte virtuelle Provides als unverbindliche Graphhinweise, nicht als veröffentlichte Pakete oder Pflichtkanten. Die Android-QML-Regression sucht Matrixelemente im eigenen Popup-Content-Baum statt im Seitenbaum.

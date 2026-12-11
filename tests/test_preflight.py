@@ -39,6 +39,7 @@ class PreflightTests(TestCase):
         self.assertTrue(report.control_verified)
         self.assertEqual(report.source, "demo")
         self.assertEqual(report.binaries, ("demo-bin",))
+        self.assertEqual(report.provides, ())
         self.assertEqual(report.dependencies, ("libfoo-dev (>= 2), libbar-dev | libbaz-dev",))
         self.assertTrue(any(s == "warning" and p == "debian/rules" for s,p,d in report.checks))
         self.assertTrue(any(s == "warning" and p == "debian/patches/fix.patch" for s,p,d in report.checks))
@@ -160,3 +161,50 @@ class PreflightTests(TestCase):
             session_factory=lambda: lp, ppa_reader=reader, max_queries=0)
         self.assertTrue(any("budget" in detail for _, _, detail in limited.checks))
         self.assertFalse(any(state == "observed" for state, _, _ in limited.checks))
+
+
+    def test_virtual_declarations_are_advisory(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph
+        control, mode = self.files["debian/control"]
+        self.files["debian/control"] = (control + "Provides: virtual-api (= 2), virtual-tool\n", mode)
+        with patch("launchpad_desktop.preflight.PinnedTree", return_value=self.tree()):
+            provider = inspect_target(self.target, Event(), getter=self.get)
+        self.assertEqual(provider.provides, (("demo-bin", "virtual-api", "2"),
+                                              ("demo-bin", "virtual-tool", "")))
+        consumer = PreflightReport(self.target, (), "app", "1", ("app-bin",),
+            ("virtual-api (>= 2), virtual-tool (>= 1)",), True)
+        graph = project_dependency_graph((provider, consumer))
+        self.assertFalse(graph.edges)
+        self.assertIn("declared version matches", graph.unresolved[0][2])
+        self.assertIn("does not satisfy", graph.unresolved[1][2])
+
+    def test_publications_are_scoped_to_configured_architectures(self):
+        from types import SimpleNamespace
+        from launchpad_desktop.preflight import PreflightReport, observe_dependency_publications
+        ppa = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        series = "https://api.launchpad.net/devel/ubuntu/noble"
+        target = replace(self.target, archive=ppa, series=series)
+        report = PreflightReport(target, (), "demo", "1", ("demo-bin",),
+            ("foo, foo [amd64] | bar [arm64], foo [!amd64], foo [linux-any], foo:any",), True)
+        archive = Mock(self_link=ppa, private=False)
+        def lookup(**kwargs):
+            name = kwargs["binary_name"]
+            arch = {"foo": "amd64", "bar": "arm64"}[name]
+            return [SimpleNamespace(binary_package_name=name, archive_link=ppa,
+                status="Published", distro_arch_series_link=series+"/"+arch,
+                binary_package_version="1", pocket="Release", component_name="main")]
+        archive.getPublishedBinaries.side_effect = lookup
+        lp = Mock()
+        lp.distributions = {"ubuntu": SimpleNamespace(main_archive=archive)}
+        reader = Mock(return_value=SimpleNamespace(link=ppa, processors=("amd64", "arm64"),
+            dependencies=(), dependencies_more=False))
+        result, = observe_dependency_publications((report,), Event(),
+            session_factory=lambda: lp, ppa_reader=reader)
+        checks = {subject: (state, detail) for state, subject, detail in result.checks}
+        self.assertEqual(checks["foo"][0], "unknown")
+        self.assertIn("arm64: No matching", checks["foo"][1])
+        self.assertEqual(checks["foo [amd64] | bar [arm64]"][0], "observed")
+        self.assertEqual(checks["foo [!amd64]"][0], "unknown")
+        self.assertEqual(checks["foo [linux-any]"][0], "unknown")
+        self.assertEqual(checks["foo:any"][0], "unknown")
+        self.assertEqual(archive.getPublishedBinaries.call_count, 2)

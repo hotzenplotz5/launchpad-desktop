@@ -22,6 +22,12 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.216
+
+- WF.2: Publikationsbelege getrennt nach konfigurierter Architektur; einfache positive und negative Debian-Architekturlisten, Alternativen und Versionsbedingungen. Wildcards, Multi-Arch, Profile und APT-Auflösung bleiben ungeklärt.
+- Deklarierte virtuelle Provides aus gepinntem debian/control als unverbindliche Graphkandidaten, keine abgeleiteten Pflichtkanten oder Publikationsgarantie.
+- Android-QML-Regression: Matrix-Popup über eigenen Content-Item-Baum prüfen, unveränderte Filter-Assertions.
+
 ## 0.1.215
 
 - WF.2: begrenzte lesende Binärpublikationsprüfung im Ziel-PPA, Ubuntu-Hauptarchiv und bis zu zwei konfigurierten PPA-Abhängigkeiten; Debian-Versionsrelationen und Alternativen mit konkreten Versions-/Architektur-/Pocket-Belegen. Keine APT- oder Build-Garantie; virtuelle Pakete und Profil-/Architekturqualifier bleiben offen.

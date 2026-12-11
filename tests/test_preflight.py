@@ -41,6 +41,7 @@ class PreflightTests(TestCase):
         self.assertEqual(report.binaries, ("demo-bin",))
         self.assertEqual(report.provides, ())
         self.assertEqual(report.dependencies, ("libfoo-dev (>= 2), libbar-dev | libbaz-dev",))
+        self.assertEqual(report.relationship_fields, (("build-depends", report.dependencies[0]),))
         self.assertTrue(any(s == "warning" and p == "debian/rules" for s,p,d in report.checks))
         self.assertTrue(any(s == "warning" and p == "debian/patches/fix.patch" for s,p,d in report.checks))
         self.assertTrue(any(s == "unknown" and p == "APT / architecture / build" for s,p,d in report.checks))
@@ -338,3 +339,52 @@ class PublishedProvidesTests(TestCase):
         with patch("launchpad_desktop.publication_chain.read_published_binary_control", return_value=(raw.replace("Version: 1", "Version: 9"), "b"*64)):
             _, result = observe_dependency_publications((provider, consumer), Event(), session_factory=lambda: lp, ppa_reader=reader)
         self.assertFalse(any(state == "observed" for state, _, _ in result.checks))
+
+
+class BuildRelationshipScopeTests(TestCase):
+    def test_conflicts_and_target_specific_fields_are_not_graph_edges(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph
+        ppa = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        series = "https://api.launchpad.net/devel/ubuntu/noble"
+        target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import", "main",
+                               "a"*40, "a"*40, ppa, series, "available", recipe_check="base_target_confirmed")
+        lib = PreflightReport(target, (), "lib", "1", ("libfoo", "libbar"), (), True)
+        app = PreflightReport(replace(target, recipe="app"), (), "app", "1", ("app-bin",),
+            ("libfoo", "libbar"), True, relationship_fields=(
+                ("build-depends", "libfoo"), ("build-depends-indep", "libbar"),
+                ("build-conflicts-arch", "libfoo")))
+        graph = project_dependency_graph((lib, app))
+        self.assertEqual(graph.edges, ((0, 1, "libfoo"),))
+        self.assertTrue(any(term == "libbar" and "build-depends-indep" in reason for _, term, reason in graph.unresolved))
+        self.assertTrue(any(term == "Build-Conflicts: libfoo" for _, term, _ in graph.unresolved))
+
+    def test_conflict_observation_and_fallback_keep_scope_and_reuse_reads(self):
+        from types import SimpleNamespace as NS
+        from launchpad_desktop.preflight import PreflightReport, observe_dependency_publications
+        ppa = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        series = "https://api.launchpad.net/devel/ubuntu/noble"
+        target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import", "main",
+                               "a"*40, "a"*40, ppa, series, "available", recipe_check="base_target_confirmed")
+        report = PreflightReport(target, (), "demo", "1", ("demo-bin",),
+            ("missing | libfoo", "libfoo"), True, relationship_fields=(
+                ("build-depends", "missing | libfoo"), ("build-depends-indep", "libfoo"),
+                ("build-conflicts-arch", "libfoo (>= 2), absent, libfoo | other")))
+        published = NS(binary_package_name="libfoo", archive_link=ppa, self_link=ppa+"/+binarypub/1",
+            status="Published", distro_arch_series_link=series+"/amd64",
+            architecture_specific=True, binary_package_version="2", pocket="Release", component_name="main")
+        archive = Mock(self_link=ppa, private=False)
+        archive.getPublishedBinaries.side_effect = lambda **kw: [published] if kw["binary_name"] == "libfoo" else []
+        lp = Mock()
+        lp.distributions = {"ubuntu": NS(main_archive=archive)}
+        reader = Mock(return_value=NS(link=ppa, processors=("amd64",), dependencies=(), dependencies_more=False))
+        result, = observe_dependency_publications((report,), Event(), session_factory=lambda: lp, ppa_reader=reader)
+        checks = {subject: (state, detail) for state, subject, detail in result.checks}
+        self.assertEqual(checks["missing | libfoo"][0], "observed")
+        self.assertIn("Only a later alternative", checks["missing | libfoo"][1])
+        self.assertIn(published.self_link, checks["libfoo"][1])
+        self.assertIn("build-depends-indep", checks["libfoo"][1])
+        self.assertEqual(checks["Build-Conflicts: libfoo (>= 2)"][0], "warning")
+        self.assertIn("not proof it is installed", checks["Build-Conflicts: libfoo (>= 2)"][1])
+        self.assertEqual(checks["Build-Conflicts: absent"][0], "unknown")
+        self.assertEqual(checks["Build-Conflicts: libfoo | other"][0], "unknown")
+        self.assertEqual(archive.getPublishedBinaries.call_count, 3)

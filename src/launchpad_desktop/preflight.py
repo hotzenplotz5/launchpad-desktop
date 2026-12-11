@@ -25,6 +25,7 @@ class PreflightReport:
     dependencies: tuple[str, ...] = ()
     control_verified: bool = False
     provides: tuple[tuple[str, str, str], ...] = ()
+    relationship_fields: tuple[tuple[str, str], ...] = ()
 
 
 def _check(cancelled):
@@ -62,6 +63,28 @@ def control_paragraphs(text):
     if current:
         paragraphs.append(current)
     return tuple(paragraphs)
+
+
+_BUILD_FIELDS = ("build-depends", "build-depends-arch", "build-depends-indep",
+                 "build-conflicts", "build-conflicts-arch", "build-conflicts-indep")
+
+
+def _relationship_fields(stanza):
+    return tuple((field, stanza[field]) for field in _BUILD_FIELDS if stanza.get(field))
+
+
+def _relationship_terms(report):
+    """Deduplicate reads, not field scope or positive/negative semantics."""
+    fields = report.relationship_fields or tuple(("build-depends", value) for value in report.dependencies)
+    grouped = {}
+    for field, value in fields:
+        conflict = field.startswith("build-conflicts")
+        for raw in value.split(","):
+            term = raw.strip()
+            if term:
+                grouped.setdefault((conflict, term), []).append(field)
+    return tuple((conflict, term, tuple(dict.fromkeys(names)))
+                 for (conflict, term), names in grouped.items())
 
 
 def control_metadata(text):
@@ -291,11 +314,12 @@ def inspect_target(target, cancelled, *, getter=None, session_factory=None):
             version = ""
     else:
         add("unknown", "Changelog version", "No verified version.")
-    source, binaries, deps, provides = "", (), (), ()
+    source, binaries, deps, provides, relationship_fields = "", (), (), (), ()
     if "control" in files:
         try:
             source, binaries, deps = control_metadata(files["control"])
             provides = control_provides(files["control"])
+            relationship_fields = _relationship_fields(control_paragraphs(files["control"])[0])
             if provides:
                 add("unknown", "Virtual package declarations", "; ".join(
                     binary + " provides " + name + (" (= " + version + ")" if version else "")
@@ -303,6 +327,8 @@ def inspect_target(target, cancelled, *, getter=None, session_factory=None):
             add("observed", "Binary package names", ", ".join(binaries))
             add("observed" if deps else "unknown", "Build dependencies",
                 " | ".join(deps) if deps else "No Build-Depends fields observed.")
+            for field, value in relationship_fields:
+                add("observed", field, value)
         except ValueError as exc:
             add("warning", "debian/control", str(exc))
     # Recipe template is evidence, not the evaluated Launchpad version.
@@ -336,7 +362,8 @@ def inspect_target(target, cancelled, *, getter=None, session_factory=None):
             add("unknown", "Quilt application", "Patch presence is not proof of successful application.")
     add("unknown", "APT / architecture / build", "Dependency resolution, virtual packages, architecture profiles and compilation not tested.")
     return report(source=source, version=version, binaries=binaries, dependencies=deps,
-                  control_verified=bool(source and source == package and binaries), provides=provides)
+                  control_verified=bool(source and source == package and binaries), provides=provides,
+                  relationship_fields=relationship_fields)
 
 
 def inspect_targets(targets, cancelled, *, limit=8, getter=None, session_factory=None):
@@ -617,16 +644,19 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
             continue
         scopes, notes, architectures = configuration(t)
         checks.extend(("unknown", "Publication scope", note) for note in notes)
-        terms = tuple(dict.fromkeys(term.strip() for field in report.dependencies
-                                    for term in field.split(",") if term.strip()))
-        for term in terms[:24]:
+        terms = _relationship_terms(report)
+        for conflict, term, fields in terms[:24]:
             _check(cancelled)
+            subject = "Build-Conflicts: " + term if conflict else term
+            scope = "Fields: " + ", ".join(fields) + ". "
+            if all(field.endswith(("-arch", "-indep")) for field in fields):
+                scope += "Build target (arch/indep) not confirmed. "
             alternatives = [_literal_relation(a) for a in term.split("|")]
-            if not all(alternatives):
-                checks.append(("unknown", term, "Unsupported or malformed dependency relationship; not resolved."))
+            if not all(alternatives) or (conflict and len(alternatives) != 1):
+                checks.append(("unknown", subject, scope + "Unsupported or malformed build relationship; not resolved."))
                 continue
             if not architectures and any(a[3] for a in alternatives):
-                checks.append(("unknown", term, "Configured architectures unknown; restrictions not resolved."))
+                checks.append(("unknown", subject, scope + "Configured architectures unknown; restrictions not resolved."))
                 continue
             states, details = [], []
             for target_arch in (architectures[:8] or (None,)):
@@ -648,7 +678,9 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                         details.append(label + ": no applicable alternative (architecture restriction).")
                     continue
                 conditional = []
+                matched_names = set()
                 for name, operator, requested, _, qualifier, profiles in applicable:
+                    before_matches = len(matches)
                     if profiles:
                         incomplete.append("Active build profiles unverified; profile-free scenario only.")
                         if not _profile_applies(profiles, frozenset()):
@@ -676,7 +708,8 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                                     incomplete.append("Publication component unverified.")
                                 continue
                             evidence = (name + " " + version + " · " + arch + " · " + observed_pocket
-                                        + " · " + link + " (" + context + ")")
+                                        + " · " + link + " (" + context + ")"
+                                        + (" · " + publication if publication else ""))
                             candidate_uncertain = uncertain
                             if qualifier == "any":
                                 stanza, digest, reason = binary_control(publication, name, version, arch)
@@ -697,6 +730,8 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                                 incomplete.append("Invalid or unverified Debian version.")
                     # Only known selected source declarations seed virtual lookup.
                     # They do not prove the actual published binary's Provides.
+                    if len(matches) > before_matches:
+                        matched_names.add(name)
                     if matches:
                         continue
                     providers = tuple(dict.fromkeys(declared.get((t.archive, t.series, name), ())))
@@ -732,13 +767,33 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                                     incomplete.append(evidence + " · does not meet requested virtual version.")
                             except ValueError:
                                 incomplete.append("Invalid or unverified provided version.")
-                if matches:
+                    if len(matches) > before_matches:
+                        matched_names.add(name)
+                if conflict:
+                    if matches or conditional:
+                        state = "warning"
+                        detail = "Published candidate matching a declared build conflict (not proof it is installed):\n" + "\n".join(dict.fromkeys((matches + conditional)[:12]))
+                    else:
+                        state = "unknown"
+                        detail = "No matching conflict candidate observed; installed packages and APT resolution unverified."
+                elif matches:
                     state, detail = "observed", "Matching published binary candidates (not APT solvability):\n" + "\n".join(dict.fromkeys(matches[:12]))
+                    # Debian autobuilders can discard different-name alternatives.
+                    # Launchpad's actual build resolver policy is not assumed.
+                    if len({a[0] for a in applicable}) > 1:
+                        first = applicable[0][0]
+                        if first not in matched_names:
+                            detail += "\nOnly a later alternative has a confirmed candidate; autobuilder acceptance of fallback is unverified."
+                        else:
+                            detail += "\nFirst applicable package name has a confirmed candidate; autobuilder selection remains unverified."
+                    if not target_arch:
+                        state = "unknown"
+                        detail += "\nTarget architecture not confirmed."
                 elif other and not conditional:
                     state, detail = "warning", "Possible version conflict; observed candidates do not match:\n" + "\n".join(dict.fromkeys(other[:12]))
                 else:
                     state, detail = "unknown", "No matching publication observed in bounded scope; other virtual providers, sources and architecture eligibility unresolved."
-                if conditional:
+                if conditional and not conflict:
                     detail += "\nConditional published candidates (eligibility unverified):\n" + "\n".join(dict.fromkeys(conditional[:12]))
                 if incomplete:
                     detail += "\n" + " ".join(dict.fromkeys(incomplete))
@@ -749,7 +804,7 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                 details.append("Additional configured architectures not inspected.")
             state = ("observed" if states and all(s == "observed" for s in states)
                      else "warning" if "warning" in states else "unknown")
-            checks.append((state, term, "\n".join(details)))
+            checks.append((state, subject, scope + "\n".join(details)))
         if len(terms) > 24:
             checks.append(("unknown", "Publication scope", str(len(terms) - 24) + " additional dependency groups omitted."))
         output.append(replace(report, checks=tuple(checks)))
@@ -793,55 +848,57 @@ def project_dependency_graph(reports):
             unresolved.append((i, "", "Source or target identity unverified"))
             continue
         t = report.target
-        for field in report.dependencies:
-            for term in field.split(","):
-                term = term.strip()
-                if not term:
+        for conflict, term, fields in _relationship_terms(report):
+            if conflict:
+                unresolved.append((i, "Build-Conflicts: " + term, "Conflict declaration; not an ordering edge or proof of installation"))
+                continue
+            if "build-depends" not in fields:
+                unresolved.append((i, term, "Build target scope unverified: " + ", ".join(fields)))
+                continue
+            relation = _RELATION.fullmatch(term)
+            if relation:
+                name, operator, requested = relation.groups()
+                declared = virtuals.get((t.archive, t.series, name), ())
+                if declared:
+                    evidence = []
+                    for binary, version in declared[:12]:
+                        label = binary + (" (= " + version + ")" if version else " (unversioned)")
+                        if operator:
+                            if not version:
+                                label += " does not satisfy a versioned virtual dependency"
+                            else:
+                                try:
+                                    label += " (declared version matches)" if _dependency_relation(version, operator, requested) else " (declared version does not match)"
+                                except ValueError:
+                                    label += " (declared version unverified)"
+                        evidence.append(label)
+                    unresolved.append((i, term, "Declared virtual providers, not published Provides: " + "; ".join(evidence)))
                     continue
-                relation = _RELATION.fullmatch(term)
-                if relation:
-                    name, operator, requested = relation.groups()
-                    declared = virtuals.get((t.archive, t.series, name), ())
-                    if declared:
-                        evidence = []
-                        for binary, version in declared[:12]:
-                            label = binary + (" (= " + version + ")" if version else " (unversioned)")
-                            if operator:
-                                if not version:
-                                    label += " does not satisfy a versioned virtual dependency"
-                                else:
-                                    try:
-                                        label += " (declared version matches)" if _dependency_relation(version, operator, requested) else " (declared version does not match)"
-                                    except ValueError:
-                                        label += " (declared version unverified)"
-                            evidence.append(label)
-                        unresolved.append((i, term, "Declared virtual providers, not published Provides: " + "; ".join(evidence)))
-                        continue
-                # Only simple required binary names. All other syntax stays advisory.
-                match = re.fullmatch(r"([a-z0-9][a-z0-9+.-]+)", term)
-                if not match:
-                    versioned = re.fullmatch(r"([a-z0-9][a-z0-9+.-]+)\s*\((<<|<=|=|>=|>>)\s*([^()\s]+)\)", term)
-                    reason = "Alternative, architecture/profile restriction or unsupported relationship"
-                    if versioned:
-                        name, operator, requested = versioned.groups()
-                        candidates = providers.get((t.archive, t.series, name), ())
-                        reason = "Versioned dependency: future binary version / APT resolution unverified"
-                        if len(candidates) == 1 and reports[candidates[0]].version:
-                            try:
-                                relation = compare_debian_versions(reports[candidates[0]].version, requested)
-                                matches = {"<<": relation < 0, "<=": relation <= 0, "=": relation == 0,
-                                           ">=": relation >= 0, ">>": relation > 0}[operator]
-                                reason += " (changelog version matches)" if matches else " (possible version conflict with changelog)"
-                            except ValueError:
-                                reason += " (version syntax unverified)"
-                    unresolved.append((i, term, reason))
-                    continue
-                candidates = providers.get((t.archive, t.series, match.group(1)), ())
-                if len(candidates) != 1:
-                    unresolved.append((i, term, "Multiple selected providers" if candidates else
-                                       "No selected direct provider; external/virtual/unobserved"))
-                    continue
-                edges.add((candidates[0], i, term))
+            # Only simple required binary names. All other syntax stays advisory.
+            match = re.fullmatch(r"([a-z0-9][a-z0-9+.-]+)", term)
+            if not match:
+                versioned = re.fullmatch(r"([a-z0-9][a-z0-9+.-]+)\s*\((<<|<=|=|>=|>>)\s*([^()\s]+)\)", term)
+                reason = "Alternative, architecture/profile restriction or unsupported relationship"
+                if versioned:
+                    name, operator, requested = versioned.groups()
+                    candidates = providers.get((t.archive, t.series, name), ())
+                    reason = "Versioned dependency: future binary version / APT resolution unverified"
+                    if len(candidates) == 1 and reports[candidates[0]].version:
+                        try:
+                            relation = compare_debian_versions(reports[candidates[0]].version, requested)
+                            matches = {"<<": relation < 0, "<=": relation <= 0, "=": relation == 0,
+                                       ">=": relation >= 0, ">>": relation > 0}[operator]
+                            reason += " (changelog version matches)" if matches else " (possible version conflict with changelog)"
+                        except ValueError:
+                            reason += " (version syntax unverified)"
+                unresolved.append((i, term, reason))
+                continue
+            candidates = providers.get((t.archive, t.series, match.group(1)), ())
+            if len(candidates) != 1:
+                unresolved.append((i, term, "Multiple selected providers" if candidates else
+                                   "No selected direct provider; external/virtual/unobserved"))
+                continue
+            edges.add((candidates[0], i, term))
     incoming = {i: set() for i in nodes}
     outgoing = {i: set() for i in nodes}
     for provider, consumer, _ in edges:

@@ -342,7 +342,12 @@ class PublishedProvidesTests(TestCase):
         self.assertEqual(archive.getPublishedBinaries.call_count, 2)
         with patch("launchpad_desktop.publication_chain.read_published_binary_control", return_value=(raw.replace("Version: 1", "Version: 9"), "b"*64)):
             _, result = observe_dependency_publications((provider, consumer), Event(), session_factory=lambda: lp, ppa_reader=reader)
-        self.assertFalse(any(state == "observed" for state, _, _ in result.checks))
+        checks = {subject: (state, detail) for state, subject, detail in result.checks}
+        self.assertEqual(checks["Publication scope"], ("observed", "Configured architectures: amd64"))
+        for subject in ("virtual-api (>= 2)", "virtual-api (>= 3)", "demo-bin:any"):
+            self.assertEqual(checks[subject][0], "unknown", subject)
+        self.assertFalse(any(state == "observed" and subject != "Publication scope"
+                             for state, subject, _ in result.checks))
 
 
 class BuildRelationshipScopeTests(TestCase):

@@ -607,19 +607,19 @@ def scenario():
             wait(lambda: item("inlinePackage_0") is not None and item("inlinePackage_0").property("text") in ("Update", "Aktualisieren"))
             wait(lambda: item("packageUpdateStatus_0") is not None and item("packageUpdateStatus_0").isVisible())
             assert item("packageUpdateStatus_0").property("text") in ("Outdated · update available", "Veraltet · aktualisierbar")
-            wait(lambda: item("packageLifecycle_0") is not None and item("packageLifecycle_0").isVisible())
-            assert item("packageLifecycle_0").property("text") in ("Source build: Successfully built", "Quellpaket-Build: Erfolgreich gebaut")
+            assert item("packageLifecycle_0") is None or not item("packageLifecycle_0").isVisible()
             assert not remote.openPackageBuild(0, remote.revision - 1, "recipe", "build/1")
             assert not remote.openPackageBuild(0, remote.revision, "recipe", "unobserved-build")
-            wait(lambda: item("packageSourceRelation_0") is not None and item("packageSourceRelation_0").isVisible())
-            assert item("packageSourceRelation_0").property("text") in ("✓ Import current · main", "✓ Import aktuell · main")
-            assert not item("packageCommitDetails_0").isVisible()
+            assert item("packageSourceRelation_0") is None or not item("packageSourceRelation_0").isVisible()
+            assert item("packageCommitDetails_0") is None or not item("packageCommitDetails_0").isVisible()
             assert not item("automaticSetup_0").isVisible()
             assert item("inlinePackage_0").height() >= 44
             assert item("packageRecheckGlyph_0").isVisible()
             assert item("packageRecheckGlyph_0").property("kind") == "refresh"
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
-            assert item("packageCommitDetails_0").isVisible()
+            wait(lambda: item("packageCommitDetails_0") is not None and item("packageCommitDetails_0").isVisible())
+            assert item("packageLifecycle_0").property("text") in ("Source build: Successfully built", "Quellpaket-Build: Erfolgreich gebaut")
+            assert item("packageSourceRelation_0").property("text") in ("✓ Import current · main", "✓ Import aktuell · main")
             assert item("packageRecipeName_0").isVisible()
             assert "suite-package" in item("packageRecipeName_0").property("text")
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
@@ -674,6 +674,13 @@ def scenario():
             wait(lambda: item("compactTargetSummary_0") is not None and item("compactTargetSummary_0").isVisible())
             assert "+1 PPA" in item("compactTargetSummary_0").property("text")
             before_matrix = len(requests)
+            assert not item("openCompatibilityMatrix").isVisible()
+            assert not item("openPackagePreflight").isVisible()
+            assert not item("selectPackagePreflight").isVisible()
+            assert not item("openFailureGroups").isVisible()
+            assert not item("compareVisiblePackages").isVisible()
+            assert QMetaObject.invokeMethod(item("repositoryToolsToggle"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("openCompatibilityMatrix").isVisible())
             assert QMetaObject.invokeMethod(item("openCompatibilityMatrix"), "clicked", Qt.ConnectionType.DirectConnection)
             matrix_dialog = root.findChild(QObject, "compatibilityDialog")
             assert matrix_dialog is not None
@@ -726,6 +733,7 @@ def scenario():
             assert QMetaObject.invokeMethod(preflight_dialog, "close", Qt.ConnectionType.DirectConnection)
             assert len(requests) == before_preflight + 2
             assert remote.revision == revision
+            assert QMetaObject.invokeMethod(item("repositoryToolsToggle"), "clicked", Qt.ConnectionType.DirectConnection)
             assert item("packageTargetState_0") is None or not item("packageTargetState_0").isVisible()
             # Open actual multi-target status view without another API request.
             assert remote.openPackageTargets(0, remote.revision)

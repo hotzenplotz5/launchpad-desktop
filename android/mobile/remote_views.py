@@ -1904,6 +1904,31 @@ class RemoteViews(QObject):
         return True
 
     @Slot(int, int, str, str, result=bool)
+    def openPackageFailure(self, index, revision, kind, link):
+        """Use the observed failed attempt log, without a second build lookup."""
+        if (self.busy or self.commandBusy or revision != self._revision
+                or not self._is_package_list() or not link or kind not in ("recipe", "binary")):
+            return False
+        row = self._command_row(index)
+        review = self._package_reviews.get(self._package_key(row)) if row else None
+        if review is None:
+            return False
+        matches = {(item.reviewed.recipe, failure.log_url)
+                   for item in review.page.rows if isinstance(item, RefreshRow) and item.reviewed
+                   and item.reviewed.recipe_check != "stale"
+                   for failure in item.reviewed.failed_builds
+                   if failure.kind == kind and failure.link == link and failure.state == "Failed to upload"
+                   and failure.log_url.startswith("https://")}
+        if len(matches) != 1:
+            return self.openPackageBuild(index, revision, kind, link)
+        recipe, log_url = next(iter(matches))
+        self._history.append(self._request)
+        self._submit(Request("build", link, "build_log", log_url=log_url, analysis_build=link,
+                             build_kind=kind, analysis_recipe=recipe,
+                             lp_account=self._request.lp_account, github_account=self._request.github_account))
+        return True
+
+    @Slot(int, int, str, str, result=bool)
     def openPackageBuild(self, index, revision, kind, link):
         if (self.busy or self.commandBusy or revision != self._revision
                 or not self._is_package_list() or not link or kind not in ("recipe", "binary")):
@@ -1997,6 +2022,7 @@ class RemoteViews(QObject):
         if not isinstance(self._page, DetailPage) or self._request is None:
             return []
         return [{"heading": row.cells[0] if row.cells else "",
+                 "buildKind": row.build_kind,
                  "headingIsLabel": bool(self._page.headers and (
                      self._page.headers[0] in ("Stufe", "Group") or
                      (self._page.headers[0] == "Field" and self._request.view not in ("copy_review", "remove_source")

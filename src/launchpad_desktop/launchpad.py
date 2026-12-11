@@ -230,6 +230,10 @@ def missing_install_files(text):
         r"(?m)^dh_install: warning: [^\r\n]+? missing files: ([^\r\n]+)\r?$", text)))
 
 
+# Launchpad archive rejection: the server explicitly reports a filename collision.
+_UPLOAD_COLLISION = re.compile(r"\bFile\s+(?P<filename>\S+)\s+already exists in\s+[^\r\n]+?,\s*but uploaded version has different contents\b", re.I)
+
+
 # Explicit tool messages only; generic make/dpkg exit-status lines are not causes.
 _BUILD_LOG_RULES = tuple((code, re.compile(pattern, re.I)) for code, pattern in (
     ("vdr_abi", r"\b(?:Depends|PreDepends|Breaks|Conflicts):\s*vdr-abi-[\w.+~:-]+.*(?:but |not installable|not installed)|\b(?:undefined symbol|version mismatch).*\bvdr[_ -]?abi\b"),
@@ -269,7 +273,7 @@ def build_log_findings(text):
         if len(line) > 4096:
             continue
         for code, pattern in _BUILD_LOG_RULES:
-            if pattern.search(line):
+            if pattern.search(line) or (code == "upload" and _UPLOAD_COLLISION.search(line)):
                 evidence = groups.setdefault(code, [])
                 if len(evidence) < 3 and all(previous != line for _, previous in evidence):
                     evidence.append((number, line))
@@ -284,6 +288,17 @@ def format_build_log_findings(findings, german):
         title = _BUILD_LOG_TITLES[finding.code][0 if german else 1]
         lines = [f"L{number}: {line[:240]}" + ("…" if len(line) > 240 else "")
                  for number, line in finding.evidence]
+        collision = next((match for _, line in finding.evidence if finding.code == "upload"
+                          and (match := _UPLOAD_COLLISION.search(line))), None)
+        if collision:
+            title = "Paketdatei existiert bereits mit anderem Inhalt" if german else "Package file already exists with different content"
+            explanation = ("Launchpad hat den Upload abgelehnt, weil der Dateiname bereits vergeben ist. "
+                           "Für eine geänderte Quelle eine neue eindeutige Paketversion bzw. das Rezept-Versionsmuster prüfen. "
+                           "Nicht dieselbe Version erneut hochladen." if german else
+                           "Launchpad rejected the upload because the filename is already in use. "
+                           "For changed source, use a new unique package version or check the recipe version template. "
+                           "Do not upload the same version again.")
+            lines = [("Betroffene Datei: " if german else "Affected file: ") + collision.group("filename"), explanation, *lines]
         sections.append("\n".join((title, *lines)))
     return "\n\n".join(sections)
 

@@ -2139,7 +2139,7 @@ ApplicationWindow {
                         Repeater {
                             model: [{key: "all", label: root.tr("All", "Alle")},
                                     {key: "available", label: root.tr("Updates", "Updates")},
-                                    {key: "failed", label: root.tr("Errors", "Fehler")}]
+                                    {key: "failed", label: root.tr("Current errors", "Aktuelle Fehler")}]
                             delegate: ActionButton {
                                 required property var modelData
                                 objectName: "quickPackageFilter_" + modelData.key
@@ -2296,7 +2296,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "openCompatibilityMatrix"
-                        visible: remote.isPackageList
+                        visible: remote.isPackageList && root.showRepositoryTools
                         enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
                         text: root.tr("Build status by Ubuntu release", "Buildstatus nach Ubuntu-Version")
                         onClicked: {
@@ -2307,9 +2307,9 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "openPackagePreflight"
-                        visible: remote.isPackageList
+                        visible: remote.isPackageList && root.showRepositoryTools
                         enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
-                        text: root.tr("Preflight / dependency graph", "Vorabprüfung / Abhängigkeitsgraph")
+                        text: root.tr("Check build requirements", "Build-Voraussetzungen prüfen")
                         onClicked: {
                             preflightDialog.openedRevision = remote.revision
                             if (remote.startPreflight(mainScroll.visibleRows.map(r => r.index), remote.revision))
@@ -2318,9 +2318,9 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "selectPackagePreflight"
-                        visible: remote.isPackageList
+                        visible: remote.isPackageList && root.showRepositoryTools
                         enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
-                        text: root.tr("Select preflight targets …", "Vorabprüfungsziele auswählen …")
+                        text: root.tr("Check selected targets …", "Bestimmte Ubuntu-Ziele prüfen …")
                         onClicked: {
                             preflightScopeDialog.openedRevision = remote.revision
                             preflightScopeDialog.choices = remote.preparePreflightSelection(mainScroll.visibleRows.map(r => r.index), remote.revision)
@@ -2330,7 +2330,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "openFailureGroups"
-                        visible: remote.isPackageList
+                        visible: remote.isPackageList && root.showRepositoryTools
                         enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
                         text: root.tr("Compare build failures", "Buildfehler vergleichen")
                         onClicked: {
@@ -2341,19 +2341,19 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "compareVisiblePackages"
-                        visible: remote.isPackageList
+                        visible: remote.isPackageList && (remote.busy || remote.rows.some(row => row.packageCanCompare && row.packageNeedsCheck))
                         enabled: !remote.busy && !remote.commandBusy &&
                                  remote.rows.some(row => row.packageCanCompare && row.packageNeedsCheck)
-                        text: root.tr("Check packages", "Pakete prüfen")
+                        text: root.tr("Check remaining packages", "Offene Paketstände prüfen")
                         primaryAction: true
                         onClicked: root.checkOutstanding()
                     }
                     ActionButton {
                         objectName: "updateSelectedPackages"
                         property var visibleChoices: remote.packageBatchChoices.filter(choice => mainScroll.visibleRows.some(row => row.packageKey === choice.packageKey))
-                        visible: visibleChoices.length > 0
+                        visible: visibleChoices.length > 0 && (root.showRepositoryTools || new Set(visibleChoices.map(c => c.packageKey)).size > 1)
                         enabled: !remote.busy && !remote.commandBusy
-                        text: root.tr("Update selected packages", "Pakete gesammelt aktualisieren")
+                        text: root.tr("Update selected packages", "Mehrere Pakete aktualisieren")
                         onClicked: {
                             packageBatchDialog.choices = visibleChoices
                             packageBatchDialog.revision = remote.revision
@@ -2422,7 +2422,9 @@ ApplicationWindow {
                                 Label {
                                     objectName: "buildSummaryState"
                                     Layout.fillWidth: true
-                                    text: remote.buildDetails.state ? remote.displayState("State", remote.buildDetails.state, root.german) : root.tr("Status unknown", "Status unbekannt")
+                                    text: remote.buildDetails.state === "Failed to upload"
+                                        ? (remote.buildDetails.architecture === "Quellpaket" ? root.tr("Source package upload rejected", "Quellpaket-Upload abgelehnt") : root.tr("Binary package upload failed", "Binärpaket-Upload fehlgeschlagen"))
+                                        : remote.buildDetails.state ? remote.displayState("State", remote.buildDetails.state, root.german) : root.tr("Status unknown", "Status unbekannt")
                                     color: root.fieldColor("State", remote.buildDetails.state || "")
                                     font.pixelSize: 17
                                     font.weight: Font.DemiBold
@@ -2448,7 +2450,10 @@ ApplicationWindow {
                         objectName: "openBuildLog"
                         visible: remote.isBuildDetails && remote.loaded && remote.buildLogIndex >= 0
                         primaryAction: true
-                        text: root.tr("Open build log", "Buildlog öffnen")
+                        text: remote.buildDetails.state === "Failed to upload"
+                            ? root.tr("View upload rejection", "Ablehnungsgrund ansehen")
+                            : root.fieldColor("State", remote.buildDetails.state || "") === root.dangerColor
+                                ? root.tr("View error cause", "Fehlerursache ansehen") : root.tr("Open build log", "Buildlog öffnen")
                         enabled: !remote.busy
                         onClicked: root.followResult(remote.buildLogIndex, "log", remote.revision)
                     }
@@ -2522,7 +2527,7 @@ ApplicationWindow {
                     ToolButton {
                         objectName: "repositoryToolsToggle"
                         visible: remote.isPackageList
-                        text: root.showRepositoryTools ? root.tr("Fewer options", "Weniger Optionen") : root.tr("More options", "Weitere Optionen")
+                        text: root.showRepositoryTools ? root.tr("Hide project tools", "Projektwerkzeuge ausblenden") : root.tr("More project tools", "Weitere Projektwerkzeuge")
                         onClicked: root.showRepositoryTools = !root.showRepositoryTools
                     }
                     CheckBox {
@@ -2770,6 +2775,11 @@ ApplicationWindow {
                 readonly property bool packageStatusRow: !!statusCard.state
                 readonly property var setup: rowData.setupJob || ({})
                 readonly property bool setupJobRow: !!setup.jobId
+                readonly property bool buildHistoryRow: !!rowData.buildKind
+                readonly property string historyState: {
+                    const field = rowData.fields.find(f => f.label === "Build-Status")
+                    return field ? field.value : ""
+                }
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16
                 padding: packageListRow ? 8 : 14
@@ -2784,7 +2794,10 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             text: resultCard.setupJobRow ? resultCard.setup.github.split("/").pop() : resultCard.rowData.headingIsLabel ? remote.displayLabel(resultCard.rowData.heading, root.german)
                                 : resultCard.packageListRow && resultCard.rowData.teamPackage ? (resultCard.rowData.packageSourceName ? resultCard.rowData.packageSourceName.split("/").pop() : root.tr("Source not verified", "Quelle nicht bestätigt"))
-                                : resultCard.packageListRow ? resultCard.rowData.heading.split("/").pop() : resultCard.rowData.heading
+                                : resultCard.packageListRow ? resultCard.rowData.heading.split("/").pop()
+                                : resultCard.buildHistoryRow && resultCard.rowData.buildKind === "recipe" && /\/\+git\/[^ ]+ recipe build in ubuntu /i.test(resultCard.rowData.heading)
+                                    ? resultCard.rowData.heading.split("/+git/").pop().split(" recipe build in ubuntu ")[0]
+                                    : resultCard.rowData.heading
                             color: root.ink
                             font.pixelSize: 14
                             textFormat: Text.PlainText
@@ -2954,7 +2967,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         objectName: "compactPackageLifecycle_" + resultCard.rowData.index
-                        visible: resultCard.packageListRow && !resultCard.packageDetails && resultCard.sources.length > 1 && text !== ""
+                        visible: false // detailed lifecycle is available under Details
                         text: Array.from(new Set(resultCard.sources.map(source => root.packageLifecycle(source)).filter(value => !!value))).join(" / ")
                         font.pixelSize: 12
                         maximumLineCount: 2
@@ -2962,7 +2975,37 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                     }
                     Repeater {
-                        model: resultCard.packageListRow && (resultCard.packageDetails || resultCard.sources.length === 1) ? resultCard.sources : []
+                        model: resultCard.packageListRow && !resultCard.packageDetails ? resultCard.sources.filter(s => !s.stale && s.buildState === "Failed to upload") : []
+                        delegate: ColumnLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                color: root.dangerColor
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.Wrap
+                                text: "Ubuntu " + modelData.series + " · " + root.tr("Last source upload rejected", "Letzter Quellpaket-Upload abgelehnt")
+                            }
+                            ActionButton {
+                                readonly property var attempt: (modelData.builds || []).find(b => b.kind === "recipe" && b.state === "Failed to upload")
+                                visible: !!attempt
+                                text: root.tr("View rejection reason", "Ablehnungsgrund ansehen")
+                                enabled: !remote.busy && !remote.commandBusy
+                                onClicked: if (attempt && remote.openPackageFailure(resultCard.rowData.index, resultCard.rowData.revision, attempt.kind, attempt.link)) {
+                                    root.remoteSearch = ""
+                                    Qt.callLater(root.resetScroll)
+                                }
+                            }
+                        }
+                    }
+                    Secondary {
+                        visible: resultCard.packageListRow && !resultCard.packageDetails && resultCard.sources.length === 1
+                        text: resultCard.sources.length === 1 ? "Ubuntu " + resultCard.sources[0].series + " · " + resultCard.sources[0].archive : ""
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+                    Repeater {
+                        model: resultCard.packageListRow && resultCard.packageDetails ? resultCard.sources : []
                         delegate: ColumnLayout {
                             required property var modelData
                             Layout.fillWidth: true
@@ -3054,7 +3097,7 @@ ApplicationWindow {
                                 case "package_current": return root.tr("Package details", "Paketdetails")
                                 case "import_current": return root.tr("Check package", "Paketstand prüfen")
                                 case "import_waiting": return root.tr("Check requested import", "Import erneut prüfen")
-                                case "failed": return root.tr("Build failed", "Build fehlgeschlagen")
+                                case "failed": return root.tr("View problem", "Problem ansehen")
                                 case "choose": return root.tr("Check recipe / target", "Rezept / Ziel prüfen")
                                 case "unmapped": return root.tr("Check package", "Paketstand prüfen")
                                 case "unknown": return resultCard.rowData.packageHasTargets ? root.tr("Package details", "Paketdetails") : root.tr("Retry check", "Erneut prüfen")
@@ -3180,8 +3223,8 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "packageHistory_" + resultCard.rowData.index
-                        visible: resultCard.packageListRow && resultCard.rowData.actions.includes("recipe_builds") && (resultCard.packageDetails || resultCard.sources.length !== 1 || !(resultCard.sources[0].builds || []).length)
-                        text: root.tr("Builds / logs", "Builds / Logs")
+                        visible: resultCard.packageListRow && resultCard.rowData.actions.includes("recipe_builds") && resultCard.packageDetails
+                        text: root.tr("Build history", "Build-Verlauf")
                         enabled: !remote.busy && !remote.commandBusy
                         onClicked: root.followResult(resultCard.rowData.index, "recipe_builds", resultCard.rowData.revision)
                     }
@@ -3253,11 +3296,16 @@ ApplicationWindow {
                         }
                     }
                     Repeater {
-                        model: !resultCard.setupJobRow && ((!resultCard.packageListRow && !resultCard.packageStatusRow) || resultCard.packageDetails) ? resultCard.rowData.fields : []
+                        model: !resultCard.setupJobRow && ((!resultCard.packageListRow && !resultCard.packageStatusRow) || resultCard.packageDetails)
+                            ? (resultCard.buildHistoryRow && !resultCard.packageDetails
+                                ? resultCard.rowData.fields.filter(f => ["Ubuntu-Serie", "Ziel-PPA", "Architektur", "Build-Status"].includes(f.label))
+                                : resultCard.rowData.fields) : []
                         delegate: Label {
                             required property var modelData
                             Layout.fillWidth: true
-                            text: remote.displayLabel(modelData.label, root.german) + ": " +
+                            text: resultCard.buildHistoryRow && modelData.label === "Build-Status" && modelData.value === "Failed to upload"
+                                ? (resultCard.rowData.buildKind === "recipe" ? root.tr("Source package upload rejected", "Quellpaket-Upload abgelehnt") : root.tr("Binary upload failed", "Binärpaket-Upload fehlgeschlagen"))
+                                : remote.displayLabel(modelData.label, root.german) + ": " +
                                   remote.displayState(resultCard.rowData.headingIsLabel && modelData.label === "Value"
                                       ? resultCard.rowData.heading : modelData.label,
                                       remote.displayRowValue(resultCard.rowData.heading, modelData.label, modelData.value, root.german),
@@ -3299,6 +3347,11 @@ ApplicationWindow {
                         text: root.tr("Open evidence", "Beleg öffnen")
                         onClicked: remote.openAnalysisEvidence(resultCard.rowData.index, resultCard.rowData.revision)
                     }
+                    ToolButton {
+                        visible: resultCard.buildHistoryRow
+                        text: resultCard.packageDetails ? root.tr("Less", "Weniger") : root.tr("Technical details", "Technische Details")
+                        onClicked: root.toggleRowDetails(resultCard.rowIdentity)
+                    }
                     GridLayout {
                         objectName: "resultActions_" + resultCard.rowData.index
                         visible: (!resultCard.packageListRow || resultCard.packageDetails) && (resultCard.rowData.actions.length > 0 || resultCard.rowData.writeActions.length > 0)
@@ -3312,7 +3365,8 @@ ApplicationWindow {
                             required property string modelData
                             objectName: "readAction_" + modelData + "_" + resultCard.rowData.index
                             Layout.preferredWidth: 1
-                            text: root.actionTitle(modelData)
+                            text: modelData === "log" && resultCard.buildHistoryRow && root.fieldColor("State", resultCard.historyState) === root.dangerColor
+                                ? root.tr("View error cause", "Fehlerursache ansehen") : root.actionTitle(modelData)
                             primaryAction: modelData === "dashboard" || modelData === "log"
                             enabled: !remote.busy
                             onClicked: root.followResult(resultCard.rowData.index, modelData,

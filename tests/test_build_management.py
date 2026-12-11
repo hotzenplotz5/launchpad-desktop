@@ -141,6 +141,18 @@ class BuildManagementTests(unittest.TestCase):
         self.assertEqual([row.build_link for row in rows], [LINK + "latest"])
         self.assertEqual(metrics.values, (1, 0, 0, 1, 1))
 
+    def test_upload_filename_collision_explains_rejection_and_next_action(self):
+        from launchpad_desktop.launchpad import build_log_findings, format_build_log_findings
+        filename = "example_1.0~dev-0~202612111939~ubuntu24.04.1.tar.xz"
+        rejection = f"File {filename} already exists in Example Daily Builds, but uploaded version has different contents."
+        findings = build_log_findings(rejection)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].code, "upload")
+        self.assertIn(filename, format_build_log_findings(findings, True))
+        self.assertIn("neue eindeutige Paketversion", format_build_log_findings(findings, True))
+        self.assertIn("new unique package version", format_build_log_findings(findings, False))
+        self.assertNotIn("existiert bereits", format_build_log_findings(build_log_findings("Failed to upload"), True))
+
     def test_upload_failure_prefers_upload_log_across_existing_views(self):
         from launchpad_desktop.build_management import failed_build_reference
         from launchpad_desktop.launchpad import binary_build_row, list_public_recipe_builds

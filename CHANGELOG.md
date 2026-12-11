@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.233
+
+- Android: Paketliste und konkrete Paketaktionen zuerst; Projektwerkzeuge standardmäßig eingeklappt, Sammelaktualisierung bei Einzelpaketen nicht im Vordergrund, erledigte Sammelprüfung ausgeblendet. Letzten beobachteten Quellpaket-Uploadfehler je Ziel direkt anzeigen und vorhandenes Ablehnungsprotokoll öffnen. Buildverlauf kompakt, technische Felder aufklappbar. Klassische Logdiagnose erkennt explizite Launchpad-Dateikollision und erklärt betroffene Datei und neue Versionsidentität (DE/EN). Keine automatische Reparatur oder zusätzliche API-Abfrage durch Darstellung.
+
 ## 0.1.232
 
 - Builddiagnose: Bei fehlgeschlagenem Upload bevorzugen Listen, Builddetails und Fehlerbelege das von Launchpad gelieferte Upload-Protokoll; sonst bisheriges Build-Protokoll mit Fallback. Android-Buildstatus nach Ubuntu-Version mit kompakten PPA-Namen, klarer Publikationsaussage, zusammengefasster fehlender Architekturabdeckung und direkter Navigation zu beobachteten Uploadfehlern. Keine zusätzlichen Reads durch Darstellung.

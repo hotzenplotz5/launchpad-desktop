@@ -5149,7 +5149,7 @@ class MainWindow(QMainWindow):
             self.status.setText(data[3])
             return
         if kind == "packaging_analysis":
-            from .package_refresh import PackagingRepairRow, RepairExistingSourceRow, RepairReceipt
+            from .package_refresh import PackagingRepairRow, RepairExistingSourceRow, RepairReceipt, RepairSupersededRow
             dialog = QDialog(self)
             german = resolved_language(self.settings.value("appearance/language", "system", type=str),
                                        QLocale.system().name()) != "en"
@@ -5176,7 +5176,12 @@ class MainWindow(QMainWindow):
             reviewed = next((row.reviewed for row in data.rows if isinstance(row, PackagingRepairRow) and row.reviewed), None)
             existing = next((row.reviewed for row in data.rows
                              if isinstance(row, RepairExistingSourceRow) and row.reviewed), None)
-            if not reviewed and not existing:
+            superseded = next((row for row in data.rows if isinstance(row, RepairSupersededRow)), None)
+            if superseded:
+                notice = QLabel("Fehler bereits durch neueren Build behoben" if german else "Failure superseded by newer successful build")
+                notice.setWordWrap(True)
+                layout.insertWidget(0, notice)
+            if not reviewed and not existing and not superseded:
                 german = resolved_language(self.settings.value("appearance/language", "system", type=str),
                                            QLocale.system().name()) != "en"
                 notice = QLabel("Kein automatisch übernehmbarer Reparaturvorschlag." if german else
@@ -5230,7 +5235,7 @@ class MainWindow(QMainWindow):
                 apply.clicked.connect(confirm_repair)
                 layout.addWidget(apply)
             if existing is not None:
-                use_existing = QPushButton("Vorhandenen Quellstand bauen …" if german else "Build existing source …")
+                use_existing = QPushButton("Aktuellen Quellstand neu bauen …" if german else "Build current source …")
                 use_existing.setObjectName("buildExistingRepairSource")
                 actor = self.github_connection.owner()
                 lp_account = self.active_account
@@ -5252,7 +5257,7 @@ class MainWindow(QMainWindow):
                         dialog.close()
                         self.start_repair_cycle(receipt)
                 use_existing.clicked.connect(confirm_existing)
-                layout.addWidget(use_existing)
+                layout.insertWidget(0, use_existing)
             links = [(row.cells[0] + " · " + row.cells[1].split("\n", 1)[0][:80], row.cells[2])
                      for row in data.rows if row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))]
             if links:

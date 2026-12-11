@@ -108,6 +108,24 @@ class BuildManagementTests(unittest.TestCase):
         self.assertEqual(metrics.values, (None,) * 5)
         self.assertIn("Teilansicht", note)
 
+    def test_historical_repair_requires_newer_success_in_exact_target(self):
+        from launchpad_desktop.build_management import newer_successful_build
+        old = build(source_package_version="1.9", self_link=LINK + "old")
+        new = build("Successfully built", source_package_version="1.10", self_link=LINK + "new")
+        other = build("Successfully built", source_package_version="99", arch_tag="arm64", self_link=LINK + "arm")
+        foreign = build("Successfully built", source_package_version="99", archive_link=ROOT + "other", self_link=LINK + "foreign")
+        series = build("Successfully built", source_package_version="99", distro_series_link="https://api.launchpad.net/devel/ubuntu/resolute", self_link=LINK + "series")
+        archive = Mock(self_link=ROOT)
+        archive.getBuildRecords.return_value = [old, other, foreign, series, new]
+        self.assertEqual(newer_successful_build(archive, old, Event()).build_link, new.self_link)
+        archive.getBuildRecords.assert_called_once_with(source_name="example")
+        archive.getBuildRecords.return_value = [old, other, foreign, series]
+        self.assertIsNone(newer_successful_build(archive, old, Event()))
+        archive.getBuildRecords.return_value = [old, new, build(source_package_version="2", self_link=LINK + "failed")]
+        self.assertIsNone(newer_successful_build(archive, old, Event()))
+        archive.getBuildRecords.return_value = [old, new, build(source_package_version="1.10", self_link=LINK + "tie", datecreated=None)]
+        self.assertIsNone(newer_successful_build(archive, old, Event()))
+
     def test_equal_versions_do_not_hide_an_attempt_with_unknown_date(self):
         from launchpad_desktop.build_management import current_build_snapshot
         archive = Mock()

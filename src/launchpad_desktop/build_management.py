@@ -88,14 +88,15 @@ def _build_date(value):
         return None
 
 
-def current_build_snapshot(archive, ppa, cancelled, observed):
+def current_build_snapshot(archive, ppa, cancelled, observed, *, scope=None):
     """One bounded unfiltered collection read, grouped before any status filter.
 
     Never infer a newer version from dates alone. An ambiguous identity or
     exhausted read budget makes the aggregate unknown, not zero.
     """
     _check(cancelled)
-    records = archive.getBuildRecords()[:CURRENT_BUILD_LIMIT + 1]
+    filters = {"source_name": scope[0]} if scope else {}
+    records = archive.getBuildRecords(**filters)[:CURRENT_BUILD_LIMIT + 1]
     complete = len(records) <= CURRENT_BUILD_LIMIT
     rows = []
     groups = {}
@@ -103,6 +104,11 @@ def current_build_snapshot(archive, ppa, cancelled, observed):
     seen = set()
     for build in records[:CURRENT_BUILD_LIMIT]:
         _check(cancelled)
+        if scope and (getattr(build, "source_package_name", None),
+                      getattr(build, "distro_series_link", None),
+                      getattr(build, "arch_tag", None),
+                      getattr(build, "archive_link", None)) != scope:
+            continue
         row = binary_build_row(build, ppa)
         if row.build_link and row.build_link in seen:
             complete = False
@@ -155,6 +161,28 @@ def current_build_snapshot(archive, ppa, cancelled, observed):
             if complete else f"Teilansicht: {len(rows)} Builddatensätze geprüft · "
             "weitere oder nicht eindeutig zuordenbare Builds möglich. Gesamtzähler unbekannt.")
     return current, metrics, note
+
+
+def newer_successful_build(archive, failed, cancelled):
+    """Reuse current-build ordering for one exact binary target, not its date.
+
+    A newer failed/pending or ambiguous current attempt is not evidence that
+    the old error is resolved. A successful build is not publication proof.
+    """
+    scope = tuple(getattr(failed, key, None) for key in
+                  ("source_package_name", "distro_series_link", "arch_tag", "archive_link"))
+    version = getattr(failed, "source_package_version", None)
+    if (not all(isinstance(value, str) and value for value in (*scope, version))
+            or getattr(archive, "self_link", None) != scope[-1]):
+        return None
+    rows, _, _ = current_build_snapshot(archive, scope[-1].rsplit("/", 1)[-1],
+                                         cancelled, "", scope=scope)
+    if len(rows) != 1 or rows[0].cells[4] != "Successfully built":
+        return None
+    try:
+        return rows[0] if compare_debian_versions(rows[0].cells[1], version) > 0 else None
+    except ValueError:
+        return None
 
 
 def dashboard(account, ppa, offset, cancelled, *, current=False):

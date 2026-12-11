@@ -150,8 +150,17 @@ class CodexRepairTests(TestCase):
                    return_value={"cause": "cause", "solution": "solution", "patch": "unnecessary", "uncertainty": ""}) as run:
             result = add_codex_suggestion(page, ("one", ""), Event())
         self.assertIn(existing, result.rows)
-        self.assertIn("Return an empty patch", run.call_args.args[3])
+        run.assert_not_called()
         self.assertFalse(any(row.cells[0] == "AI candidate diff (not applied)" for row in result.rows))
+
+    def test_superseded_build_does_not_open_codex_or_oauth(self):
+        from launchpad_desktop.package_refresh import RepairSupersededRow
+        page = DetailPage("Packaging analysis", (), (RepairSupersededRow(("Historical", "new", "")),), 0, False)
+        with patch("launchpad_desktop.codex_repair.access_for") as access, \
+             patch("launchpad_desktop.codex_repair.run_agent") as run:
+            self.assertIs(add_codex_suggestion(page, ("one", ""), Event()), page)
+        access.assert_not_called()
+        run.assert_not_called()
 
     def test_codex_suggestion_connects_to_reviewed_repair(self):
         from launchpad_desktop.package_refresh import PackagingRepairRow, RepairSourceRow

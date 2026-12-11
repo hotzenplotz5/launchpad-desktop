@@ -294,26 +294,28 @@ def add_codex_suggestion(page, config, cancelled):
     related = any(row.cells[0] == "Related build error evidence" for row in page.rows)
     if not (exact or related):
         return page
+    from .package_refresh import PackagingRepairRow, RepairExistingSourceRow, RepairSupersededRow
+    if any(isinstance(row, RepairSupersededRow) or
+           (isinstance(row, RepairExistingSourceRow) and row.reviewed) or
+           (isinstance(row, PackagingRepairRow) and row.reviewed
+            and row.cells[0] == "Geprüfte Wiederherstellung fehlender Dateien")
+           for row in page.rows):
+        # The deterministic evidence already supplies an actionable solution.
+        # Avoid even opening OAuth or starting a model session.
+        return page
     try:
         client, selected = config
         executable = codex_executable(selected)
         token = access_for(client, cancelled)
         model = select_model(token)
-        from .package_refresh import PackagingRepairRow, RepairExistingSourceRow
-        original_repair = next((row for row in page.rows
-            if isinstance(row, (PackagingRepairRow, RepairExistingSourceRow)) and row.reviewed
-            and (isinstance(row, RepairExistingSourceRow) or row.cells[0] == "Geprüfte Wiederherstellung fehlender Dateien")), None)
         prompt = repair_prompt(page)
-        if original_repair is not None:
-            prompt += "\nA verified original-file recovery or existing newer recipe commit is available. " \
-                      "Explain that option and remaining build uncertainty. Return an empty patch."
         if not exact:
             prompt += "\nThe selected build log is missing. Related build evidence is advisory only. " \
                       "Explain the uncertainty, propose diagnostic next steps and return an empty patch."
         result = run_agent(executable, token, model, prompt, cancelled)
         rows = [DetailRow(("KI-Vorschlag (nicht verifiziert)", result["cause"] + "\n\n" +
                            result["solution"] + "\n\n" + result["uncertainty"], ""))]
-        if exact and original_repair is None and result["patch"].strip():
+        if exact and result["patch"].strip():
             rows.append(DetailRow(("AI candidate diff (not applied)", result["patch"], "")))
             from .package_refresh import RepairSourceRow, prepare_codex_repair
             if any(isinstance(row, RepairSourceRow) for row in page.rows):

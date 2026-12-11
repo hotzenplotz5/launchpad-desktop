@@ -573,6 +573,11 @@ class RepairReferenceRow(DetailRow):
 
 
 @dataclass(frozen=True)
+class RepairSupersededRow(DetailRow):
+    """A newer successful binary build for the exact failed target."""
+
+
+@dataclass(frozen=True)
 class RepairExistingSourceRow(DetailRow):
     """An existing newer commit on the actual recipe branch, not a new patch."""
     reviewed: PackagingRepair | None = None
@@ -1154,6 +1159,21 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
         add("Build", "Build/log changed or no longer failed; reopen the build log.")
         return page()
     add("Build", details.state + " · " + details.series + " · " + details.architecture, details.web_link)
+    if kind == "binary":
+        try:
+            from .build_management import newer_successful_build
+            newer = newer_successful_build(lp.load(_api_link(details.archive)), build, cancelled)
+            if newer is not None:
+                rows.append(RepairSupersededRow(("Fehler durch neueren erfolgreichen Build abgelöst",
+                    str(build.source_package_version) + " → " + newer.cells[1]
+                    + "\n" + details.archive + " · " + details.series + " · " + details.architecture
+                    + "\nNeuerer Binär-Build erfolgreich; Veröffentlichung nicht geprüft. Keine Reparatur erforderlich.",
+                    newer.build_link), build_link=newer.build_link, build_kind="binary"))
+                return page()
+        except Cancelled:
+            raise
+        except Exception as exc:
+            add("Aktueller Buildstand", "Nicht bestätigt: " + error(exc))
     if preview is None:
         log_url = details.log_url
         if log_url:

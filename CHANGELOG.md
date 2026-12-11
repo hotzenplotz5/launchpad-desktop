@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.204
+
+- Vorhandene Fehlerkorrektur in einem neueren Branch: exakte fehlende Dateien, Vorwärtsvergleich und identischer vollständiger debian/-Baum. Explizite Rezeptumstellung mit scrollbarem Vorher-Nachher-Vergleich, allen betroffenen Zielserien und unverändertem Versionsmuster/Daily-Ziel. Bestehender Recipe-Text-Owner mit erneuter Identitätsprüfung und Readback; danach bestehender Import-/Build-/Publikationszyklus. Alternative Wiederherstellung bleibt verfügbar. Geänderte Debian-Bäume und komplexe Rezeptkompositionen werden nicht automatisch umgestellt.
+
 ## 0.1.203
 
 - Reparaturanalyse verwendet die bestehende aktuelle Buildprojektion für das exakte Binärziel. Neuer erfolgreicher Stand beendet die Altfehleranalyse vor Log-/KI-Abruf; erfolgreiche Builds sind kein Publikationsnachweis. Geprüfte vorhandene Quellen und Originaldatei-Wiederherstellung benötigen keinen Codex-Aufruf. Aktueller Quellstand als primäre Desktop-Aktion.

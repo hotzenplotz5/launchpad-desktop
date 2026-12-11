@@ -4341,7 +4341,8 @@ class MainWindow(QMainWindow):
         """Keep even large multi-file patches scrollable, with fixed actions."""
         dialog = QDialog(parent)
         dialog.setObjectName("confirmPackagingRepair")
-        dialog.setWindowTitle(tr("GitHub-Commit bestätigen"))
+        recipe_update = getattr(repair, "recipe_update", None)
+        dialog.setWindowTitle("Rezeptaktualisierung bestätigen" if recipe_update else tr("GitHub-Commit bestätigen"))
         layout = QVBoxLayout(dialog)
         summary = QLabel()
         summary.setTextFormat(Qt.TextFormat.PlainText)
@@ -4355,7 +4356,9 @@ class MainWindow(QMainWindow):
             target.setText("Launchpad: " + repair.archive + "\n" + repair.series +
                            "\nRezept: " + repair.recipe)
             layout.addWidget(target)
-        notice = QLabel(tr("Vollständige Dateiänderungen prüfen. Ein erfolgreicher Paketbau ist noch nicht nachgewiesen."))
+        notice = QLabel("Rezeptänderung und alle betroffenen Ubuntu-Serien prüfen. Kein GitHub-Commit. "
+                        "Der explizite Neubau betrifft nur die ausgewählte Serie." if recipe_update else
+                        tr("Vollständige Dateiänderungen prüfen. Ein erfolgreicher Paketbau ist noch nicht nachgewiesen."))
         notice.setWordWrap(True)
         layout.addWidget(notice)
         report = QPlainTextEdit()
@@ -4364,7 +4367,9 @@ class MainWindow(QMainWindow):
         report.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         report.setPlainText(repair.diff)
         layout.addWidget(report, 1)
-        if automatic:
+        if recipe_update:
+            action_text = "Rezept aktualisieren und neu bauen"
+        elif automatic:
             action_text = tr("Committen und Paketbau starten")
         elif repair.draft is not None:
             action_text = tr("Änderungen committen")
@@ -4403,7 +4408,9 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         report = QPlainTextEdit()
         report.setReadOnly(True)
-        report.setPlainText(receipt.link + "\n\nGitHub-Commit bestätigt. Import und Paketbau werden geprüft.")
+        report.setPlainText(receipt.link + "\n\nQuellstand bestätigt. " +
+            ("Rezeptänderung, Import und Paketbau werden geprüft." if receipt.repair.recipe_update else
+             "Import und Paketbau werden geprüft."))
         layout.addWidget(report)
         info = QLabel("Reparaturversuch " + str(receipt.repair.attempt) + "/" + str(MAX_REPAIR_ATTEMPTS))
         layout.addWidget(info)
@@ -5206,7 +5213,8 @@ class MainWindow(QMainWindow):
                 repair_attempt = (self.job.ppa[6] if self.job is not None
                                   and self.job.mode == "packaging_analysis"
                                   and len(self.job.ppa) > 6 else 1)
-                apply = QPushButton(tr("Geprüften Vorschlag committen …"))
+                apply = QPushButton(("Bisherigen Zweig reparieren …" if german else "Repair previous branch …")
+                                    if existing is not None and existing.recipe_update else tr("Geprüften Vorschlag committen …"))
                 apply.setObjectName("commitPackagingRepair")
                 actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
                 lp_account = self.active_account
@@ -5235,7 +5243,9 @@ class MainWindow(QMainWindow):
                 apply.clicked.connect(confirm_repair)
                 layout.addWidget(apply)
             if existing is not None:
-                use_existing = QPushButton("Aktuellen Quellstand neu bauen …" if german else "Build current source …")
+                update = existing.recipe_update
+                use_existing = QPushButton(("Rezept aktualisieren und neu bauen …" if german else "Update recipe and rebuild …")
+                                           if update else ("Aktuellen Quellstand neu bauen …" if german else "Build current source …"))
                 use_existing.setObjectName("buildExistingRepairSource")
                 actor = self.github_connection.owner()
                 lp_account = self.active_account
@@ -5250,14 +5260,25 @@ class MainWindow(QMainWindow):
                     question = (existing.repository + " · " + existing.branch + "\n" + existing.head
                                 + "\n" + existing.archive + "\n" + existing.series + "\nRezept: " + existing.recipe
                                 + "\n\nVorhandenen Quellstand prüfen, importieren und bei Bedarf bauen? Kein GitHub-Commit.")
-                    if QMessageBox.question(dialog, tr("Paketbau bestätigen"), question,
-                            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+                    accepted = (self.confirm_packaging_repair(dialog, existing, True) if update else
+                                QMessageBox.question(dialog, tr("Paketbau bestätigen"), question,
+                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                    QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes)
+                    if (accepted and self.authenticated and self.active_account == lp_account
+                            and self.github_connection.state.state == "connected"
+                            and self.github_connection.owner() == actor and not self.write_in_progress()):
                         receipt = RepairReceipt(replace(existing, auto_followup=True, attempt=attempt), existing.head)
                         dialog.close()
                         self.start_repair_cycle(receipt)
                 use_existing.clicked.connect(confirm_existing)
                 layout.insertWidget(0, use_existing)
+                if update:
+                    notice = QLabel(("Vorhandene Fehlerkorrektur gefunden\n" if german else "Existing fix found\n")
+                                    + update.previous_branch + " → " + existing.branch
+                                    + ("\nKein zusätzlicher GitHub-Commit erforderlich." if german else "\nNo additional GitHub commit required."))
+                    notice.setTextFormat(Qt.TextFormat.PlainText)
+                    notice.setWordWrap(True)
+                    layout.insertWidget(0, notice)
             links = [(row.cells[0] + " · " + row.cells[1].split("\n", 1)[0][:80], row.cells[2])
                      for row in data.rows if row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))]
             if links:

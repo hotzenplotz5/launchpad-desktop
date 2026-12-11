@@ -528,6 +528,17 @@ class PackagingComponent:
 
 
 @dataclass(frozen=True)
+class RecipeBranchUpdate:
+    previous_branch: str
+    previous_head: str
+    previous_text: str
+    series: tuple[str, ...]
+    daily: bool
+    version_template: str
+    debian_tree: str
+
+
+@dataclass(frozen=True)
 class PackagingRepair:
     repository: str
     branch: str
@@ -548,6 +559,7 @@ class PackagingRepair:
     auto_followup: bool = False
     attempt: int = 1
     component: PackagingComponent | None = None
+    recipe_update: RecipeBranchUpdate | None = None
 
 
 @dataclass(frozen=True)
@@ -570,6 +582,7 @@ class RepairReferenceRow(DetailRow):
     repository: str = ""
     commit: str = ""
     mode: str = ""
+    branch: str = ""
 
 
 @dataclass(frozen=True)
@@ -934,7 +947,7 @@ def _missing_file_references(identity, reconstructed, preview, cancelled):
                 else:
                     rows.append(RepairReferenceRow(("Reference file", path + " · found in reference checkout · " + mode,
                         "https://github.com/" + github + "/blob/" + head + "/" + quote(path, safe="/")),
-                        path=path, content=content, repository=github, commit=head, mode=mode))
+                        path=path, content=content, repository=github, commit=head, mode=mode, branch=branch))
             except Cancelled:
                 raise
             except Exception as exc:
@@ -978,7 +991,151 @@ def _missing_file_references(identity, reconstructed, preview, cancelled):
     return primary
 
 
-def _review_missing_install_repair(target, reconstructed, preview, rows, cancelled):
+def _replace_recipe_branch(text, previous, proposed):
+    """Replace only the explicit base ref of a single-component recipe."""
+    if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", proposed)
+            or ".." in proposed or proposed.startswith("refs/")
+            or re.fullmatch(r"[0-9a-fA-F]{7,40}", proposed)):
+        return ""
+    lines = text.splitlines(keepends=True)
+    body = [i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")]
+    if len(body) != 1:
+        return ""
+    index = body[0]
+    match = re.fullmatch(r"([ \t]*\S+[ \t]+)(\S+)([ \t]*(?:\r?\n)?)", lines[index])
+    if not match or match[2] not in (previous, "refs/heads/" + previous):
+        return ""
+    prefix = "refs/heads/" if match[2].startswith("refs/heads/") else ""
+    lines[index] = match[1] + prefix + proposed + match[3]
+    return "".join(lines)
+
+
+def _debian_tree_sha(pinned):
+    """Exact subtree identity covers every packaging file, mode and Quilt patch."""
+    root = pinned._tree(pinned.root)
+    entry = root.get("debian")
+    if (not entry or entry.get("type") != "tree" or entry.get("mode") != "040000"
+            or any(name.casefold() == "debian" and name != "debian" for name in root)):
+        return ""
+    sha = _sha(entry.get("sha"))
+    if not sha:
+        return ""
+    files = pinned._tree(sha)
+    for name in ("control", "rules", "changelog"):
+        item = files.get(name, {})
+        if (item.get("type") != "blob" or item.get("mode") not in ("100644", "100755")
+                or (name == "rules" and item.get("mode") != "100755")
+                or not _sha(item.get("sha"))):
+            return ""
+    return sha
+
+
+def _recipe_update_settings(recipe):
+    series = tuple(sorted(set(str(getattr(s, "self_link", s)) for s in recipe.distroseries)))
+    daily, version = getattr(recipe, "build_daily", None), getattr(recipe, "deb_version_template", None)
+    if not series or not isinstance(daily, bool) or not isinstance(version, str) or not version:
+        return None
+    return series, daily, version
+
+
+def _review_recipe_branch_update(target, recipe, head, current, wanted, rows, cancelled):
+    """Prefer a forward branch with the exact current Debian packaging tree.
+
+    This proves the literal missing-file correction and unchanged packaging,
+    not build compatibility. Changed packaging stays advisory for now.
+    """
+    from .packaging_draft import PinnedTree
+    settings = _recipe_update_settings(recipe)
+    if (not settings or target.series not in settings[0]
+            or recipe.self_link != target.recipe or recipe.recipe_text != target.recipe_text
+            or recipe.base_git_repository_link != target.lp_repository
+            or recipe.daily_build_archive_link != target.archive):
+        return None
+    old_debian = _debian_tree_sha(current)
+    if not old_debian:
+        return None
+    base = _repo_path(target.repository)
+    tried = set()
+
+    def inspect(branch, sha):
+        if not branch or branch == target.branch or branch in tried or not _sha(sha):
+            return None
+        tried.add(branch)
+        _check(cancelled)
+        new_text = _replace_recipe_branch(target.recipe_text, target.branch, branch)
+        if not new_text or new_text == target.recipe_text or sha == head:
+            return None
+        comparison, _ = _package_github_get(base + "/compare/" + head + "..." + sha,
+                                           cancelled, {"per_page": 1})
+        if comparison.get("status") != "ahead":
+            return None
+        candidate = PinnedTree(base, sha, cancelled, _package_github_get, wanted)
+        if _debian_tree_sha(candidate) != old_debian:
+            return None
+        for path in wanted:
+            content, mode = candidate.read(path)
+            if not content or mode not in ("100644", "100755"):
+                return None
+        series, daily, version = settings
+        update = RecipeBranchUpdate(target.branch, head, target.recipe_text,
+                                    series, daily, version, old_debian)
+        evidence = ("Bisheriger Rezeptzweig: " + target.branch + " @ " + head
+                    + "\nEmpfohlener Rezeptzweig: " + branch + " @ " + sha
+                    + "\nHistorischer Fehlerstand: " + target.base_sha
+                    + "\nAlle fehlenden Dateien vorhanden: " + ", ".join(wanted)
+                    + "\nVollständiger debian/-Git-Baum unverändert: " + old_debian
+                    + "\nZiel-PPA: " + target.archive
+                    + "\nBetroffene Rezeptserien: " + ", ".join(series)
+                    + "\nExpliziter Neubau nur für: " + target.series
+                    + "\nDaily-Build: " + ("aktiv" if daily else "inaktiv")
+                    + " · Versionsmuster: " + version
+                    + "\nGit-Import: " + target.import_link
+                    + "\n\nVorher:\n" + target.recipe_text
+                    + "\n\nNachher:\n" + new_text
+                    + "\n\nKein GitHub-Commit. Ein erfolgreicher Neubau ist noch nicht nachgewiesen.")
+        reviewed = replace(target, branch=branch, head=sha, recipe_text=new_text,
+                           diff=evidence, recipe_update=update)
+        return RepairExistingSourceRow(("Vorhandene Fehlerkorrektur gefunden", evidence,
+                    "https://github.com/" + target.repository + "/commit/" + sha), reviewed=reviewed)
+
+    def try_branch(branch, sha):
+        try:
+            return inspect(branch, sha)
+        except Cancelled:
+            raise
+        except Exception:
+            return None
+
+    # Reuse reference lookup provenance first; only search further if that
+    # checkout is not a suitable recipe source. No repository-wide file scan.
+    references = tuple(dict.fromkeys((r.branch, r.commit) for r in rows
+        if isinstance(r, RepairReferenceRow) and r.repository.casefold() == target.repository.casefold()
+        and r.branch))
+    for branch, sha in references[:3]:
+        result = try_branch(branch, sha)
+        if result is not None:
+            return result
+    listed, _ = _package_github_get(base + "/branches", cancelled, {"per_page": 30})
+    candidates = {r["name"]: _sha((r.get("commit") or {}).get("sha"))
+                  for r in listed[:30] if isinstance(r, dict) and isinstance(r.get("name"), str)} if isinstance(listed, list) else {}
+    names = tuple(dict.fromkeys(("main", "master", *sorted(candidates))))
+    for branch in [name for name in names if name != target.branch and name not in tried][:3]:
+        sha = candidates.get(branch)
+        if not sha:
+            try:
+                ref, _ = _package_github_get(base + "/branches/" + quote(branch, safe=""), cancelled)
+                sha = _sha((ref.get("commit") or {}).get("sha")) if ref.get("name") == branch else ""
+            except Cancelled:
+                raise
+            except Exception:
+                continue
+        result = try_branch(branch, sha)
+        if result is not None:
+            return result
+    return None
+
+
+def _review_missing_install_repair(target, reconstructed, preview, rows, cancelled, *, recipe=None, alternatives=None):
     """Offer one exact repair: existing descendant or original-file restoration.
 
     Only a single-base recipe is supported here. An archived install declaration
@@ -1026,6 +1183,7 @@ def _review_missing_install_repair(target, reconstructed, preview, rows, cancell
         return None
 
     remaining = wanted
+    current = pinned
     if head != target.base_sha:
         comparison, _ = _package_github_get(base + "/compare/" + target.base_sha + "..." + head,
                                            cancelled, {"per_page": 1})
@@ -1053,33 +1211,55 @@ def _review_missing_install_repair(target, reconstructed, preview, rows, cancell
         if not remaining:
             return None
 
+    preferred = None
+    if recipe is not None:
+        try:
+            preferred = _review_recipe_branch_update(target, recipe, head, current, wanted, rows, cancelled)
+        except Cancelled:
+            raise
+        except Exception:
+            # An unavailable alternative must not remove the ordinary repair.
+            pass
+    if preferred is not None and alternatives is None:
+        return preferred
     refs = {row.path: row for row in rows if isinstance(row, RepairReferenceRow)
             and row.repository.casefold() == target.repository.casefold()
             and _sha(row.commit) and row.mode in ("100644", "100755")}
     if not all(path in refs for path in remaining):
-        return None
+        return preferred
     if len({refs[path].commit for path in remaining}) != 1:
-        return None
+        return preferred
     restorations = {path: (refs[path].content, refs[path].mode) for path in remaining}
     if (any(not content or not content.endswith("\n") or len(content.encode("utf-8")) > 16000
             for content, mode in restorations.values())):
-        return None
+        return preferred
     patch = "".join("".join(unified_diff([], content.splitlines(keepends=True),
                                 fromfile="/dev/null", tofile="b/" + path))
                     for path, (content, mode) in restorations.items())
     source = PackagingSource(target.repository, target.branch, head, "", "", ())
-    repo_id, tree, changes, diff, _ = prepare_files(source, patch, cancelled, _package_github_get,
-        repair_preimages={}, repair_restorations=restorations)
-    if repo_id != target.repo_id:
-        raise RecipeChanged("GitHub-Repository-Identität hat sich geändert.")
+    try:
+        repo_id, tree, changes, diff, _ = prepare_files(source, patch, cancelled, _package_github_get,
+            repair_preimages={}, repair_restorations=restorations)
+        if repo_id != target.repo_id:
+            raise RecipeChanged("GitHub-Repository-Identität hat sich geändert.")
+    except Cancelled:
+        raise
+    except Exception:
+        if preferred is not None:
+            return preferred
+        raise
     # Keep the original blob reference visible in the reviewed confirmation.
     diff = "Originaldateien aus " + target.repository + " @ " + refs[remaining[0]].commit + "\n\n" + diff
     draft = PackagingDraft(target.repository, target.branch, head, repo_id, tree,
                            changes, diff, (), None, remaining)
     reviewed = replace(target, head=head, diff=diff, draft=draft)
-    return PackagingRepairRow(("Geprüfte Wiederherstellung fehlender Dateien",
+    fallback = PackagingRepairRow(("Geprüfte Wiederherstellung fehlender Dateien",
         target.repository + " · " + target.branch + "\nHEAD: " + head + "\nFehlerstand: " + target.base_sha + "\n" + diff,
         "https://github.com/" + target.repository + "/commit/" + head), reviewed=reviewed)
+    if preferred is not None:
+        alternatives.append(fallback)
+        return preferred
+    return fallback
 
 
 def _recipe_from_binary_manifest(lp, manifest, archive, series, cancelled, *, identity=None):
@@ -1586,9 +1766,12 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                     archive=details.archive, series=series, component=component)
                 if kind == "binary" and len(instructions) == len(manifest_body) == 1 and preview.missing_install_files:
                     try:
-                        repair = _review_missing_install_repair(target, reconstructed, preview, rows, cancelled)
+                        alternatives = []
+                        repair = _review_missing_install_repair(target, reconstructed, preview, rows, cancelled,
+                                                               recipe=recipe, alternatives=alternatives)
                         if repair is not None:
                             rows.append(repair)
+                            rows.extend(alternatives)
                     except Cancelled:
                         raise
                     except Exception as exc:
@@ -1668,7 +1851,7 @@ def _source_name_from_control(github, head, cancelled):
         return ""
 
 
-def review_recipe(account, github, repository, recipe_link, cancelled):
+def review_recipe(account, github, repository, recipe_link, cancelled, *, allow_missing_ref=False):
     _check(cancelled)
     lp = _read_package_phase("Launchpad-Verbindung", cancelled, public_session)
     repo = _read_package_phase("Launchpad-Git-Repository", cancelled, lambda: lp.load(_api_link(repository)))
@@ -1700,6 +1883,7 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
     branch = recipe_branch(recipe.recipe_text, repo)
     head = imported = comparison = head_date = ""
     source_error = None
+    import_ref_missing = False
     if branch:
         try:
             response, _ = _read_package_phase("GitHub-Branch", cancelled,
@@ -1711,6 +1895,8 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                                       lambda: repo.getRefByPath(path="refs/heads/" + branch))
             if ref is not None:
                 imported = _sha(ref.commit_sha1)
+            else:
+                import_ref_missing = True
             if head and imported and head != imported:
                 response, _ = _read_package_phase("GitHub-Importvergleich", cancelled,
                     lambda: _package_github_get(_repo_path(github) + "/compare/" + imported + "..." + head,
@@ -1820,6 +2006,8 @@ def review_recipe(account, github, repository, recipe_link, cancelled):
                     continue
         state, evidence = _build_state(head, imported, comparison, recipe.is_stale, active,
                                       failed, head_date, success, history_complete, built_sha, built_comparison)
+        if allow_missing_ref and import_ref_missing and head and not active:
+            state, evidence = "import_available", "Bestätigter neuer Rezeptzweig fehlt im Launchpad-Import."
         if published.sha == head and head and head == imported and not active:
             state = {"built": "package_current", "building": "building", "failed": "failed"}.get(published.state, "unknown")
             evidence = published.note
@@ -2194,7 +2382,7 @@ def iter_repository_comparisons(selections, cancelled, reader):
         yield result
 
 
-def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
+def refresh_page(account, selection, cancelled, recipe_link="", cache=None, *, allow_missing_ref=False):
     repository, github = selection
     if not account or not github:
         raise ValueError("Launchpad workspace and GitHub repository required")
@@ -2242,7 +2430,8 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None):
     # A small number of recipes sharing the verified import is compared
     # directly, with each target retaining its own identity.
     targets = tuple(t for base, key in selections
-                    for t in review_recipe(account, github, base, key, cancelled))
+                    for t in review_recipe(account, github, base, key, cancelled,
+                                           **({"allow_missing_ref": True} if allow_missing_ref else {})))
     notes = []
     observed = []
     for t in targets:
@@ -2356,10 +2545,14 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None, *, repai
     """Explicit target action: observe import before requesting one build."""
     owner = owner or account
     def current():
-        if repair_context is not None:
+        if repair_context is not None and repair_context.repair.component:
             target = _review_component_repair(repair_context, cancelled)
         else:
-            values = review_recipe(owner, before.github, before.repository, before.recipe, cancelled)
+            update = repair_context.repair.recipe_update if repair_context is not None else None
+            values = review_recipe(owner, before.github, before.repository, before.recipe, cancelled,
+                                   **({"allow_missing_ref": True} if update else {}))
+            if update and tuple(sorted(t.series for t in values)) != update.series:
+                raise RecipeChanged("Rezept-Zielserien geändert.")
             target = next((t for t in values if t.series == before.series), None)
         if target is None or target.identity != before.identity:
             raise RecipeChanged("Source or configured target changed; review again")
@@ -2558,7 +2751,7 @@ def _review_component_repair(receipt, cancelled):
 def repair_followup_page(receipt, cancelled, cache=None):
     """Reuse the existing package review and receipts for the exact failed target."""
     p = receipt.repair
-    rows = [DetailRow(("Confirmed repair commit", receipt.commit, receipt.link))]
+    rows = [DetailRow(("Confirmed source commit", receipt.commit, receipt.link))]
     def add(label, value, link=""):
         rows.append(DetailRow((label, str(value), link)))
     def page(phase="waiting", failures=()):
@@ -2587,9 +2780,12 @@ def repair_followup_page(receipt, cancelled, cache=None):
         matches = [t] if _repair_target_matches(receipt, t) else []
     else:
         review = refresh_page(p.recipe_owner, (p.lp_repository, p.repository), cancelled,
-                              p.recipe, cache=cache)
-        matches = [row.reviewed for row in review.rows if isinstance(row, RefreshRow) and row.reviewed
-                   and _repair_target_matches(receipt, row.reviewed)]
+                              p.recipe, cache=cache,
+                              **({"allow_missing_ref": True} if p.recipe_update else {}))
+        targets = [row.reviewed for row in review.rows if isinstance(row, RefreshRow) and row.reviewed]
+        if p.recipe_update and tuple(sorted(t.series for t in targets)) != p.recipe_update.series:
+            raise RecipeChanged("Rezept-Zielserien geändert.")
+        matches = [t for t in targets if _repair_target_matches(receipt, t)]
     if len(matches) != 1:
         add("Target verification", "Recipe, target or GitHub HEAD changed or not confirmed. No repair build proposed.")
         return page("stopped")
@@ -2660,7 +2856,7 @@ def advance_repair_followup(account, row, cancelled, cache=None, *, automatic=Fa
     if receipt and receipt[0] in ("accepted", "unconfirmed"):
         return "Build already requested or unconfirmed; check repair status."
     options = {"repair_phase": row.reviewed.state} if automatic or row.receipt.repair.component else {}
-    if row.receipt.repair.component:
+    if row.receipt.repair.component or row.receipt.repair.recipe_update:
         options["repair_context"] = row.receipt
     return advance_refresh(account, row.reviewed, cancelled, cache=cache, owner=owner, **options)
 
@@ -2675,6 +2871,7 @@ class RepairCycle:
     checks: int = 0
     import_dispatched: bool = False
     build_dispatched: bool = False
+    recipe_updated: bool = False
 
 
 @dataclass(frozen=True)
@@ -2683,6 +2880,54 @@ class RepairCycleStep:
     page: RepairFollowupPage | None
     phase: str
     message: str
+
+
+def apply_recipe_branch_update(account, receipt, cancelled):
+    """One explicit recipe mutation using the existing recipe-text owner."""
+    from .operations import save_recipe_text
+    p, update = receipt.repair, receipt.repair.recipe_update
+    if (update is None or p.component or not p.auto_followup or receipt.commit != p.head
+            or not account or not _sha(update.previous_head) or not _sha(p.head)
+            or p.branch == update.previous_branch
+            or _replace_recipe_branch(update.previous_text, update.previous_branch, p.branch) != p.recipe_text):
+        raise RecipeChanged("Rezeptänderung nicht eindeutig bestätigt.")
+    first = True
+
+    def verify(lp, recipe):
+        nonlocal first
+        _check(cancelled)
+        expected = update.previous_text if first else p.recipe_text
+        if (recipe.self_link != p.recipe or recipe.recipe_text != expected
+                or recipe.owner_link != "https://api.launchpad.net/devel/~" + p.recipe_owner
+                or recipe.base_git_repository_link != p.lp_repository
+                or recipe.daily_build_archive_link != p.archive
+                or _recipe_update_settings(recipe) != (update.series, update.daily, update.version_template)
+                or p.series not in update.series):
+            raise RecipeChanged("Rezeptkonfiguration geändert.")
+        repo = lp.load(_api_link(p.lp_repository))
+        if repo.self_link != p.lp_repository or repo.code_import_link != p.import_link:
+            raise RecipeChanged("Git-Importzuordnung geändert.")
+        entry = lp.load(_api_link(p.import_link))
+        if (entry.self_link != p.import_link or entry.git_repository_link != p.lp_repository
+                or entry.review_status != "Reviewed"
+                or github_source_name(entry.url).casefold() != p.repository.casefold()
+                or recipe_branch(recipe.recipe_text, repo) != (update.previous_branch if first else p.branch)):
+            raise RecipeChanged("Git-Import oder Rezeptzweig geändert.")
+        if first:
+            base = _repo_path(p.repository)
+            meta, _ = _package_github_get(base, cancelled)
+            if (meta.get("node_id") != p.repo_id or meta.get("private") is not False
+                    or meta.get("archived") is not False
+                    or str(meta.get("full_name", "")).casefold() != p.repository.casefold()):
+                raise RecipeChanged("GitHub-Repository geändert.")
+            for branch, sha in ((update.previous_branch, update.previous_head), (p.branch, p.head)):
+                ref, _ = _package_github_get(base + "/branches/" + quote(branch, safe=""), cancelled)
+                if ref.get("name") != branch or _sha((ref.get("commit") or {}).get("sha")) != sha:
+                    raise RecipeChanged("GitHub-Branch geändert.")
+        first = False
+
+    return save_recipe_text(account, (p.recipe, update.previous_text, p.recipe_text),
+                            cancelled, verify=verify)
 
 
 def advance_repair_cycle(account, cycle, cancelled, cache=None):
@@ -2694,6 +2939,10 @@ def advance_repair_cycle(account, cycle, cancelled, cache=None):
     if cycle.checks >= MAX_REPAIR_CHECKS:
         return RepairCycleStep(cycle, None, "stopped", "Prüflimit erreicht. Remote-Status kann manuell geprüft werden.")
     cycle = replace(cycle, checks=cycle.checks + 1)
+    if repair.recipe_update and not cycle.recipe_updated:
+        apply_recipe_branch_update(account, cycle.receipt, cancelled)
+        return RepairCycleStep(replace(cycle, recipe_updated=True), None, "waiting",
+                               "Rezeptänderung bestätigt. Git-Import und Paketbau werden geprüft.")
     page = repair_followup_page(cycle.receipt, cancelled, cache=cache)
     if page.phase != "waiting":
         message = {"published": "Veröffentlichte Binärpakete bestätigt.",

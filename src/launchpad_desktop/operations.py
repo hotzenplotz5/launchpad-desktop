@@ -142,7 +142,7 @@ def check_copy(account, result, cancelled, session_factory=None):
                        checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
 
-def save_recipe_text(account, request, cancelled, session_factory=None):
+def save_recipe_text(account, request, cancelled, session_factory=None, *, verify=None):
     link, expected, new_text = request
     _api_link(link)
     factory = _session(session_factory)
@@ -150,6 +150,8 @@ def save_recipe_text(account, request, cancelled, session_factory=None):
     failure = None
     with factory(account) as lp:
         recipe = lp.load(link)
+        if verify is not None:
+            verify(lp, recipe)
         if recipe.recipe_text == new_text:
             return link
         if recipe.recipe_text != expected:
@@ -162,7 +164,10 @@ def save_recipe_text(account, request, cancelled, session_factory=None):
             failure = exc
     try:
         with factory(account) as lp:
-            if lp.load(link).recipe_text == new_text:
+            recipe = lp.load(link)
+            if verify is not None:
+                verify(lp, recipe)
+            if recipe.recipe_text == new_text:
                 return link
     except Exception as exc:
         raise WriteUnconfirmed() from exc

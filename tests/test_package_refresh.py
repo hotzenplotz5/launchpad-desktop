@@ -1264,6 +1264,84 @@ class BinaryRepairRecipeResolutionTests(unittest.TestCase):
             self.assertIsNone(_review_missing_install_repair(target, reconstructed, preview, (reference,), Event()))
             prepare.assert_not_called()
 
+    def test_alternative_main_has_exact_packaging_and_missing_scripts(self):
+        from launchpad_desktop.package_refresh import (_review_recipe_branch_update, PackagingRepair,
+            RepairReferenceRow, RepairExistingSourceRow, _replace_recipe_branch)
+        from unittest.mock import Mock
+        old, new, tree_sha = "4d6371681eaae7fa00fd82434edc9564fcafd6fe", "f3f4412d750fdc62319e95fcc4886b7218e8f5ad", "f"*40
+        paths = ("tools/apply_cefbrowser_zdf_controls_fix.py", "tools/detect_cefbrowser_static_root.py",
+                 "tools/install_cefbrowser_zdf_controls_fix.sh")
+        text = "# git-build-recipe format 0.4 deb-version 1\nlp:~owner/demo/+git/demo work/old\n"
+        base = "https://api.launchpad.net/devel/"
+        target = PackagingRepair("owner/demo", "work/old", old, old, "", "", "", "id",
+            lp_repository=base+"repository", recipe=base+"recipe", recipe_owner="owner",
+            recipe_text=text, import_link=base+"import", archive=base+"archive", series=base+"noble")
+        recipe = SimpleNamespace(self_link=target.recipe, recipe_text=text,
+            base_git_repository_link=target.lp_repository, daily_build_archive_link=target.archive,
+            distroseries=(base+"noble", base+"resolute"), build_daily=True, deb_version_template="1")
+        reference = RepairReferenceRow(("Reference file", paths[0], ""), path=paths[0], content="script\n",
+                                       repository=target.repository, commit=new, mode="100755", branch="main")
+        def tree(sha):
+            pinned = Mock(root="root")
+            pinned._tree.side_effect = lambda key: (
+                {"debian": {"type": "tree", "mode": "040000", "sha": sha}} if key == "root" else
+                {name: {"type": "blob", "mode": mode, "sha": "a"*40}
+                 for name, mode in (("control", "100644"), ("rules", "100755"), ("changelog", "100644"))})
+            pinned.read.return_value = ("script\n", "100755")
+            return pinned
+        with patch("launchpad_desktop.package_refresh._package_github_get", return_value=({"status": "ahead"}, {})), \
+             patch("launchpad_desktop.packaging_draft.PinnedTree", return_value=tree(tree_sha)):
+            row = _review_recipe_branch_update(target, recipe, old, tree(tree_sha), paths, (reference,), Event())
+        self.assertIsInstance(row, RepairExistingSourceRow)
+        self.assertEqual(row.reviewed.branch, "main")
+        self.assertEqual(row.reviewed.head, new)
+        self.assertEqual(row.reviewed.recipe_update.series, (base+"noble", base+"resolute"))
+        self.assertEqual(row.reviewed.recipe_text, text.replace("work/old", "main"))
+        self.assertIn("Kein GitHub-Commit", row.reviewed.diff)
+        self.assertIn(base+"resolute", row.reviewed.diff)
+        self.assertEqual(_replace_recipe_branch(text + "nest-part pkg lp:other debian debian master\n", "work/old", "main"), "")
+        for state, sha in (("diverged", tree_sha), ("ahead", "e"*40)):
+            with patch("launchpad_desktop.package_refresh._package_github_get", return_value=({"status": state}, {})), \
+                 patch("launchpad_desktop.packaging_draft.PinnedTree", return_value=tree(sha)):
+                self.assertIsNone(_review_recipe_branch_update(target, recipe, old, tree(tree_sha), paths, (reference,), Event()))
+
+    def test_branch_update_uses_recipe_owner_once_before_refresh(self):
+        from launchpad_desktop.package_refresh import (PackagingRepair, RepairReceipt, RecipeBranchUpdate,
+            RepairCycle, advance_repair_cycle, apply_recipe_branch_update)
+        base = "https://api.launchpad.net/devel/"
+        old_text = "lp:~owner/demo/+git/demo old\n"
+        new_text = old_text.replace(" old", " main")
+        update = RecipeBranchUpdate("old", "a"*40, old_text, (base+"noble", base+"resolute"), True, "1", "c"*40)
+        target = PackagingRepair("owner/demo", "main", "a"*40, "b"*40, "", "", "", "id",
+            lp_repository=base+"repo", recipe=base+"recipe", recipe_owner="owner", recipe_text=new_text,
+            import_link=base+"import", archive=base+"archive", series=base+"noble", recipe_update=update, auto_followup=True)
+        receipt = RepairReceipt(target, target.head)
+        with patch("launchpad_desktop.package_refresh.apply_recipe_branch_update") as write, \
+             patch("launchpad_desktop.package_refresh.repair_followup_page") as follow:
+            first = advance_repair_cycle("owner", RepairCycle(receipt), Event())
+            self.assertTrue(first.cycle.recipe_updated)
+            self.assertEqual(first.cycle.receipt, receipt)
+            write.assert_called_once()
+            follow.assert_not_called()
+            follow.return_value = SimpleNamespace(phase="waiting", rows=())
+            advance_repair_cycle("owner", first.cycle, Event())
+            write.assert_called_once()
+            follow.assert_called_once()
+        with patch("launchpad_desktop.operations.save_recipe_text") as save:
+            apply_recipe_branch_update("owner", receipt, Event())
+        self.assertEqual(save.call_args.args[1], (target.recipe, old_text, new_text))
+        verify = save.call_args.kwargs["verify"]
+        recipe = SimpleNamespace(self_link=target.recipe, recipe_text=old_text+"# changed\n",
+            owner_link=base+"~owner", base_git_repository_link=target.lp_repository,
+            daily_build_archive_link=target.archive, distroseries=update.series,
+            build_daily=True, deb_version_template="1")
+        with self.assertRaises(RecipeChanged):
+            verify(None, recipe)
+        recipe.recipe_text = old_text
+        recipe.distroseries = (base+"noble",)
+        with self.assertRaises(RecipeChanged):
+            verify(None, recipe)
+
     def test_manifest_target_must_be_unique_and_complete(self):
         from launchpad_desktop.package_refresh import _recipe_from_binary_manifest
         base = "https://api.launchpad.net/devel/"

@@ -371,7 +371,8 @@ def project_package_rows(repositories, observations):
                 state = "available" if t.state in ACTIONABLE else t.state
                 if state == "package_current" and t.binary_publication_state in ("waiting", "unknown"):
                     state = "publishing" if t.binary_publication_state == "waiting" else "publication_unknown"
-                if t.build_history == "failed" and state != "building" and t.state not in ("import_available", "import_waiting"):
+                exact_built = t.state == "package_current" and t.binary_build_state == "built"
+                if t.build_history == "failed" and state != "building" and not exact_built and t.state not in ("import_available", "import_waiting"):
                     state = "failed"
                 elif t.build_history == "never" and state not in ("package_current", "building", "failed"):
                     state = "not_built"
@@ -405,7 +406,7 @@ def project_task_category(row, github_only=()):
         return "available"
     if state in ("building", "publishing", "import_waiting"):
         return "pending"
-    if state == "package_current" and target and target.binary_publication_state == "published":
+    if state == "package_current" and target and target.binary_publication_state == "observed":
         return "current"
     return "unknown"
 
@@ -425,6 +426,28 @@ def project_task_counts(rows, github_only=()):
     for row in rows:
         counts[project_task_category(row, github_only)] += 1
     return counts
+
+
+def project_compatibility_matrix(rows):
+    """Only observed exact-source binary relations; missing cells are unknown.
+
+    One row per existing project target (including unconfirmed mappings).
+    Multiple attempts on the same architecture are shown separately, not ranked.
+    Build success and aggregate publication coverage remain distinct.
+    """
+    architectures = set()
+    result = []
+    for row in rows:
+        target = row[5]
+        grouped = {}
+        if (target and target.recipe_check != "stale" and target.github_sha
+                and target.published_sha == target.github_sha and target.source_publication_link):
+            for arch, state, link in target.binary_builds:
+                if arch and state and link:
+                    architectures.add(arch)
+                    grouped.setdefault(arch, []).append((state, link))
+        result.append((row, {arch: tuple(dict.fromkeys(values)) for arch, values in grouped.items()}))
+    return tuple(sorted(architectures)), tuple(result)
 
 
 def project_package_groups(rows):

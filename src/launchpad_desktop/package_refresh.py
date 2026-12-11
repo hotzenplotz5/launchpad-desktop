@@ -101,6 +101,7 @@ class RefreshTarget:
     build_receipt: tuple[str, str, str, str] = ()
     requested_build_state: str = ""
     requested_build_note: str = ""
+    binary_builds: tuple[tuple[str, str, str], ...] = ()
 
     @property
     def publication_version_label(self):
@@ -2118,7 +2119,8 @@ def review_recipe(account, github, repository, recipe_link, cancelled, *, allow_
                                     source_publication_link=published.source_link,
                                     source_publication_name=published.source_name,
                                     binary_publication_state=published.binary_publication_state,
-                                    binary_publication_note=published.binary_publication_note))
+                                    binary_publication_note=published.binary_publication_note,
+                                    binary_builds=published.binary_builds if published.sha == head and head else ()))
     _check(cancelled)
     return tuple(result)
 
@@ -2817,6 +2819,7 @@ def _review_component_repair(receipt, cancelled):
                    binary_build_state=published.state if published.sha == head else "",
                    binary_publication_state=published.binary_publication_state,
                    binary_publication_note=published.binary_publication_note,
+                   binary_builds=published.binary_builds if published.sha == head and head else (),
                    source_publication_link=published.source_link, source_publication_name=published.source_name,
                    failed_builds=tuple(f for f in base.failed_builds if f.kind == "recipe") + published.failed_builds)
 

@@ -425,6 +425,10 @@ class PackageHome(QWidget):
         filters.addWidget(self.project_ppa_filter)
         filters.addWidget(self.project_series_filter)
         filters.addWidget(self.project_task_search, 1)
+        self.project_matrix_button = QPushButton(tr("Kompatibilitätsmatrix"))
+        self.project_matrix_button.setObjectName("projectCompatibilityMatrix")
+        self.project_matrix_button.clicked.connect(self.show_project_matrix)
+        filters.addWidget(self.project_matrix_button)
         task_layout.addLayout(filters)
         self.project_task_feedback = QLabel()
         self.project_task_feedback.setWordWrap(True)
@@ -880,6 +884,8 @@ class PackageHome(QWidget):
             archive=self.project_ppa_filter.currentData() or "", series=self.project_series_filter.currentData() or "",
             query=self.project_task_search.text(), github_only=github_only)
         self.project_task_feedback.setText(f"{len(shown)} / {len(entries)} · " + tr("Beobachtete Paketziele / Quellen, keine Gesamtzahl aller PPAs."))
+        self.project_matrix_rows = shown
+        self.project_matrix_button.setEnabled(bool(shown))
         groups = project_package_groups(shown)
         recipes, ppas = project_package_counts(entries)
         if self.project and hasattr(self.window, "project_profiles"):
@@ -982,6 +988,77 @@ class PackageHome(QWidget):
                 self.project_table.setCellWidget(index, 5, details)
                 self.project_table.setRowHeight(index, max(36, button.sizeHint().height() + 4))
         self.update_project_check_rows()
+
+    def show_project_matrix(self):
+        from .package_overview import project_compatibility_matrix, project_archive_label
+        from .build_management import FAILED_BUILD_STATES
+        architecture, entries = project_compatibility_matrix(self.project_matrix_rows)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Kompatibilitätsmatrix"))
+        dialog.resize(1080, 620)
+        layout = QVBoxLayout(dialog)
+        note = QLabel(tr("Beobachtete Builds zum exakten veröffentlichten Quellcommit. Fehlende Architekturbelege sind unbekannt. Die Matrix ist kein Nachweis aller erwarteten Binärpakete."))
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        table = QTableWidget(len(entries), 4 + len(architecture), dialog)
+        table.setObjectName("projectCompatibilityTable")
+        table.setHorizontalHeaderLabels([tr("GitHub-Repository"), tr("Paket / Rezept"), "PPA", tr("Ubuntu"), *architecture])
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setAlternatingRowColors(True)
+        table.verticalHeader().hide()
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setStretchLastSection(True)
+        for index, (row, cells) in enumerate(entries):
+            repo, name, archive, series, _, target, evidence, _ = row
+            for col, value in enumerate((repo, name, project_archive_label(archive), series)):
+                item = QTableWidgetItem(value)
+                item.setToolTip(evidence)
+                table.setItem(index, col, item)
+            for col, arch in enumerate(architecture, 4):
+                attempts = cells.get(arch, ())
+                label = " / ".join(dict.fromkeys(state for state, _ in attempts)) if attempts else tr("Unbekannt")
+                item = QTableWidgetItem(label)
+                if attempts:
+                    item.setData(Qt.ItemDataRole.UserRole, attempts)
+                    item.setToolTip("\n".join(state + " · " + link for state, link in attempts))
+                    states = {state for state, _ in attempts}
+                    if len(attempts) == 1:
+                        category = ("failed" if states.intersection(FAILED_BUILD_STATES) else
+                                    "package_current" if states == {"Successfully built"} else
+                                    "building" if states.intersection({"Needs building", "Currently building", "Uploading build", "Gathering build output"}) else "unknown")
+                        color = status_color(category, self.dark)
+                        if color:
+                            item.setForeground(QBrush(QColor(color)))
+                else:
+                    item.setToolTip(tr("Keine bestätigte Architekturbeobachtung"))
+                table.setItem(index, col, item)
+        identity = self.project_identity
+        def open_build(index, col):
+            if self.project_identity != identity or self.window.write_in_progress() or col < 4:
+                return
+            item = table.item(index, col)
+            attempts = item.data(Qt.ItemDataRole.UserRole) if item else None
+            if not attempts:
+                return
+            # Reuse exact build identities; no inferred architecture or new read owner.
+            link = attempts[0][1]
+            if len(attempts) > 1:
+                from PySide6.QtWidgets import QInputDialog
+                labels = [str(i + 1) + ". " + state + " · " + url for i, (state, url) in enumerate(attempts)]
+                label, ok = QInputDialog.getItem(dialog, tr("Build auswählen"), tr("Beobachtete Builds"), labels, 0, False)
+                if not ok:
+                    return
+                link = attempts[labels.index(label)][1]
+            dialog.accept()
+            self.window.enqueue_detail("build_details", (link, "binary"))
+        table.cellDoubleClicked.connect(open_build)
+        layout.addWidget(table, 1)
+        if not architecture:
+            layout.addWidget(QLabel(tr("Noch keine bestätigten Architektur-Builds für diese Auswahl.")))
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(dialog.reject)
+        layout.addWidget(close)
+        dialog.exec()
 
     def apply_appearance(self, dark):
         self.dark = dark

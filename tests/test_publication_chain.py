@@ -285,6 +285,8 @@ class PublicationChainTests(TestCase):
             self.record.getBuilds.return_value = [self.build, failed]
             evidence = published_source_evidence(archive, series, "source", {"lp:source"}, head, self.cancel)
             self.assertEqual(evidence.state, "failed")
+            self.assertEqual(evidence.binary_builds, (("amd64", "Successfully built", self.build.self_link),
+                                                     ("arm64", "Failed to build", failed.self_link)))
             self.assertEqual([(b.kind, b.link, b.log_url, b.architecture) for b in evidence.failed_builds],
                              [("binary", failed.self_link, failed.build_log_url, "arm64")])
             self.record.getBuilds.return_value = []

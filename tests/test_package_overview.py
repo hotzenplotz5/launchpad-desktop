@@ -446,7 +446,7 @@ class ProjectTaskFilterTests(unittest.TestCase):
         from launchpad_desktop.package_refresh import RefreshTarget
         a = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
                           "head", "head", "alice/ppa", "noble", "package_current",
-                          recipe_check="base_target_confirmed", binary_publication_state="published")
+                          recipe_check="base_target_confirmed", binary_publication_state="observed")
         def row(target, state, series):
             return (target.github, target.name, target.archive, series, state, target, "", target.recipe)
         current = row(a, "package_current", "noble")
@@ -470,3 +470,36 @@ class ProjectTaskFilterTests(unittest.TestCase):
                                "head", "head", "archive", "noble", "package_current")
         self.assertEqual(project_task_category(("alice/core", "daily", "archive", "noble",
                          "package_current", target, "", "recipe")), "unknown")
+
+
+    def test_exact_built_publication_supersedes_recipe_history_failure(self):
+        from launchpad_desktop.package_overview import project_package_rows, project_task_category
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, RepositoryComparison
+        target = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                               "head", "head", "archive", "noble", "package_current",
+                               binary_build_state="built", binary_publication_state="observed", build_history="failed")
+        review = RepositoryComparison("recipe", DetailPage("Test", (), (RefreshRow((), reviewed=target),),
+              0, False), "package_current")
+        row = project_package_rows(("alice/core",), {"alice/core": (review,)})[0]
+        self.assertEqual(row[4], "package_current")
+        self.assertEqual(project_task_category(row), "current")
+
+    def test_matrix_only_uses_exact_observed_architectures_and_keeps_attempts(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_overview import project_compatibility_matrix
+        from launchpad_desktop.package_refresh import RefreshTarget
+        a = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                          "head", "head", "archive", "noble", "failed", published_sha="head",
+                          source_publication_link="source", binary_builds=(
+                              ("amd64", "Successfully built", "build1"),
+                              ("arm64", "Failed to build", "build2"),
+                              ("arm64", "Needs building", "build3")))
+        def row(target):
+            return (target.github, target.name, target.archive, target.series, target.state, target, "", target.recipe)
+        stale = replace(a, series="resolute", recipe_check="stale")
+        old = replace(a, series="other", published_sha="old")
+        arch, result = project_compatibility_matrix((row(a), row(stale), row(old)))
+        self.assertEqual(arch, ("amd64", "arm64"))
+        self.assertEqual(result[0][1]["arm64"], (("Failed to build", "build2"), ("Needs building", "build3")))
+        self.assertEqual(result[1][1], {})
+        self.assertEqual(result[2][1], {})

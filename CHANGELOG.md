@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.210
+
+- Projekt-Kompatibilitätsmatrix für beobachtete Architektur-Builds je PPA und Ubuntu-Serie, mit direktem Einstieg in vorhandene Builddetails. Keine zusätzlichen API-Abfragen.
+- Publikationsstatus an vorhandenen observed-Vertrag angepasst; exakter erfolgreicher Binärstand hat Vorrang vor früherem Rezeptfehler.
+
 ## 0.1.209
 
 - Projekt-Cockpit mit Aufgabenübersicht, lokalem Status-, PPA-, Ubuntu- und Textfilter sowie Zeitpunkt des letzten Prüfversuchs. Bestehende Paketaktionen bleiben erhalten, keine KI-Abhängigkeit.

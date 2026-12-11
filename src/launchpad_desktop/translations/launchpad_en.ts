@@ -472,5 +472,11 @@
 <message><source>Alle Ubuntu-Serien</source><translation>All Ubuntu series</translation></message>
 <message><source>Beobachtete Paketziele / Quellen, keine Gesamtzahl aller PPAs.</source><translation>Observed package targets / sources, not a total across all PPAs.</translation></message>
 <message><source>Letzter Prüfversuch (UTC)</source><translation>Last check attempt (UTC)</translation></message>
+<message><source>Kompatibilitätsmatrix</source><translation>Compatibility matrix</translation></message>
+<message><source>Beobachtete Builds zum exakten veröffentlichten Quellcommit. Fehlende Architekturbelege sind unbekannt. Die Matrix ist kein Nachweis aller erwarteten Binärpakete.</source><translation>Observed builds of the exact published source commit. Missing architecture evidence is unknown. This matrix does not prove all expected binary packages.</translation></message>
+<message><source>Keine bestätigte Architekturbeobachtung</source><translation>No confirmed architecture observation</translation></message>
+<message><source>Noch keine bestätigten Architektur-Builds für diese Auswahl.</source><translation>No confirmed architecture builds for this selection yet.</translation></message>
+<message><source>Build auswählen</source><translation>Select build</translation></message>
+<message><source>Beobachtete Builds</source><translation>Observed builds</translation></message>
 </context>
 </TS>

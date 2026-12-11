@@ -1289,3 +1289,6 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 
 0.1.209 / LPD.WF.1: pure task category/count/filter projection over existing project_package_rows in package_overview, no provider or persistent state. PackageHome applies local filters to existing native target table and preserves exact row actions; counts describe observed rows, not account-wide completeness. Per-source last check attempt timestamp is scoped to the current project identity; filters reset on context switch. Stale and unconfirmed publication evidence are not counted as current. Compatibility matrix and grouping remain separate next slices.
+
+
+0.1.210: publication_chain retains observed architecture/state/build link tuples from the existing bounded exact source publication getBuilds read. RefreshTarget transports them only for the matching HEAD; package_overview projects the matrix without provider calls. Stale or historical mismatched source observations do not populate cells; ambiguous multiple attempts are retained rather than resolved by guesswork. Desktop matrix opens the existing build-details owner with the observed link. Aggregate binary publication coverage keeps its existing observed/unknown/waiting contract and is not inferred per architecture.

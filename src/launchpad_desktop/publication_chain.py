@@ -75,6 +75,8 @@ class PublishedSourceEvidence:
     source_name: str = ""
     binary_publication_state: str = ""
     binary_publication_note: str = ""
+    # Exact observed source-publication build relations, not expected architectures.
+    binary_builds: tuple[tuple[str, str, str], ...] = ()
 
 
 def _source_check(cancelled):
@@ -684,8 +686,20 @@ def published_source_evidence(archive, series, source_name, aliases, head, cance
         failures = tuple(ref for b in builds
                          if (ref := failed_build_reference(b, "binary")) is not None) if state == "failed" else ()
         publication_state, publication_note = binary_publication_coverage(record, builds, cancelled) if state == "built" else ("", "")
+        observed_builds = []
+        if len(builds) <= 50:
+            for build in builds:
+                _source_check(cancelled)
+                arch = _text(getattr(build, "arch_tag", ""))
+                status = _text(getattr(build, "buildstate", ""))
+                build_link = _text(getattr(build, "self_link", ""))
+                if (arch and status and build_link and
+                        getattr(build, "source_package_name", source_name) == source_name and
+                        str(getattr(build, "source_package_version", version)) == version and
+                        getattr(build, "distro_series_link", record.distro_series_link) == record.distro_series_link):
+                    observed_builds.append((arch, status, build_link))
         return PublishedSourceEvidence(sha, version, state, "Quellpaket-Manifest und zugehörige Binär-Builds: " + ", ".join(sorted(states)), failures, link, source_name,
-                                       publication_state, publication_note)
+                                       publication_state, publication_note, tuple(dict.fromkeys(observed_builds)))
     except Cancelled:
         raise
     except Exception as exc:

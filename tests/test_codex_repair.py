@@ -95,6 +95,91 @@ class CodexRepairTests(TestCase):
                 run_agent("codex", "oauth", "model", "context", Event())
         self.assertEqual(len(wrong.stdin.write.call_args_list), 3)
 
+    def test_dynamic_github_callback_uses_registered_read_only_broker(self):
+        import io
+        import json
+        from unittest.mock import Mock
+        from launchpad_desktop.codex_repair import run_agent
+        answer = {"cause": "cause", "solution": "solution", "patch": "", "uncertainty": "check"}
+        started = {"thread": {"id": "thread", "ephemeral": True},
+                   "modelProvider": "openai_chatgpt_plan", "approvalPolicy": "never",
+                   "sandbox": {"type": "readOnly"}}
+        args = {"threadId": "thread", "turnId": "turn", "callId": "call", "tool": "github_branches", "arguments": {}}
+        messages = [{"id": 1, "result": {}}, {"id": 2, "result": started},
+                    {"id": 3, "result": {"turn": {"id": "turn"}}},
+                    {"id": 40, "method": "item/tool/call", "params": args},
+                    {"id": 41, "method": "item/tool/call", "params": args},
+                    {"id": 42, "method": "item/tool/call", "params": dict(args, threadId="other")},
+                    {"id": 43, "method": "item/commandExecution/requestApproval", "params": args},
+                    {"method": "item/completed", "params": {"threadId": "thread", "turnId": "turn",
+                        "item": {"type": "agentMessage", "text": json.dumps(answer)}}},
+                    {"method": "turn/completed", "params": {"threadId": "thread",
+                        "turn": {"id": "turn", "status": "completed"}}}]
+        proc = Mock()
+        proc.poll.return_value = None
+        proc.stdout = io.BytesIO(("\n".join(json.dumps(m) for m in messages) + "\n").encode())
+        github = Mock(repository="owner/demo", known={"a"*40})
+        github.call.return_value = (True, "observed branches")
+        with patch("launchpad_desktop.codex_repair.subprocess.Popen", return_value=proc):
+            self.assertEqual(run_agent("codex", "oauth", "model", "context", Event(), github=github), answer)
+        sent = [json.loads(call.args[0]) for call in proc.stdin.write.call_args_list]
+        self.assertIn("github_read_file", {t["name"] for t in sent[2]["params"]["dynamicTools"]})
+        github.call.assert_called_once_with("github_branches", {})
+        results = {m["id"]: m for m in sent if m.get("id", 0) >= 40}
+        self.assertEqual(results[40]["result"], {"success": True, "contentItems": [
+            {"type": "inputText", "text": "observed branches"}]})
+        self.assertEqual(results[41]["result"], results[40]["result"])
+        self.assertIn("error", results[42])
+        self.assertIn("error", results[43])
+
+    def test_github_scope_reads_pinned_files_and_redacts_secrets(self):
+        import json
+        from unittest.mock import Mock
+        from launchpad_desktop.codex_github import GitHubEvidence
+        a, b = "a"*40, "b"*40
+        base = "/repos/owner/demo"
+        getter = Mock(side_effect=[
+            ({"full_name": "owner/demo", "private": False, "node_id": "id", "default_branch": "master"}, False),
+            ([{"name": "main", "commit": {"sha": b}}], False),
+            ({"status": "ahead", "ahead_by": 2, "behind_by": 0, "files": []}, False)])
+        broker = GitHubEvidence("owner/demo", a, Event(), repo_id="id", getter=getter)
+        self.assertFalse(broker.call("github_read_file", {"ref": b, "path": "Makefile"})[0])
+        self.assertTrue(broker.call("github_branches", {})[0])
+        with patch("launchpad_desktop.codex_github.PinnedTree") as tree:
+            tree.return_value.read.return_value = ("normal\n-----BEGIN PRIVATE KEY-----\nprivate-material\n-----END PRIVATE KEY-----\nend\n", "100644")
+            ok, result = broker.call("github_read_file", {"ref": b, "path": "Makefile", "start_line": 3})
+            self.assertTrue(ok)
+            self.assertNotIn("private-material", result)
+            self.assertTrue(json.loads(result)["reference_only"])
+            tree.assert_called_once_with(base, b, broker.cancelled, broker._get)
+            tree.return_value.read.assert_called_once_with("Makefile")
+        self.assertTrue(broker.call("github_compare", {"base": a, "head": b})[0])
+        self.assertFalse(broker.call("github_read_file", {"ref": b, "path": "../other"})[0])
+        self.assertFalse(broker.call("github_branches", {"repository": "other/private"})[0])
+        self.assertFalse(broker.call("github_write", {})[0])
+        self.assertEqual(getter.call_count, 3)
+
+    def test_github_scope_rejects_private_or_changed_repository_and_bounds_reads(self):
+        from unittest.mock import Mock
+        from launchpad_desktop.codex_github import GitHubEvidence, MAX_CALLS
+        from launchpad_desktop.launchpad import Cancelled
+        for meta in ({"full_name": "owner/demo", "private": True, "node_id": "id"},
+                     {"full_name": "owner/demo", "private": False, "node_id": "changed"}):
+            getter = Mock(return_value=(meta, False))
+            broker = GitHubEvidence("owner/demo", "a"*40, Event(), repo_id="id", getter=getter)
+            self.assertFalse(broker.call("github_branches", {})[0])
+            getter.assert_called_once()
+        getter = Mock(return_value=({"full_name": "owner/demo", "private": False, "node_id": "id"}, False))
+        cancelled = Event()
+        broker = GitHubEvidence("owner/demo", "a"*40, cancelled, getter=getter)
+        for _ in range(MAX_CALLS + 2):
+            self.assertFalse(broker.call("unsupported", {})[0])
+        self.assertEqual(broker.calls, MAX_CALLS)
+        getter.assert_not_called()
+        cancelled.set()
+        with self.assertRaises(Cancelled):
+            broker.call("github_branches", {})
+
     def test_reference_content_is_distinct_from_target_preimage(self):
         from launchpad_desktop.package_refresh import RepairReferenceRow
         row = RepairReferenceRow(("Reference file", "tools/helper.py", ""),
@@ -161,6 +246,25 @@ class CodexRepairTests(TestCase):
             self.assertIs(add_codex_suggestion(page, ("one", ""), Event()), page)
         access.assert_not_called()
         run.assert_not_called()
+
+    def test_verified_repair_context_enables_github_without_widening_preimages(self):
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairSourceRow
+        target = PackagingRepair("owner/demo", "main", "a"*40, "a"*40, "", "", "", "id")
+        source = RepairSourceRow(("Exact repair source", "confirmed", ""), target=target,
+                                 preimages=(("debian/control", "Source: demo\n"),))
+        page = DetailPage("Packaging analysis", (), (DetailRow(("Build error evidence", "error", "")), source), 0, False)
+        with patch("launchpad_desktop.codex_repair.codex_executable", return_value="codex"), \
+             patch("launchpad_desktop.codex_repair.access_for", return_value="oauth"), \
+             patch("launchpad_desktop.codex_repair.select_model", return_value="test"), \
+             patch("launchpad_desktop.codex_repair.run_agent",
+                   return_value={"cause": "cause", "solution": "solution", "patch": "diff", "uncertainty": ""}) as run, \
+             patch("launchpad_desktop.package_refresh.prepare_codex_repair") as prepare:
+            add_codex_suggestion(page, ("one", ""), Event())
+        broker = run.call_args.kwargs["github"]
+        self.assertEqual(broker.repository, target.repository)
+        self.assertEqual(broker.known, {target.base_sha})
+        self.assertEqual(prepare.call_args.args[0], page)
+        self.assertEqual(source.preimages, (("debian/control", "Source: demo\n"),))
 
     def test_codex_suggestion_connects_to_reviewed_repair(self):
         from launchpad_desktop.package_refresh import PackagingRepairRow, RepairSourceRow

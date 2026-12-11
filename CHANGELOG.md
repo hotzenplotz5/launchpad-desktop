@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.206
+
+- Codex kann im bestehenden ChatGPT-Plan-Thread bei Bedarf gezielt Branches, Commit-Historie, Verzeichnisse, verifizierte Textdateien und Commit-Vergleiche des belegten öffentlichen GitHub-Repositories abrufen. Begrenzte lesende Dynamic Tools über vorhandenen GitHub-Adapter; keine Tokenweitergabe, keine Schreibfähigkeit oder zusätzlichen Provider. Abfrageübersicht im bestehenden Analyse-/Paketierungsdialog; Reparatur-Preimages und Bestätigung unverändert.
+
 ## 0.1.205
 
 - Vorhandene bekannte Compiler-/Linker-Build-Depends-Korrekturen auch im aktuellen Rezept-HEAD und alternativen Nachfolger-Branches erkennen. Nur die exakt bereits hergeleitete Control-Änderung ist für den alternativen Branch zulässig; alle übrigen Debian-Einträge müssen unverändert sein. Kein zusätzlicher Codex-Aufruf bei bestätigtem Kandidaten; Abhängigkeitsauflösung und Build bleiben zu prüfen.

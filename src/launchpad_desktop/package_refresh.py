@@ -1847,7 +1847,9 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                         raise
                     except Exception as exc:
                         add("Vorhandener Build-Depends-Kandidat", "Nicht bestätigt: " + error(exc))
-                if preimages:
+                # A verified target can supply additional read-only GitHub
+                # evidence even when no historical editable preimage survived.
+                if preimages or target.repo_id:
                     rows.append(RepairSourceRow(("Exact repair source",
                         github + " · " + branch + " @ " + sha + "\n" +
                         "\n".join(path for path, _ in preimages), ""), target=target, preimages=preimages))

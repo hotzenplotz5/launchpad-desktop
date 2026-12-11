@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.218
+
+- WF.2: nativer grafischer Abhängigkeitsgraph mit gerichteten Kanten, Build-Schichten, Zyklen und ungeklärten Zielen. Auswahl eines exakten PPA-/Serienziels führt zu Paketstatus, Rezept und Build-Historie; vollständige Textbelege bleiben separat erreichbar.
+
 ## 0.1.217
 
 - WF.2: Preflight für genau ein explizites nest-part debian/debian mit separatem Packaging-Branch oder -Repository. Rezept-/Zielidentität, beide GitHub-Commits, Packaging-Import-Ref und gepinnte Debian-Dateien prüfen; keine Rezept-Ausführung.

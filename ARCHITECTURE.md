@@ -1314,3 +1314,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.217: existing preflight reuses package_refresh._resolve_packaging_component for the single explicit nest-part debian/debian recipe shape, with fresh recipe/base/target identity checks and no Debian path in the pinned root. The existing GitHub transport/PinnedTree verifies the component HEAD and reads only its Debian files; the observed Launchpad component import ref stays distinct. One lazy public session per bounded preflight run. No recipe execution, general merge/nest/run emulation, new transport, write owner or build gate. Other compositions remain unresolved.
+
+
+0.1.218: ui_dependency_graph is native presentation only, consuming the existing immutable reports and DependencyGraph with exact indices. QGraphicsScene layers and directional edges, cycles and unresolved nodes; text evidence remains available. PackageHome validates project/account/selected target before forwarding to existing package-chain, recipe-detail and recipe-build navigation owners. No additional read until explicit navigation, no provider, persistence, build dispatch or gate.

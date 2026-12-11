@@ -1070,12 +1070,33 @@ class PackageHome(QWidget):
         if skipped:
             lines.append(tr("Weitere Ziele nicht geprüft") + ": " + str(skipped))
         graph_text.setPlainText("\n".join(lines))
-        tabs.addTab(graph_text, tr("Abhängigkeitsgraph"))
+        from .ui_dependency_graph import DependencyGraphWidget
+        visual = DependencyGraphWidget(reports, graph, dialog)
+        identity = self.project_identity
+        account = self.window.active_account
+        navigation = []
+        def navigate(action, target):
+            if (self.project_identity == identity and self.window.active_account == account
+                    and not self.window.write_in_progress() and target in self.project_preflight_targets):
+                navigation[:] = [action, target]
+                dialog.accept()
+        visual.navigate.connect(navigate)
+        tabs.addTab(visual, tr("Abhängigkeitsgraph"))
+        tabs.addTab(graph_text, tr("Abhängigkeiten · Details"))
         layout.addWidget(tabs, 1)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(dialog.reject)
         layout.addWidget(close)
         dialog.exec()
+        if navigation and self.project_identity == identity and self.window.active_account == account:
+            action, target = navigation
+            if not self.window.write_in_progress() and target in self.project_preflight_targets:
+                if action == "package":
+                    self.window.show_project_package_chain(target.github, target)
+                elif action == "recipe":
+                    self.window.enqueue_detail("recipe_details", target.recipe)
+                elif action == "builds":
+                    self.window.request_detail("recipe_builds", target.recipe, 0)
 
     def compare_project_failures(self):
         if not self.project_failure_targets or self.window.write_in_progress():

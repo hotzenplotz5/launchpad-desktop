@@ -39,7 +39,7 @@ from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
                                                compare_repository, iter_repository_comparisons,
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
-                                               refresh_package_batch, package_list_category, package_target_summary, package_history_targets,
+                                               refresh_package_batch, package_list_category, package_review_has_upload_rejection, package_target_summary, package_history_targets,
                                                recipe_review_observations, package_read_error, package_source_states, PackagingRepairRow,
                                                RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
                                                advance_repair_followup, package_github_reads, package_status_card)
@@ -2046,6 +2046,7 @@ class RemoteViews(QObject):
                  "packageCommandResult": self._package_command_results.get(self._package_key(row), ""),
                  "packageKey": self._package_key(row),
                  "packageCategory": package_list_category(self._package_state(row), self._package_can_setup(row)),
+                 "packageUploadRejected": package_review_has_upload_rejection(self._package_reviews.get(self._package_key(row))),
                  "packageTargets": package_target_summary(self._package_reviews.get(self._package_key(row))),
                  "packageDailyPpa": row.cells[1] if self._is_team_package_list() and len(row.cells) > 1 else "",
                  "packageCached": bool(self._cached_package(row) and self._package_key(row) not in self._package_reviews),

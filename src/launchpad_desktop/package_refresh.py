@@ -2223,6 +2223,21 @@ def package_observed_builds(target):
     return list(refs.values())
 
 
+def observed_upload_rejection(target):
+    """Last observed source rejection, independent of the update classification.
+
+    This is not a claim that the rejected attempt built today's GitHub HEAD.
+    """
+    return bool(target and target.recipe_check != "stale"
+                and target.observed_recipe_build
+                and target.observed_recipe_state == "Failed to upload")
+
+
+def package_review_has_upload_rejection(review):
+    return bool(review and any(observed_upload_rejection(row.reviewed)
+                for row in review.page.rows if isinstance(row, RefreshRow)))
+
+
 def package_source_states(review):
     """Separate confirmed import equality from PPA publication/build evidence."""
     if review is None:
@@ -2244,6 +2259,7 @@ def package_source_states(review):
                            version=target.publication_version_label,
                            note=target.evidence if target.state != "package_current" else "",
                            buildState=target.observed_recipe_state,
+                           uploadRejected=observed_upload_rejection(target),
                            binaryState=target.binary_build_state,
                            publicationState=target.binary_publication_state,
                            sourcePublished=bool(target.published_version),

@@ -440,6 +440,29 @@ class ImportStatusPriorityTests(unittest.TestCase):
 
 
 class ProjectTaskFilterTests(unittest.TestCase):
+    def test_upload_rejection_and_update_are_both_visible_without_claiming_current_failure(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_overview import project_task_counts, project_task_rows
+        from launchpad_desktop.package_refresh import (RefreshTarget, RefreshRow, RepositoryComparison,
+            observed_upload_rejection, package_review_has_upload_rejection, package_source_states)
+        target = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                               "new", "old", "archive", "noble", "import_available",
+                               recipe_check="base_target_confirmed", observed_recipe_build="build/123",
+                               observed_recipe_state="Failed to upload")
+        row = (target.github, target.name, target.archive, "noble", "available", target, "", target.recipe)
+        review = RepositoryComparison("recipe", DetailPage("Test", (), (RefreshRow((), reviewed=target),),
+              0, False), "available")
+        self.assertTrue(observed_upload_rejection(target))
+        self.assertTrue(package_review_has_upload_rejection(review))
+        self.assertTrue(package_source_states(review)[0]["uploadRejected"])
+        self.assertEqual(project_task_rows((row,), category="failed"), (row,))
+        self.assertEqual(project_task_rows((row,), category="available"), (row,))
+        self.assertEqual(project_task_counts((row,))["failed"], 1)
+        self.assertEqual(project_task_counts((row,))["available"], 1)
+        self.assertFalse(observed_upload_rejection(replace(target, recipe_check="stale")))
+        self.assertFalse(observed_upload_rejection(replace(target, observed_recipe_state="Successfully built")))
+        self.assertFalse(observed_upload_rejection(replace(target, observed_recipe_build="")))
+
     def test_scoped_counts_and_exact_archive_filters(self):
         from dataclasses import replace
         from launchpad_desktop.package_overview import project_task_counts, project_task_rows

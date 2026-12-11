@@ -410,7 +410,7 @@ class PackageHome(QWidget):
         self.project_task_filter = QComboBox()
         self.project_task_filter.setObjectName("projectTaskFilter")
         self.project_task_filter.addItem(tr("Alle Aufgaben"), "")
-        for key, label in (("failed", "Fehler / Rezeptprobleme"), ("available", "Aktualisieren / Erstbau"),
+        for key, label in (("failed", "Probleme"), ("available", "Aktualisieren / Erstbau"),
                            ("pending", "Laufende Vorgänge"), ("current", "Veröffentlichung bestätigt"),
                            ("unknown", "Unbestätigt / nicht geprüft"), ("github_only", "Nur GitHub")):
             self.project_task_filter.addItem(tr(label), key)
@@ -425,19 +425,30 @@ class PackageHome(QWidget):
         filters.addWidget(self.project_ppa_filter)
         filters.addWidget(self.project_series_filter)
         filters.addWidget(self.project_task_search, 1)
-        self.project_matrix_button = QPushButton(tr("Kompatibilitätsmatrix"))
+        task_layout.addLayout(filters)
+        self.project_tools_toggle = QPushButton(tr("Weitere Projektwerkzeuge"))
+        self.project_tools_toggle.setObjectName("projectToolsToggle")
+        self.project_tools_toggle.setCheckable(True)
+        task_layout.addWidget(self.project_tools_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.project_tools = QWidget()
+        tools_layout = QHBoxLayout(self.project_tools)
+        tools_layout.setContentsMargins(0, 0, 0, 0)
+        self.project_matrix_button = QPushButton(tr("Buildstatus nach Ubuntu-Version"))
         self.project_matrix_button.setObjectName("projectCompatibilityMatrix")
         self.project_matrix_button.clicked.connect(self.show_project_matrix)
-        filters.addWidget(self.project_matrix_button)
+        tools_layout.addWidget(self.project_matrix_button)
         self.project_failures_button = QPushButton(tr("Fehler vergleichen"))
         self.project_failures_button.setObjectName("projectFailureGroups")
         self.project_failures_button.clicked.connect(self.compare_project_failures)
-        filters.addWidget(self.project_failures_button)
-        task_layout.addLayout(filters)
+        tools_layout.addWidget(self.project_failures_button)
         self.project_preflight_button = QPushButton(tr("Build-Vorabprüfung"))
         self.project_preflight_button.setObjectName("projectPreflight")
         self.project_preflight_button.clicked.connect(self.check_project_preflight)
-        task_layout.addWidget(self.project_preflight_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        tools_layout.addWidget(self.project_preflight_button)
+        tools_layout.addStretch()
+        task_layout.addWidget(self.project_tools)
+        self.project_tools.hide()
+        self.project_tools_toggle.toggled.connect(self.project_tools.setVisible)
         self.project_task_feedback = QLabel()
         self.project_task_feedback.setWordWrap(True)
         task_layout.addWidget(self.project_task_feedback)
@@ -488,6 +499,7 @@ class PackageHome(QWidget):
             self.project_phase_text = ""
             self.picker.hide()
             self.project_tabs.setCurrentIndex(0)
+            self.project_tools_toggle.setChecked(False)
         self.project_title.setText(project.name if project else tr("Projekt auswählen"))
         self.project_add.setVisible(project is not None)
         self.project_refresh.setVisible(bool(project and project.repositories))
@@ -875,10 +887,11 @@ class PackageHome(QWidget):
         monitored = len(project_monitor_sources(self.project.repositories if self.project else (), self.project_reviews))
         self.project_monitor_note.setText(str(monitored) + " · " + tr("GitHub-Quellen mit laufenden oder angeforderten Paketvorgängen"))
         from .package_overview import project_task_rows, project_task_counts
+        from .package_refresh import observed_upload_rejection
         github_only = {rule.repository.casefold() for rule, state, _ in audit
                        if rule.mode == "github_only" and state == "ok"}
         counts = project_task_counts(entries, github_only)
-        categories = (("failed", "Fehler / Rezeptprobleme"), ("available", "Aktualisieren / Erstbau"),
+        categories = (("failed", "Probleme"), ("available", "Aktualisieren / Erstbau"),
                       ("pending", "Laufende Vorgänge"), ("current", "Veröffentlichung bestätigt"),
                       ("unknown", "Unbestätigt / nicht geprüft"), ("github_only", "Nur GitHub"))
         self.project_task_summary.setText(" · ".join(tr(label) + ": " + str(counts[key])
@@ -891,7 +904,7 @@ class PackageHome(QWidget):
         shown = project_task_rows(entries, category=self.project_task_filter.currentData() or "",
             archive=self.project_ppa_filter.currentData() or "", series=self.project_series_filter.currentData() or "",
             query=self.project_task_search.text(), github_only=github_only)
-        self.project_task_feedback.setText(f"{len(shown)} / {len(entries)} · " + tr("Beobachtete Paketziele / Quellen, keine Gesamtzahl aller PPAs."))
+        self.project_task_feedback.setText(f"{len(shown)} / {len(entries)} · " + tr("Paketziele und Quellen; Updates und Probleme können gleichzeitig vorliegen."))
         self.project_matrix_rows = shown
         self.project_matrix_button.setEnabled(bool(shown))
         from .package_overview import project_failure_candidates
@@ -995,10 +1008,13 @@ class PackageHome(QWidget):
                     button.clicked.connect(lambda _, r=repo, t=target, s=action_state, link=recipe_link:
                                            self.window.open_project_package_target(r, t, s, link))
                 self.project_table.setCellWidget(index, 4, button)
-                details = QPushButton(tr("Fehlerdetails" if target and state == "failed" else "Details"))
-                details.clicked.connect(lambda _, r=repo, t=target, link=recipe_link:
-                                        self.window.open_project_package_target(r, t, "details", link))
-                details.setToolTip(note)
+                rejection = observed_upload_rejection(target)
+                details = QPushButton(tr("Problem ansehen" if rejection or state == "failed" else "Details"))
+                if rejection:
+                    details.setStyleSheet("QPushButton { font-weight: bold; color: " + status_color("failed", self.dark) + "; }")
+                details.clicked.connect(lambda _, r=repo, t=target, link=recipe_link, action="failed" if rejection else "details":
+                                        self.window.open_project_package_target(r, t, action, link))
+                details.setToolTip((tr("Letztes Quellpaket vom PPA abgelehnt") + "\n" if rejection else "") + note)
                 self.project_table.setCellWidget(index, 5, details)
                 self.project_table.setRowHeight(index, max(36, button.sizeHint().height() + 4))
         self.update_project_check_rows()
@@ -1231,7 +1247,7 @@ class PackageHome(QWidget):
         from .build_management import FAILED_BUILD_STATES
         architecture, entries = project_compatibility_matrix(self.project_matrix_rows)
         dialog = QDialog(self)
-        dialog.setWindowTitle(tr("Kompatibilitätsmatrix"))
+        dialog.setWindowTitle(tr("Buildstatus nach Ubuntu-Version"))
         dialog.resize(1080, 620)
         layout = QVBoxLayout(dialog)
         note = QLabel(tr("Beobachtete Builds zum exakten veröffentlichten Quellcommit. Fehlende Architekturbelege sind unbekannt. Die Matrix ist kein Nachweis aller erwarteten Binärpakete."))

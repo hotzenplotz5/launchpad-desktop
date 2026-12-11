@@ -411,11 +411,20 @@ def project_task_category(row, github_only=()):
     return "unknown"
 
 
+def project_task_categories(row, github_only=()):
+    """A pending update and an observed upload problem can coexist."""
+    from .package_refresh import observed_upload_rejection
+    primary = project_task_category(row, github_only)
+    if primary != "failed" and observed_upload_rejection(row[5]):
+        return (primary, "failed")
+    return (primary,)
+
+
 def project_task_rows(rows, *, category="", archive="", series="", query="", github_only=()):
     """Filter only observed project rows. Empty filters mean all, not a scan."""
     needle = query.strip().casefold()
     return tuple(row for row in rows
-                 if (not category or project_task_category(row, github_only) == category)
+                 if (not category or category in project_task_categories(row, github_only))
                  and (not archive or row[2] == archive)
                  and (not series or row[3] == series)
                  and (not needle or needle in " ".join((row[0], row[1], row[2], row[3])).casefold()))
@@ -424,7 +433,8 @@ def project_task_rows(rows, *, category="", archive="", series="", query="", git
 def project_task_counts(rows, github_only=()):
     counts = dict.fromkeys(PROJECT_TASK_CATEGORIES, 0)
     for row in rows:
-        counts[project_task_category(row, github_only)] += 1
+        for category in project_task_categories(row, github_only):
+            counts[category] += 1
     return counts
 
 

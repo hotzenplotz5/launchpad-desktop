@@ -523,5 +523,11 @@
 <message><source>Metadaten unbestätigt</source><translation>Metadata unconfirmed</translation></message>
 <message><source>Reihenfolge durch Zyklus eingeschränkt</source><translation>Order limited by cycle</translation></message>
 <message><source>Technische Prüfbelege</source><translation>Technical check evidence</translation></message>
+<message><source>Buildstatus nach Ubuntu-Version</source><translation>Build status by Ubuntu release</translation></message>
+<message><source>Probleme</source><translation>Problems</translation></message>
+<message><source>Weitere Projektwerkzeuge</source><translation>More project tools</translation></message>
+<message><source>Paketziele und Quellen; Updates und Probleme können gleichzeitig vorliegen.</source><translation>Package targets and sources; updates and problems can coexist.</translation></message>
+<message><source>Problem ansehen</source><translation>View problem</translation></message>
+<message><source>Letztes Quellpaket vom PPA abgelehnt</source><translation>Last source package rejected by PPA</translation></message>
 </context>
 </TS>

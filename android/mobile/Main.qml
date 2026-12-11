@@ -394,9 +394,13 @@ ApplicationWindow {
                 {key: "builds", glyph: "build", label: tr("Builds", "Builds")},
                 {key: "accounts", glyph: "account", label: tr("Accounts", "Konten")}]
     }
+    function matchesPackageTask(row, category) {
+        return category === "all" || row.packageCategory === category ||
+            (category === "failed" && !!row.packageUploadRejected)
+    }
     function pageStatusCount(category) {
         return remote.rows.filter(r => r.packageState !== "" &&
-            (category === "all" || r.packageCategory === category)).length
+            matchesPackageTask(r, category)).length
     }
     function checkOutstanding() {
         const ids = remote.rows.filter(r => r.packageCanCompare && r.packageNeedsCheck).map(r => r.index)
@@ -522,7 +526,7 @@ ApplicationWindow {
     function filteredRemoteRows() {
         if (remote.isBuildDetails && !showBuildTechnical) return []
         let rows = remote.rows.filter(r => remote.isPackageList
-            ? (packageFilter === "all" || r.packageCategory === packageFilter) &&
+            ? matchesPackageTask(r, packageFilter) &&
               [r.heading, r.packageSourceName || "", r.packageDailyPpa || ""].some(value => value.toLowerCase().includes(remoteSearch.trim().toLowerCase()))
             : JSON.stringify(r).toLowerCase().includes(remoteSearch.toLowerCase()))
         if (remote.isPackageList && packageSort !== 0)
@@ -2139,7 +2143,7 @@ ApplicationWindow {
                         Repeater {
                             model: [{key: "all", label: root.tr("All", "Alle")},
                                     {key: "available", label: root.tr("Updates", "Updates")},
-                                    {key: "failed", label: root.tr("Current errors", "Aktuelle Fehler")}]
+                                    {key: "failed", label: root.tr("Problems", "Probleme")}]
                             delegate: ActionButton {
                                 required property var modelData
                                 objectName: "quickPackageFilter_" + modelData.key
@@ -2975,7 +2979,7 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                     }
                     Repeater {
-                        model: resultCard.packageListRow && !resultCard.packageDetails ? resultCard.sources.filter(s => !s.stale && s.buildState === "Failed to upload") : []
+                        model: resultCard.packageListRow && !resultCard.packageDetails ? resultCard.sources.filter(s => s.uploadRejected) : []
                         delegate: ColumnLayout {
                             required property var modelData
                             Layout.fillWidth: true
@@ -2984,12 +2988,13 @@ ApplicationWindow {
                                 color: root.dangerColor
                                 font.weight: Font.DemiBold
                                 wrapMode: Text.Wrap
-                                text: "Ubuntu " + modelData.series + " · " + root.tr("Last source upload rejected", "Letzter Quellpaket-Upload abgelehnt")
+                                text: "Ubuntu " + modelData.series + " · " + modelData.archive + "\n" + root.tr("Last source package rejected by PPA", "Letztes Quellpaket vom PPA abgelehnt")
                             }
                             ActionButton {
                                 readonly property var attempt: (modelData.builds || []).find(b => b.kind === "recipe" && b.state === "Failed to upload")
                                 visible: !!attempt
-                                text: root.tr("View rejection reason", "Ablehnungsgrund ansehen")
+                                text: root.tr("Understand / resolve problem", "Problem verstehen / lösen")
+                                primaryAction: true
                                 enabled: !remote.busy && !remote.commandBusy
                                 onClicked: if (attempt && remote.openPackageFailure(resultCard.rowData.index, resultCard.rowData.revision, attempt.kind, attempt.link)) {
                                     root.remoteSearch = ""

@@ -166,7 +166,8 @@ def scenario():
                 if multiple_targets.is_set():
                     from dataclasses import replace
                     rows = tuple(replace(row, reviewed=replace(target, archive=archive, series=series,
-                                          state="building", observed_recipe_state="Needs building",
+                                          state="import_available" if (archive, series) == ("test-ppa", "noble") else "building",
+                                          observed_recipe_state="Failed to upload" if (archive, series) == ("test-ppa", "noble") else "Needs building",
                                           recipe_check="base_target_confirmed",
                                           published_sha="a", source_publication_link="source/" + archive + "/" + series,
                                           binary_builds=(("amd64", "Needs building", "binary/" + archive + "/" + series),)))
@@ -674,6 +675,15 @@ def scenario():
             wait(lambda: item("compactTargetSummary_0") is not None and item("compactTargetSummary_0").isVisible())
             assert "+1 PPA" in item("compactTargetSummary_0").property("text")
             before_matrix = len(requests)
+            assert remote.rows[0]["packageState"] == "available"
+            assert remote.rows[0]["packageUploadRejected"]
+            assert item("quickPackageFilter_failed").property("text").endswith("(1)")
+            root.setProperty("packageFilter", "failed")
+            wait(lambda: item("mobileScroll").property("count") == 1)
+            root.setProperty("packageFilter", "available")
+            wait(lambda: item("mobileScroll").property("count") == 1)
+            root.setProperty("packageFilter", "all")
+            assert len(requests) == before_matrix
             assert not item("openCompatibilityMatrix").isVisible()
             assert not item("openPackagePreflight").isVisible()
             assert not item("selectPackagePreflight").isVisible()

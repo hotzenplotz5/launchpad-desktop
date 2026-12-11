@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.214
+
+- Projektinterner Abhängigkeitsgraph und vorgeschlagene Build-Reihenfolge aus bestehenden Preflight-Berichten; Zyklen, mögliche Versionskonflikte und ungeklärte Abhängigkeiten sichtbar.
+- GitHub-Lesebelege innerhalb eines Prüflaufs wiederverwenden; Android-QML-Kompatibilitätsfehler korrigiert.
+
 ## 0.1.213
 
 - Klassische Build-Vorabprüfung im Projekt-Cockpit für ausgewählte Rezeptziele mit gepinntem GitHub-Dateistand, Debian-Metadaten und sichtbaren Prüfgrenzen. Keine KI oder Pflichtprüfung.

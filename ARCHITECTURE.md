@@ -1301,3 +1301,6 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 
 0.1.213: preflight is an explicit read-only worker over observed RefreshTarget snapshots, using the existing account-scoped GitHub transport and PinnedTree. It validates the selected HEAD and bounded Debian metadata, retains unresolved stages and refuses to infer assembled composed recipes. No new writer, provider, persistent state, APT solver, build execution or mandatory preflight gate. Control metadata is a conservative deb822 projection for subsequent graph work.
+
+
+0.1.214: dependency graph is a pure projection of preflight reports with exact observed target scope and declared binary names. Ambiguous/versioned/qualified relationships remain unresolved; Kahn layers and actual cycle membership distinguish downstream blockage. Existing preflight UI displays advisory ordering, no dispatch or additional provider query. Successful GitHub reads are memoized only within one selected operation. Mobile matrix uses Qt-supported array iteration.

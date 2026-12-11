@@ -663,7 +663,9 @@ def scenario():
             assert "+1 PPA" in item("compactTargetSummary_0").property("text")
             before_matrix = len(requests)
             assert QMetaObject.invokeMethod(item("openCompatibilityMatrix"), "clicked", Qt.ConnectionType.DirectConnection)
-            wait(lambda: item("compatibilityDialog").property("visible"))
+            matrix_dialog = root.findChild(QObject, "compatibilityDialog")
+            assert matrix_dialog is not None
+            wait(lambda: matrix_dialog.property("visible"))
             assert item("matrixTargets").property("count") == 4
             matrix_ppa = item("matrixPpaFilter")
             matrix_ppa.setProperty("currentIndex", 1)
@@ -674,7 +676,7 @@ def scenario():
             assert QMetaObject.invokeMethod(matrix_series, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
             wait(lambda: item("matrixTargets").property("count") == 1)
             assert len(requests) == before_matrix
-            assert QMetaObject.invokeMethod(item("compatibilityDialog"), "close", Qt.ConnectionType.DirectConnection)
+            assert QMetaObject.invokeMethod(matrix_dialog, "close", Qt.ConnectionType.DirectConnection)
             assert item("packageTargetState_0") is None or not item("packageTargetState_0").isVisible()
             card = item("resultCard_0")
             collapsed = card.height()

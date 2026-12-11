@@ -214,9 +214,108 @@ def inspect_target(target, cancelled, *, getter=None):
 def inspect_targets(targets, cancelled, *, limit=8, getter=None):
     """User-selected bounded scope, no background scans or mutation."""
     targets = tuple(targets)
+    from .package_refresh import _package_github_get
+    read = getter or _package_github_get
+    cache = {}
+    def cached(path, stop):
+        _check(stop)
+        if path not in cache:
+            cache[path] = read(path, stop)
+        return cache[path]
     reports = []
     for target in targets[:limit]:
         _check(cancelled)
-        reports.append(inspect_target(target, cancelled, getter=getter))
+        reports.append(inspect_target(target, cancelled, getter=cached))
     _check(cancelled)
     return tuple(reports), max(0, len(targets) - limit)
+
+
+@dataclass(frozen=True)
+class DependencyGraph:
+    # Provider -> consumer; indices refer to the unchanged preflight report tuple.
+    edges: tuple[tuple[int, int, str], ...]
+    unresolved: tuple[tuple[int, str, str], ...]
+    layers: tuple[tuple[int, ...], ...]
+    cycles: tuple[int, ...]
+    blocked: tuple[int, ...]
+
+
+def project_dependency_graph(reports):
+    """Advisory order of directly declared, unambiguous in-scope relationships.
+
+    No APT solver: alternatives, qualifiers, restrictions, version constraints
+    and virtual/unknown names do not establish mandatory graph edges.
+    Changelog versions and target publications do not prove future binary versions.
+    """
+    reports = tuple(reports)
+    nodes = {i for i, r in enumerate(reports) if r.control_verified
+             and r.target.recipe_check == "base_target_confirmed"
+             and r.target.archive and r.target.series}
+    providers = {}
+    for i in sorted(nodes):
+        r = reports[i]
+        for name in r.binaries:
+            key = (r.target.archive, r.target.series, name)
+            providers.setdefault(key, []).append(i)
+    edges, unresolved = set(), []
+    for i, report in enumerate(reports):
+        if i not in nodes:
+            unresolved.append((i, "", "Source or target identity unverified"))
+            continue
+        t = report.target
+        for field in report.dependencies:
+            for term in field.split(","):
+                term = term.strip()
+                if not term:
+                    continue
+                # Only simple required binary names. All other syntax stays advisory.
+                match = re.fullmatch(r"([a-z0-9][a-z0-9+.-]+)", term)
+                if not match:
+                    versioned = re.fullmatch(r"([a-z0-9][a-z0-9+.-]+)\s*\((<<|<=|=|>=|>>)\s*([^()\s]+)\)", term)
+                    reason = "Alternative, architecture/profile restriction or unsupported relationship"
+                    if versioned:
+                        name, operator, requested = versioned.groups()
+                        candidates = providers.get((t.archive, t.series, name), ())
+                        reason = "Versioned dependency: future binary version / APT resolution unverified"
+                        if len(candidates) == 1 and reports[candidates[0]].version:
+                            try:
+                                relation = compare_debian_versions(reports[candidates[0]].version, requested)
+                                matches = {"<<": relation < 0, "<=": relation <= 0, "=": relation == 0,
+                                           ">=": relation >= 0, ">>": relation > 0}[operator]
+                                reason += " (changelog version matches)" if matches else " (possible version conflict with changelog)"
+                            except ValueError:
+                                reason += " (version syntax unverified)"
+                    unresolved.append((i, term, reason))
+                    continue
+                candidates = providers.get((t.archive, t.series, match.group(1)), ())
+                if len(candidates) != 1:
+                    unresolved.append((i, term, "Multiple selected providers" if candidates else
+                                       "No selected direct provider; external/virtual/unobserved"))
+                    continue
+                edges.add((candidates[0], i, term))
+    incoming = {i: set() for i in nodes}
+    outgoing = {i: set() for i in nodes}
+    for provider, consumer, _ in edges:
+        incoming[consumer].add(provider)
+        outgoing[provider].add(consumer)
+    remaining = set(nodes)
+    layers = []
+    while remaining:
+        ready = tuple(sorted(i for i in remaining if not incoming[i].intersection(remaining)))
+        if not ready:
+            break
+        layers.append(ready)
+        remaining.difference_update(ready)
+    def returns_to(start):
+        seen, stack = set(), list(outgoing[start].intersection(remaining))
+        while stack:
+            node = stack.pop()
+            if node == start:
+                return True
+            if node not in seen:
+                seen.add(node)
+                stack.extend(outgoing[node].intersection(remaining))
+        return False
+    cycles = {i for i in remaining if returns_to(i)}
+    return DependencyGraph(tuple(sorted(edges)), tuple(dict.fromkeys(unresolved)), tuple(layers),
+                           tuple(sorted(cycles)), tuple(sorted(remaining - cycles)))

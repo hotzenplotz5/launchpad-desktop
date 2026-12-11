@@ -3417,7 +3417,13 @@ ApplicationWindow {
         property string statusFilter: ""
         readonly property var archiveKeys: ["", ...Array.from(new Set(entries.map(e => e.source.archiveLink).filter(v => !!v))).sort()]
         readonly property var seriesKeys: ["", ...Array.from(new Set(entries.map(e => e.source.seriesLink).filter(v => !!v))).sort()]
-        readonly property var architectures: Array.from(new Set(entries.flatMap(e => (e.source.architectureBuilds || []).map(b => b.architecture)))).sort()
+        readonly property var architectures: {
+            let names = []
+            for (const entry of entries)
+                for (const build of (entry.source.architectureBuilds || []))
+                    if (names.indexOf(build.architecture) < 0) names.push(build.architecture)
+            return names.sort()
+        }
         function category(s) {
             if (s.stale) return "unknown"
             if (s.state === "failed" || s.state === "recipe_error") return "failed"

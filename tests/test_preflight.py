@@ -72,3 +72,41 @@ class PreflightTests(TestCase):
         stopped.set()
         with self.assertRaises(Cancelled):
             inspect_target(self.target, stopped, getter=self.get)
+
+
+    def test_graph_orders_unique_direct_names_only_inside_exact_target_scope(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph
+        def report(name, bins, deps=(), archive="archive", series="noble", version="1"):
+            target = replace(self.target, github="owner/" + name, recipe=name, archive=archive, series=series)
+            return PreflightReport(target, (), name, version, bins, deps, True)
+        reports = (
+            report("lib", ("libfoo-dev",)),
+            report("app", ("app-bin",), ("libfoo-dev, other | alternative, libfoo-dev (>= 2), virtual",)),
+            report("other", ("libfoo-dev",), archive="different"),
+            report("unverified", ("extra",), series="resolute"),
+        )
+        graph = project_dependency_graph(reports)
+        self.assertEqual(graph.edges, ((0, 1, "libfoo-dev"),))
+        self.assertEqual(graph.layers, ((0, 2, 3), (1,)))
+        self.assertTrue(any("possible version conflict" in reason for _, _, reason in graph.unresolved))
+        self.assertEqual(len(graph.unresolved), 3)
+        self.assertFalse(graph.cycles)
+
+    def test_graph_preserves_cycle_and_distinguishes_downstream_blockage(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph
+        reports = tuple(PreflightReport(replace(self.target, recipe=name), (), name, "1",
+            (name,), (dependency,), True) for name, dependency in
+            (("aa", "bb"), ("bb", "aa"), ("cc", "aa"), ("dd", "external")))
+        graph = project_dependency_graph(reports)
+        self.assertEqual(graph.cycles, (0, 1))
+        self.assertEqual(graph.blocked, (2,))
+        self.assertEqual(graph.layers, ((3,),))
+
+    def test_graph_ambiguous_providers_do_not_create_edges(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph
+        r = PreflightReport(self.target, (), "demo", "1", ("libdemo",), (), True)
+        a = replace(r, target=replace(self.target, recipe="another"))
+        consumer = replace(r, source="app", binaries=("app-bin",), dependencies=("libdemo",))
+        graph = project_dependency_graph((r, a, consumer))
+        self.assertFalse(graph.edges)
+        self.assertEqual(graph.unresolved, ((2, "libdemo", "Multiple selected providers"),))

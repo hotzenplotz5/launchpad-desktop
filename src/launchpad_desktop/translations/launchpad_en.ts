@@ -490,5 +490,13 @@
 <message><source>Beobachtet</source><translation>Observed</translation></message>
 <message><source>Hinweis</source><translation>Notice</translation></message>
 <message><source>Weitere Ziele nicht geprüft</source><translation>Additional targets not checked</translation></message>
+<message><source>Abhängigkeitsgraph</source><translation>Dependency graph</translation></message>
+<message><source>Vorgeschlagene Reihenfolge der beobachteten direkten Abhängigkeiten, keine APT-Auflösung.</source><translation>Suggested order of observed direct dependencies, not APT resolution.</translation></message>
+<message><source>Abhängigkeiten (Anbieter → Verbraucher)</source><translation>Dependencies (provider → consumer)</translation></message>
+<message><source>Keine eindeutigen projektinternen Kanten beobachtet.</source><translation>No unambiguous internal edges observed.</translation></message>
+<message><source>Mögliche Build-Reihenfolge</source><translation>Possible build order</translation></message>
+<message><source>Zyklische Abhängigkeiten</source><translation>Dependency cycles</translation></message>
+<message><source>Von Zyklen abhängige Ziele</source><translation>Targets downstream of cycles</translation></message>
+<message><source>Ungeklärte Abhängigkeiten</source><translation>Unresolved dependencies</translation></message>
 </context>
 </TS>

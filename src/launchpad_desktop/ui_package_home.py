@@ -1043,7 +1043,35 @@ class PackageHome(QWidget):
         if skipped:
             blocks.append(tr("Weitere Ziele nicht geprüft") + ": " + str(skipped))
         report.setPlainText("\n\n".join(blocks))
-        layout.addWidget(report, 1)
+        tabs = QTabWidget(dialog)
+        tabs.addTab(report, tr("Build-Vorabprüfung"))
+        from .preflight import project_dependency_graph
+        graph = project_dependency_graph(reports)
+        graph_text = QPlainTextEdit()
+        graph_text.setObjectName("projectDependencyGraph")
+        graph_text.setReadOnly(True)
+        def name(i):
+            t = reports[i].target
+            return reports[i].source + " · " + t.github + " · " + t.name + " · " + t.archive + " · " + t.series
+        lines = [tr("Vorgeschlagene Reihenfolge der beobachteten direkten Abhängigkeiten, keine APT-Auflösung."), "",
+                 tr("Abhängigkeiten (Anbieter → Verbraucher)")]
+        lines.extend(name(p) + " → " + name(c) + " [" + dep + "]" for p, c, dep in graph.edges)
+        if not graph.edges:
+            lines.append(tr("Keine eindeutigen projektinternen Kanten beobachtet."))
+        lines.extend(("", tr("Mögliche Build-Reihenfolge")))
+        for stage, nodes in enumerate(graph.layers, 1):
+            lines.append(str(stage) + ". " + "\n   ".join(name(i) for i in nodes))
+        if graph.cycles:
+            lines.extend(("", tr("Zyklische Abhängigkeiten"), *(name(i) for i in graph.cycles)))
+        if graph.blocked:
+            lines.extend(("", tr("Von Zyklen abhängige Ziele"), *(name(i) for i in graph.blocked)))
+        lines.extend(("", tr("Ungeklärte Abhängigkeiten")))
+        lines.extend(name(i) + " | " + dep + " | " + reason for i, dep, reason in graph.unresolved)
+        if skipped:
+            lines.append(tr("Weitere Ziele nicht geprüft") + ": " + str(skipped))
+        graph_text.setPlainText("\n".join(lines))
+        tabs.addTab(graph_text, tr("Abhängigkeitsgraph"))
+        layout.addWidget(tabs, 1)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(dialog.reject)
         layout.addWidget(close)

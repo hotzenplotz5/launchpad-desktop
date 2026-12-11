@@ -1,14 +1,18 @@
 # Launchpad App – Roadmap
 
-Stand: 2026-12-09 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
+Stand: 2026-12-11 | Repository: hotzenplotz5/launchpad-desktop | Branch: main
 
 ## Produktziel
 
 Plattformübergreifende native Anwendung für die tägliche Paketentwicklung auf Windows, Linux und Android: GitHub-Repositories und Actions, Launchpad-Git-Importe, Rezepte, PPAs, Builds, Logs und veröffentlichte Pakete in einem Arbeitsbereich. Eigenständiges Projekt ohne VDR-Suite-Kopplung. Launchpad und GitHub bleiben jeweils Autorität ihrer Ressourcen. Kein eingebettetes Webfrontend, kein Ersatzserver, kein verpflichtendes GitHub-Konto für öffentliche Launchpad-Lesezugriffe.
 
+### Produktprinzip: vollständig ohne KI
+
+Maintainer-Entscheidung 2026-12-11: klassische Paketentwicklungsumgebung mit optionaler KI, nicht umgekehrt. Alle deterministisch lösbaren Kernfunktionen einschließlich Automatisierung, Vorlagensuche und Reparatur bleiben ohne ChatGPT-Konto, Codex CLI oder Modell erreichbar. KI-Erweiterungen in derselben Oberfläche sichtbar lassen; falls nicht eingerichtet/aktiviert, ausdrücklich „KI erforderlich“ (DE) / „AI required“ (EN) anzeigen und den optionalen Einrichtungsweg anbieten. Keine versteckten Menüs, keine zweite App-Variante, kein Pflicht-Login. Standardaktionen sind klassisch; KI-Aktionen gesondert kenntlich machen. Bestehende bestätigte Schreibpfade, Datenschutz und Autoritäten bleiben erhalten. Bestehendes Opt-in, kein API-Key-Fallback oder Zusatzcredits. Android zeigt bei fehlendem Laufzeitvertrag sichtbare Hinweise, keine vorgetäuschte KI-Ausführung.
+
 ### Aktuelle Prioritäten
 
-- Paketverwaltung zuerst: 0.1.144 ist der aktuelle plattformübergreifende Testkandidat für LPD.8.DND. CI Windows/Linux/Android PASS; konkrete Geräte-/Live-Abnahme, Touch-Bedienung und verbleibende Regressionen offen. Danach gezielte Paketaktualisierung/Publikationsnachweis, Bedienkomfort und Gesamt-Abnahme.
+- Paketverwaltung zuerst: aktueller Stand 0.1.206 (ba67ada7acc142b0f998ea8026159f54fb5ff65a), klassische Reparatur, Rezeptwechsel und optionaler GitHub-Kontext für Codex vorhanden. Regression Windows/Linux und Mobile-Host nachgewiesen; Live-Abnahme und tatsächlicher Codex-Tool-Call offen. Nächster Slice LPD.WF.0: sichtbare Trennung klassischer und optionaler KI-Aktionen, danach LPD.WF.1–8. Historische DND-/Refresh-Abnahmen weiterführen.
 
 - Gemeinsame Produktbezeichnung Launchpad App; sichtbare Namen vereinheitlichen, bestehende Installations-, Paket-, Update- und Credential-Identitäten erhalten. Repository und interne Modulnamen vorerst unverändert. Keine Änderung der AGENTS-Regeln.
 - GitHub-zu-Launchpad-Refresh: Inline-Vergleich vorhanden; vollständiger Publikationsnachweis, dauerhafte Fortsetzung und realer Pakettest offen.
@@ -40,6 +44,7 @@ Installationssperre durch diese Roadmap.
 | LPD.AND | Android-Client und Plattformparität | IN_PROGRESS |
 | LPD.8.DND | Dashboard Drag & Drop und automatische Paket-/Rezeptanlage | IN_PROGRESS |
 | LPD.AI | Optionaler KI-Assistent für Paketentwicklung und Bedienung | IN_PROGRESS |
+| LPD.WF | Klassischer Entwicklungsworkflow und optionale KI-Erweiterungen | IN_PROGRESS |
 | LPD.6 / LPD.AND | GitHub → Launchpad Paketaktualisierung und Publikationsnachweis | IN_PROGRESS |
 
 Statuswerte: PLANNED, IN_PROGRESS, IMPLEMENTED, ACCEPTED, BLOCKED.
@@ -2253,3 +2258,58 @@ Der gemeinsame bestehende Control-Kandidatenparser dient auch als exakter Vergle
 #### 0.1.206 – LPD.AI.2 / AI.1a: gezielter GitHub-Kontext während Codex-Analyse (IN_PROGRESS)
 
 Offizielles experimentelles App-Server-Protokoll (dynamicTools, item/tool/call, contentItems; https://github.com/openai/codex/tree/main/codex-rs/app-server-protocol). Im bestehenden isolierten ChatGPT-OAuth-Thread ausschließlich lesende Tools für belegtes öffentliches Zielrepository: Branchliste/exakter Branch, Verzeichnis, gepinnte Textdatei, erreichbare Historie und Vergleich beobachteter SHAs. Bestehender GitHub-Adapter und PinnedTree, begrenzte Abfragen/Ergebnisgröße, Wiederverwendung je Analyse, Abbruch, redigierte Texte. Keine Modellzugangsdaten, Shell, fremde Repositories oder Mutation. Vorhandene deterministische Reparatur hat weiterhin Vorrang; neue Referenzbelege sind keine automatisch übernehmbaren Preimages. Abfrageübersicht in bestehender Ergebnisdarstellung; auch KI-Paketierungsentwurf nutzt den Broker. Offline-Vertragsregressionen ergänzt; CI/realer Windows-Codex-Dynamic-Tool-Call/LIVE NOT_VERIFIED. Android-KI bleibt offen.
+
+
+## LPD.WF – Entwicklungsworkflow und Funktionsausbau (beauftragt 2026-12-11)
+
+Reihenfolge und Abnahmevertrag; bestehende LPD-Owner erweitern statt neu implementieren. Jede Phase hat eine klassische Basis, KI nur bei fachlichem Zusatznutzen. Keine zusätzlichen Pflicht-Gates. Abnahme Windows/Linux, Android-Parität und Live-Belege jeweils getrennt.
+
+### LPD.WF.0 – Sichtbare optionale KI (IN_PROGRESS)
+- Inventar der Desktop-/Android-Einstiege (Buildliste, Log, Projektassistent, DND, Einstellungen, zukünftiger Projekt-KI-Reiter). Klassische Aktion standardmäßig; separate, sichtbare KI-Aktion mit „KI erforderlich“ bei fehlender Aktivierung/Konto; direkte optionale Einrichtung, keine Verdeckung klassischer Werkzeuge.
+- Vorlagensuche, vorhandene Fixes, regelbasierte Reparatur und manuelle Vorschläge ohne Modell, auch bei aktiviertem KI-Konto. Automatisierte Folgeanalyse bleibt klassisch, sofern kein gesonderter KI-Aufruf erfolgt.
+- Einstellungen für klassische Paketvorlagen getrennt vom KI-Konto. DE/EN, native Oberfläche, Android sichtbare Funktionskennzeichnung auch ohne unterstützte Codex-Laufzeit. Providerfehler lassen klassische Ergebnisse erhalten.
+- Abnahme: frisches Profil ohne Konto, deaktivierte KI, verbundenes/aktiviertes Konto, abgemeldetes Konto, fehlende CLI, Netzwerkfehler; klassische Aktion erzeugt keinen Provider-Aufruf; optionale Aktion bleibt sichtbar. Keine automatische Mutation.
+
+### LPD.WF.1 – Projekt-Cockpit und Aufgabenliste (PLANNED)
+- Vorhandene Projektprofile, Dashboard und aktuelle Buildprojektion erweitern (LPD.8.0c–f). Projektbezogene Pakete, Repositories, Rezepte und PPAs; bestätigte Zuordnung statt Namensheuristik, Filter und direkt ausführbare nächste Aktion.
+- Kompatibilitätsmatrix je Ubuntu-Serie/Architektur und aktuellem Paketstand; Pending, Fehler, veröffentlicht und unbekannt unterscheiden; alte überholte Fehler nicht als aktuelle Aufgaben zählen. Belege und Zeitstempel öffnen.
+- Fehlergruppen mit gleicher normalisierter Signatur, Quellidentität und relevantem Kontext; kein Übertragen eines ungeprüften Fixes auf andere Builds. Klassischer Logvergleich; optional KI-Zusammenfassung.
+- Abnahme: mehrere PPAs/Serien, alte fehlgeschlagene Builds, unvollständige Abdeckung, Konto-/Projektwechsel und direkte Kontextnavigation.
+
+### LPD.WF.2 – Preflight und Paketabhängigkeitsgraph (PLANNED)
+- Read-only Preflight aus bestehender Rezept-/Quellrekonstruktion und GitHub-Vergleich: Versionsschema, debian/control, rules, install, Quilt, Build-Depends/Alternativen, verfügbare Zielserie/Architektur. Ungeklärte APT-Auflösung, virtuelle Pakete und Profilmarker kennzeichnen, keine Build-Garantie.
+- Projektinterne Paketkanten anhand tatsächlicher Quell-/Binärnamen, Versionen und Ziel-PPA; Zyklen, Alternativen, fehlende/mehrdeutige Kanten sichtbar. Vorgeschlagene Reihenfolge ohne zwingende Sperre für manuelle Builds. Optionale KI-Erklärung komplexer Befunde.
+- Abnahme: fehlende Dateien, divergente Refs, Multi-Series, alternative/virtuelle Abhängigkeiten, Versionskonflikt, Zyklus und unvollständige Daten.
+
+### LPD.WF.3 – Fortsetzbare Paketketten (PLANNED)
+- Bestehende Refresh-, Setup-, RepairCycle- und Importbelege verwenden; Projektplan mit Ziel/Quell-SHA/PPA/Serie, bestätigte Schritte, Pausieren/Fortsetzen und nach Neustart Statusprüfung. Keine automatische Mutation allein durch Neustart.
+- Abhängiges Paket erst nach bestätigter relevanter Veröffentlichung vorschlagen bzw. innerhalb eines konkret bestätigten Plans anfordern; keine Duplikate bei Timeout, Parallelbuild oder bereits importiertem SHA. Abbruch, Teilfehler und manuelle Fortsetzung.
+- Abnahme: Neustart, Verbindungsabbruch nach POST, geändertes Rezept, paralleler Build, ausstehende/fehlgeschlagene Publikation, Konto-/Zielwechsel.
+
+### LPD.WF.4 – Reparaturwissen und klassische Paketierungswerkzeuge (PLANNED)
+- Lokale kontobezogene Reparaturbelege über bestehende Persistenz nach Evaluation: Fehlersignatur, Ziel, Fix-Provenienz und bestätigter Build-/Publikationsausgang. Keine Modelltrainingsbehauptung, keine Tokens, keine unbestätigten Vorschläge als Erfolg. Erneute Verifikation vor Wiederverwendung; lokale Historie einsehbar.
+- Native Debian-Dateiansicht/-editor, Diff, manuelle Mehrdatei-Korrektur, Quilt-Patch-Verwaltung und DEB-Inspektion über bestehende Draft-/Commit-/Quell-Leseowner; Lizenz und Metadaten erhalten. Regelbasierte Vorlagen zuerst. KI-Patch, Review und Paketierungsentwurf separat optional.
+- Abnahme: Wiedererkennung, veralteter Fix, abweichende Serie, Patchkonflikt, Abbruch, Readback und reproduzierbare Dateiinhalte.
+
+### LPD.WF.5 – Upstream, Forks und CI (PLANNED)
+- Klassische Branch-/Tag-/Release-Vergleiche, Fork-Divergenz, verlinkte Issues/PRs/Actions und relevante Änderungen seit gebautem SHA. Gezielte Abfragen, kein Vollscan. Übernahme nur als überprüfter Vorschlag über bestehende Schreibowner.
+- Optionaler KI-Kontext für Upstream-Recherche, API-Kompatibilität, CI-Fehler, Changelog und projektübergreifende Ursachen. Öffentliche verifizierte Referenzen zuerst, expliziter Kontext; keine freien GitHub-Schreibtools.
+- Abnahme: Fork ahead/behind/diverged, bereits upstream gelöst, fremder PR, Rate-Limit, nicht verfügbare Logs.
+
+### LPD.WF.6 – Release- und Versionsmanagement (PLANNED)
+- Projektweiter Releaseplan, Versions-/Tag-Übersicht, Daily/Stable-Promotion und Publikationsprüfung auf vorhandenen PPA-Copy-/Build-Ownern. Rollback-Plan nur für tatsächlich noch verfügbare Versionen bzw. reproduzierbare Quellstände, Debian-Versionsordnung beachten. Keine implizite Löschung oder Downgrade.
+- Abnahme: mehrere Pakete/Serien/Architekturen, unvollständige Veröffentlichung, Kopierkonflikt, Version nicht mehr verfügbar, Bestätigung und Readback.
+
+### LPD.WF.7 – Lokale Builds und Benachrichtigungen (PLANNED)
+- Optionale lokale Buildumgebung (Linux sbuild, Windows WSL2 nach technischer Evaluation), explizit konfigurierte Umgebung, Logs, Abbruch, keine ungefragte Installation. Kein Host-/Launchpad-Buildversprechen bei fehlender Umgebung.
+- Aufgabenbezogene Benachrichtigungen für Buildfehler, Publikation, laufende Aufträge und Upstream-Änderungen; vorhandene Statusbeobachtung wiederverwenden, begrenzte Abfragen, keine doppelte Warteschlange.
+- Abnahme: fehlende lokale Tools, fehlgeschlagene Builds, Abbruch, Offline und veraltete Beobachtung.
+
+### LPD.WF.8 – Optionaler Projekt-KI-Assistent und Community-Abnahme (PLANNED)
+- Sichtbarer Projekt-KI-Einstieg mit Fragen zu Paketstatus, Buildreihenfolge, Versionskompatibilität, Upstream und Code-Review; nur bestätigter ausgewählter Kontext über bestehende Read-Adapter, deterministische Daten bleiben maßgeblich. Keine KI-Pflicht für dieselben klassischen Ansichten.
+- Optional Sicherheitsmeldungen/Abhängigkeitsrisiken aus verifizierbaren Quellen, Team-Zuständigkeiten über bestehende Projektprofile nach Evaluation; keine eigene Cloud-Infrastruktur ohne Freigabe.
+- Zusammenführung mit LPD.AI.3/4, LPD.AND und Release-1.0-Abnahme: vollständiger manueller Workflow ohne KI auf allen unterstützten Plattformen, optionaler KI-Workflow separat, Dokumentation und Community-Präsentation.
+
+#### 0.1.207 – LPD.WF.0 erster Desktop-Slice (IN_PROGRESS)
+
+Klassische Buildanalyse auch bei aktiviertem Codex standardmäßig ohne Provider-Aufruf; zusätzliche sichtbare KI-Aktion im Log und Ergebnis, bei nicht eingerichteter KI mit Hinweis und direktem Einstellungsweg. Paketassistent: getrennte klassische Plan-/Vorlagensuche und optionaler KI-Entwurf, einschließlich erneuter Aktion nach Vorlagensuche. Bestehender Worker und Schreibowner unverändert. Separate Settings-Gruppe für klassische Vorlagen. DE/EN-Kennzeichnung der neuen KI-Aktionen. Regressionen ergänzt; CI/Live/Windows-Runtime und Android-Kennzeichnung/Parität noch offen. Keine externen Mutationen.

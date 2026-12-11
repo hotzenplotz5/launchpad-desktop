@@ -1420,6 +1420,10 @@ class MainWindow(QMainWindow):
         self.settings_dialog.raise_()
         self.settings_dialog.activateWindow()
 
+    def open_ai_settings(self):
+        self.settings_tabs.setCurrentIndex(self.settings_tabs.count() - 1)
+        self.open_settings()
+
     @Slot()
     def refresh(self, *, startup_home=False):
         if self.write_in_progress():
@@ -2958,16 +2962,18 @@ class MainWindow(QMainWindow):
                     dialog.busy(False)
                     return
                 payload = (actor, payload)
-            if action == "review":
+            if action in ("review", "review_ai"):
                 from .packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
+                config = self.codex.request() if action == "review_ai" and getattr(self, "codex", None) else None
                 payload = (*payload, str(self.settings.value("packaging/template_sources", DEFAULT_SOURCES)),
-                           str(self.settings.value("packaging/github_template_sources", DEFAULT_GITHUB_SOURCES)),
-                           self.codex.request() if getattr(self, "codex", None) else None)
+                           str(self.settings.value("packaging/github_template_sources", DEFAULT_GITHUB_SOURCES)), config)
+                action = "review"
             self.enqueue_detail("project_assistant_setup_" + action, payload)
         dialog = PackageSetupDialog(account, github, submit, self, target=target,
                                     branch=branch or preferred_branch,
                                     project=project_name, import_name=import_name,
-                                    recipe=recipe, preferred_series=series, preferred_archive=archive)
+                                    recipe=recipe, preferred_series=series, preferred_archive=archive,
+                                    codex=getattr(self, "codex", None))
         self.project_assistant_dialog = dialog
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         def closed():
@@ -4066,16 +4072,15 @@ class MainWindow(QMainWindow):
         elif choice in (5, 6, 7) and project_context is not None:
             self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
 
-    def repair_build(self, link, kind, log_url="", recipe="", context=None, *, attempt=1):
+    def repair_build(self, link, kind, log_url="", recipe="", context=None, *, attempt=1, ai_config=None):
         if not link or kind not in ("binary", "recipe") or self.write_in_progress():
             return
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
         target = (link, kind, log_url, None, recipe)
-        config = self.codex.request() if getattr(self, "codex", None) else None
         if attempt > 1:
-            target += (config, attempt)
-        elif config:
-            target += (config,)
+            target += (ai_config, attempt)
+        elif ai_config:
+            target += (ai_config,)
         self.enqueue_detail("packaging_analysis", target, source_name=context or "", build_state=actor)
 
     @staticmethod
@@ -4202,24 +4207,29 @@ class MainWindow(QMainWindow):
                 hint_button.toggled.connect(toggle_hints)
             if project_context is not None:
                 analysis_target = (project_context.build.link, project_context.build.kind, project_context.recipe)
-            analysis = QPushButton("Fehler reparieren …" if german else "Repair failure …")
+            analysis = QPushButton("Fehler klassisch analysieren …" if german else "Analyze failure without AI …")
             analysis.setObjectName("buildLogPackagingAnalysis")
             has_target = bool(analysis_target and analysis_target[0] and analysis_target[1] in ("binary", "recipe"))
             analysis.setEnabled(has_target)
             if not has_target:
                 analysis.setToolTip("Buildlog über den zugehörigen Build öffnen." if german else
                                     "Open the log from its associated build.")
-            def analyze():
+            def analyze(config=None):
                 if not has_target or self.write_in_progress():
                     return
                 link, kind, recipe = analysis_target
                 actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
                 target = (link, kind, url, preview, recipe)
-                config = self.codex.request() if getattr(self, "codex", None) else None
                 self.enqueue_detail("packaging_analysis", target + (config,) if config else target,
                                     build_state=actor)
-            analysis.clicked.connect(analyze)
+            analysis.clicked.connect(lambda: analyze())
             layout.insertWidget(1, analysis)
+            if getattr(self, "codex", None):
+                ai_action = self.codex.action_button("Mit KI analysieren …" if german else "Analyze with AI …",
+                                                     analyze, german=german, parent=dialog)
+                ai_action.setObjectName("buildLogAIAnalysis")
+                ai_action.setEnabled(has_target)
+                layout.insertWidget(2, ai_action)
             if url:
                 original = QPushButton(tr("Original-Buildlog öffnen"))
                 original.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
@@ -5279,6 +5289,22 @@ class MainWindow(QMainWindow):
                     notice.setTextFormat(Qt.TextFormat.PlainText)
                     notice.setWordWrap(True)
                     layout.insertWidget(0, notice)
+            job = self.job
+            if (getattr(self, "codex", None) and job is not None
+                    and job.mode == "packaging_analysis" and len(job.ppa) >= 5):
+                target = tuple(job.ppa)
+                observed_account = self.active_account
+                def further_ai(config):
+                    if self.active_account != observed_account or self.write_in_progress():
+                        return
+                    actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+                    next_target = target[:5] + (config,) + target[6:]
+                    self.enqueue_detail("packaging_analysis", next_target, build_state=actor)
+                    dialog.close()
+                ai_action = self.codex.action_button("Zusätzlich mit KI analysieren …" if german else "Additional AI analysis …",
+                                                     further_ai, german=german, parent=dialog)
+                ai_action.setObjectName("repairAIAnalysis")
+                layout.addWidget(ai_action)
             links = [(row.cells[0] + " · " + row.cells[1].split("\n", 1)[0][:80], row.cells[2])
                      for row in data.rows if row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))]
             if links:

@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.207
+
+- Klassische Builddiagnose und Paketvorlagensuche standardmäßig ohne KI; zusätzliche KI-Aktionen bleiben sichtbar und führen bei fehlender Einrichtung zu den optionalen KI-Einstellungen.
+- Klassische Vorlagenpräferenzen getrennt von ChatGPT/Codex-Einstellungen. Roadmap LPD.WF für Projekt-Cockpit, Preflight, Paketketten, Reparaturwissen, Upstream, Releases und optionale KI.
+
 ## 0.1.206
 
 - Codex kann im bestehenden ChatGPT-Plan-Thread bei Bedarf gezielt Branches, Commit-Historie, Verzeichnisse, verifizierte Textdateien und Commit-Vergleiche des belegten öffentlichen GitHub-Repositories abrufen. Begrenzte lesende Dynamic Tools über vorhandenen GitHub-Adapter; keine Tokenweitergabe, keine Schreibfähigkeit oder zusätzlichen Provider. Abfrageübersicht im bestehenden Analyse-/Paketierungsdialog; Reparatur-Preimages und Bestätigung unverändert.

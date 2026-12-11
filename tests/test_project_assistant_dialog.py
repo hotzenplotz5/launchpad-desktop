@@ -278,3 +278,51 @@ class ProjectAssistantDialogTests(TestCase):
         target.dropEvent(event)
         event.ignore.assert_called_once()
         self.assertEqual(len(calls), 1)
+
+
+@skipIf(QApplication is None, "PySide6 unavailable")
+class OptionalAIActionTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_unavailable_action_visible_and_opens_setup_not_provider(self):
+        from launchpad_desktop.ui_codex import AIActionButton
+        calls = []
+        config = [None]
+        button = AIActionButton("Mit KI analysieren", lambda: config[0],
+                                lambda: calls.append("setup"), lambda value: calls.append(value))
+        self.addCleanup(button.close)
+        self.assertIn("KI erforderlich", button.text())
+        self.assertFalse(button.isHidden() and button.parent() is not None)
+        button.click()
+        self.assertEqual(calls, ["setup"])
+        config[0] = ("client", "")
+        button.refresh()
+        self.assertNotIn("KI erforderlich", button.text())
+        button.click()
+        self.assertEqual(calls, ["setup", ("client", "")])
+
+    def test_classic_package_review_stays_independent_of_enabled_ai(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QListWidgetItem
+        from launchpad_desktop.project_assistant_dialog import PackageSetupDialog
+        from launchpad_desktop.ui_codex import AIActionButton
+        class EnabledCodex:
+            def action_button(self, label, action, **kwargs):
+                return AIActionButton(label, lambda: ("client", ""), lambda: None, action, **kwargs)
+        calls = []
+        d = PackageSetupDialog("lp", "owner/repo", lambda *args: calls.append(args), codex=EnabledCodex())
+        self.addCleanup(d.close)
+        d.target.addItem("PPA", "ppa")
+        item = QListWidgetItem("noble")
+        item.setData(Qt.ItemDataRole.UserRole, "noble")
+        item.setCheckState(Qt.CheckState.Checked)
+        d.series.addItem(item)
+        d.review()
+        self.assertEqual(calls[-1][0], "review")
+        d.busy(False)
+        d.ai_review_button.click()
+        self.assertEqual(calls[-1][0], "review_ai")
+        self.assertEqual(calls[-1][1], calls[-2][1])

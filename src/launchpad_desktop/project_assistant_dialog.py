@@ -521,7 +521,7 @@ class ProjectAssistantDialog(QDialog):
 class PackageSetupDialog(QDialog):
     """Compact automatic mode of the same project assistant, using its worker."""
     def __init__(self, account, github, submit, parent=None, *, target="", branch="",
-                 project="", recipe="", import_name="", preferred_series=(), preferred_archive=""):
+                 project="", recipe="", import_name="", preferred_series=(), preferred_archive="", codex=None):
         super().__init__(parent)
         self.account, self.github, self.submit = account, github, submit
         self.preferred_target, self.preferred_series = target, tuple(preferred_series)
@@ -595,7 +595,15 @@ class PackageSetupDialog(QDialog):
         self.reload = QPushButton(tr("Optionen laden"))
         self.reload.clicked.connect(self.load)
         self.review_button = QPushButton(tr("Paketierungsplan prüfen"))
-        self.review_button.clicked.connect(self.review)
+        self.review_button.clicked.connect(lambda: self.review())
+        from .ui_codex import AIActionButton
+        self.ai_review_button = (codex.action_button(tr("KI-Paketierung vorschlagen …"),
+                                 lambda config: self.review(use_ai=True), parent=self) if codex else
+                                 AIActionButton(tr("KI-Paketierung vorschlagen …"), lambda: None,
+                                 lambda: self.status.setText(tr("KI erforderlich: optionale KI in den Einstellungen einrichten.")),
+                                 lambda config: None, parent=self))
+        self.ai_review_button.setObjectName("packageSetupAIReview")
+        layout.addWidget(self.ai_review_button)
         self.confirm_button = QPushButton(tr("Paketierung bestätigen und starten"))
         self.confirm_button.clicked.connect(self.confirm)
         self.confirm_button.hide()
@@ -633,7 +641,7 @@ class PackageSetupDialog(QDialog):
     def load(self):
         self.request("options", self.plan())
 
-    def review(self):
+    def review(self, *, use_ai=False):
         selected = tuple(self.series.item(i).data(Qt.ItemDataRole.UserRole)
                          for i in range(self.series.count())
                          if self.series.item(i).checkState() == Qt.CheckState.Checked)
@@ -641,7 +649,7 @@ class PackageSetupDialog(QDialog):
             self.status.setText(tr("Bitte Ziel-PPA und Ubuntu-Serien auswählen."))
             return
         p = self.plan()
-        self.request("review", (p, self.branch.currentText().strip(), self.version.text().strip(),
+        self.request("review_ai" if use_ai else "review", (p, self.branch.currentText().strip(), self.version.text().strip(),
                      (p.project, p.repository, self.description.text()), self.description.text(),
                      self.target.currentData(), selected, self.daily.isChecked(), self.first_build.isChecked(),
                      (self.packaging_repository.text(), self.packaging_branch.text(), self.packaging_import.text())))
@@ -691,6 +699,7 @@ class PackageSetupDialog(QDialog):
         self.preview.show()
         self.reload.hide()
         self.review_button.hide()
+        self.ai_review_button.show()
         self.confirm_button.setVisible(draft is not None)
         self.confirm_button.setText("KI-Paketierung in GitHub committen" if draft else tr("Paketierung bestätigen und starten"))
         self.edit_button.show()
@@ -720,6 +729,7 @@ class PackageSetupDialog(QDialog):
         self.preview.show()
         self.reload.hide()
         self.review_button.hide()
+        self.ai_review_button.hide()
         self.edit_button.show()
         self.confirm_button.show()
         self.status.setText(tr("Noch keine Änderungen in Launchpad. Bitte den konkreten Plan bestätigen."))
@@ -731,6 +741,7 @@ class PackageSetupDialog(QDialog):
         self.preview.hide()
         self.reload.show()
         self.review_button.show()
+        self.ai_review_button.show()
         self.edit_button.hide()
         self.confirm_button.hide()
 
@@ -752,6 +763,7 @@ class PackageSetupDialog(QDialog):
         self.form_widget.hide()
         self.reload.hide()
         self.review_button.hide()
+        self.ai_review_button.hide()
         self.confirm_button.hide()
         self.edit_button.hide()
         self.preview.setHtml("".join("<p>" + escape(step + " · " + state) +
@@ -775,6 +787,8 @@ class PackageSetupDialog(QDialog):
         for button in (self.reload, self.edit_button, self.confirm_button, self.check_button, self.cancel_button):
             button.setEnabled(not value)
         self.review_button.setEnabled(not value and self.target.count() > 1 and self.series.count() > 0)
+        self.ai_review_button.setEnabled(not value)
+        self.ai_review_button.refresh()
 
     def after_request(self):
         pass

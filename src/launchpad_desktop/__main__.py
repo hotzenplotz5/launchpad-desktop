@@ -41,6 +41,37 @@ from .ui_project_profiles import ProjectProfilesPanel
 from .project_profiles import resource_entries, single_navigation_resource, load_owner_workspace, save_owner_workspace, owner_workspace
 
 
+PACKAGE_STATUS_TEXT = {
+    "import_available": "Neuer Quellcode verfügbar – zuerst importieren.",
+    "import_waiting": "Import angefordert – Bestätigung steht aus.",
+    "build_available": "Ein neuer Paketbau ist erforderlich.",
+    "building": "Paketbau läuft oder wartet.",
+    "failed": "Der letzte Paketbau ist fehlgeschlagen.",
+    "package_current": "Aktuelle Paketveröffentlichung bestätigt.",
+    "publishing": "Paket gebaut – Veröffentlichung steht aus.",
+    "publication_unknown": "Paketbau bestätigt – Veröffentlichung nicht nachgewiesen.",
+    "import_current": "Quellcode importiert – aktuelles Paket nicht bestätigt.",
+    "diverged": "Quellstände weichen ab – Aktualisierungsrichtung unklar.",
+}
+
+
+def compact_package_status(target):
+    from .package_refresh import RefreshRow, package_status_card
+    from .package_overview import archive_policy_name
+    card = package_status_card(RefreshRow((), reviewed=target))
+    status = tr(PACKAGE_STATUS_TEXT.get(card["state"], "Aktueller Paketstand nicht bestätigt."))
+    version = card["version"] or "—"
+    if card["version"] and not card["versionConfirmed"]:
+        version += " · " + tr("Keine Zuordnung zum Quellstand")
+    return (target.name, archive_policy_name(target.archive) or card["archive"],
+            card["series"], version, status)
+
+
+def package_status_action(target):
+    return tr({"import_available": "Quellcode importieren", "build_available": "Paketbau starten"}.get(
+        target.state, "Paket aktualisieren"))
+
+
 LOG_ERROR_PATTERN = r"(?i)\b(error|fatal|failed|failure|undefined reference|traceback)\b"
 BUILD_LOG_VIEWS = frozenset(("dashboard", "dashboard_multi", "profile_ppa", "builds",
                              "recipe_builds", "source_chain_builds"))
@@ -749,6 +780,12 @@ class MainWindow(QMainWindow):
         self.description.setWordWrap(True)
         self.description.hide()
         layout.addWidget(self.description)
+        self.package_status_details = QPushButton(tr("Technische Paketdetails"))
+        self.package_status_details.setObjectName("packageStatusTechnical")
+        self.package_status_details.clicked.connect(self.show_package_status_technical)
+        self.package_status_details.hide()
+        self._package_status_summary = ""
+        layout.addWidget(self.package_status_details)
         self.project_profiles = ProjectProfilesPanel(settings, self.open_profile_resource, self)
         self.project_profiles.selection_changed.connect(self.sync_project_context)
         self.project_profiles.project_opened.connect(self.open_project_packages)
@@ -815,6 +852,7 @@ class MainWindow(QMainWindow):
         self.sources.verticalHeader().hide()
         self.result_table = ResultTable(self.sources, settings)
         self.sources.cellDoubleClicked.connect(self.open_git_selection)
+        self.sources.itemSelectionChanged.connect(self.update_package_status_action)
         layout.addWidget(self.sources, 2)
         self.package_empty = QLabel(tr("PPA auswählen, um veröffentlichte Pakete zu laden."))
         self.package_empty.setTextFormat(Qt.TextFormat.PlainText)
@@ -1084,18 +1122,28 @@ class MainWindow(QMainWindow):
         dialog.setWindowTitle(tr("Paketstatus"))
         dialog.resize(780, 520)
         layout = QVBoxLayout(dialog)
-        title = QLabel(github + " · " + target.name + "\n" + target.archive + " · " + target.series)
+        name, archive_label, series, version, status = compact_package_status(target)
+        title = QLabel(github + " · " + name + "\n" + archive_label + " · " + series)
         title.setTextFormat(Qt.TextFormat.PlainText)
         title.setWordWrap(True)
         layout.addWidget(title)
-        fields = QPlainTextEdit("\n\n".join(label + ": " + value for label, value in package_chain_summary(target)))
+        overview = QLabel(status + "\n" + tr("PPA-Quellversion") + ": " + version)
+        overview.setObjectName("projectPackageStatusOverview")
+        overview.setTextFormat(Qt.TextFormat.PlainText)
+        overview.setWordWrap(True)
+        layout.addWidget(overview)
+        disclosure = QGroupBox(tr("Technische Details"))
+        disclosure.setCheckable(True)
+        disclosure.setChecked(False)
+        detail_layout = QVBoxLayout(disclosure)
+        fields = QPlainTextEdit("\n\n".join(label + ": " + value for label, value in package_chain_summary(target))
+                                + ("\n\n" + target.evidence if target.evidence else ""))
         fields.setReadOnly(True)
-        layout.addWidget(fields, 1)
-        if target.evidence:
-            evidence = QLabel(target.evidence)
-            evidence.setTextFormat(Qt.TextFormat.PlainText)
-            evidence.setWordWrap(True)
-            layout.addWidget(evidence)
+        detail_layout.addWidget(fields)
+        fields.hide()
+        disclosure.toggled.connect(fields.setVisible)
+        layout.addWidget(disclosure)
+        layout.addStretch(1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         for label, code in (("Erneut prüfen", 2), ("Rezept bearbeiten", 3), ("Build-Historie", 4)):
             button = buttons.addButton(tr(label), QDialogButtonBox.ButtonRole.ActionRole)
@@ -1514,6 +1562,8 @@ class MainWindow(QMainWindow):
         self.github_list_message.hide()
         self.description.clear()
         self.description.hide()
+        self._package_status_summary = ""
+        self.package_status_details.hide()
         self.set_package_state(tr("PPA auswählen, um veröffentlichte Pakete zu laden."))
         self.detail_title.setText(tr("Veröffentlichte Quellpakete"))
         if self.navigation.currentRow() == 0:
@@ -1704,6 +1754,7 @@ class MainWindow(QMainWindow):
         self.home_check_pending = False
         self.content_stack.setCurrentIndex(0)
         self.view_mode = mode
+        self.package_status_details.hide()
         index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "team_archives": 0, "team_github": 7, "team_repositories": 6, "team_recipes": 2, "team_package_status": 2, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
         actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
@@ -3402,6 +3453,42 @@ class MainWindow(QMainWindow):
         from .package_refresh import package_selection
         row = next(r for r in self.detail_rows if r.github_name == github)
         self.enqueue_detail("repository_compare_inline", package_selection(row, source))
+
+    @Slot()
+    def update_package_status_action(self):
+        if getattr(self, "view_mode", "") not in ("repository_refresh", "team_package_status"):
+            return
+        from .package_refresh import RefreshRow
+        row = self.selected_detail()
+        self.repo_package_refresh.setText(package_status_action(row.reviewed)
+            if isinstance(row, RefreshRow) and row.reviewed else tr("Paket aktualisieren"))
+
+    @Slot()
+    def show_package_status_technical(self):
+        if self.view_mode not in ("repository_refresh", "team_package_status"):
+            return
+        from .package_refresh import RefreshRow, package_chain_summary
+        row = self.selected_detail()
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Technische Paketdetails"))
+        dialog.resize(780, 520)
+        layout = QVBoxLayout(dialog)
+        raw = QPlainTextEdit()
+        raw.setReadOnly(True)
+        blocks = []
+        if isinstance(row, RefreshRow) and row.reviewed:
+            target = row.reviewed
+            blocks.append(target.target + "\n" + "\n".join(label + ": " + value for label, value in package_chain_summary(target)))
+            blocks.append("\n".join(row.cells))
+            if target.evidence:
+                blocks.append(target.evidence)
+        blocks.append(self._package_status_summary)
+        raw.setPlainText("\n\n".join(blocks))
+        layout.addWidget(raw, 1)
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(dialog.reject)
+        layout.addWidget(close)
+        dialog.exec()
 
     @Slot()
     def open_package_refresh(self):
@@ -5433,8 +5520,21 @@ class MainWindow(QMainWindow):
                 for index, row in enumerate(data.rows):
                     self.render_build_log_button(index, row)
             else:
-                self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
-                                         [detail_identity(mode, r) for r in data.rows])
+                from .package_refresh import RefreshRow
+                compact = (mode in ("repository_refresh", "team_package_status") and bool(data.rows)
+                           and all(isinstance(row, RefreshRow) and row.reviewed for row in data.rows))
+                self._package_status_summary = data.summary if compact else ""
+                self.package_status_details.setVisible(compact)
+                if compact:
+                    self.description.setText(tr("Ziel auswählen und nächste Aktion verwenden. Technische Details sind separat verfügbar."))
+                    self.description.show()
+                    self.result_table.render(mode, ("Rezept", "Ziel-PPA", "Ubuntu-Serie", "PPA-Quellversion", "Status"),
+                        [compact_package_status(row.reviewed) for row in data.rows],
+                        [detail_identity(mode, row) for row in data.rows])
+                    self.update_package_status_action()
+                else:
+                    self.result_table.render(mode, data.headers, [r.cells for r in data.rows],
+                                             [detail_identity(mode, r) for r in data.rows])
             self.sources.setVisible(mode not in ("dashboard", "dashboard_multi", "profile_ppa") or bool(data.rows))
             if mode in ("dashboard", "dashboard_multi", "profile_ppa"):
                 self.filter_dashboard_rows()

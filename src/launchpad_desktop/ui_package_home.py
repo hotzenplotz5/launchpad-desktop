@@ -1069,9 +1069,37 @@ class PackageHome(QWidget):
             blocks.append(tr("Weitere Ziele nicht geprüft") + ": " + str(skipped))
         report.setPlainText("\n\n".join(blocks))
         tabs = QTabWidget(dialog)
-        tabs.addTab(report, tr("Build-Vorabprüfung"))
-        from .preflight import project_dependency_graph
+        from .preflight import project_dependency_graph, preflight_findings
         graph = project_dependency_graph(reports)
+        overview = QTableWidget(len(reports), 6, dialog)
+        overview.setObjectName("projectPreflightOverview")
+        overview.setHorizontalHeaderLabels([tr("Paket"), tr("Ziel-PPA"), tr("Ubuntu-Serie"),
+            tr("Geprüfte Metadaten"), tr("Hinweise / offene Prüfpunkte"), tr("Offene Abhängigkeiten")])
+        overview.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        overview.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        overview.verticalHeader().hide()
+        overview.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        overview.horizontalHeader().setStretchLastSection(True)
+        from .package_overview import archive_policy_name
+        for index, result in enumerate(reports):
+            target = result.target
+            findings = preflight_findings(result, graph, index)
+            values = (result.source or target.name, archive_policy_name(target.archive) or target.archive,
+                      target.series.rstrip("/").rsplit("/", 1)[-1],
+                      tr("Beobachtet") if result.control_verified else tr("Metadaten unbestätigt"),
+                      str(findings["warnings"]) + " / " + str(findings["unknown"]),
+                      str(findings["unresolved"]))
+            for col, value in enumerate(values):
+                overview.setItem(index, col, QTableWidgetItem(value))
+        overview_page = QWidget(dialog)
+        overview_layout = QVBoxLayout(overview_page)
+        overview_layout.addWidget(overview)
+        if skipped:
+            overview_layout.addWidget(QLabel(tr("Weitere Ziele nicht geprüft") + ": " + str(skipped)))
+        if graph.cycles or graph.blocked:
+            overview_layout.addWidget(QLabel(tr("Reihenfolge durch Zyklus eingeschränkt")))
+        tabs.addTab(overview_page, tr("Überblick"))
+        tabs.addTab(report, tr("Technische Prüfbelege"))
         graph_text = QPlainTextEdit()
         graph_text.setObjectName("projectDependencyGraph")
         graph_text.setReadOnly(True)

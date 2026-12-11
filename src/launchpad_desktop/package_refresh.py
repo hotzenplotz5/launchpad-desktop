@@ -2283,6 +2283,23 @@ def package_history_targets(row, review):
     return tuple(targets.items())
 
 
+def package_status_card(row):
+    """Compact read-only projection of an exact reviewed status row."""
+    if not isinstance(row, RefreshRow) or row.reviewed is None:
+        return {}
+    t = row.reviewed
+    confirmed = bool(t.github_sha and t.published_sha == t.github_sha
+                     and t.binary_publication_state == "observed" and t.recipe_check != "stale")
+    state = t.state if t.recipe_check != "stale" else "unknown"
+    if state == "package_current" and not confirmed:
+        state = "publishing" if t.binary_publication_state == "waiting" else "publication_unknown"
+    return {"archive": t.archive.rstrip("/").rsplit("/", 1)[-1],
+            "series": t.series.rstrip("/").rsplit("/", 1)[-1],
+            "state": state, "version": t.published_version,
+            "versionConfirmed": bool(t.published_sha),
+            "publicationConfirmed": confirmed}
+
+
 def package_chain_summary(target):
     """Independent observed stages; no timestamp or local receipt proves publication."""
     t = target

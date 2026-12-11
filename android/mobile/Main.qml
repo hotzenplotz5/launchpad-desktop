@@ -3962,10 +3962,20 @@ ApplicationWindow {
                     Secondary {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        text: (preflightNode.node.archive || "") + " · " + (preflightNode.node.series || "")
+                        text: (preflightNode.node.archive || "").split("/").pop() + " · Ubuntu " + (preflightNode.node.series || "").split("/").pop()
+                    }
+                    Secondary {
+                        objectName: "preflightFindingSummary_" + preflightNode.node.index
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        readonly property var counts: preflightNode.node.findings || ({})
+                        text: (preflightNode.node.verified ? root.tr("Metadata checked", "Metadaten geprüft") : root.tr("Metadata unconfirmed", "Metadaten unbestätigt")) +
+                              " · " + (counts.warnings || 0) + root.tr(" notices", " Hinweise") +
+                              " · " + (counts.unknown || 0) + root.tr(" open checks", " offene Prüfpunkte") +
+                              " · " + (counts.unresolved || 0) + root.tr(" unresolved dependencies", " offene Abhängigkeiten")
                     }
                     Repeater {
-                        model: preflightNode.node.incoming
+                        model: preflightNode.expanded ? preflightNode.node.incoming : []
                         delegate: Secondary {
                             required property var modelData
                             Layout.fillWidth: true
@@ -3975,7 +3985,7 @@ ApplicationWindow {
                         }
                     }
                     Repeater {
-                        model: preflightNode.node.unresolved
+                        model: preflightNode.expanded ? preflightNode.node.unresolved : []
                         delegate: Secondary {
                             required property var modelData
                             Layout.fillWidth: true
@@ -3987,7 +3997,8 @@ ApplicationWindow {
                     ActionButton {
                         objectName: "preflightEvidence_" + preflightNode.node.index
                         Layout.fillWidth: true
-                        text: root.tr("Evidence / actions", "Belege / Aktionen")
+                        text: preflightNode.expanded ? root.tr("Hide technical details", "Technische Details ausblenden")
+                            : root.tr("Technical details / actions", "Technische Details / Aktionen")
                         onClicked: preflightNode.expanded = !preflightNode.expanded
                     }
                     ColumnLayout {

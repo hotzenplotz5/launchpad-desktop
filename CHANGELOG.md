@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.229
+
+- Desktop: kompakter Paketstatus mit kontextbezogener Aktion und separaten technischen Belegen. Gemeinsame Paketstatusprojektion für Desktop und Android; Preflight-Übersicht statt Rohtext, mobile offene Abhängigkeiten aufklappbar.
+
 ## 0.1.228
 
 - Android: verständliche kompakte Paketstatuskarten pro Ubuntu-Ziel, konkrete nächste Aktion, technische Rohdaten und doppelte Diagnose standardmäßig eingeklappt. PPA-Quellversion und bestätigte Veröffentlichung bleiben getrennt. Bestehende Schreibberechtigungen unverändert.

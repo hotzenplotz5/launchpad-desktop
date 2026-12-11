@@ -430,3 +430,17 @@ class PreflightRateLimitTests(TestCase):
         self.assertIn("rate limit", _reason(HTTPError("https://api.github.com/", 403, "", {"X-RateLimit-Remaining": "0"}, None)))
         self.assertEqual(_reason(HTTPError("https://api.github.com/", 403, "", {}, None)), "HTTP 403")
         self.assertIn("rate limit", _reason(HTTPError("https://api.github.com/", 429, "", {}, None)))
+
+
+class PreflightFindingsTests(TestCase):
+    def test_counts_are_per_target_not_build_success(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph, preflight_findings
+        target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "", "import", "main",
+                               "head", "head", "ppa", "noble", "available",
+                               recipe_check="base_target_confirmed")
+        report = PreflightReport(target, (("observed", "control", "read"), ("warning", "rules", "mode"),
+                                          ("unknown", "APT", "not resolved")),
+                                 "demo", "1", ("demo",), ("external",), True)
+        graph = project_dependency_graph((report,))
+        self.assertEqual(preflight_findings(report, graph, 0),
+                         {"observed": 1, "warnings": 1, "unknown": 1, "unresolved": 1})

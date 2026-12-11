@@ -859,6 +859,14 @@ class DependencyGraph:
     blocked: tuple[int, ...]
 
 
+def preflight_findings(report, graph, index):
+    """Pure presentation counts: evidence points, never a build success score."""
+    return {"observed": sum(state == "observed" for state, _, _ in report.checks),
+            "warnings": sum(state == "warning" for state, _, _ in report.checks),
+            "unknown": sum(state == "unknown" for state, _, _ in report.checks),
+            "unresolved": sum(node == index for node, _, _ in graph.unresolved)}
+
+
 def project_dependency_graph(reports):
     """Advisory order of directly declared, unambiguous in-scope relationships.
 

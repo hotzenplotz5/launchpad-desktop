@@ -1434,3 +1434,17 @@ class BinaryRepairRecipeResolutionTests(unittest.TestCase):
         for invalid in (replace(page, has_next=True), replace(page, rows=(row, other))):
             with patch("launchpad_desktop.package_refresh.repository_recipes", return_value=invalid):
                 self.assertEqual(_recipe_from_binary_manifest(lp, manifest, archive, series, Event()), "")
+
+
+class CompactPackagePresentationTests(unittest.TestCase):
+    def test_only_exact_current_publication_is_presented_as_current(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, package_status_card
+        target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "", "import", "main",
+                               "head", "head", "ppa", "noble", "package_current",
+                               published_version="1", published_sha="old", binary_publication_state="observed")
+        card = lambda t: package_status_card(RefreshRow((), reviewed=t))
+        self.assertEqual(card(target)["state"], "publication_unknown")
+        self.assertFalse(card(target)["publicationConfirmed"])
+        self.assertEqual(card(replace(target, published_sha="head"))["state"], "package_current")
+        self.assertEqual(card(replace(target, recipe_check="stale"))["state"], "unknown")

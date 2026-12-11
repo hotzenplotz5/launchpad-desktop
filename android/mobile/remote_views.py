@@ -42,8 +42,8 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                refresh_package_batch, package_list_category, package_target_summary, package_history_targets,
                                                recipe_review_observations, package_read_error, package_source_states, PackagingRepairRow,
                                                RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
-                                               advance_repair_followup, package_github_reads)
-from launchpad_desktop.preflight import run_preflight, project_dependency_graph
+                                               advance_repair_followup, package_github_reads, package_status_card)
+from launchpad_desktop.preflight import run_preflight, project_dependency_graph, preflight_findings
 from launchpad_desktop.package_overview import project_package_rows, project_failure_candidates, group_project_failures
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
                          assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data)
@@ -365,22 +365,6 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
 
 def details(title, fields, summary=""):
     return DetailPage(title, ("Field", "Value"), tuple(DetailRow((key, str(value))) for key, value in fields), 0, False, summary)
-
-
-def package_status_card(row):
-    """Compact read-only projection of an exact reviewed status row."""
-    if not isinstance(row, RefreshRow) or row.reviewed is None:
-        return {}
-    t = row.reviewed
-    state = t.state if t.recipe_check != "stale" else "unknown"
-    if state == "package_current" and t.binary_publication_state != "observed":
-        state = "publishing" if t.binary_publication_state == "waiting" else "publication_unknown"
-    return {"archive": t.archive.rstrip("/").rsplit("/", 1)[-1],
-            "series": t.series.rstrip("/").rsplit("/", 1)[-1],
-            "state": state, "version": t.published_version,
-            "versionConfirmed": bool(t.published_sha),
-            "publicationConfirmed": bool(t.github_sha and t.published_sha == t.github_sha
-                and t.binary_publication_state == "observed" and t.recipe_check != "stale")}
 
 
 def _target_scope(target):
@@ -1866,6 +1850,7 @@ class RemoteViews(QObject):
             nodes.append({"index": i, "name": report.source or target.name, "github": target.github,
                           "recipe": target.recipe, "archive": target.archive, "series": target.series,
                           "revision": target.github_sha, "branch": target.branch,
+                          "findings": preflight_findings(report, graph, i),
                           "builds": self._preflight_builds(target),
                           "layer": layers.get(i, 0), "cycle": i in graph.cycles,
                           "blocked": i in graph.blocked, "verified": report.control_verified,

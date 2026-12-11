@@ -498,5 +498,30 @@
 <message><source>Zyklische Abhängigkeiten</source><translation>Dependency cycles</translation></message>
 <message><source>Von Zyklen abhängige Ziele</source><translation>Targets downstream of cycles</translation></message>
 <message><source>Ungeklärte Abhängigkeiten</source><translation>Unresolved dependencies</translation></message>
+<message><source>Technische Paketdetails</source><translation>Technical package details</translation></message>
+<message><source>Technische Details</source><translation>Technical details</translation></message>
+<message><source>Neuer Quellcode verfügbar – zuerst importieren.</source><translation>New source available – import first.</translation></message>
+<message><source>Import angefordert – Bestätigung steht aus.</source><translation>Import requested – awaiting confirmation.</translation></message>
+<message><source>Ein neuer Paketbau ist erforderlich.</source><translation>A new package build is needed.</translation></message>
+<message><source>Paketbau läuft oder wartet.</source><translation>Package build is running or queued.</translation></message>
+<message><source>Der letzte Paketbau ist fehlgeschlagen.</source><translation>The last package build failed.</translation></message>
+<message><source>Aktuelle Paketveröffentlichung bestätigt.</source><translation>Current package publication confirmed.</translation></message>
+<message><source>Paket gebaut – Veröffentlichung steht aus.</source><translation>Package built – awaiting publication.</translation></message>
+<message><source>Paketbau bestätigt – Veröffentlichung nicht nachgewiesen.</source><translation>Build confirmed – publication not verified.</translation></message>
+<message><source>Quellcode importiert – aktuelles Paket nicht bestätigt.</source><translation>Source imported – current package not confirmed.</translation></message>
+<message><source>Quellstände weichen ab – Aktualisierungsrichtung unklar.</source><translation>Source revisions differ – update direction unconfirmed.</translation></message>
+<message><source>Aktueller Paketstand nicht bestätigt.</source><translation>Current package status not confirmed.</translation></message>
+<message><source>Quellcode importieren</source><translation>Import source code</translation></message>
+<message><source>Paketbau starten</source><translation>Request package build</translation></message>
+<message><source>Keine Zuordnung zum Quellstand</source><translation>Source revision not assigned</translation></message>
+<message><source>Ziel auswählen und nächste Aktion verwenden. Technische Details sind separat verfügbar.</source><translation>Select a target and use the next action. Technical details are available separately.</translation></message>
+<message><source>Überblick</source><translation>Overview</translation></message>
+<message><source>Geprüfte Metadaten</source><translation>Checked metadata</translation></message>
+<message><source>Hinweise / offene Prüfpunkte</source><translation>Notices / open checks</translation></message>
+<message><source>Offene Abhängigkeiten</source><translation>Unresolved dependencies</translation></message>
+<message><source>Vorgeschlagene Reihenfolge</source><translation>Suggested order</translation></message>
+<message><source>Metadaten unbestätigt</source><translation>Metadata unconfirmed</translation></message>
+<message><source>Reihenfolge durch Zyklus eingeschränkt</source><translation>Order limited by cycle</translation></message>
+<message><source>Technische Prüfbelege</source><translation>Technical check evidence</translation></message>
 </context>
 </TS>

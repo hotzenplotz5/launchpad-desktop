@@ -328,6 +328,37 @@ class MobileLocalizationTests(unittest.TestCase):
 
 
 class BuildLogEntryTests(unittest.TestCase):
+    def test_explicit_upload_collision_opens_only_observed_recipe(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from remote_views import RemoteViews
+        from launchpad_desktop.launchpad import build_log_findings
+        with patch.object(RemoteViews, "_sync_memberships"):
+            remote = RemoteViews(Mock())
+        recipe = "https://api.launchpad.net/devel/~alice/+recipe/demo"
+        request = Request("build", "build/123", "build_log", build_kind="recipe",
+                          analysis_recipe=recipe, lp_account="alice", github_account="actor")
+        raw = "File demo_1.tar.xz already exists in Example PPA, but uploaded version has different contents."
+        remote._request = request
+        remote._page = LogPreview(raw, False, findings=build_log_findings(raw))
+        self.assertTrue(remote.logCanOpenRecipe)
+        self.assertIn("Next step:", remote.logUploadCollisionSummary(False))
+        with patch.object(remote, "_submit") as submit:
+            self.assertFalse(remote.openLogRecipe(remote.revision - 1))
+            submit.assert_not_called()
+            self.assertTrue(remote.openLogRecipe(remote.revision))
+            submit.assert_called_once_with(Request("recipe", recipe, "recipe_details",
+                                                  lp_account="alice", github_account="actor"))
+            self.assertEqual(remote._history, [request])
+            remote._request = replace(request, analysis_recipe="")
+            self.assertFalse(remote.logCanOpenRecipe)
+            self.assertFalse(remote.openLogRecipe(remote.revision))
+            remote._request = replace(request, build_kind="binary")
+            self.assertFalse(remote.logCanOpenRecipe)
+            remote._request = request
+            remote._page = LogPreview("Failed to upload", False)
+            self.assertFalse(remote.logCanOpenRecipe)
+
     def test_build_details_log_navigation_uses_exact_observed_url(self):
         from launchpad_desktop.build_management import BuildDetails
         request = Request("build", "build/1", "build_details", build_kind="binary")

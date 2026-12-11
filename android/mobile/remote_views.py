@@ -2217,6 +2217,23 @@ class RemoteViews(QObject):
         r = self._request
         return bool(self.logHasRepairHints and r and r.analysis_build and r.build_kind in ("binary", "recipe"))
 
+    @Property(bool, notify=changed)
+    def logCanOpenRecipe(self):
+        r = self._request
+        return bool(r and r.view == "build_log" and r.build_kind == "recipe"
+                    and r.analysis_recipe and isinstance(self._page, LogPreview)
+                    and upload_collision_summary(self._page.findings, False))
+
+    @Slot(int, result=bool)
+    def openLogRecipe(self, revision):
+        if self.busy or self.commandBusy or revision != self._revision or not self.logCanOpenRecipe:
+            return False
+        r = self._request
+        self._history.append(r)
+        self._submit(Request("recipe", r.analysis_recipe, "recipe_details",
+                             lp_account=r.lp_account, github_account=r.github_account))
+        return True
+
     @Slot(int, result=bool)
     def openLogAnalysis(self, revision):
         if self.busy or self.commandBusy or revision != self._revision or not self.logCanAnalyze:

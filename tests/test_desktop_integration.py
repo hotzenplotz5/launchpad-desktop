@@ -233,6 +233,23 @@ class DesktopTests(TestCase):
         window.enqueue_detail.assert_not_called()
         window.open_home_recipe.assert_not_called()
 
+    def test_dashboard_upload_rejection_opens_observed_log_before_repair(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.__main__ import MainWindow, DashboardBuildContext
+        from launchpad_desktop.build_management import FailedBuild
+        failure = FailedBuild("recipe", "build/123", "https://launchpad.net/upload-log", "Failed to upload")
+        identity = ("scope", "project", ("owner/repo",))
+        window = SimpleNamespace(write_in_progress=lambda: False, active_account="lp",
+                                 home_panel=SimpleNamespace(project_identity=identity),
+                                 enqueue_detail=Mock(), repair_build=Mock())
+        target = SimpleNamespace(recipe="recipe", archive="archive", series="noble", failed_builds=(failure,))
+        MainWindow.open_project_package_target(window, "owner/repo", target, "failed")
+        context = DashboardBuildContext(identity, "owner/repo", "recipe", "archive", "noble", failure)
+        window.enqueue_detail.assert_called_once_with("log", failure.log_url, source_name=context,
+                                                      build_state=(failure.link, "recipe", "recipe"))
+        window.repair_build.assert_not_called()
+
     def test_dashboard_multiple_failed_builds_select_exact_attempt(self):
         from types import SimpleNamespace
         from unittest.mock import Mock

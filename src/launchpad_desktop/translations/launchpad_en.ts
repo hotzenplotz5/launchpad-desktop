@@ -531,5 +531,6 @@
 <message><source>Letztes Quellpaket vom PPA abgelehnt</source><translation>Last source package rejected by PPA</translation></message>
 <message><source>Technische Details / Originalprotokoll</source><translation>Technical details / original log</translation></message>
 <message><source>Technische Details ausblenden</source><translation>Hide technical details</translation></message>
+<message><source>Rezeptversion prüfen</source><translation>Check recipe version</translation></message>
 </context>
 </TS>

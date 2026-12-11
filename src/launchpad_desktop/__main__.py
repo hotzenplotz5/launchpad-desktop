@@ -1216,7 +1216,11 @@ class MainWindow(QMainWindow):
                 selected = failures[labels.index(label)]
             context = DashboardBuildContext(self.home_panel.project_identity, github, target.recipe,
                                             target.archive, target.series, selected)
-            self.repair_build(selected.link, selected.kind, selected.log_url, target.recipe, context)
+            if selected.state == "Failed to upload" and selected.log_url:
+                self.enqueue_detail("log", selected.log_url, source_name=context,
+                                    build_state=(selected.link, selected.kind, target.recipe))
+            else:
+                self.repair_build(selected.link, selected.kind, selected.log_url, target.recipe, context)
         elif state == "available" and self.authenticated:
             if QMessageBox.question(self, tr("Paket aktualisieren"), target.target + "\nGitHub-Branch: " + target.branch,
                                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -4350,7 +4354,7 @@ class MainWindow(QMainWindow):
             context_label.setWordWrap(True)
             layout.addWidget(context_label)
             actions = QHBoxLayout()
-            for label, action in (("Build-Details / Retry", "details"), ("Rezept bearbeiten", "recipe"),
+            for label, action in (("Build-Details / Retry", "details"), ("Rezeptversion prüfen" if collision else "Rezept bearbeiten", "recipe"),
                                   ("GitHub-Repository", "github"), ("PPA öffnen", "ppa")):
                 button = QPushButton(tr(label))
                 button.clicked.connect(lambda _, value=action: self.open_dashboard_build_action(project_context, value))

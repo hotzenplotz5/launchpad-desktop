@@ -2618,6 +2618,17 @@ ApplicationWindow {
                             wrapMode: Text.WrapAnywhere
                             text: logTools.problemSummary
                         }
+                        ActionButton {
+                            objectName: "checkRecipeVersion"
+                            visible: !!logTools.problemSummary && remote.logCanOpenRecipe
+                            primaryAction: true
+                            text: root.tr("Check recipe version", "Rezeptversion prüfen")
+                            enabled: !remote.busy && !remote.commandBusy
+                            onClicked: if (remote.openLogRecipe(remote.revision)) {
+                                root.remoteSearch = ""
+                                Qt.callLater(root.resetScroll)
+                            }
+                        }
                         ToolButton {
                             objectName: "uploadLogDetailsToggle"
                             visible: !!logTools.problemSummary
@@ -2695,7 +2706,8 @@ ApplicationWindow {
                             objectName: "buildLogPackagingAnalysis"
                             visible: remote.logCanAnalyze
                             enabled: !remote.busy && !remote.commandBusy
-                            text: root.tr("Inspect packaging (read-only)", "Paketierung prüfen (lesend)")
+                            text: logTools.problemSummary ? root.tr("Inspect source and recipe", "Quellstand und Rezept prüfen")
+                                  : root.tr("Inspect packaging (read-only)", "Paketierung prüfen (lesend)")
                             onClicked: if (remote.openLogAnalysis(remote.revision)) {
                                 root.remoteSearch = ""
                                 Qt.callLater(root.resetScroll)

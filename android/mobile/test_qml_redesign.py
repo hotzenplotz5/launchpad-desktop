@@ -166,8 +166,8 @@ def scenario():
                 if multiple_targets.is_set():
                     from dataclasses import replace
                     rows = tuple(replace(row, reviewed=replace(target, archive=archive, series=series,
-                                          state="import_available" if (archive, series) == ("test-ppa", "noble") else "building",
-                                          observed_recipe_state="Failed to upload" if (archive, series) == ("test-ppa", "noble") else "Needs building",
+                                          state="import_available" if (archive, series) == ("test-ppa", "resolute") else "building",
+                                          observed_recipe_state="Failed to upload" if (archive, series) == ("test-ppa", "resolute") else "Needs building",
                                           recipe_check="base_target_confirmed",
                                           published_sha="a", source_publication_link="source/" + archive + "/" + series,
                                           binary_builds=(("amd64", "Needs building", "binary/" + archive + "/" + series),)))

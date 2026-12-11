@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.236
+
+- Direkter nächster Schritt beim belegten Quellpaket-Versionskonflikt: Android öffnet das exakt beobachtete Rezept zur Versionsprüfung; Desktop-Projektfehler öffnen bei vorhandenem Upload-Log zuerst die verständliche Ablehnungsdiagnose statt der technischen Paketierungsanalyse. Rezeptänderungen bleiben bewusst separat. Korrektur der Multi-Ziel-Regression: simulierter Uploadfehler in anderem Ubuntu-Ziel als der später geprüfte laufende Build.
+
 ## 0.1.235
 
 - Eindeutige Upload-Ablehnung: Ursache und nächster Schritt aus dem tatsächlich gelesenen Protokoll stehen auf Desktop und Android vor den technischen Details. Originalprotokoll aufklappbar; bei Orig-Tarball-Kollision getrennte Upstream-Versions-/Wiederverwendungsberatung. QML-Regressionsfixture verwendet einen frischen Prüfzeitpunkt statt eines abgelaufenen statischen Datums.

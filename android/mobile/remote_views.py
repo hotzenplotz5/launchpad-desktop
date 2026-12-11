@@ -1728,6 +1728,7 @@ class RemoteViews(QObject):
             nodes.append({"index": i, "name": report.source or target.name, "github": target.github,
                           "recipe": target.recipe, "archive": target.archive, "series": target.series,
                           "revision": target.github_sha, "branch": target.branch,
+                          "builds": self._preflight_builds(target),
                           "layer": layers.get(i, 0), "cycle": i in graph.cycles,
                           "blocked": i in graph.blocked, "verified": report.control_verified,
                           "incoming": [{"from": reports[p].source or reports[p].target.name,
@@ -1739,22 +1740,40 @@ class RemoteViews(QObject):
                                      for state, subject, detail in report.checks]})
         return {"error": self._preflight_error, "nodes": nodes, "skipped": skipped}
 
-    @Slot(int, int, str, result=bool)
-    def openPreflightTarget(self, index, revision, action):
+    @staticmethod
+    def _preflight_builds(target):
+        from launchpad_desktop.package_refresh import package_observed_builds
+        return package_observed_builds(target)
+
+    def _current_preflight_target(self, index, revision):
         if (self.busy or self.commandBusy or revision != self._revision
                 or self._preflight_context != (self._request, self._revision)
                 or self._preflight is None or not self._is_package_list()):
-            return False
+            return None
         reports, _, _ = self._preflight
-        if not 0 <= index < len(reports) or action not in ("status", "recipe", "builds"):
-            return False
+        if not 0 <= index < len(reports):
+            return None
         target = reports[index].target
         # The exact immutable target must still belong to a current source row.
         matches = [i for i in range(len(self._page.rows)) if target in self._preflight_candidates((i,))]
-        if len(matches) != 1:
+        return (matches[0], target) if len(matches) == 1 else None
+
+    @Slot(int, int, str, str, result=bool)
+    def openPreflightBuild(self, index, revision, kind, link):
+        selected = self._current_preflight_target(index, revision)
+        if not selected or not any(b["kind"] == kind and b["link"] == link
+                                   for b in self._preflight_builds(selected[1])):
             return False
+        return self.openPackageBuild(selected[0], revision, kind, link)
+
+    @Slot(int, int, str, result=bool)
+    def openPreflightTarget(self, index, revision, action):
+        selected = self._current_preflight_target(index, revision)
+        if not selected or action not in ("status", "recipe", "builds"):
+            return False
+        source_index, target = selected
         if action == "status":
-            return self.openPackageTargets(matches[0], revision)
+            return self.openPackageTargets(source_index, revision)
         self._history.append(self._request)
         self._submit(Request("recipe", target.recipe,
                              "recipe_details" if action == "recipe" else "recipe_builds",

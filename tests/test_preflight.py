@@ -186,7 +186,7 @@ class PreflightTests(TestCase):
         series = "https://api.launchpad.net/devel/ubuntu/noble"
         target = replace(self.target, archive=ppa, series=series)
         report = PreflightReport(target, (), "demo", "1", ("demo-bin",),
-            ("foo, foo [amd64] | bar [arm64], foo [!amd64], foo [linux-any], foo:any",), True)
+            ("foo, foo [amd64] | bar [arm64], foo [!amd64], foo [linux-any], foo:any, foo [any-amd64], bar [!any-amd64], foo [amd64] <!nocheck>, foo <nocheck>",), True)
         archive = Mock(self_link=ppa, private=False)
         def lookup(**kwargs):
             name = kwargs["binary_name"]
@@ -208,7 +208,29 @@ class PreflightTests(TestCase):
         self.assertEqual(checks["foo [!amd64]"][0], "unknown")
         self.assertEqual(checks["foo [linux-any]"][0], "unknown")
         self.assertEqual(checks["foo:any"][0], "unknown")
+        self.assertIn("Multi-Arch", checks["foo:any"][1])
+        self.assertEqual(checks["foo [any-amd64]"][0], "observed")
+        self.assertEqual(checks["bar [!any-amd64]"][0], "observed")
+        self.assertEqual(checks["foo [amd64] <!nocheck>"][0], "unknown")
+        self.assertIn("Conditional published candidates", checks["foo [amd64] <!nocheck>"][1])
+        self.assertEqual(checks["foo <nocheck>"][0], "unknown")
+        self.assertIn("profile-free scenario", checks["foo <nocheck>"][1])
         self.assertEqual(archive.getPublishedBinaries.call_count, 2)
+
+    def test_architecture_wildcards_and_profile_formula(self):
+        from launchpad_desktop.preflight import _applies, _literal_relation, _profile_applies
+        self.assertTrue(_applies(("linux-any",), "armhf"))
+        self.assertTrue(_applies(("any-arm",), "armhf"))
+        self.assertFalse(_applies(("!any-arm",), "armhf"))
+        self.assertTrue(_applies(("!any-arm",), "arm64"))
+        self.assertIsNone(_applies(("!linux-any",), "unmapped"))
+        self.assertIsNone(_applies(("any-linux-any",), "amd64"))
+        relation = _literal_relation("foo:any (>= 2) [linux-any] <cross !nocheck> <stage1>")
+        self.assertEqual(relation[4], "any")
+        self.assertTrue(_profile_applies(relation[5], {"cross"}))
+        self.assertTrue(_profile_applies(relation[5], {"stage1", "nocheck"}))
+        self.assertFalse(_profile_applies(relation[5], {"cross", "nocheck"}))
+        self.assertIsNone(_literal_relation("foo [amd64 !arm64]"))
 
 
     def test_separate_packaging_pinned_component_and_import(self):

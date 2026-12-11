@@ -700,6 +700,8 @@ def scenario():
             assert preflight_item("preflightCount").property("text").startswith("4")
             assert not remote.openPreflightTarget(0, revision - 1, "recipe")
             assert not remote.openPreflightTarget(99, revision, "builds")
+            assert not remote.openPreflightBuild(0, revision, "binary", "binary/not-observed")
+            wait(lambda: preflight_item("preflightGraph") is not None)
             assert QMetaObject.invokeMethod(preflight_dialog, "close", Qt.ConnectionType.DirectConnection)
             assert len(requests) == before_preflight + 1
             assert remote.revision == revision

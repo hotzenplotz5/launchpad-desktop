@@ -3564,7 +3564,7 @@ ApplicationWindow {
         width: Math.min(root.width - 24, 720)
         standardButtons: Dialog.Close
         property int openedRevision: -1
-        readonly property var result: remote.preflightResult
+        readonly property var preflightData: remote.preflightResult
         onClosed: remote.cancelPreflight()
         function navigate(index, action) {
             if (remote.openPreflightTarget(index, openedRevision, action)) {
@@ -3588,15 +3588,15 @@ ApplicationWindow {
             Secondary {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                visible: !!preflightDialog.result.error
-                text: preflightDialog.result.error === "No reviewed targets. Check the visible packages first."
+                visible: !!preflightDialog.preflightData.error
+                text: preflightDialog.preflightData.error === "No reviewed targets. Check the visible packages first."
                       ? root.tr("No reviewed targets. Check the visible packages first.", "Keine geprüften Ziele. Zuerst sichtbare Pakete prüfen.")
-                      : (preflightDialog.result.error || "")
+                      : (preflightDialog.preflightData.error || "")
             }
             Secondary {
                 objectName: "preflightCount"
-                text: (preflightDialog.result.nodes || []).length + root.tr(" inspected targets", " geprüfte Ziele")
-                      + ((preflightDialog.result.skipped || 0) ? " · +" + preflightDialog.result.skipped + root.tr(" omitted", " ausgelassen") : "")
+                text: (preflightDialog.preflightData.nodes || []).length + root.tr(" inspected targets", " geprüfte Ziele")
+                      + ((preflightDialog.preflightData.skipped || 0) ? " · +" + preflightDialog.preflightData.skipped + root.tr(" omitted", " ausgelassen") : "")
             }
             ListView {
                 id: preflightList
@@ -3605,13 +3605,78 @@ ApplicationWindow {
                 Layout.preferredHeight: Math.min(root.height * 0.48, 480)
                 clip: true
                 spacing: 10
-                model: (preflightDialog.result.nodes || []).length
+                model: (preflightDialog.preflightData.nodes || []).length
                 ScrollBar.vertical: ScrollBar {}
+                header: Canvas {
+                    objectName: "preflightGraph"
+                    width: preflightList.width
+                    property var nodes: preflightDialog.preflightData.nodes || []
+                    property color lineColor: root.outline
+                    property color textColor: root.ink
+                    property color nodeColor: root.accent
+                    property color cycleColor: root.dangerColor
+                    property color uncertainColor: root.warningColor
+                    readonly property int maxLayer: nodes.reduce((n, node) => Math.max(n, node.layer), 0)
+                    readonly property bool hasUnordered: nodes.some(node => !node.layer)
+                    height: nodes.length ? 44 * (maxLayer + (hasUnordered ? 1 : 0)) + 12 : 0
+                    onNodesChanged: requestPaint()
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
+                    onLineColorChanged: requestPaint()
+                    onTextColorChanged: requestPaint()
+                    onNodeColorChanged: requestPaint()
+                    onCycleColorChanged: requestPaint()
+                    onUncertainColorChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        const points = {}
+                        for (let layer = 1; layer <= maxLayer + (hasUnordered ? 1 : 0); ++layer) {
+                            const group = nodes.filter(n => (n.layer || maxLayer + 1) === layer)
+                            for (let j = 0; j < group.length; ++j)
+                                points[group[j].index] = {x: width * (j + 0.5) / group.length, y: 23 + (layer - 1) * 44}
+                        }
+                        ctx.lineWidth = 1.5
+                        ctx.strokeStyle = lineColor
+                        ctx.fillStyle = lineColor
+                        for (const n of nodes) {
+                            const to = points[n.index]
+                            for (const edge of n.incoming) {
+                                const from = points[edge.fromIndex]
+                                if (!from || !to) continue
+                                const dx = to.x - from.x, dy = to.y - from.y
+                                const length = Math.sqrt(dx * dx + dy * dy)
+                                if (!length) {
+                                    ctx.beginPath(); ctx.arc(to.x + 10, to.y - 6, 12, 0, 2 * Math.PI); ctx.stroke()
+                                    continue
+                                }
+                                const ux = dx / length, uy = dy / length
+                                const x = to.x - ux * 13, y = to.y - uy * 13
+                                ctx.beginPath(); ctx.moveTo(from.x + ux * 13, from.y + uy * 13); ctx.lineTo(x, y); ctx.stroke()
+                                ctx.beginPath(); ctx.moveTo(x, y)
+                                ctx.lineTo(x - ux * 7 - uy * 4, y - uy * 7 + ux * 4)
+                                ctx.lineTo(x - ux * 7 + uy * 4, y - uy * 7 - ux * 4)
+                                ctx.closePath(); ctx.fill()
+                            }
+                        }
+                        ctx.font = "12px sans-serif"
+                        ctx.textAlign = "center"; ctx.textBaseline = "middle"
+                        for (const n of nodes) {
+                            const p = points[n.index]
+                            if (!p) continue
+                            ctx.fillStyle = root.surfaceColor
+                            ctx.strokeStyle = n.cycle ? cycleColor : (n.layer ? nodeColor : uncertainColor)
+                            ctx.lineWidth = 2
+                            ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, 2 * Math.PI); ctx.fill(); ctx.stroke()
+                            ctx.fillStyle = textColor; ctx.fillText(String(n.index + 1), p.x, p.y)
+                        }
+                    }
+                }
                 delegate: ColumnLayout {
                     id: preflightNode
                     required property int index
-                    readonly property var node: (preflightDialog.result.nodes || [])[index] ||
-                        ({index: -1, name: "", incoming: [], unresolved: [], checks: []})
+                    readonly property var node: (preflightDialog.preflightData.nodes || [])[index] ||
+                        ({index: -1, name: "", incoming: [], unresolved: [], checks: [], builds: []})
                     width: preflightList.width
                     property bool expanded: false
                     Label {
@@ -3620,7 +3685,7 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                         font.bold: true
                         color: preflightNode.node.cycle ? root.dangerColor : (preflightNode.node.layer ? root.successColor : root.warningColor)
-                        text: (preflightNode.node.layer ? root.tr("Layer ", "Schicht ") + preflightNode.node.layer :
+                        text: "#" + (preflightNode.node.index + 1) + " · " + (preflightNode.node.layer ? root.tr("Layer ", "Schicht ") + preflightNode.node.layer :
                                preflightNode.node.cycle ? root.tr("Cycle", "Zyklus") :
                                preflightNode.node.blocked ? root.tr("Blocked by cycle", "Durch Zyklus blockiert") :
                                root.tr("Unverified", "Unbestätigt")) + " · " + preflightNode.node.name
@@ -3636,7 +3701,8 @@ ApplicationWindow {
                             required property var modelData
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            text: modelData.from + " → " + preflightNode.node.name + " · " + modelData.term
+                            textFormat: Text.PlainText
+                            text: "#" + (modelData.fromIndex + 1) + " " + modelData.from + " → #" + (preflightNode.node.index + 1) + " " + preflightNode.node.name + " · " + modelData.term
                         }
                     }
                     Repeater {
@@ -3645,6 +3711,7 @@ ApplicationWindow {
                             required property var modelData
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
                             text: "⚠ " + (modelData.term ? modelData.term + " · " : "") + modelData.reason
                         }
                     }
@@ -3660,6 +3727,7 @@ ApplicationWindow {
                         Secondary {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
                             text: (preflightNode.node.github || "") + " · " + (preflightNode.node.branch || "") + " @ " + (preflightNode.node.revision || "") + "\n" + (preflightNode.node.recipe || "")
                         }
                         Repeater {
@@ -3668,7 +3736,24 @@ ApplicationWindow {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
                                 text: modelData.state + " · " + modelData.subject + "\n" + modelData.detail
+                            }
+                        }
+                        Repeater {
+                            model: preflightNode.expanded ? preflightNode.node.builds : []
+                            delegate: ActionButton {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                text: root.tr("Build", "Build") + " · " + (modelData.architecture || root.tr("Recipe", "Rezept")) + " · " + remote.displayState("State", modelData.state, root.german)
+                                enabled: !remote.busy && !remote.commandBusy && preflightDialog.openedRevision === remote.revision
+                                onClicked: {
+                                    if (remote.openPreflightBuild(preflightNode.node.index, preflightDialog.openedRevision, modelData.kind, modelData.link)) {
+                                        preflightDialog.close()
+                                        root.remoteSearch = ""
+                                        Qt.callLater(root.resetScroll)
+                                    }
+                                }
                             }
                         }
                         Repeater {

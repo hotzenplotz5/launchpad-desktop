@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.220
+
+- WF.2: mobile grafische Knoten/Kanten zusätzlich zur Schichtliste, exakte beobachtete Build-/Architektur-Links und Qt-Dialogeigenschaft bereinigt. Gemeinsame Debian-Auswertung kennt übliche Ubuntu-Architekturwildcards und Profilformeln; Multi-Arch- und Profilkandidaten bei fehlender Laufzeitinformation ausdrücklich bedingt, keine APT-Garantie.
+
 ## 0.1.219
 
 - WF.2: Android-Vorabprüfung und nativer geschichteter Abhängigkeitsgraph aus gemeinsamem Preflight-Worker; explizite sichtbare Auswahl bis acht geprüfte Ziele, Belege und offene Beziehungen, direkte bestehende Paket-/Rezept-/Build-Navigation. Kein KI- oder Build-Gate. CI und Geräteabnahme offen.

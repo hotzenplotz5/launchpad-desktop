@@ -311,29 +311,65 @@ def run_preflight(targets, cancelled, github_account=""):
 
 
 _RELATION = re.compile(r"([a-z0-9][a-z0-9+.-]+)(?:\s*\((<<|<=|=|>=|>>)\s*([^()\s]+)\))?")
-_ARCH_RELATION = re.compile(_RELATION.pattern + r"(?:\s*\[([^\[\]]+)\])?")
+_ARCH_RELATION = re.compile(
+    r"([a-z0-9][a-z0-9+.-]+)(?::([a-z0-9][a-z0-9-]*))?"
+    r"(?:\s*\((<<|<=|=|>=|>>)\s*([^()\s]+)\))?"
+    r"(?:\s*\[([^\[\]]+)\])?((?:\s*<[^<>]+>)*)")
+
+# Supported Ubuntu processors, checked against dpkg-architecture
+# DEB_HOST_ARCH_OS/CPU. Do not equate armhf/armel with the CPU name.
+_UBUNTU_CPU = {"amd64": "amd64", "i386": "i386", "arm64": "arm64",
+               "armhf": "arm", "armel": "arm", "ppc64el": "ppc64el",
+               "s390x": "s390x", "riscv64": "riscv64"}
 
 
 def _literal_relation(text):
     match = _ARCH_RELATION.fullmatch(text.strip())
     if not match:
         return None
-    name, operator, requested, restriction = match.groups()
+    name, qualifier, operator, requested, restriction, formula = match.groups()
     arches = tuple(restriction.split()) if restriction else ()
     if restriction and (not arches or any(
-            not re.fullmatch(r"!?[a-z0-9]+(?:-[a-z0-9]+)*", arch)
-            or "any" in arch.lstrip("!").split("-") for arch in arches)
+            not re.fullmatch(r"!?[a-z0-9]+(?:-[a-z0-9]+)*", arch) for arch in arches)
             or len({arch.startswith("!") for arch in arches}) != 1):
         return None
-    return name, operator, requested, arches
+    profiles = tuple(tuple(group.split()) for group in re.findall(r"<([^<>]+)>", formula))
+    if any(not group or any(not re.fullmatch(r"!?[a-z0-9][a-z0-9+.-]*", p) for p in group)
+           for group in profiles):
+        return None
+    return name, operator, requested, arches, qualifier or "", profiles
+
+
+def _architecture_matches(pattern, architecture):
+    if not architecture or architecture == "all":
+        return None
+    if "any" not in pattern.split("-"):
+        return pattern == architecture
+    if pattern == "any":
+        return True
+    parts = pattern.split("-")
+    if len(parts) != 2 or architecture not in _UBUNTU_CPU:
+        return None
+    os, cpu = parts
+    return (os in ("any", "linux") and cpu in ("any", _UBUNTU_CPU[architecture]))
 
 
 def _applies(arches, architecture):
     if not arches:
         return True
-    if arches[0].startswith("!"):
-        return "!" + architecture not in arches
-    return architecture in arches
+    negated = arches[0].startswith("!")
+    matches = [_architecture_matches(a.lstrip("!"), architecture) for a in arches]
+    if True in matches:
+        return not negated
+    if None in matches:
+        return None
+    return negated
+
+
+def _profile_applies(formula, active):
+    # Debian restriction lists are AND clauses, the formula is OR.
+    return not formula or any(all((p[1:] not in active) if p.startswith("!")
+                                  else (p in active) for p in group) for group in formula)
 
 
 _PPA_PATH = re.compile(r"https://api\.launchpad\.net/devel/~([^/?#]+)/ubuntu/\+archive/([^/?#]+)")
@@ -475,7 +511,7 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
             _check(cancelled)
             alternatives = [_literal_relation(a) for a in term.split("|")]
             if not all(alternatives):
-                checks.append(("unknown", term, "Architecture wildcard, multi-arch/profile qualifier or unsupported relationship; not resolved."))
+                checks.append(("unknown", term, "Unsupported or malformed dependency relationship; not resolved."))
                 continue
             if not architectures and any(a[3] for a in alternatives):
                 checks.append(("unknown", term, "Configured architectures unknown; restrictions not resolved."))
@@ -484,18 +520,40 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
             for target_arch in (architectures[:8] or (None,)):
                 _check(cancelled)
                 matches, other, incomplete = [], [], []
-                applicable = [a for a in alternatives if not a[3] or _applies(a[3], target_arch)]
+                applicable = []
+                for alternative in alternatives:
+                    applies = _applies(alternative[3], target_arch)
+                    if applies is None:
+                        incomplete.append("Architecture wildcard or processor mapping unverified.")
+                    elif applies:
+                        applicable.append(alternative)
                 label = target_arch or "Architecture scope unknown"
                 if not applicable:
-                    details.append(label + ": no applicable alternative (literal restriction).")
+                    if incomplete:
+                        states.append("unknown")
+                        details.append(label + ": " + " ".join(dict.fromkeys(incomplete)))
+                    else:
+                        details.append(label + ": no applicable alternative (architecture restriction).")
                     continue
-                for name, operator, requested, _ in applicable:
+                conditional = []
+                for name, operator, requested, _, qualifier, profiles in applicable:
+                    if profiles:
+                        incomplete.append("Active build profiles unverified; profile-free scenario only.")
+                        if not _profile_applies(profiles, frozenset()):
+                            continue
+                    if qualifier in ("any", "native"):
+                        incomplete.append("Multi-Arch metadata / build architecture unverified for " + name + ":" + qualifier + ".")
+                    elif qualifier and qualifier not in _UBUNTU_CPU:
+                        incomplete.append("Explicit architecture qualifier unverified: " + qualifier)
+                        continue
+                    wanted_arch = (qualifier if qualifier in _UBUNTU_CPU else target_arch)
+                    uncertain = bool(profiles or qualifier in ("any", "native"))
                     for link, pocket, component, context in scopes:
                         rows, issue = publications(link, t.series, name)
                         if issue:
                             incomplete.append(issue)
                         for version, arch, observed_pocket, observed_component in rows:
-                            if target_arch and arch != target_arch:
+                            if wanted_arch and arch != wanted_arch and qualifier != "any":
                                 if arch == "all":
                                     incomplete.append("Architecture-independent candidate eligibility unverified.")
                                 continue
@@ -509,17 +567,19 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                                         + " · " + link + " (" + context + ")")
                             try:
                                 if _dependency_relation(version, operator, requested):
-                                    matches.append(evidence)
-                                else:
+                                    (conditional if uncertain else matches).append(evidence)
+                                elif not uncertain:
                                     other.append(evidence)
                             except ValueError:
                                 incomplete.append("Invalid or unverified Debian version.")
                 if matches:
                     state, detail = "observed", "Matching published binary candidates (not APT solvability):\n" + "\n".join(dict.fromkeys(matches[:12]))
-                elif other:
+                elif other and not conditional:
                     state, detail = "warning", "Possible version conflict; observed candidates do not match:\n" + "\n".join(dict.fromkeys(other[:12]))
                 else:
                     state, detail = "unknown", "No matching direct publication observed; virtual Provides, other sources and architecture eligibility unresolved."
+                if conditional:
+                    detail += "\nConditional published candidates (eligibility unverified):\n" + "\n".join(dict.fromkeys(conditional[:12]))
                 if incomplete:
                     detail += "\n" + " ".join(dict.fromkeys(incomplete))
                 states.append(state)

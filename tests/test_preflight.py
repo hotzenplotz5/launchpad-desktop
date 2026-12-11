@@ -49,7 +49,7 @@ class PreflightTests(TestCase):
         with patch("launchpad_desktop.preflight.PinnedTree") as tree:
             moved = replace(self.target, github_sha="b"*40)
             self.assertFalse(inspect_target(moved, Event(), getter=self.get).control_verified)
-            composed = replace(self.target, text=self.target.text + "\nnest-part packaging lp:other debian debian main")
+            composed = replace(self.target, text=self.target.text + "\nmerge upstream lp:other main")
             self.assertFalse(inspect_target(composed, Event(), getter=self.get).control_verified)
             tree.assert_not_called()
 
@@ -175,8 +175,9 @@ class PreflightTests(TestCase):
             ("virtual-api (>= 2), virtual-tool (>= 1)",), True)
         graph = project_dependency_graph((provider, consumer))
         self.assertFalse(graph.edges)
-        self.assertIn("declared version matches", graph.unresolved[0][2])
-        self.assertIn("does not satisfy", graph.unresolved[1][2])
+        reasons = {term: reason for index, term, reason in graph.unresolved if index == 1}
+        self.assertIn("declared version matches", reasons["virtual-api (>= 2)"])
+        self.assertIn("does not satisfy", reasons["virtual-tool (>= 1)"])
 
     def test_publications_are_scoped_to_configured_architectures(self):
         from types import SimpleNamespace
@@ -208,3 +209,48 @@ class PreflightTests(TestCase):
         self.assertEqual(checks["foo [linux-any]"][0], "unknown")
         self.assertEqual(checks["foo:any"][0], "unknown")
         self.assertEqual(archive.getPublishedBinaries.call_count, 2)
+
+
+    def test_separate_packaging_pinned_component_and_import(self):
+        from types import SimpleNamespace
+        api = "https://api.launchpad.net/devel/"
+        target = replace(self.target, repository=api+"~owner/demo/+git/base",
+            recipe=api+"~owner/+recipe/demo", import_link=api+"code-imports/1",
+            text=self.target.text + "\nnest-part packaging lp:pack debian debian main")
+        root = SimpleNamespace(self_link=target.repository, code_import_link=target.import_link,
+            unique_name="demo", default_branch="refs/heads/main")
+        recipe = SimpleNamespace(self_link=target.recipe, base_git_repository_link=target.repository,
+            recipe_text=target.text, daily_build_archive_link=target.archive, distroseries=(target.series,))
+        component = Mock(self_link=api+"~owner/demo/+git/pack", unique_name="pack",
+            git_identity="", git_https_url="", code_import_link=api+"code-imports/2")
+        component.getRefByPath.return_value = SimpleNamespace(commit_sha1="c"*40)
+        entry = SimpleNamespace(url="https://github.com/owner/pack.git",
+            git_repository_link=component.self_link, review_status="Reviewed")
+        lp = Mock()
+        lp.load.side_effect = {target.recipe: recipe, target.repository: root, component.code_import_link: entry}.__getitem__
+        lp.git_repositories.getByPath.return_value = component
+        base_tree = Mock(root="root")
+        base_tree._tree.return_value = {}
+        packaging_tree = self.tree()
+        def getter(path, cancelled):
+            if path == "/repos/owner/pack":
+                return {"full_name": "owner/pack"}, False
+            if path == "/repos/owner/pack/branches/main":
+                return {"name": "main", "commit": {"sha": "b"*40}}, False
+            return self.get(path, cancelled)
+        with patch("launchpad_desktop.preflight.PinnedTree", side_effect=[base_tree, packaging_tree]) as trees:
+            report = inspect_target(target, Event(), getter=getter, session_factory=lambda: lp)
+        self.assertTrue(report.control_verified)
+        self.assertEqual(report.binaries, ("demo-bin",))
+        self.assertEqual(trees.call_args_list[1].args[:2], ("/repos/owner/pack", "b"*40))
+        self.assertIn(("warning", "Packaging import", "c"*40), report.checks)
+        base_tree.read.assert_not_called()
+        recipe.recipe_text += "\nmerge other lp:other main"
+        with patch("launchpad_desktop.preflight.PinnedTree", return_value=base_tree) as trees:
+            report = inspect_target(target, Event(), getter=getter, session_factory=lambda: lp)
+        self.assertFalse(report.control_verified)
+        trees.assert_called_once()
+        base_tree._tree.return_value = {"debian": {"type": "tree"}}
+        with patch("launchpad_desktop.preflight.PinnedTree", return_value=base_tree):
+            report = inspect_target(target, Event(), getter=getter, session_factory=lambda: lp)
+        self.assertIn("already contains", dict((subject, detail) for _, subject, detail in report.checks)["Recipe composition"])

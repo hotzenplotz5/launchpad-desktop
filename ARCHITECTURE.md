@@ -1311,3 +1311,6 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 ### LPD.WF.2 – Architekturbezogene Publikationsbelege (0.1.216)
 Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je konfigurierter PPA-Architektur aus; literal eingeschränkte Alternativen werden pro Architektur ausgewertet. Cache, Lesegrenzen und API-Adapter bleiben unverändert. Keine Gleichsetzung fehlender Belege mit Nichtverfügbarkeit, kein APT-Solver. PinnedTree-Control liefert deklarierte virtuelle Provides als unverbindliche Graphhinweise, nicht als veröffentlichte Pakete oder Pflichtkanten. Die Android-QML-Regression sucht Matrixelemente im eigenen Popup-Content-Baum statt im Seitenbaum.
+
+
+0.1.217: existing preflight reuses package_refresh._resolve_packaging_component for the single explicit nest-part debian/debian recipe shape, with fresh recipe/base/target identity checks and no Debian path in the pinned root. The existing GitHub transport/PinnedTree verifies the component HEAD and reads only its Debian files; the observed Launchpad component import ref stays distinct. One lazy public session per bounded preflight run. No recipe execution, general merge/nest/run emulation, new transport, write owner or build gate. Other compositions remain unresolved.

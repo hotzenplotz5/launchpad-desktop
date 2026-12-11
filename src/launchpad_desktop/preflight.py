@@ -97,9 +97,10 @@ def target_candidates(rows):
                                and row[5].recipe_check != "stale"))
 
 
-def inspect_target(target, cancelled, *, getter=None):
-    """Inspect a single pinned, simple base recipe. Composed recipes stay unknown."""
-    from .package_refresh import _package_github_get
+def inspect_target(target, cancelled, *, getter=None, session_factory=None):
+    """Inspect a pinned base and, for the supported nest-part shape, its Debian tree."""
+    from .package_refresh import _package_github_get, _resolve_packaging_component, recipe_branch
+    from .launchpad import public_session, _api_link
     getter = getter or _package_github_get
     checks = []
     def add(state, subject, detail):
@@ -113,8 +114,13 @@ def inspect_target(target, cancelled, *, getter=None):
             not re.fullmatch(r"[a-f0-9]{40}", target.github_sha or "")):
         add("unknown", "Recipe / GitHub", "No current verified branch snapshot.")
         return report()
-    if len(body) != 1 or len(body[0]) not in (1, 2):
-        add("unknown", "Recipe composition", "Composed recipe: assembled source has not been verified.")
+    composed = (len(body) == 2 and len(body[1]) == 6 and
+                body[1][0] == "nest-part" and body[1][3:5] == ["debian", "debian"])
+    if not body or len(body[0]) not in (1, 2) or (len(body) != 1 and not composed):
+        add("unknown", "Recipe composition", "Unsupported composition; assembled source has not been verified.")
+        return report()
+    if composed and target.recipe_check != "base_target_confirmed":
+        add("unknown", "Recipe composition", "Base and target identity not confirmed.")
         return report()
     add("observed", "Recipe snapshot", target.recipe + " | " + target.branch + " @ " + target.github_sha)
     add("observed" if target.recipe_check == "base_target_confirmed" else "unknown",
@@ -133,6 +139,46 @@ def inspect_target(target, cancelled, *, getter=None):
         pinned = PinnedTree(base, target.github_sha, cancelled, getter)
         add("observed", "GitHub HEAD", target.github_sha)
         root = pinned._tree(pinned.root)
+        if composed:
+            if any(name.casefold() == "debian" for name in root):
+                add("warning", "Recipe composition", "Base checkout already contains a Debian path; nest-part overlay not verified.")
+                return report()
+            try:
+                _check(cancelled)
+                lp = (session_factory or public_session)()
+                recipe = lp.load(_api_link(target.recipe))
+                base_repo = lp.load(_api_link(target.repository))
+                series = tuple(str(getattr(s, "self_link", s)) for s in recipe.distroseries)
+                if (recipe.self_link != target.recipe or base_repo.self_link != target.repository
+                        or recipe.base_git_repository_link != target.repository
+                        or recipe.recipe_text != target.text or recipe.daily_build_archive_link != target.archive
+                        or target.series not in series or base_repo.code_import_link != target.import_link
+                        or recipe_branch(recipe.recipe_text, base_repo) != target.branch):
+                    add("unknown", "Recipe composition", "Recipe, base or target changed; refresh project first.")
+                    return report()
+                name, component, github, branch = _resolve_packaging_component(lp, recipe, base_repo, cancelled)
+                component_base = _repo_path(github)
+                component_meta, _ = getter(component_base, cancelled)
+                component_ref, _ = getter(component_base + "/branches/" + quote(branch, safe=""), cancelled)
+                component_head = (component_ref.get("commit") or {}).get("sha") or ""
+                if (str(component_meta.get("full_name", "")).casefold() != github.casefold()
+                        or component_ref.get("name") != branch or not re.fullmatch(r"[a-f0-9]{40}", component_head)):
+                    add("unknown", "Packaging HEAD", "Component repository or branch not confirmed.")
+                    return report()
+                _check(cancelled)
+                imported = getattr(component.getRefByPath(path="refs/heads/" + branch), "commit_sha1", "") or ""
+                add("observed", "Packaging HEAD", name + " · " + github + " · " + branch + " @ " + component_head)
+                add("observed" if imported == component_head else "warning",
+                    "Packaging import", imported or "Component import ref unverified.")
+                pinned = PinnedTree(component_base, component_head, cancelled, getter)
+                root = pinned._tree(pinned.root)
+                add("observed", "Recipe composition", "Single explicit nest-part debian -> debian; metadata from pinned component.")
+                add("unknown", "Assembled source", "Recipe execution, generated files and resulting version not tested.")
+            except Cancelled:
+                raise
+            except Exception as exc:
+                add("unknown", "Packaging component read", _reason(exc))
+                return report()
         debian = root.get("debian")
         if not debian:
             add("warning", "debian/", "Directory absent in this pinned checkout.")
@@ -230,7 +276,7 @@ def inspect_target(target, cancelled, *, getter=None):
                   control_verified=bool(source and source == package and binaries), provides=provides)
 
 
-def inspect_targets(targets, cancelled, *, limit=8, getter=None):
+def inspect_targets(targets, cancelled, *, limit=8, getter=None, session_factory=None):
     """User-selected bounded scope, no background scans or mutation."""
     targets = tuple(targets)
     from .package_refresh import _package_github_get
@@ -241,10 +287,17 @@ def inspect_targets(targets, cancelled, *, limit=8, getter=None):
         if path not in cache:
             cache[path] = read(path, stop)
         return cache[path]
+    lp = None
+    def session():
+        nonlocal lp
+        if lp is None:
+            from .launchpad import public_session
+            lp = (session_factory or public_session)()
+        return lp
     reports = []
     for target in targets[:limit]:
         _check(cancelled)
-        reports.append(inspect_target(target, cancelled, getter=cached))
+        reports.append(inspect_target(target, cancelled, getter=cached, session_factory=session))
     _check(cancelled)
     return tuple(reports), max(0, len(targets) - limit)
 

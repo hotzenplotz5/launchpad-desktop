@@ -80,16 +80,21 @@ def control_metadata(text):
     return paragraphs[0]["source"], binaries, dependencies
 
 
+def _provides_field(value):
+    entries = []
+    for raw in value.split(","):
+        match = re.fullmatch(r"([a-z0-9][a-z0-9+.-]+)(?:\s*\(=\s*([^()\s]+)\))?", raw.strip())
+        if match:
+            name, version = match.groups()
+            entries.append((name, version or ""))
+    return tuple(dict.fromkeys(entries))
+
+
 def control_provides(text):
     """Literal declarations only, never evidence of published virtual packages."""
-    entries = []
-    for stanza in control_paragraphs(text)[1:]:
-        for raw in stanza.get("provides", "").split(","):
-            match = re.fullmatch(r"([a-z0-9][a-z0-9+.-]+)(?:\s*\(=\s*([^()\s]+)\))?", raw.strip())
-            if match:
-                name, version = match.groups()
-                entries.append((stanza["package"], name, version or ""))
-    return tuple(dict.fromkeys(entries))
+    return tuple(dict.fromkeys((stanza["package"], name, version)
+                              for stanza in control_paragraphs(text)[1:]
+                              for name, version in _provides_field(stanza.get("provides", ""))))
 
 
 def target_candidates(rows):
@@ -398,7 +403,16 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
     lp = None
     ubuntu = None
     config_cache, archive_cache, binary_cache = {}, {}, {}
+    records, controls = {}, {}
     queries = 0
+    control_queries = 0
+    reports = tuple(reports)
+    declared = {}
+    for report in reports:
+        if report.control_verified and report.target.recipe_check == "base_target_confirmed":
+            for binary, virtual, _ in report.provides:
+                if binary != virtual:
+                    declared.setdefault((report.target.archive, report.target.series, virtual), []).append(binary)
 
     def available():
         _check(cancelled)
@@ -467,14 +481,54 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                 if (b.binary_package_name != name or b.archive_link != link
                         or b.status != "Published" or not arch.startswith(series + "/")):
                     continue
+                publication = getattr(b, "self_link", "")
+                if (isinstance(publication, str) and publication.startswith(link + "/+binarypub/")
+                        and publication.removeprefix(link + "/+binarypub/").isdigit()):
+                    records[publication] = b
+                else:
+                    publication = ""
                 rows.append((str(b.binary_package_version), arch.rsplit("/", 1)[-1],
-                             str(b.pocket or ""), str(getattr(b, "component_name", "") or "")))
+                             str(b.pocket or ""), str(getattr(b, "component_name", "") or ""), publication))
             result = tuple(dict.fromkeys(rows)), ("Partial publication list." if len(batch) > 10 else "")
         except Cancelled:
             raise
         except Exception as exc:
             result = (), "Publication lookup unavailable: " + _reason(exc)
         binary_cache[key] = result
+        return result
+
+    def binary_control(publication, name, version, arch):
+        nonlocal control_queries
+        if publication in controls:
+            return controls[publication]
+        record = records.get(publication)
+        if record is None:
+            return None, "", "Exact binary publication link unavailable."
+        if control_queries >= 4 or not available():
+            return None, "", "Binary metadata read budget reached."
+        control_queries += 1
+        try:
+            from .publication_chain import read_published_binary_control
+            raw, digest = read_published_binary_control(record, cancelled, deadline)
+            paragraphs = control_paragraphs(raw)
+            if len(paragraphs) != 1:
+                raise ValueError("Ambiguous binary control")
+            stanza = paragraphs[0]
+            specific = getattr(record, "architecture_specific", None)
+            expected_arch = "all" if specific is False else arch
+            if (stanza.get("package") != name or stanza.get("version") != version
+                    or stanza.get("architecture") != expected_arch):
+                raise ValueError("Binary control identity mismatch")
+            result = stanza, digest, ""
+        except Cancelled:
+            raise
+        except Exception as exc:
+            # Parser errors are fixed internal diagnostics; provider errors sanitized.
+            result = None, "", ("Binary control unavailable: " + str(exc)
+                                if isinstance(exc, ValueError) and type(exc) is ValueError
+                                and str(exc).startswith(("Binary ", "Invalid ", "Unsupported ", "Missing ", "Zstandard ", "Incomplete ", "Oversized ", "Truncated ", "Ambiguous ", "Unexpected "))
+                                else "Binary control unavailable: " + _reason(exc))
+        controls[publication] = result
         return result
 
     output = []
@@ -541,9 +595,9 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                         incomplete.append("Active build profiles unverified; profile-free scenario only.")
                         if not _profile_applies(profiles, frozenset()):
                             continue
-                    if qualifier in ("any", "native"):
-                        incomplete.append("Multi-Arch metadata / build architecture unverified for " + name + ":" + qualifier + ".")
-                    elif qualifier and qualifier not in _UBUNTU_CPU:
+                    if qualifier == "native":
+                        incomplete.append("Build architecture unverified for " + name + ":native.")
+                    elif qualifier and qualifier != "any" and qualifier not in _UBUNTU_CPU:
                         incomplete.append("Explicit architecture qualifier unverified: " + qualifier)
                         continue
                     wanted_arch = (qualifier if qualifier in _UBUNTU_CPU else target_arch)
@@ -552,7 +606,7 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                         rows, issue = publications(link, t.series, name)
                         if issue:
                             incomplete.append(issue)
-                        for version, arch, observed_pocket, observed_component in rows:
+                        for version, arch, observed_pocket, observed_component, publication in rows:
                             if wanted_arch and arch != wanted_arch and qualifier != "any":
                                 if arch == "all":
                                     incomplete.append("Architecture-independent candidate eligibility unverified.")
@@ -565,19 +619,67 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                                 continue
                             evidence = (name + " " + version + " · " + arch + " · " + observed_pocket
                                         + " · " + link + " (" + context + ")")
+                            candidate_uncertain = uncertain
+                            if qualifier == "any":
+                                stanza, digest, reason = binary_control(publication, name, version, arch)
+                                if stanza is None:
+                                    incomplete.append("Multi-Arch metadata unverified: " + reason)
+                                elif stanza.get("multi-arch") != "allowed":
+                                    incomplete.append(evidence + " · verified control does not declare Multi-Arch: allowed.")
+                                    continue
+                                else:
+                                    candidate_uncertain = bool(profiles)
+                                    evidence += " · Multi-Arch: allowed · " + publication + " · SHA256 " + digest
                             try:
                                 if _dependency_relation(version, operator, requested):
-                                    (conditional if uncertain else matches).append(evidence)
-                                elif not uncertain:
+                                    (conditional if candidate_uncertain else matches).append(evidence)
+                                elif not candidate_uncertain:
                                     other.append(evidence)
                             except ValueError:
                                 incomplete.append("Invalid or unverified Debian version.")
+                    # Only known selected source declarations seed virtual lookup.
+                    # They do not prove the actual published binary's Provides.
+                    if matches:
+                        continue
+                    providers = tuple(dict.fromkeys(declared.get((t.archive, t.series, name), ())))
+                    if len(providers) > 3:
+                        incomplete.append("Additional declared virtual providers not inspected.")
+                    for provider in providers[:3]:
+                        rows, issue = publications(t.archive, t.series, provider)
+                        if issue:
+                            incomplete.append(issue)
+                        for version, arch, pocket, component, publication in rows:
+                            if wanted_arch and arch != wanted_arch and qualifier != "any":
+                                continue
+                            stanza, digest, reason = binary_control(publication, provider, version, arch)
+                            if stanza is None:
+                                incomplete.append("Virtual provider " + provider + ": " + reason)
+                                continue
+                            if qualifier == "any" and stanza.get("multi-arch") != "allowed":
+                                incomplete.append("Virtual provider " + provider + " has no verified Multi-Arch: allowed.")
+                                continue
+                            actual = tuple(v for virtual, v in _provides_field(stanza.get("provides", "")) if virtual == name)
+                            if len(actual) != 1:
+                                incomplete.append("Published binary " + provider + " has no unique verified Provides for " + name + ".")
+                                continue
+                            provided_version = actual[0]
+                            evidence = (provider + " " + version + " · " + arch + " · " + pocket
+                                        + " · Provides: " + name + (" (= " + provided_version + ")" if provided_version else "")
+                                        + " · " + publication + " · SHA256 " + digest)
+                            try:
+                                if (not operator or provided_version and
+                                        _dependency_relation(provided_version, operator, requested)):
+                                    (conditional if profiles or qualifier == "native" else matches).append(evidence)
+                                else:
+                                    incomplete.append(evidence + " · does not meet requested virtual version.")
+                            except ValueError:
+                                incomplete.append("Invalid or unverified provided version.")
                 if matches:
                     state, detail = "observed", "Matching published binary candidates (not APT solvability):\n" + "\n".join(dict.fromkeys(matches[:12]))
                 elif other and not conditional:
                     state, detail = "warning", "Possible version conflict; observed candidates do not match:\n" + "\n".join(dict.fromkeys(other[:12]))
                 else:
-                    state, detail = "unknown", "No matching direct publication observed; virtual Provides, other sources and architecture eligibility unresolved."
+                    state, detail = "unknown", "No matching publication observed in bounded scope; other virtual providers, sources and architecture eligibility unresolved."
                 if conditional:
                     detail += "\nConditional published candidates (eligibility unverified):\n" + "\n".join(dict.fromkeys(conditional[:12]))
                 if incomplete:

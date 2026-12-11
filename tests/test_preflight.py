@@ -276,3 +276,39 @@ class PreflightTests(TestCase):
         with patch("launchpad_desktop.preflight.PinnedTree", return_value=base_tree):
             report = inspect_target(target, Event(), getter=getter, session_factory=lambda: lp)
         self.assertIn("already contains", dict((subject, detail) for _, subject, detail in report.checks)["Recipe composition"])
+
+
+class PublishedProvidesTests(TestCase):
+    def test_selected_virtual_provider_uses_actual_binary_control_not_declaration(self):
+        from types import SimpleNamespace
+        from launchpad_desktop.preflight import PreflightReport, observe_dependency_publications
+        ppa = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        series = "https://api.launchpad.net/devel/ubuntu/noble"
+        target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import", "main",
+                               "a"*40, "a"*40, ppa, series, "available", recipe_check="base_target_confirmed")
+        provider = PreflightReport(target, (), "demo", "1", ("demo-bin",), (), True,
+                                   (("demo-bin", "virtual-api", "9"),))
+        consumer = PreflightReport(target, (), "app", "1", ("app-bin",),
+                                   ("virtual-api (>= 2), virtual-api (>= 3), demo-bin:any",), True)
+        published = SimpleNamespace(binary_package_name="demo-bin", archive_link=ppa,
+            self_link=ppa+"/+binarypub/1", status="Published", distro_arch_series_link=series+"/amd64",
+            architecture_specific=True, binary_package_version="1", pocket="Release", component_name="main")
+        archive = Mock(self_link=ppa, private=False)
+        archive.getPublishedBinaries.side_effect = lambda **kw: [published] if kw["binary_name"] == "demo-bin" else []
+        lp = Mock()
+        lp.distributions = {"ubuntu": SimpleNamespace(main_archive=archive)}
+        reader = Mock(return_value=SimpleNamespace(link=ppa, processors=("amd64",), dependencies=(), dependencies_more=False))
+        raw = "Package: demo-bin\nVersion: 1\nArchitecture: amd64\nProvides: virtual-api (= 2)\nMulti-Arch: allowed\n"
+        with patch("launchpad_desktop.publication_chain.read_published_binary_control", return_value=(raw, "b"*64)) as binary:
+            _, result = observe_dependency_publications((provider, consumer), Event(), session_factory=lambda: lp, ppa_reader=reader)
+            binary.assert_called_once()
+        checks = {subject: (state, detail) for state, subject, detail in result.checks}
+        self.assertEqual(checks["virtual-api (>= 2)"][0], "observed")
+        self.assertIn("Provides: virtual-api (= 2)", checks["virtual-api (>= 2)"][1])
+        self.assertIn(published.self_link, checks["virtual-api (>= 2)"][1])
+        self.assertNotEqual(checks["virtual-api (>= 3)"][0], "observed")
+        self.assertEqual(checks["demo-bin:any"][0], "observed")
+        self.assertEqual(archive.getPublishedBinaries.call_count, 2)
+        with patch("launchpad_desktop.publication_chain.read_published_binary_control", return_value=(raw.replace("Version: 1", "Version: 9"), "b"*64)):
+            _, result = observe_dependency_publications((provider, consumer), Event(), session_factory=lambda: lp, ppa_reader=reader)
+        self.assertFalse(any(state == "observed" for state, _, _ in result.checks))

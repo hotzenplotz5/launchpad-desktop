@@ -205,6 +205,120 @@ def _download_source_file(url, limit, deadline, cancelled):
     return bytes(data) if len(data) <= limit else b""
 
 
+def _binary_control_text(data, cancelled):
+    """Read only the bounded ar control member; no execution or filesystem extraction."""
+    limit = 512 * 1024
+    if not data.startswith(b"!<arch>\n"):
+        raise ValueError("Unsupported Debian binary format")
+    offset, member_count = 8, 0
+    control = None
+    version_seen = False
+    data_seen = False
+    while offset < len(data):
+        _source_check(cancelled)
+        member_count += 1
+        if member_count > 8 or offset + 60 > len(data):
+            raise ValueError("Invalid binary archive member count")
+        header = data[offset:offset+60]
+        size_field = header[48:58].strip()
+        if header[58:60] != b"`\n" or not size_field.isdigit():
+            raise ValueError("Invalid ar member header")
+        size = int(size_field)
+        name = header[:16].decode("ascii").strip().removesuffix("/")
+        start = offset + 60
+        end = start + size
+        offset = end + (size % 2)
+        if offset > len(data):
+            raise ValueError("Truncated ar member")
+        if member_count == 1:
+            if name != "debian-binary" or data[start:end] != b"2.0\n":
+                raise ValueError("Unsupported Debian binary version")
+            version_seen = True
+        elif name.startswith("_"):
+            continue
+        elif name in ("control.tar", "control.tar.gz", "control.tar.xz", "control.tar.zst"):
+            if not version_seen or control is not None or data_seen or size > limit:
+                raise ValueError("Invalid or oversized binary control member")
+            control = (name, data[start:end])
+        elif name in ("data.tar", "data.tar.gz", "data.tar.xz", "data.tar.zst", "data.tar.bz2", "data.tar.lzma"):
+            if control is None or data_seen:
+                raise ValueError("Unexpected binary data member")
+            data_seen = True
+        else:
+            raise ValueError("Unsupported binary archive member")
+    if control is None or not data_seen:
+        raise ValueError("Missing binary control or data member")
+    name, payload = control
+    decoder = None
+    if name.endswith(".gz"):
+        import zlib
+        decoder = zlib.decompressobj(wbits=31)
+    elif name.endswith(".xz"):
+        import lzma
+        decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=32*1024*1024)
+    elif name.endswith(".zst"):
+        # Python 3.14 supplies this module. Older targets report unavailable.
+        try:
+            from compression.zstd import ZstdDecompressor, DecompressionParameter
+        except ImportError as exc:
+            raise ValueError("Zstandard binary control unavailable on this runtime") from exc
+        decoder = ZstdDecompressor(options={DecompressionParameter.window_log_max: 24})
+    if decoder is not None:
+        expanded = decoder.decompress(payload, limit + 1)
+        if not decoder.eof or decoder.unused_data or len(expanded) > limit:
+            raise ValueError("Incomplete or oversized expanded binary control")
+    else:
+        expanded = payload
+    if len(expanded) > limit:
+        raise ValueError("Oversized expanded binary control")
+    found = None
+    with tarfile.open(fileobj=io.BytesIO(expanded), mode="r:") as archive:
+        for index, member in enumerate(archive):
+            _source_check(cancelled)
+            if index >= 64:
+                raise ValueError("Binary control member count exceeds budget")
+            if member.name not in ("control", "./control"):
+                continue
+            if found is not None or not member.isfile() or not 0 < member.size <= _MANIFEST_LIMIT:
+                raise ValueError("Invalid or ambiguous binary control file")
+            source = archive.extractfile(member)
+            if source is None:
+                raise ValueError("Binary control unreadable")
+            with source:
+                found = source.read(_MANIFEST_LIMIT + 1).decode("utf-8")
+    if not found or len(found) > _MANIFEST_LIMIT:
+        raise ValueError("Binary control missing or oversized")
+    return found
+
+
+def read_published_binary_control(record, cancelled, deadline, *, limit=2*1024*1024):
+    """Verify an exact published binary's size and SHA256 before reading control."""
+    _source_check(cancelled)
+    if record.status != "Published" or monotonic() >= deadline:
+        raise ValueError("Binary publication not current or time budget reached")
+    entries = record.binaryFileUrls(include_meta=True)
+    candidates = []
+    for entry in entries[:8]:
+        _source_check(cancelled)
+        if isinstance(entry, dict):
+            url = entry.get("url")
+            if isinstance(url, str) and urlsplit(url).path.endswith(".deb"):
+                candidates.append(entry)
+    if len(entries) > 8 or len(candidates) != 1:
+        raise ValueError("Binary file metadata unavailable or ambiguous")
+    entry = candidates[0]
+    url, size, digest = entry["url"], entry.get("size"), entry.get("sha256")
+    if (not _source_url(url) or isinstance(size, bool) or not str(size).isdigit()
+            or not 0 < int(size) <= limit or not isinstance(digest, str)
+            or not re.fullmatch(r"[a-fA-F0-9]{64}", digest)):
+        raise ValueError("Binary file checksum, URL or size budget unverified")
+    size = int(size)
+    data = _download_source_file(url, size, deadline, cancelled)
+    if len(data) != size or sha256(data).hexdigest() != digest.lower():
+        raise ValueError("Binary file size or SHA256 mismatch")
+    return _binary_control_text(data, cancelled), digest.lower()
+
+
 def _archive_packaging_files(data, paths, cancelled):
     """Read literal Debian paths from one archive, not a patched build tree."""
     expanded = _expanded_source(data)

@@ -361,3 +361,42 @@ class PackagingManifestTests(TestCase):
                         manifest.replace("debian debian", "debian other"),
                         manifest + "merge extra lp:other git-commit:" + root + "\n"):
             self.assertEqual(_packaging_manifest_sha(invalid, *args), "")
+
+
+class PublishedBinaryControlTests(TestCase):
+    @staticmethod
+    def deb(control):
+        from io import BytesIO
+        import tarfile
+        packed = BytesIO()
+        with tarfile.open(fileobj=packed, mode="w:gz") as archive:
+            member = tarfile.TarInfo("./control")
+            member.size = len(control)
+            archive.addfile(member, BytesIO(control))
+        def ar(name, payload):
+            header = (name.ljust(16) + "0".ljust(12) + "0".ljust(6) +
+                      "0".ljust(6) + "100644".ljust(8) + str(len(payload)).ljust(10) + "`\n")
+            return header.encode("ascii") + payload + (b"\n" if len(payload) % 2 else b"")
+        return b"!<arch>\n" + ar("debian-binary", b"2.0\n") + ar("control.tar.gz", packed.getvalue()) + ar("data.tar.gz", b"fixture")
+
+    def test_hash_verified_binary_metadata_and_rejected_mismatch(self):
+        from hashlib import sha256
+        from time import monotonic
+        from launchpad_desktop.publication_chain import read_published_binary_control
+        control = b"Package: demo-bin\nVersion: 1\nArchitecture: amd64\nProvides: virtual-api (= 2)\n"
+        data = self.deb(control)
+        digest = sha256(data).hexdigest()
+        entry = {"url": "https://launchpadlibrarian.net/1/demo.deb", "size": len(data), "sha256": digest}
+        record = NS(status="Published", binaryFileUrls=Mock(return_value=[entry]))
+        with patch("launchpad_desktop.publication_chain._download_source_file", return_value=data) as download:
+            self.assertEqual(read_published_binary_control(record, Event(), monotonic()+10), (control.decode(), digest))
+            record.binaryFileUrls.assert_called_once_with(include_meta=True)
+            download.assert_called_once()
+            entry["sha256"] = "0"*64
+            with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):
+                read_published_binary_control(record, Event(), monotonic()+10)
+            entry["size"] = 100000000
+            download.reset_mock()
+            with self.assertRaises(ValueError):
+                read_published_binary_control(record, Event(), monotonic()+10)
+            download.assert_not_called()

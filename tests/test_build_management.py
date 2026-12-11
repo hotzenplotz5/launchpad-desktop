@@ -141,6 +141,29 @@ class BuildManagementTests(unittest.TestCase):
         self.assertEqual([row.build_link for row in rows], [LINK + "latest"])
         self.assertEqual(metrics.values, (1, 0, 0, 1, 1))
 
+    def test_upload_failure_prefers_upload_log_across_existing_views(self):
+        from launchpad_desktop.build_management import failed_build_reference
+        from launchpad_desktop.launchpad import binary_build_row, list_public_recipe_builds
+        upload = "https://launchpad.net/upload-log"
+        for kind in ("binary", "recipe"):
+            for state, upload_url, expected in (
+                ("Failed to upload", upload, upload),
+                ("Failed to upload", None, LOG),
+                ("Failed to build", upload, LOG),
+            ):
+                with self.subTest(kind=kind, state=state, upload=upload_url):
+                    record = build(state, kind, upload_log_url=upload_url)
+                    self.assertEqual(_details(record, kind, LINK).log_url, expected)
+                    self.assertEqual(failed_build_reference(record, kind).log_url, expected)
+                    if kind == "binary":
+                        self.assertEqual(binary_build_row(record, "daily").log_url, expected)
+                    else:
+                        recipe = SimpleNamespace(name="daily", builds=[record])
+                        with patch("launchpad_desktop.launchpad.public_session",
+                                   return_value=Mock(load=Mock(return_value=recipe))):
+                            page = list_public_recipe_builds(LINK, 0, Event())
+                        self.assertEqual(page.rows[0].log_url, expected)
+
     def test_recipe_details_distinguish_source_build(self):
         with patch("launchpad_desktop.build_management.public_session",
                    return_value=Mock(load=Mock(return_value=build(kind="recipe")))):

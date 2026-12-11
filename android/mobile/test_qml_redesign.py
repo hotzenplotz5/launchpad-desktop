@@ -684,6 +684,7 @@ def scenario():
             assert matrix_item("matrixResultCount").property("text").startswith("4 / 4")
             matrix_ppa = matrix_item("matrixPpaFilter")
             matrix_ppa.setProperty("currentIndex", 1)
+            assert "https://" not in matrix_ppa.property("currentText")
             assert QMetaObject.invokeMethod(matrix_ppa, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
             wait(lambda: matrix_item("matrixTargets").property("count") == 2)
             matrix_series = matrix_item("matrixSeriesFilter")

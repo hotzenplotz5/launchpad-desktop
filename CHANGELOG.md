@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.232
+
+- Builddiagnose: Bei fehlgeschlagenem Upload bevorzugen Listen, Builddetails und Fehlerbelege das von Launchpad gelieferte Upload-Protokoll; sonst bisheriges Build-Protokoll mit Fallback. Android-Buildstatus nach Ubuntu-Version mit kompakten PPA-Namen, klarer Publikationsaussage, zusammengefasster fehlender Architekturabdeckung und direkter Navigation zu beobachteten Uploadfehlern. Keine zusätzlichen Reads durch Darstellung.
+
 ## 0.1.231
 
 - WF.2: isolierter CI-Diagnose-Regressionstest bindet den HTTP-Mock vor Erzeugung des Getters; kein echter Netzwerkaufruf mit Testtoken. Virtuelle-Provider-Regression unterscheidet bestätigte PPA-Architektur von nicht verifizierten Binär-Control-Belegen. Öffentlicher Live-Preflight und Binär-Control-Probe für 0.1.230 tatsächlich PASS; neue CI noch nicht verifiziert.

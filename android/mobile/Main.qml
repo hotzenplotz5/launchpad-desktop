@@ -432,6 +432,13 @@ ApplicationWindow {
             Qt.callLater(resetScroll)
         }
     }
+    function matrixArchiveLabel(link) {
+        const parts = String(link || "").split("/")
+        const archive = parts.indexOf("+archive")
+        return archive > 0 && parts.length > archive + 2
+            ? parts[archive - 1].replace(/^~/, "") + " / " + parts[archive + 2]
+            : (parts[parts.length - 1] || "—")
+    }
     function matrixRows(rows) {
         let entries = []
         for (const row of rows) {
@@ -2291,7 +2298,7 @@ ApplicationWindow {
                         objectName: "openCompatibilityMatrix"
                         visible: remote.isPackageList
                         enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
-                        text: root.tr("Compatibility matrix", "Kompatibilitätsmatrix")
+                        text: root.tr("Build status by Ubuntu release", "Buildstatus nach Ubuntu-Version")
                         onClicked: {
                             compatibilityDialog.entries = root.matrixRows(mainScroll.visibleRows)
                             compatibilityDialog.openedRevision = remote.revision
@@ -3525,7 +3532,7 @@ ApplicationWindow {
     Dialog {
         id: compatibilityDialog
         objectName: "compatibilityDialog"
-        title: root.tr("Compatibility matrix", "Kompatibilitätsmatrix")
+        title: root.tr("Build status by Ubuntu release", "Buildstatus nach Ubuntu-Version")
         modal: true
         anchors.centerIn: Overlay.overlay
         width: Math.min(root.width - 24, 720)
@@ -3562,8 +3569,8 @@ ApplicationWindow {
         }
         contentItem: ColumnLayout {
             Secondary {
-                text: root.tr("Observed targets on the visible page. Missing architectures are unknown; build success is not publication.",
-                              "Beobachtete Ziele der sichtbaren Seite. Fehlende Architekturen sind unbekannt; Bauerfolg ist keine Veröffentlichung.")
+                text: root.tr("Package targets on this page. Tap a build to see its details and log.",
+                              "Paketziele dieser Seite. Einen Build antippen, um Details und Protokoll zu öffnen.")
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
             }
@@ -3571,7 +3578,7 @@ ApplicationWindow {
                 id: matrixPpa
                 objectName: "matrixPpaFilter"
                 Layout.fillWidth: true
-                model: compatibilityDialog.archiveKeys.map(k => k || root.tr("All PPAs", "Alle PPAs"))
+                model: compatibilityDialog.archiveKeys.map(k => k ? root.matrixArchiveLabel(k) : root.tr("All PPAs", "Alle PPAs"))
                 onActivated: compatibilityDialog.archiveFilter = compatibilityDialog.archiveKeys[currentIndex]
             }
             ComboBox {
@@ -3619,14 +3626,51 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         font.bold: true
-                        text: matrixEntry.rowData.name + " · " + (matrixEntry.rowData.source.archive || "—") + " · " + (matrixEntry.rowData.source.series || "—")
+                        text: matrixEntry.rowData.name
                     }
                     Secondary {
-                        text: root.packageLifecycle(matrixEntry.rowData.source) || root.tr("Target unverified", "Ziel unbestätigt")
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: (matrixEntry.rowData.source.series || "—") + " · " + root.matrixArchiveLabel(matrixEntry.rowData.source.archiveLink)
                     }
                     Secondary {
-                        visible: !compatibilityDialog.architectures.length
-                        text: root.tr("Architecture coverage unverified", "Architekturabdeckung unbestätigt")
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: root.statusColor(matrixEntry.rowData.source.state)
+                        text: root.statusText(matrixEntry.rowData.source.state)
+                    }
+                    Secondary {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: matrixEntry.rowData.source.publicationState === "observed" && matrixEntry.rowData.source.sourceCurrent
+                            ? root.tr("Publication confirmed", "Veröffentlichung bestätigt")
+                            : root.tr("Current publication not confirmed", "Aktuelle Veröffentlichung nicht bestätigt")
+                    }
+                    Repeater {
+                        model: (matrixEntry.rowData.source.builds || []).filter(b => b.kind === "recipe" && b.state === "Failed to upload")
+                        delegate: ActionButton {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: root.tr("Source package upload failed · View cause", "Quellpaket-Upload fehlgeschlagen · Ursache ansehen")
+                            enabled: !remote.busy && !remote.commandBusy && compatibilityDialog.openedRevision === remote.revision
+                            onClicked: {
+                                const entry = matrixEntry.rowData
+                                if (remote.openPackageBuild(entry.index, entry.revision, "recipe", modelData.link)) {
+                                    compatibilityDialog.close()
+                                    root.remoteSearch = ""
+                                    Qt.callLater(root.resetScroll)
+                                }
+                            }
+                        }
+                    }
+                    Secondary {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        readonly property var missing: compatibilityDialog.architectures.filter(a => !(matrixEntry.rowData.source.architectureBuilds || []).some(b => b.architecture === a))
+                        visible: missing.length > 0 || !compatibilityDialog.architectures.length
+                        text: compatibilityDialog.architectures.length
+                            ? root.tr("Not verified: ", "Nicht bestätigt: ") + missing.join(", ")
+                            : root.tr("No verified architecture builds", "Keine bestätigten Architektur-Builds")
                     }
                     Repeater {
                         model: compatibilityDialog.architectures
@@ -3635,16 +3679,15 @@ ApplicationWindow {
                             required property string modelData
                             Layout.fillWidth: true
                             readonly property var attempts: (matrixEntry.rowData.source.architectureBuilds || []).filter(b => b.architecture === modelData)
-                            Secondary {
-                                visible: !archEntry.attempts.length
-                                text: archEntry.modelData + " · " + root.tr("Unknown", "Unbekannt")
-                            }
+                            visible: archEntry.attempts.length > 0
                             Repeater {
                                 model: archEntry.attempts
                                 delegate: ActionButton {
                                     required property var modelData
                                     Layout.fillWidth: true
-                                    text: modelData.architecture + " · " + remote.displayState("State", modelData.state, root.german)
+                                    text: modelData.architecture + " · " + (modelData.state === "Failed to upload"
+                                        ? root.tr("Binary upload failed · View cause", "Binärpaket-Upload fehlgeschlagen · Ursache ansehen")
+                                        : remote.displayState("State", modelData.state, root.german) + root.tr(" · Details", " · Details"))
                                     enabled: !remote.busy && !remote.commandBusy && compatibilityDialog.openedRevision === remote.revision
                                     onClicked: {
                                         const entry = matrixEntry.rowData

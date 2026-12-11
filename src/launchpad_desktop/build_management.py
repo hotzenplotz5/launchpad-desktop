@@ -6,7 +6,7 @@ import re
 from .dashboard_metrics import DashboardMetrics
 from .launchpad import (
     BUILD_HEADERS, Cancelled, DetailPage, RecipeChanged, WriteUnconfirmed,
-    _api_link, _page, _tail, _text, binary_build_row, public_session,
+    _api_link, _page, _tail, _text, binary_build_row, preferred_build_log, public_session,
 )
 
 
@@ -224,8 +224,7 @@ def failed_build_reference(build, kind):
     link = _text(getattr(build, "self_link", ""))
     if not link:
         return None
-    return FailedBuild(kind, link, _text(getattr(build, "build_log_url", "") or
-                                      getattr(build, "upload_log_url", "")),
+    return FailedBuild(kind, link, preferred_build_log(build),
                        _text(build.buildstate),
                        _text(getattr(build, "arch_tag", "")) if kind == "binary" else "")
 
@@ -260,7 +259,7 @@ def _details(build, kind, link):
         _text(build.arch_tag) if kind == "binary" else "Quellpaket",
         _text(build.buildstate), _text(build.datecreated), _text(build.date_started),
         _text(build.datebuilt), _text(build.duration), _text(build.web_link),
-        _text(build.build_log_url or build.upload_log_url),
+        preferred_build_log(build),
         bool(build.can_be_retried), bool(build.can_be_cancelled),
     )
 

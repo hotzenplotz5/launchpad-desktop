@@ -185,12 +185,21 @@ def list_public_builds(account, ppa, offset, cancelled, source_name="", build_st
                  f"{ppa} · Binär-Builds", BUILD_HEADERS)
 
 
+def preferred_build_log(build):
+    """For upload rejection, prefer the server-provided upload diagnostic."""
+    build_log = _text(getattr(build, "build_log_url", ""))
+    upload_log = _text(getattr(build, "upload_log_url", ""))
+    if build.buildstate == "Failed to upload":
+        return upload_log or build_log
+    return build_log or upload_log
+
+
 def binary_build_row(build, ppa):
     return DetailRow((
         _text(build.source_package_name), _text(build.source_package_version),
         _tail(build.distro_series_link), _text(build.arch_tag),
         _text(build.buildstate), _text(build.datecreated), ppa,
-    ), log_url=_text(build.build_log_url or build.upload_log_url),
+    ), log_url=preferred_build_log(build),
         build_link=_text(getattr(build, "self_link", "")), build_kind="binary")
 
 
@@ -205,7 +214,7 @@ def list_public_recipe_builds(recipe_link, offset, cancelled):
             _text(build.title), _tail(build.distro_series_link),
             _tail(build.archive_link), _text(build.buildstate),
             _text(build.datecreated), _text(build.datebuilt),
-        ), log_url=_text(build.build_log_url or build.upload_log_url),
+        ), log_url=preferred_build_log(build),
             build_link=_text(getattr(build, "self_link", "")), build_kind="recipe")
 
     return _page(recipe.builds, offset, cancelled, row,

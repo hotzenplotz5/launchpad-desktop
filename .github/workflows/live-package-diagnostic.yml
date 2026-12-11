@@ -38,5 +38,7 @@ jobs:
           python-version: '3.14.5'
       - name: Install public API dependency
         run: python -m pip install 'launchpadlib[keyring]==2.3.0'
-      - name: Read actual recipe and package evidence (no authentication or writes)
+      - name: Read actual public recipe and package evidence (no writes)
+        env:
+          LPD_DIAGNOSTIC_GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/live_package_diagnostic.py --account "$LP_ACCOUNT" --limit "$LP_LIMIT" --preflight

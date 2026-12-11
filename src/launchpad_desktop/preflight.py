@@ -398,11 +398,11 @@ def inspect_targets(targets, cancelled, *, limit=8, getter=None, session_factory
     return tuple(reports), max(0, len(targets) - limit)
 
 
-def run_preflight(targets, cancelled, github_account=""):
+def run_preflight(targets, cancelled, github_account="", *, getter=None):
     """Shared desktop/mobile read operation; no UI or write authority."""
     from .package_refresh import package_github_reads
     with package_github_reads(github_account):
-        reports, skipped = inspect_targets(targets, cancelled)
+        reports, skipped = inspect_targets(targets, cancelled, **({"getter": getter} if getter else {}))
     return observe_dependency_publications(reports, cancelled), skipped
 
 
@@ -468,7 +468,7 @@ def _profile_applies(formula, active):
                                   else (p in active) for p in group) for group in formula)
 
 
-_PPA_PATH = re.compile(r"https://api\.launchpad\.net/devel/~([^/?#]+)/ubuntu/\+archive/([^/?#]+)")
+_PPA_PATH = re.compile(r"https://api\.launchpad\.net/devel/~([^/?#]+)/\+archive/ubuntu/([^/?#]+)")
 _SERIES_PATH = re.compile(r"https://api\.launchpad\.net/devel/ubuntu/[a-z0-9-]+")
 
 
@@ -649,7 +649,8 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
             output.append(replace(report, checks=tuple(checks)))
             continue
         scopes, notes, architectures = configuration(t)
-        checks.extend(("unknown", "Publication scope", note) for note in notes)
+        checks.extend(("observed" if architectures and note.startswith("Configured architectures:") else "unknown",
+                       "Publication scope", note) for note in notes)
         terms = _relationship_terms(report)
         for conflict, term, fields in terms[:24]:
             _check(cancelled)

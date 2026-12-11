@@ -1,2 +1,2 @@
 """Launchpad App shared native client core."""
-__version__ = "0.1.229"
+__version__ = "0.1.230"

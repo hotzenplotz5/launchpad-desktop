@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.230
+
+- WF.2: korrigierte kanonische Launchpad-PPA-Identität für Publikationsbelege und Architekturkonfiguration, Tests mit tatsächlicher API-Linkform. Öffentliche Live-Vorabprüfung darf den vorhandenen lesenden CI-Token für bestätigte öffentliche GitHub-Repositories nutzen; App-Anmeldung bleibt unverändert.
+
 ## 0.1.229
 
 - Desktop: kompakter Paketstatus mit kontextbezogener Aktion und separaten technischen Belegen. Gemeinsame Paketstatusprojektion für Desktop und Android; Preflight-Übersicht statt Rohtext, mobile offene Abhängigkeiten aufklappbar.

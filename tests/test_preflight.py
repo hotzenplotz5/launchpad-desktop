@@ -117,8 +117,8 @@ class PreflightTests(TestCase):
     def test_publication_candidates_versions_alternatives_and_scope(self):
         from types import SimpleNamespace
         from launchpad_desktop.preflight import PreflightReport, observe_dependency_publications
-        ppa_link = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
-        dep_link = "https://api.launchpad.net/devel/~other/ubuntu/+archive/libs"
+        ppa_link = "https://api.launchpad.net/devel/~owner/+archive/ubuntu/daily"
+        dep_link = "https://api.launchpad.net/devel/~other/+archive/ubuntu/libs"
         ubuntu_link = "https://api.launchpad.net/devel/ubuntu/+archive/primary"
         series = "https://api.launchpad.net/devel/ubuntu/noble"
         target = replace(self.target, archive=ppa_link, series=series)
@@ -145,7 +145,8 @@ class PreflightTests(TestCase):
         lp.load.side_effect = {ppa_link: target_archive, dep_link: dep_archive}.__getitem__
         reader = Mock(return_value=SimpleNamespace(link=ppa_link, processors=("amd64",),
             dependencies=((dep_link, "Release", "main", "500"),), dependencies_more=False))
-        observed, repeated = observe_dependency_publications((report, report), Event(),
+        stop = Event()
+        observed, repeated = observe_dependency_publications((report, report), stop,
             session_factory=lambda: lp, ppa_reader=reader)
         self.assertEqual(observed, repeated)
         by_subject = {subject: (state, detail) for state, subject, detail in observed.checks}
@@ -156,12 +157,15 @@ class PreflightTests(TestCase):
         self.assertEqual(by_subject["libfoo-dev (>> 9)"][0], "warning")
         self.assertEqual(by_subject["virtual"][0], "unknown")
         self.assertEqual(by_subject["libfoo-dev:any"][0], "unknown")
-        reader.assert_called_once()
+        reader.assert_called_once_with("owner", "daily", stop) 
         self.assertEqual(target_archive.getPublishedBinaries.call_count, 3)
         limited, = observe_dependency_publications((report,), Event(),
             session_factory=lambda: lp, ppa_reader=reader, max_queries=0)
         self.assertTrue(any("budget" in detail for _, _, detail in limited.checks))
-        self.assertFalse(any(state == "observed" for state, _, _ in limited.checks))
+        self.assertFalse(any(state == "observed" and subject != "Publication scope"
+                             for state, subject, _ in limited.checks))
+        self.assertTrue(any(state == "observed" and subject == "Publication scope" and "amd64" in detail
+                            for state, subject, detail in limited.checks))
 
 
     def test_virtual_declarations_are_advisory(self):
@@ -183,7 +187,7 @@ class PreflightTests(TestCase):
     def test_publications_are_scoped_to_configured_architectures(self):
         from types import SimpleNamespace
         from launchpad_desktop.preflight import PreflightReport, observe_dependency_publications
-        ppa = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        ppa = "https://api.launchpad.net/devel/~owner/+archive/ubuntu/daily"
         series = "https://api.launchpad.net/devel/ubuntu/noble"
         target = replace(self.target, archive=ppa, series=series)
         report = PreflightReport(target, (), "demo", "1", ("demo-bin",),
@@ -309,7 +313,7 @@ class PublishedProvidesTests(TestCase):
     def test_selected_virtual_provider_uses_actual_binary_control_not_declaration(self):
         from types import SimpleNamespace
         from launchpad_desktop.preflight import PreflightReport, observe_dependency_publications
-        ppa = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        ppa = "https://api.launchpad.net/devel/~owner/+archive/ubuntu/daily"
         series = "https://api.launchpad.net/devel/ubuntu/noble"
         target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import", "main",
                                "a"*40, "a"*40, ppa, series, "available", recipe_check="base_target_confirmed")
@@ -344,7 +348,7 @@ class PublishedProvidesTests(TestCase):
 class BuildRelationshipScopeTests(TestCase):
     def test_conflicts_and_target_specific_fields_are_not_graph_edges(self):
         from launchpad_desktop.preflight import PreflightReport, project_dependency_graph
-        ppa = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        ppa = "https://api.launchpad.net/devel/~owner/+archive/ubuntu/daily"
         series = "https://api.launchpad.net/devel/ubuntu/noble"
         target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import", "main",
                                "a"*40, "a"*40, ppa, series, "available", recipe_check="base_target_confirmed")
@@ -361,7 +365,7 @@ class BuildRelationshipScopeTests(TestCase):
     def test_conflict_observation_and_fallback_keep_scope_and_reuse_reads(self):
         from types import SimpleNamespace as NS
         from launchpad_desktop.preflight import PreflightReport, observe_dependency_publications
-        ppa = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        ppa = "https://api.launchpad.net/devel/~owner/+archive/ubuntu/daily"
         series = "https://api.launchpad.net/devel/ubuntu/noble"
         target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import", "main",
                                "a"*40, "a"*40, ppa, series, "available", recipe_check="base_target_confirmed")
@@ -393,7 +397,7 @@ class BuildRelationshipScopeTests(TestCase):
     def test_foreign_binary_is_conditional_not_target_arch_publication(self):
         from types import SimpleNamespace as NS
         from launchpad_desktop.preflight import PreflightReport, observe_dependency_publications
-        ppa = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        ppa = "https://api.launchpad.net/devel/~owner/+archive/ubuntu/daily"
         series = "https://api.launchpad.net/devel/ubuntu/noble"
         target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import", "main",
                                "a"*40, "a"*40, ppa, series, "available", recipe_check="base_target_confirmed")

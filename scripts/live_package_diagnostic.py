@@ -1,6 +1,7 @@
 """Read-only public package diagnosis using the production comparison owner."""
 import argparse
 import json
+import os
 import re
 from threading import Event
 from tempfile import TemporaryDirectory
@@ -60,13 +61,41 @@ def public_binary_control_probe(cancel):
         print("LIVE_BINARY_CONTROL=NOT_VERIFIED phase=" + phase + " reason=" + reason, flush=True)
 
 
+def public_ci_getter(token):
+    """Use a CI read token only for confirmed public GitHub repositories.
+
+    The production GitHub transport remains the only HTTP implementation.
+    No token from CI is stored in the user's credential store or app settings.
+    """
+    from launchpad_desktop.git_discovery import _github_get
+    allowed = set()
+
+    def get(path, cancelled):
+        match = re.fullmatch(r"(/repos/[^/?#]+/[^/?#]+)(/[^?#]*)?", path)
+        if not match:
+            raise ValueError("Non-repository diagnostic read")
+        base, suffix = match.groups()
+        if suffix and base not in allowed:
+            raise ValueError("Public repository not confirmed")
+        data, more = _github_get(path, cancelled, token=token)
+        if not suffix:
+            if data.get("private") is not False:
+                allowed.discard(base)
+                raise ValueError("Public repository not confirmed")
+            allowed.add(base)
+        return data, more
+    return get
+
+
 def observed_preflight_probe(targets, cancel):
     from launchpad_desktop.preflight import run_preflight, project_dependency_graph
     if not targets:
         print("LIVE_PREFLIGHT=NOT_VERIFIED reason=no confirmed public recipe target", flush=True)
         return
     try:
-        reports, skipped = run_preflight(tuple(targets[:2]), cancel)
+        token = os.environ.get("LPD_DIAGNOSTIC_GITHUB_TOKEN", "")
+        reports, skipped = run_preflight(tuple(targets[:2]), cancel,
+                                         **({"getter": public_ci_getter(token)} if token else {}))
         graph = project_dependency_graph(reports)
         verified = sum(r.control_verified for r in reports)
         print("LIVE_PREFLIGHT=" + ("PASS" if verified else "NOT_VERIFIED") + " " + json.dumps({

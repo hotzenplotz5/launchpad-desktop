@@ -2875,12 +2875,18 @@ ApplicationWindow {
                                 text: root.packageLifecycle(modelData)
                                 textFormat: Text.PlainText
                             }
+                            Secondary {
+                                visible: resultCard.packageDetails || resultCard.sources.length === 1
+                                text: modelData.architectureObserved
+                                    ? root.tr("Observed architecture builds", "Beobachtete Architektur-Builds")
+                                    : root.tr("Architecture coverage unverified", "Architekturabdeckung unbestätigt")
+                            }
                             Repeater {
                                 model: modelData.builds || []
                                 delegate: ActionButton {
                                     required property var modelData
                                     objectName: "packageObservedBuild_" + resultCard.rowData.index
-                                    text: (modelData.kind === "binary" ? root.tr("Binary build", "Binär-Build") + (modelData.architecture ? " · " + modelData.architecture : "") : root.tr("Source build", "Quellpaket-Build")) + root.tr(" · Status / log", " · Status / Log")
+                                    text: (modelData.kind === "binary" ? root.tr("Binary build", "Binär-Build") + (modelData.architecture ? " · " + modelData.architecture : "") : root.tr("Source build", "Quellpaket-Build")) + " · " + remote.displayState("State", modelData.state, root.german) + root.tr(" · Details", " · Details")
                                     enabled: !remote.busy && !remote.commandBusy
                                     onClicked: root.openObservedPackageBuild(resultCard.rowData.index, resultCard.rowData.revision, modelData.kind, modelData.link)
                                 }

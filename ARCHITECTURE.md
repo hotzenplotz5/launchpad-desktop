@@ -1292,3 +1292,6 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 
 0.1.210: publication_chain retains observed architecture/state/build link tuples from the existing bounded exact source publication getBuilds read. RefreshTarget transports them only for the matching HEAD; package_overview projects the matrix without provider calls. Stale or historical mismatched source observations do not populate cells; ambiguous multiple attempts are retained rather than resolved by guesswork. Desktop matrix opens the existing build-details owner with the observed link. Aggregate binary publication coverage keeps its existing observed/unknown/waiting contract and is not inferred per architecture.
+
+
+0.1.211: explicit project_failure_groups worker reuses read_public_log and a pure package_overview signature projection. Only observed exact-source current binary failures enter; same recipe/archive/series/source publication/SHA and matching concrete non-truncated log evidence are required. No cross-target repair reuse, persistence, additional writer or model call. Mobile package_observed_builds exposes existing exact architecture tuples in the current package card and existing validated build navigation. Full mobile project matrix remains open.

@@ -5171,6 +5171,11 @@ class MainWindow(QMainWindow):
             self.codex.receive(data)
             self.status.setText(data[3])
             return
+        if kind == "project_failure_groups":
+            if (self.view_mode == "home" and self.job is not None
+                    and self.job.source_name == self.home_panel.project_identity):
+                self.home_panel.show_project_failure_groups(data)
+            return
         if kind == "packaging_analysis":
             from .package_refresh import PackagingRepairRow, RepairExistingSourceRow, RepairReceipt, RepairSupersededRow
             dialog = QDialog(self)

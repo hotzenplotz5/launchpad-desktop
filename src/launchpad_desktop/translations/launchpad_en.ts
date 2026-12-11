@@ -478,5 +478,10 @@
 <message><source>Noch keine bestätigten Architektur-Builds für diese Auswahl.</source><translation>No confirmed architecture builds for this selection yet.</translation></message>
 <message><source>Build auswählen</source><translation>Select build</translation></message>
 <message><source>Beobachtete Builds</source><translation>Observed builds</translation></message>
+<message><source>Fehler vergleichen</source><translation>Compare failures</translation></message>
+<message><source>Buildfehler vergleichen</source><translation>Compare build failures</translation></message>
+<message><source>Gleiche beobachtete Logmeldungen im selben Quell- und Zielkontext. Keine gemeinsame Reparaturfreigabe.</source><translation>Matching observed log messages in the same source and target context. No shared repair approval.</translation></message>
+<message><source>Gruppe</source><translation>Group</translation></message>
+<message><source>Weitere Logs nicht geprüft</source><translation>Additional logs not checked</translation></message>
 </context>
 </TS>

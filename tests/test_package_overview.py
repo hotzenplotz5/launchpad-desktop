@@ -503,3 +503,50 @@ class ProjectTaskFilterTests(unittest.TestCase):
         self.assertEqual(result[0][1]["arm64"], (("Failed to build", "build2"), ("Needs building", "build3")))
         self.assertEqual(result[1][1], {})
         self.assertEqual(result[2][1], {})
+
+
+    def test_group_only_equal_complete_signatures_within_exact_context(self):
+        from threading import Event
+        from launchpad_desktop.package_overview import group_project_failures
+        from launchpad_desktop.launchpad import LogPreview, BuildLogFinding, Cancelled
+        from launchpad_desktop.build_management import FailedBuild
+        from dataclasses import replace
+        ctx = ("owner/repo", "recipe", "ppa", "noble", "sha", "source", "1")
+        a = FailedBuild("binary", "a", "https://example/a", "Failed to build", "amd64")
+        b = replace(a, link="b", log_url="https://example/b", architecture="arm64")
+        c = replace(a, link="c", log_url="https://example/c")
+        d = replace(a, link="d", log_url="https://example/d")
+        logs = {
+            a.log_url: LogPreview("", False, (), (BuildLogFinding("compiler", ((1, "foo.cpp:1: error: missing x"),)),)),
+            b.log_url: LogPreview("", False, (), (BuildLogFinding("compiler", ((9, "foo.cpp:1:  error: missing x"),)),)),
+            c.log_url: LogPreview("", False, (), (BuildLogFinding("compiler", ((1, "foo.cpp:1: error: missing y"),)),)),
+            d.log_url: LogPreview("", True),
+        }
+        candidates = ((ctx, a), (ctx, b), (ctx, c), (ctx, d), (ctx[:3] + ("resolute",) + ctx[4:], b))
+        groups, unresolved, skipped = group_project_failures(candidates, Event(), reader=lambda url, stop: logs[url])
+        self.assertEqual([len(g[2]) for g in groups], [2, 1, 1])
+        self.assertEqual(unresolved[0][1], d)
+        self.assertEqual(skipped, 0)
+        self.assertEqual(group_project_failures(candidates, Event(), limit=1, reader=lambda url, stop: logs[url])[2], 4)
+        stop = Event()
+        stop.set()
+        with self.assertRaises(Cancelled):
+            group_project_failures(candidates, stop, reader=lambda url, stop: logs[url])
+
+    def test_failure_candidates_exclude_stale_and_historical_builds(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_overview import project_failure_candidates
+        from launchpad_desktop.package_refresh import RefreshTarget, package_observed_builds
+        from launchpad_desktop.build_management import FailedBuild
+        build = FailedBuild("binary", "failed", "https://example/log", "Failed to build", "arm64")
+        t = RefreshTarget("owner/repo", "repo", "recipe", "daily", "", "import", "main",
+                          "head", "head", "archive", "noble", "failed",
+                          published_sha="head", source_publication_link="source",
+                          binary_build_state="failed", failed_builds=(build,),
+                          binary_builds=(("arm64", "Failed to build", "failed"), ("amd64", "Successfully built", "ok")))
+        def row(target):
+            return (target.github, target.name, target.archive, target.series, target.state, target, "", target.recipe)
+        self.assertEqual(len(project_failure_candidates((row(t),))), 1)
+        self.assertFalse(project_failure_candidates((row(replace(t, recipe_check="stale")),)))
+        self.assertFalse(project_failure_candidates((row(replace(t, published_sha="old")),)))
+        self.assertEqual({b["link"] for b in package_observed_builds(t)}, {"ok", "failed"})

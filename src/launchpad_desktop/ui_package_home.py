@@ -429,6 +429,10 @@ class PackageHome(QWidget):
         self.project_matrix_button.setObjectName("projectCompatibilityMatrix")
         self.project_matrix_button.clicked.connect(self.show_project_matrix)
         filters.addWidget(self.project_matrix_button)
+        self.project_failures_button = QPushButton(tr("Fehler vergleichen"))
+        self.project_failures_button.setObjectName("projectFailureGroups")
+        self.project_failures_button.clicked.connect(self.compare_project_failures)
+        filters.addWidget(self.project_failures_button)
         task_layout.addLayout(filters)
         self.project_task_feedback = QLabel()
         self.project_task_feedback.setWordWrap(True)
@@ -886,6 +890,9 @@ class PackageHome(QWidget):
         self.project_task_feedback.setText(f"{len(shown)} / {len(entries)} · " + tr("Beobachtete Paketziele / Quellen, keine Gesamtzahl aller PPAs."))
         self.project_matrix_rows = shown
         self.project_matrix_button.setEnabled(bool(shown))
+        from .package_overview import project_failure_candidates
+        self.project_failure_targets = project_failure_candidates(shown)
+        self.project_failures_button.setEnabled(bool(self.project_failure_targets))
         groups = project_package_groups(shown)
         recipes, ppas = project_package_counts(entries)
         if self.project and hasattr(self.window, "project_profiles"):
@@ -988,6 +995,56 @@ class PackageHome(QWidget):
                 self.project_table.setCellWidget(index, 5, details)
                 self.project_table.setRowHeight(index, max(36, button.sizeHint().height() + 4))
         self.update_project_check_rows()
+
+    def compare_project_failures(self):
+        if not self.project_failure_targets or self.window.write_in_progress():
+            return
+        self.window.enqueue_detail("project_failure_groups", self.project_failure_targets,
+                                   source_name=self.project_identity)
+
+    def show_project_failure_groups(self, data):
+        groups, unresolved, skipped = data
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Buildfehler vergleichen"))
+        dialog.resize(1000, 620)
+        layout = QVBoxLayout(dialog)
+        note = QLabel(tr("Gleiche beobachtete Logmeldungen im selben Quell- und Zielkontext. Keine gemeinsame Reparaturfreigabe."))
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        table = QTableWidget(0, 5, dialog)
+        table.setHorizontalHeaderLabels([tr("Gruppe"), tr("Paket / Rezept"), tr("Ubuntu"), tr("Architektur"), tr("Build-Details")])
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setStretchLastSection(True)
+        identity = self.project_identity
+        def add_row(label, context, build, evidence):
+            index = table.rowCount()
+            table.insertRow(index)
+            repo, recipe, archive, series, sha, publication, version = context
+            for col, value in enumerate((label, repo + " · " + version, series.rsplit("/", 1)[-1], build.architecture)):
+                item = QTableWidgetItem(value)
+                item.setToolTip("\n".join((recipe, archive, sha, publication, evidence)))
+                table.setItem(index, col, item)
+            button = QPushButton(tr("Details"))
+            def open_build():
+                if self.project_identity == identity and not self.window.write_in_progress():
+                    dialog.accept()
+                    self.window.enqueue_detail("build_details", (build.link, "binary"))
+            button.clicked.connect(open_build)
+            table.setCellWidget(index, 4, button)
+        for number, (context, signature, builds) in enumerate(groups, 1):
+            evidence = "\n".join(code + ": " + line for code, line in signature)
+            for build in builds:
+                add_row(str(number) + " · " + str(len(builds)), context, build, evidence)
+        for context, build, reason in unresolved:
+            add_row(tr("Unbestätigt"), context, build, reason)
+        layout.addWidget(table, 1)
+        if skipped:
+            layout.addWidget(QLabel(tr("Weitere Logs nicht geprüft") + ": " + str(skipped)))
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(dialog.reject)
+        layout.addWidget(close)
+        dialog.exec()
 
     def show_project_matrix(self):
         from .package_overview import project_compatibility_matrix, project_archive_label

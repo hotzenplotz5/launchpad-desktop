@@ -450,6 +450,69 @@ def project_compatibility_matrix(rows):
     return tuple(sorted(architectures)), tuple(result)
 
 
+def project_failure_candidates(rows):
+    """Only current exact-source binary failures; no historical recipe guesses."""
+    candidates = {}
+    for row in rows:
+        t = row[5]
+        if (not t or t.recipe_check == "stale" or not t.github_sha
+                or t.published_sha != t.github_sha or not t.source_publication_link
+                or t.binary_build_state != "failed" or row[4] != "failed"):
+            continue
+        observed = {(arch, state, link) for arch, state, link in t.binary_builds}
+        for build in t.failed_builds:
+            if (build.kind == "binary" and build.log_url.startswith("https://")
+                    and (build.architecture, build.state, build.link) in observed):
+                context = (t.github, t.recipe, t.archive, t.series, t.github_sha,
+                           t.source_publication_link, t.published_version)
+                candidates.setdefault(build.link, (context, build))
+    return tuple(candidates.values())
+
+
+def failure_log_signature(preview):
+    """Match concrete messages, not just error categories; incomplete logs stay separate."""
+    import re
+    if preview.truncated:
+        return ()
+    evidence = []
+    for path in preview.missing_install_files:
+        evidence.append(("missing_install", path.strip()))
+    for finding in preview.findings:
+        for _, line in finding.evidence:
+            # Whitespace only: retain identifiers, versions, paths and source locations.
+            normalized = re.sub(r"[ \t]+", " ", line.strip())
+            if normalized:
+                evidence.append((finding.code, normalized))
+    return tuple(sorted(set(evidence)))
+
+
+def group_project_failures(candidates, cancelled, *, limit=12, reader=None):
+    """Explicit, bounded read-only log comparison. Never authorize a repair."""
+    from .launchpad import Cancelled, read_public_log
+    reader = reader or read_public_log
+    candidates = tuple(candidates)
+    groups, unresolved = {}, []
+    for context, build in candidates[:limit]:
+        if cancelled.is_set():
+            raise Cancelled()
+        try:
+            signature = failure_log_signature(reader(build.log_url, cancelled))
+        except Cancelled:
+            raise
+        except Exception as exc:
+            status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+            unresolved.append((context, build, "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__))
+            continue
+        if not signature:
+            unresolved.append((context, build, "No complete concrete log signature"))
+            continue
+        groups.setdefault((context, signature), []).append(build)
+    if cancelled.is_set():
+        raise Cancelled()
+    return (tuple((context, signature, tuple(builds)) for (context, signature), builds in groups.items()),
+            tuple(unresolved), max(0, len(candidates) - limit))
+
+
 def project_package_groups(rows):
     """Group by canonical archive, never by display name or a guessed recipe."""
     groups = {}

@@ -2206,6 +2206,11 @@ def package_observed_builds(target):
     if target.observed_recipe_build:
         refs[("recipe", target.observed_recipe_build)] = dict(kind="recipe", link=target.observed_recipe_build,
             state=target.observed_recipe_state, architecture="")
+    if (target.recipe_check != "stale" and target.github_sha
+            and target.published_sha == target.github_sha and target.source_publication_link):
+        for arch, state, link in target.binary_builds:
+            if arch and state and link:
+                refs[("binary", link)] = dict(kind="binary", link=link, state=state, architecture=arch)
     for build in target.failed_builds:
         if build.kind == "binary" and build.link:
             refs[(build.kind, build.link)] = dict(kind=build.kind, link=build.link,
@@ -2238,6 +2243,9 @@ def package_source_states(review):
                            publicationState=target.binary_publication_state,
                            sourcePublished=bool(target.published_version),
                            sourceCurrent=bool(target.github_sha and target.published_sha == target.github_sha),
+                           architectureObserved=bool(target.recipe_check != "stale" and target.github_sha
+                               and target.published_sha == target.github_sha and target.source_publication_link
+                               and target.binary_builds),
                            builds=package_observed_builds(target)))
     return result
 

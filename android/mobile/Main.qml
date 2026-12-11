@@ -2261,6 +2261,17 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
+                        objectName: "openPackagePreflight"
+                        visible: remote.isPackageList
+                        enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
+                        text: root.tr("Preflight / dependency graph", "Vorabprüfung / Abhängigkeitsgraph")
+                        onClicked: {
+                            preflightDialog.openedRevision = remote.revision
+                            if (remote.startPreflight(mainScroll.visibleRows.map(r => r.index), remote.revision))
+                                preflightDialog.open()
+                        }
+                    }
+                    ActionButton {
                         objectName: "compareVisiblePackages"
                         visible: remote.isPackageList
                         enabled: !remote.busy && !remote.commandBusy &&
@@ -3536,6 +3547,140 @@ ApplicationWindow {
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: preflightDialog
+        objectName: "preflightDialog"
+        title: root.tr("Preflight / dependencies", "Vorabprüfung / Abhängigkeiten")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 24, 720)
+        standardButtons: Dialog.Close
+        property int openedRevision: -1
+        readonly property var result: remote.preflightResult
+        onClosed: remote.cancelPreflight()
+        function navigate(index, action) {
+            if (remote.openPreflightTarget(index, openedRevision, action)) {
+                close()
+                root.remoteSearch = ""
+                Qt.callLater(root.resetScroll)
+            }
+        }
+        contentItem: ColumnLayout {
+            Secondary {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.tr("Up to 8 reviewed targets on the visible page. Arrows are advisory, not an APT solution or build permission.",
+                              "Bis zu 8 geprüfte Ziele der sichtbaren Seite. Pfeile sind Hinweise, keine APT-Lösung oder Baufreigabe.")
+            }
+            BusyIndicator {
+                Layout.alignment: Qt.AlignHCenter
+                running: preflightDialog.visible && remote.busy
+                visible: running
+            }
+            Secondary {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                visible: !!preflightDialog.result.error
+                text: preflightDialog.result.error === "No reviewed targets. Check the visible packages first."
+                      ? root.tr("No reviewed targets. Check the visible packages first.", "Keine geprüften Ziele. Zuerst sichtbare Pakete prüfen.")
+                      : (preflightDialog.result.error || "")
+            }
+            Secondary {
+                objectName: "preflightCount"
+                text: (preflightDialog.result.nodes || []).length + root.tr(" inspected targets", " geprüfte Ziele")
+                      + ((preflightDialog.result.skipped || 0) ? " · +" + preflightDialog.result.skipped + root.tr(" omitted", " ausgelassen") : "")
+            }
+            ListView {
+                id: preflightList
+                objectName: "preflightNodes"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(root.height * 0.48, 480)
+                clip: true
+                spacing: 10
+                model: (preflightDialog.result.nodes || []).length
+                ScrollBar.vertical: ScrollBar {}
+                delegate: ColumnLayout {
+                    id: preflightNode
+                    required property int index
+                    readonly property var node: (preflightDialog.result.nodes || [])[index] ||
+                        ({index: -1, name: "", incoming: [], unresolved: [], checks: []})
+                    width: preflightList.width
+                    property bool expanded: false
+                    Label {
+                        Layout.fillWidth: true
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        font.bold: true
+                        color: preflightNode.node.cycle ? root.dangerColor : (preflightNode.node.layer ? root.successColor : root.warningColor)
+                        text: (preflightNode.node.layer ? root.tr("Layer ", "Schicht ") + preflightNode.node.layer :
+                               preflightNode.node.cycle ? root.tr("Cycle", "Zyklus") :
+                               preflightNode.node.blocked ? root.tr("Blocked by cycle", "Durch Zyklus blockiert") :
+                               root.tr("Unverified", "Unbestätigt")) + " · " + preflightNode.node.name
+                    }
+                    Secondary {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: (preflightNode.node.archive || "") + " · " + (preflightNode.node.series || "")
+                    }
+                    Repeater {
+                        model: preflightNode.node.incoming
+                        delegate: Secondary {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: modelData.from + " → " + preflightNode.node.name + " · " + modelData.term
+                        }
+                    }
+                    Repeater {
+                        model: preflightNode.node.unresolved
+                        delegate: Secondary {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: "⚠ " + (modelData.term ? modelData.term + " · " : "") + modelData.reason
+                        }
+                    }
+                    ActionButton {
+                        objectName: "preflightEvidence_" + preflightNode.node.index
+                        Layout.fillWidth: true
+                        text: root.tr("Evidence / actions", "Belege / Aktionen")
+                        onClicked: preflightNode.expanded = !preflightNode.expanded
+                    }
+                    ColumnLayout {
+                        visible: preflightNode.expanded
+                        Layout.fillWidth: true
+                        Secondary {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: (preflightNode.node.github || "") + " · " + (preflightNode.node.branch || "") + " @ " + (preflightNode.node.revision || "") + "\n" + (preflightNode.node.recipe || "")
+                        }
+                        Repeater {
+                            model: preflightNode.expanded ? preflightNode.node.checks : []
+                            delegate: Secondary {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                text: modelData.state + " · " + modelData.subject + "\n" + modelData.detail
+                            }
+                        }
+                        Repeater {
+                            model: [{key:"status", label:root.tr("Package status", "Paketstatus")},
+                                    {key:"recipe", label:root.tr("Recipe", "Rezept")},
+                                    {key:"builds", label:root.tr("Build history", "Build-Historie")}]
+                            delegate: ActionButton {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                text: modelData.label
+                                enabled: !remote.busy && !remote.commandBusy && preflightDialog.openedRevision === remote.revision
+                                onClicked: preflightDialog.navigate(preflightNode.node.index, modelData.key)
                             }
                         }
                     }

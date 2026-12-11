@@ -349,3 +349,28 @@ class BuildLogEntryTests(unittest.TestCase):
                     adapter.assert_called_once_with(url, cancel)
             else:
                 self.assertFalse(any("log" in action for action in actions))
+
+
+class MobilePreflightTests(unittest.TestCase):
+    def test_mobile_dispatch_reuses_shared_preflight_and_graph(self):
+        from launchpad_desktop.preflight import PreflightReport
+        from launchpad_desktop.package_refresh import RefreshTarget
+        target = RefreshTarget("team/demo", "repo", "recipe", "demo", "text", "import",
+                               "main", "a"*40, "a"*40, "ppa", "series", "available",
+                               recipe_check="base_target_confirmed")
+        report = PreflightReport(target, (("observed", "debian/control", "blob"),),
+                                 "demo", "1", ("demo",), (), True)
+        request = Request("account", "alice", "package_preflight", lp_account="alice",
+                          github_account="actor", preflight_targets=(target,))
+        event = Event()
+        with patch("remote_views.run_preflight", return_value=((report,), 0)) as read:
+            reports, graph, skipped = read_page(request, event)
+            read.assert_called_once_with((target,), event, "actor")
+            self.assertEqual(reports, (report,))
+            self.assertEqual(graph.layers, ((0,),))
+            self.assertEqual(skipped, 0)
+        event.set()
+        with patch("remote_views.run_preflight") as read:
+            with self.assertRaises(Cancelled):
+                read_page(request, event)
+            read.assert_not_called()

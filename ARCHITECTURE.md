@@ -1317,3 +1317,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.218: ui_dependency_graph is native presentation only, consuming the existing immutable reports and DependencyGraph with exact indices. QGraphicsScene layers and directional edges, cycles and unresolved nodes; text evidence remains available. PackageHome validates project/account/selected target before forwarding to existing package-chain, recipe-detail and recipe-build navigation owners. No additional read until explicit navigation, no provider, persistence, build dispatch or gate.
+
+
+0.1.219: shared preflight.run_preflight owns the existing desktop and mobile read orchestration. Android uses the existing serialized ReadJob with immutable selected RefreshTarget DTOs and origin request/revision, retains the original package list, and discards late results. The same pure DependencyGraph projection runs in the worker; native QML layers and incoming arrows present exact node identities and complete checks without provider calls. Explicit target navigation validates current review identity and delegates to existing package status, recipe detail and recipe history paths. Closing the dialog cancels only its own read. No new provider, worker, persistence, mutation or gate. Native and CI acceptance pending.

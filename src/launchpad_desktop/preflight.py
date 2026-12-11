@@ -302,6 +302,14 @@ def inspect_targets(targets, cancelled, *, limit=8, getter=None, session_factory
     return tuple(reports), max(0, len(targets) - limit)
 
 
+def run_preflight(targets, cancelled, github_account=""):
+    """Shared desktop/mobile read operation; no UI or write authority."""
+    from .package_refresh import package_github_reads
+    with package_github_reads(github_account):
+        reports, skipped = inspect_targets(targets, cancelled)
+    return observe_dependency_publications(reports, cancelled), skipped
+
+
 _RELATION = re.compile(r"([a-z0-9][a-z0-9+.-]+)(?:\s*\((<<|<=|=|>=|>>)\s*([^()\s]+)\))?")
 _ARCH_RELATION = re.compile(_RELATION.pattern + r"(?:\s*\[([^\[\]]+)\])?")
 

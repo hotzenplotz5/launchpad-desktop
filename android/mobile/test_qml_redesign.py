@@ -112,6 +112,14 @@ def scenario():
         if request.view == "personal_preview":
             return DetailPage("Own recipes", ("Recipe",), (DetailRow(("suite-package",), recipe_link="own-recipe"),), 0, False)
         requests.append(request)
+        if request.view == "package_preflight":
+            from launchpad_desktop.preflight import PreflightReport, project_dependency_graph
+            assert len(request.preflight_targets) == 4
+            assert len({(t.archive, t.series) for t in request.preflight_targets}) == 4
+            reports = tuple(PreflightReport(t, (("observed", "debian/control", "fixture"),),
+                                           t.name, "1", ("demo",), (), True)
+                            for t in request.preflight_targets)
+            return reports, project_dependency_graph(reports), 0
         if request.view == "repositories":
             if request.repository_scope == "exact":
                 key = request.repository_refs[0]
@@ -157,6 +165,7 @@ def scenario():
                     from dataclasses import replace
                     rows = tuple(replace(row, reviewed=replace(target, archive=archive, series=series,
                                           state="building", observed_recipe_state="Needs building",
+                                          recipe_check="base_target_confirmed",
                                           published_sha="a", source_publication_link="source/" + archive + "/" + series,
                                           binary_builds=(("amd64", "Needs building", "binary/" + archive + "/" + series),)))
                                  for archive in ("test-ppa", "test-daily") for series in ("noble", "resolute"))
@@ -681,6 +690,19 @@ def scenario():
             assert matrix_item("matrixResultCount").property("text").startswith("1 / 4")
             assert len(requests) == before_matrix
             assert QMetaObject.invokeMethod(matrix_dialog, "close", Qt.ConnectionType.DirectConnection)
+            before_preflight = len(requests)
+            revision = remote.revision
+            assert QMetaObject.invokeMethod(item("openPackagePreflight"), "clicked", Qt.ConnectionType.DirectConnection)
+            preflight_dialog = root.findChild(QObject, "preflightDialog")
+            wait(lambda: preflight_dialog.property("visible") and not remote.busy)
+            preflight_item = lambda name: find(preflight_dialog.property("contentItem"), name)
+            wait(lambda: preflight_item("preflightNodes").property("count") == 4)
+            assert preflight_item("preflightCount").property("text").startswith("4")
+            assert not remote.openPreflightTarget(0, revision - 1, "recipe")
+            assert not remote.openPreflightTarget(99, revision, "builds")
+            assert QMetaObject.invokeMethod(preflight_dialog, "close", Qt.ConnectionType.DirectConnection)
+            assert len(requests) == before_preflight + 1
+            assert remote.revision == revision
             assert item("packageTargetState_0") is None or not item("packageTargetState_0").isVisible()
             card = item("resultCard_0")
             collapsed = card.height()

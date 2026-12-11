@@ -43,6 +43,7 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                recipe_review_observations, package_read_error, package_source_states, PackagingRepairRow,
                                                RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
                                                advance_repair_followup, package_github_reads)
+from launchpad_desktop.preflight import run_preflight, project_dependency_graph
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
                          assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
@@ -86,6 +87,7 @@ class Request:
     analysis_recipe: str = ""
     analysis_preview: LogPreview | None = None
     repair_receipt: RepairReceipt | None = None
+    preflight_targets: tuple = ()
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -367,6 +369,9 @@ def read_page(request, cancelled, cache=None):
     kind, value, view, offset = request.kind, request.value, request.view, request.offset
     if cancelled.is_set():
         raise Cancelled()
+    if view == "package_preflight":
+        reports, skipped = run_preflight(request.preflight_targets, cancelled, request.github_account)
+        return reports, project_dependency_graph(reports), skipped
     admin = admin_page(request, cancelled, cache)
     if admin is not None:
         return admin
@@ -771,6 +776,9 @@ class RemoteViews(QObject):
         self._command = None
         self._command_message = ""
         self._package_reviews = {}
+        self._preflight = None
+        self._preflight_context = None
+        self._preflight_error = ""
         self._package_errors = {}
         self._package_command_results = {}
         self._package_readback = None
@@ -1663,6 +1671,96 @@ class RemoteViews(QObject):
                              lp_account=self._request.lp_account, plan=plan, package_setup=True))
         return True
 
+    def _preflight_candidates(self, indices):
+        # Only exact current, non-stale review DTOs from the visible source rows.
+        result = []
+        for index in indices:
+            if type(index) is not int:
+                continue
+            row = self._command_row(index)
+            review = self._package_reviews.get(self._package_key(row)) if row else None
+            if not review or not review.checked_at:
+                continue
+            for item in review.page.rows:
+                if isinstance(item, RefreshRow) and item.reviewed:
+                    target = item.reviewed
+                    if target.github_sha and target.recipe_check != "stale" and target not in result:
+                        result.append(target)
+        return tuple(result)
+
+    @Slot("QVariantList", int, result=bool)
+    def startPreflight(self, indices, revision):
+        if self.busy or self.commandBusy or revision != self._revision or not self._is_package_list():
+            return False
+        targets = self._preflight_candidates(indices)
+        self._preflight_context = (self._request, self._revision)
+        self._preflight = None
+        self._preflight_error = ""
+        if not targets:
+            self._preflight_error = "No reviewed targets. Check the visible packages first."
+            self.changed.emit()
+            return True
+        self._start_inline_read(Request("account", self._request.lp_account, "package_preflight",
+                                        lp_account=self._request.lp_account,
+                                        github_account=self._actors()[1],
+                                        preflight_targets=targets))
+        return True
+
+    @Slot()
+    def cancelPreflight(self):
+        if self._job and self._job.request.view == "package_preflight":
+            self.cancelRead()
+
+    @Property("QVariantMap", notify=changed)
+    def preflightResult(self):
+        if self._preflight_context != (self._request, self._revision):
+            return {}
+        if self._preflight is None:
+            return {"error": self._preflight_error, "nodes": [], "skipped": 0}
+        reports, graph, skipped = self._preflight
+        layers = {node: layer + 1 for layer, nodes in enumerate(graph.layers) for node in nodes}
+        order = [node for layer in graph.layers for node in layer]
+        order += [node for node in range(len(reports)) if node not in layers]
+        nodes = []
+        for i in order:
+            report = reports[i]
+            target = report.target
+            nodes.append({"index": i, "name": report.source or target.name, "github": target.github,
+                          "recipe": target.recipe, "archive": target.archive, "series": target.series,
+                          "revision": target.github_sha, "branch": target.branch,
+                          "layer": layers.get(i, 0), "cycle": i in graph.cycles,
+                          "blocked": i in graph.blocked, "verified": report.control_verified,
+                          "incoming": [{"from": reports[p].source or reports[p].target.name,
+                                        "fromIndex": p, "term": term}
+                                       for p, c, term in graph.edges if c == i],
+                          "unresolved": [{"term": term, "reason": reason}
+                                         for node, term, reason in graph.unresolved if node == i],
+                          "checks": [{"state": state, "subject": subject, "detail": detail}
+                                     for state, subject, detail in report.checks]})
+        return {"error": self._preflight_error, "nodes": nodes, "skipped": skipped}
+
+    @Slot(int, int, str, result=bool)
+    def openPreflightTarget(self, index, revision, action):
+        if (self.busy or self.commandBusy or revision != self._revision
+                or self._preflight_context != (self._request, self._revision)
+                or self._preflight is None or not self._is_package_list()):
+            return False
+        reports, _, _ = self._preflight
+        if not 0 <= index < len(reports) or action not in ("status", "recipe", "builds"):
+            return False
+        target = reports[index].target
+        # The exact immutable target must still belong to a current source row.
+        matches = [i for i in range(len(self._page.rows)) if target in self._preflight_candidates((i,))]
+        if len(matches) != 1:
+            return False
+        if action == "status":
+            return self.openPackageTargets(matches[0], revision)
+        self._history.append(self._request)
+        self._submit(Request("recipe", target.recipe,
+                             "recipe_details" if action == "recipe" else "recipe_builds",
+                             lp_account=self._request.lp_account, github_account=self._request.github_account))
+        return True
+
     @Slot(int, int, str, str, result=bool)
     def openPackageBuild(self, index, revision, kind, link):
         if (self.busy or self.commandBusy or revision != self._revision
@@ -2198,6 +2296,8 @@ class RemoteViews(QObject):
             if isinstance(command, ReadJob) or (isinstance(command, CommandJob) and command.command.startswith("assistant_setup_")):
                 command.cancelled.set()
         self._request = self._pending = self._page = None
+        self._preflight = self._preflight_context = None
+        self._preflight_error = ""
         self._package_reviews.clear()
         self._package_errors.clear()
         self._package_command_results.clear()
@@ -2410,6 +2510,8 @@ class RemoteViews(QObject):
         if not preserve or self._request != request:
             self._view_epoch += 1
         self._request = self._pending = request
+        self._preflight = self._preflight_context = None
+        self._preflight_error = ""
         self._package_reviews.clear()
         self._package_errors.clear()
         self._package_command_results.clear()
@@ -2497,6 +2599,11 @@ class RemoteViews(QObject):
         if getattr(job, "inline_context", None) is not None:
             if (job is self._job and not job.cancelled.is_set() and
                     job.inline_context == (self._request, self._revision)):
+                if job.request.view == "package_preflight":
+                    self._preflight = page
+                    self._preflight_error = error
+                    self.changed.emit()
+                    return
                 if page is not None:
                     failure = (page.page.summary if not page.checked_at and
                                page.state == "unknown" and page.page.summary.startswith("Paketvergleich fehlgeschlagen:") else "")

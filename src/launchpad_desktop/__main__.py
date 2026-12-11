@@ -5176,6 +5176,15 @@ class MainWindow(QMainWindow):
                     and self.job.source_name == self.home_panel.project_identity):
                 self.home_panel.show_project_preflight(data)
             return
+        if kind == "project_advice":
+            if (self.view_mode == "home" and self.job is not None
+                    and self.job.source_name == self.home_panel.project_identity):
+                advice_kind, original, explanation = data
+                if advice_kind == "preflight":
+                    self.home_panel.show_project_preflight(original, explanation)
+                elif advice_kind == "failure_groups":
+                    self.home_panel.show_project_failure_groups(original, explanation)
+            return
         if kind == "project_failure_groups":
             if (self.view_mode == "home" and self.job is not None
                     and self.job.source_name == self.home_panel.project_identity):

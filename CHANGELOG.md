@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.224
+
+- WF.0/1/2: optionale Desktop-KI-Erklärung des bereits vorliegenden Preflights und KI-Zusammenfassung klassischer Fehlergruppen über vorhandenen ChatGPT-Plan-/Codex-Worker. Kein erneuter Providerabruf der klassischen Daten, keine GitHub-Tools oder Patch-/Schreibübergabe. Klassische Ergebnisse bleiben bei KI-Fehler erhalten.
+
 ## 0.1.223
 
 - WF.1: mobiler klassischer Buildfehlervergleich über denselben Kandidaten- und Gruppierungsowner wie am Desktop, aktuelle exakte Publikationsbelege und Buildnavigation; sichtbare KI-Hinweise für Zusammenfassung und Preflight bei fehlender mobiler Laufzeit.

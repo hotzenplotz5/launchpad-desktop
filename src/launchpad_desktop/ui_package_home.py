@@ -1021,7 +1021,32 @@ class PackageHome(QWidget):
         self.window.enqueue_detail("project_preflight", chosen, source_name=self.project_identity,
                                    build_state=actor)
 
-    def show_project_preflight(self, data):
+    def _project_advice_button(self, dialog, kind, data, evidence, identity, account):
+        codex = getattr(self.window, "codex", None)
+        if codex is None:
+            return None
+        from PySide6.QtCore import QLocale
+        from .i18n import resolved_language
+        german = resolved_language(self.window.settings.value("appearance/language", "system", type=str),
+                                   QLocale.system().name()) != "en"
+        label = ("Mit KI erklären …" if german else "Explain with AI …") if kind == "preflight" else (
+                 "Mit KI zusammenfassen …" if german else "Summarize with AI …")
+        def advise(config):
+            if (self.project_identity != identity or self.window.active_account != account
+                    or self.window.write_in_progress()):
+                return
+            dialog.accept()
+            self.window.enqueue_detail("project_advice", (kind, data, evidence, config, german),
+                                       source_name=identity)
+        button = codex.action_button(label, advise, german=german, parent=dialog)
+        def setup():
+            dialog.reject()
+            self.window.open_ai_settings()
+        button.open_setup = setup
+        button.setObjectName("projectPreflightAI" if kind == "preflight" else "projectFailureGroupsAI")
+        return button
+
+    def show_project_preflight(self, data, explanation=""):
         reports, skipped = data
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Build-Vorabprüfung"))
@@ -1083,7 +1108,18 @@ class PackageHome(QWidget):
         visual.navigate.connect(navigate)
         tabs.addTab(visual, tr("Abhängigkeitsgraph"))
         tabs.addTab(graph_text, tr("Abhängigkeiten · Details"))
+        if explanation:
+            advice = QPlainTextEdit()
+            advice.setReadOnly(True)
+            advice.setPlainText(explanation)
+            tabs.addTab(advice, "KI / AI · " + tr("Unbestätigt"))
+            tabs.setCurrentWidget(advice)
         layout.addWidget(tabs, 1)
+        ai_button = self._project_advice_button(dialog, "preflight", data,
+                                                report.toPlainText() + "\n\n" + graph_text.toPlainText(),
+                                                identity, account)
+        if ai_button is not None:
+            layout.addWidget(ai_button)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(dialog.reject)
         layout.addWidget(close)
@@ -1104,7 +1140,7 @@ class PackageHome(QWidget):
         self.window.enqueue_detail("project_failure_groups", self.project_failure_targets,
                                    source_name=self.project_identity)
 
-    def show_project_failure_groups(self, data):
+    def show_project_failure_groups(self, data, explanation=""):
         groups, unresolved, skipped = data
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Buildfehler vergleichen"))
@@ -1119,10 +1155,14 @@ class PackageHome(QWidget):
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         table.horizontalHeader().setStretchLastSection(True)
         identity = self.project_identity
+        account = self.window.active_account
+        evidence_blocks = []
         def add_row(label, context, build, evidence):
             index = table.rowCount()
             table.insertRow(index)
             repo, recipe, archive, series, sha, publication, version = context
+            evidence_blocks.append(" | ".join((label, repo, recipe, archive, series, sha,
+                                                publication, version, build.architecture, build.link)) + "\n" + evidence)
             for col, value in enumerate((label, repo + " · " + version, series.rsplit("/", 1)[-1], build.architecture)):
                 item = QTableWidgetItem(value)
                 item.setToolTip("\n".join((recipe, archive, sha, publication, evidence)))
@@ -1143,6 +1183,16 @@ class PackageHome(QWidget):
         layout.addWidget(table, 1)
         if skipped:
             layout.addWidget(QLabel(tr("Weitere Logs nicht geprüft") + ": " + str(skipped)))
+            evidence_blocks.append("Omitted logs: " + str(skipped))
+        if explanation:
+            advice = QPlainTextEdit()
+            advice.setReadOnly(True)
+            advice.setPlainText("KI / AI · " + tr("Unbestätigt") + "\n\n" + explanation)
+            layout.addWidget(advice, 1)
+        ai_button = self._project_advice_button(dialog, "failure_groups", data, "\n\n".join(evidence_blocks),
+                                                identity, account)
+        if ai_button is not None:
+            layout.addWidget(ai_button)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(dialog.reject)
         layout.addWidget(close)

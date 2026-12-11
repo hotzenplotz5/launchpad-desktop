@@ -284,3 +284,23 @@ class CodexRepairTests(TestCase):
         self.assertIn(reviewed, result.rows)
         self.assertEqual(prepare.call_args.args[:2], (page, "diff"))
 
+
+
+    def test_project_advice_is_explicit_advisory_and_has_no_github_tool(self):
+        from launchpad_desktop.codex_repair import project_advice
+        event = Event()
+        with patch("launchpad_desktop.codex_repair.access_for") as access:
+            self.assertEqual(project_advice("preflight", "evidence", None, event), "KI erforderlich")
+            access.assert_not_called()
+        answer = {"cause": "observed", "solution": "advice", "uncertainty": "unknown", "patch": "discard me"}
+        with patch("launchpad_desktop.codex_repair.codex_executable", return_value="codex"), \
+             patch("launchpad_desktop.codex_repair.access_for", return_value="oauth"), \
+             patch("launchpad_desktop.codex_repair.select_model", return_value="model"), \
+             patch("launchpad_desktop.codex_repair.run_agent", return_value=answer) as run:
+            result = project_advice("failure_groups", "same context\npassword: secret", ("one", ""), event, False)
+            self.assertEqual(result, "observed\n\nadvice\n\nunknown")
+            self.assertIn("credential-like content omitted", run.call_args.args[3])
+            self.assertNotIn("password: secret", run.call_args.args[3])
+            self.assertFalse(run.call_args.kwargs)
+        with patch("launchpad_desktop.codex_repair.codex_executable", side_effect=ChatGPTError("offline")):
+            self.assertIn("AI unavailable", project_advice("preflight", "evidence", ("one", ""), event, False))

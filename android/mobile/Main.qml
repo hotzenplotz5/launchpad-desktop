@@ -3620,11 +3620,13 @@ ApplicationWindow {
                     Secondary {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
                         text: (modelData.group ? root.tr("Group ", "Gruppe ") + modelData.group + " (" + modelData.count + ")" : root.tr("Unverified", "Unbestätigt")) + " · " + modelData.repository + " · " + modelData.version
                     }
                     Secondary {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
                         text: modelData.archive + " · " + modelData.series + " · " + modelData.architecture + "\n" + modelData.recipe + " @ " + modelData.revision + "\n" + modelData.publication + "\n" + modelData.evidence
                     }
                     ActionButton {

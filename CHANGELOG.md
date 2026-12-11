@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.205
+
+- Vorhandene bekannte Compiler-/Linker-Build-Depends-Korrekturen auch im aktuellen Rezept-HEAD und alternativen Nachfolger-Branches erkennen. Nur die exakt bereits hergeleitete Control-Änderung ist für den alternativen Branch zulässig; alle übrigen Debian-Einträge müssen unverändert sein. Kein zusätzlicher Codex-Aufruf bei bestätigtem Kandidaten; Abhängigkeitsauflösung und Build bleiben zu prüfen.
+
 ## 0.1.204
 
 - Vorhandene Fehlerkorrektur in einem neueren Branch: exakte fehlende Dateien, Vorwärtsvergleich und identischer vollständiger debian/-Baum. Explizite Rezeptumstellung mit scrollbarem Vorher-Nachher-Vergleich, allen betroffenen Zielserien und unverändertem Versionsmuster/Daily-Ziel. Bestehender Recipe-Text-Owner mit erneuter Identitätsprüfung und Readback; danach bestehender Import-/Build-/Publikationszyklus. Alternative Wiederherstellung bleibt verfügbar. Geänderte Debian-Bäume und komplexe Rezeptkompositionen werden nicht automatisch umgestellt.

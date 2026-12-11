@@ -536,6 +536,7 @@ class RecipeBranchUpdate:
     daily: bool
     version_template: str
     debian_tree: str
+    candidate_debian_tree: str = ""
 
 
 @dataclass(frozen=True)
@@ -1038,11 +1039,12 @@ def _recipe_update_settings(recipe):
     return series, daily, version
 
 
-def _review_recipe_branch_update(target, recipe, head, current, wanted, rows, cancelled):
-    """Prefer a forward branch with the exact current Debian packaging tree.
+def _review_recipe_branch_update(target, recipe, head, current, wanted, rows, cancelled, *, expected_control=None):
+    """Prefer a forward branch with compatible, exactly reviewed packaging.
 
-    This proves the literal missing-file correction and unchanged packaging,
-    not build compatibility. Changed packaging stays advisory for now.
+    Missing files require the identical Debian tree. A known compiler/linker
+    dependency candidate may change exactly control to the reviewed text;
+    every other packaging entry must remain identical. Neither proves a build.
     """
     from .packaging_draft import PinnedTree
     settings = _recipe_update_settings(recipe)
@@ -1052,8 +1054,11 @@ def _review_recipe_branch_update(target, recipe, head, current, wanted, rows, ca
             or recipe.daily_build_archive_link != target.archive):
         return None
     old_debian = _debian_tree_sha(current)
-    if not old_debian:
+    if not old_debian or (not wanted and expected_control is None):
         return None
+    def entries_except_control(pinned, tree_sha):
+        return {name: (item.get("type"), item.get("mode"), item.get("sha"))
+                for name, item in pinned._tree(tree_sha).items() if name != "control"}
     base = _repo_path(target.repository)
     tried = set()
 
@@ -1070,20 +1075,35 @@ def _review_recipe_branch_update(target, recipe, head, current, wanted, rows, ca
         if comparison.get("status") != "ahead":
             return None
         candidate = PinnedTree(base, sha, cancelled, _package_github_get, wanted)
-        if _debian_tree_sha(candidate) != old_debian:
+        new_debian = _debian_tree_sha(candidate)
+        if not new_debian:
             return None
+        if expected_control is None:
+            if new_debian != old_debian:
+                return None
+            proof = "Vollständiger debian/-Git-Baum unverändert: " + old_debian
+        else:
+            before_control, before_mode = current.read("debian/control")
+            after_control, after_mode = candidate.read("debian/control")
+            if (not before_control or before_control == after_control or after_control != expected_control
+                    or before_mode != after_mode or
+                    entries_except_control(current, old_debian) != entries_except_control(candidate, new_debian)):
+                return None
+            proof = ("Der bekannte Build-Depends-Kandidat ist exakt in debian/control enthalten. "
+                     "Alle übrigen Debian-Dateien und Modi unverändert; "
+                     "Abhängigkeitsauflösung und Build bleiben ungeprüft.\n" + old_debian + " → " + new_debian)
         for path in wanted:
             content, mode = candidate.read(path)
             if not content or mode not in ("100644", "100755"):
                 return None
         series, daily, version = settings
         update = RecipeBranchUpdate(target.branch, head, target.recipe_text,
-                                    series, daily, version, old_debian)
+                                    series, daily, version, old_debian, new_debian)
         evidence = ("Bisheriger Rezeptzweig: " + target.branch + " @ " + head
                     + "\nEmpfohlener Rezeptzweig: " + branch + " @ " + sha
                     + "\nHistorischer Fehlerstand: " + target.base_sha
-                    + "\nAlle fehlenden Dateien vorhanden: " + ", ".join(wanted)
-                    + "\nVollständiger debian/-Git-Baum unverändert: " + old_debian
+                    + ("\nAlle fehlenden Dateien vorhanden: " + ", ".join(wanted) if wanted else "")
+                    + "\n" + proof
                     + "\nZiel-PPA: " + target.archive
                     + "\nBetroffene Rezeptserien: " + ", ".join(series)
                     + "\nExpliziter Neubau nur für: " + target.series
@@ -1133,6 +1153,47 @@ def _review_recipe_branch_update(target, recipe, head, current, wanted, rows, ca
         if result is not None:
             return result
     return None
+
+
+def _review_existing_control_repair(target, preview, before, recipe, cancelled):
+    """Reuse an exact known dependency addition instead of generating it again."""
+    from .packaging_draft import PinnedTree
+    if target.component or not before or preview.missing_install_files:
+        return None
+    diff, evidence, after = _control_candidate(preview, before)
+    if not diff:
+        return None
+    base = _repo_path(target.repository)
+    ref, _ = _package_github_get(base + "/branches/" + quote(target.branch, safe=""), cancelled)
+    head = _sha((ref.get("commit") or {}).get("sha"))
+    if ref.get("name") != target.branch or not head:
+        return None
+    historical = PinnedTree(base, target.base_sha, cancelled, _package_github_get)
+    text, mode = historical.read("debian/control")
+    if text != before or mode not in ("100644", "100755"):
+        return None
+    current = historical
+    if head != target.base_sha:
+        comparison, _ = _package_github_get(base + "/compare/" + target.base_sha + "..." + head,
+                                           cancelled, {"per_page": 1})
+        if comparison.get("status") != "ahead":
+            return None
+        current = PinnedTree(base, head, cancelled, _package_github_get)
+        current_text, current_mode = current.read("debian/control")
+        if current_mode != mode:
+            return None
+        if current_text == after:
+            reviewed = replace(target, head=head)
+            return RepairExistingSourceRow(("Vorhandener neuer Quellstand",
+                target.repository + " · " + target.branch + "\nAlt: " + target.base_sha + "\nNeu: " + head
+                + "\nDer bekannte Build-Depends-Kandidat ist bereits exakt enthalten: "
+                + ", ".join(package for _, _, package in evidence)
+                + "\nKein GitHub-Commit nötig. Abhängigkeitsauflösung, Import, Build und Publikation sind noch zu prüfen.",
+                "https://github.com/" + target.repository + "/commit/" + head), reviewed=reviewed)
+        if current_text != before:
+            return None
+    return _review_recipe_branch_update(target, recipe, head, current, (), (), cancelled,
+                                        expected_control=after)
 
 
 def _review_missing_install_repair(target, reconstructed, preview, rows, cancelled, *, recipe=None, alternatives=None):
@@ -1776,6 +1837,16 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
                         raise
                     except Exception as exc:
                         add("Dateiwiederherstellung", "Nicht bestätigt: " + error(exc))
+                if not preview.missing_install_files and not component and len(instructions) == 1:
+                    try:
+                        repair = _review_existing_control_repair(target, preview,
+                            dict(preimages).get("debian/control"), recipe, cancelled)
+                        if repair is not None:
+                            rows.append(repair)
+                    except Cancelled:
+                        raise
+                    except Exception as exc:
+                        add("Vorhandener Build-Depends-Kandidat", "Nicht bestätigt: " + error(exc))
                 if preimages:
                     rows.append(RepairSourceRow(("Exact repair source",
                         github + " · " + branch + " @ " + sha + "\n" +

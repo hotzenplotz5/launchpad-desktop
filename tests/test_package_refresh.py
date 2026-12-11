@@ -1305,6 +1305,74 @@ class BinaryRepairRecipeResolutionTests(unittest.TestCase):
                  patch("launchpad_desktop.packaging_draft.PinnedTree", return_value=tree(sha)):
                 self.assertIsNone(_review_recipe_branch_update(target, recipe, old, tree(tree_sha), paths, (reference,), Event()))
 
+    def test_existing_dependency_candidate_uses_current_recipe_before_other_branches(self):
+        from launchpad_desktop.package_refresh import (_review_existing_control_repair,
+            PackagingRepair, RepairExistingSourceRow, _control_candidate)
+        from launchpad_desktop.launchpad import LogPreview, build_log_findings
+        from unittest.mock import Mock
+        raw = "/usr/bin/ld: cannot find -lssl: No such file or directory\n"
+        preview = LogPreview(raw, False, findings=build_log_findings(raw))
+        before = "Source: demo\nBuild-Depends: debhelper-compat (= 13)\n"
+        _, _, after = _control_candidate(preview, before)
+        target = PackagingRepair("owner/demo", "main", "a"*40, "a"*40, "", "", "", "id")
+        old, new = Mock(), Mock()
+        old.read.return_value = (before, "100644")
+        new.read.return_value = (after, "100644")
+        with patch("launchpad_desktop.package_refresh._package_github_get",
+                   side_effect=[({"name": "main", "commit": {"sha": "b"*40}}, {}), ({"status": "ahead"}, {})]), \
+             patch("launchpad_desktop.packaging_draft.PinnedTree", side_effect=[old, new]), \
+             patch("launchpad_desktop.package_refresh._review_recipe_branch_update") as alternative:
+            row = _review_existing_control_repair(target, preview, before, None, Event())
+        self.assertIsInstance(row, RepairExistingSourceRow)
+        self.assertEqual(row.reviewed.head, "b"*40)
+        self.assertIn("libssl-dev", row.cells[1])
+        alternative.assert_not_called()
+
+    def test_alternative_dependency_change_only_allows_exact_control(self):
+        from launchpad_desktop.package_refresh import (_review_recipe_branch_update,
+            PackagingRepair, RepairExistingSourceRow)
+        from unittest.mock import Mock
+        base = "https://api.launchpad.net/devel/"
+        text = "lp:~owner/demo/+git/demo old\n"
+        target = PackagingRepair("owner/demo", "old", "a"*40, "a"*40, "", "", "", "id",
+            lp_repository=base+"repo", recipe=base+"recipe", recipe_owner="owner",
+            recipe_text=text, import_link=base+"import", archive=base+"archive", series=base+"noble")
+        recipe = SimpleNamespace(self_link=target.recipe, recipe_text=text, base_git_repository_link=target.lp_repository,
+            daily_build_archive_link=target.archive, distroseries=(target.series,), build_daily=False, deb_version_template="1")
+        before = "Source: demo\nBuild-Depends: debhelper-compat (= 13)\n"
+        after = before.replace("13)", "13), libssl-dev")
+        def tree(sha, control, rules_sha="c"*40):
+            pinned = Mock(root="root")
+            pinned._tree.side_effect = lambda key: (
+                {"debian": {"type": "tree", "mode": "040000", "sha": sha}} if key == "root" else {
+                    "control": {"type": "blob", "mode": "100644", "sha": sha},
+                    "rules": {"type": "blob", "mode": "100755", "sha": rules_sha},
+                    "changelog": {"type": "blob", "mode": "100644", "sha": "d"*40},
+                    "patches": {"type": "tree", "mode": "040000", "sha": "e"*40}})
+            pinned.read.return_value = (control, "100644")
+            return pinned
+        old = tree("f"*40, before)
+        listed = [{"name": "main", "commit": {"sha": "b"*40}}]
+        def getter(path, cancelled, params=None):
+            if path.endswith("/branches"):
+                return listed, {}
+            if "/compare/" in path:
+                return {"status": "ahead"}, {}
+            return {"name": "unavailable"}, {}
+        for candidate, valid in ((tree("9"*40, after), True),
+                                 (tree("9"*40, after, "1"*40), False),
+                                 (tree("9"*40, before), False)):
+            with patch("launchpad_desktop.package_refresh._package_github_get", side_effect=getter), \
+                 patch("launchpad_desktop.packaging_draft.PinnedTree", return_value=candidate):
+                result = _review_recipe_branch_update(target, recipe, target.head, old, (), (), Event(),
+                                                      expected_control=after)
+            if valid:
+                self.assertIsInstance(result, RepairExistingSourceRow)
+                self.assertEqual(result.reviewed.branch, "main")
+                self.assertIn("Build-Depends", result.cells[1])
+            else:
+                self.assertIsNone(result)
+
     def test_branch_update_uses_recipe_owner_once_before_refresh(self):
         from launchpad_desktop.package_refresh import (PackagingRepair, RepairReceipt, RecipeBranchUpdate,
             RepairCycle, advance_repair_cycle, apply_recipe_branch_update)

@@ -420,3 +420,22 @@ class MobileExactPreflightStatusTests(unittest.TestCase):
         with patch("remote_views.refresh_page", return_value=page) as read:
             self.assertEqual(read_page(github, cancel).rows, (row(current),))
             read.assert_called_once_with("alice", ("repo", "team/demo"), cancel, "recipe", cache=None)
+
+
+class CompactPackageStatusTests(unittest.TestCase):
+    def test_card_keeps_source_version_distinct_from_publication(self):
+        from dataclasses import replace
+        from remote_views import package_status_card
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow
+        target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import",
+            "main", "head", "old", "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily",
+            "https://api.launchpad.net/devel/ubuntu/noble", "import_available", published_version="1.2")
+        card = lambda t: package_status_card(RefreshRow(("demo",), reviewed=t))
+        self.assertEqual(card(target), {"archive": "daily", "series": "noble", "state": "import_available",
+            "version": "1.2", "versionConfirmed": False, "publicationConfirmed": False})
+        self.assertEqual(card(replace(target, state="package_current"))["state"], "publication_unknown")
+        published = replace(target, state="package_current", published_sha="head", binary_publication_state="observed")
+        self.assertTrue(card(published)["publicationConfirmed"])
+        self.assertEqual(card(replace(published, recipe_check="stale"))["state"], "unknown")
+        self.assertFalse(card(replace(published, recipe_check="stale"))["publicationConfirmed"])
+        self.assertEqual(package_status_card(DetailRow(("not a target",))), {})

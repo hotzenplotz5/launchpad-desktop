@@ -161,7 +161,7 @@ def scenario():
                 target = RefreshTarget("example/source", "repo", "own-recipe", "suite-package", "text", "import",
                                        "main", "a", "a", "archive", "series", "build_available",
                                        observed_recipe_build="build/1", observed_recipe_state="Successfully built")
-                row = RefreshRow(("suite-package",), recipe_link="own-recipe", github_name=target.github, reviewed=target)
+                row = RefreshRow(("suite-package", "full technical evidence"), recipe_link="own-recipe", github_name=target.github, reviewed=target)
                 rows = (row,)
                 if multiple_targets.is_set():
                     from dataclasses import replace
@@ -171,7 +171,8 @@ def scenario():
                                           published_sha="a", source_publication_link="source/" + archive + "/" + series,
                                           binary_builds=(("amd64", "Needs building", "binary/" + archive + "/" + series),)))
                                  for archive in ("test-ppa", "test-daily") for series in ("noble", "resolute"))
-                return RepositoryComparison(request.value, DetailPage("Status", ("Recipe",), rows, 0, False),
+                return RepositoryComparison(request.value, DetailPage("Status", ("Recipe", "GitHub-HEAD"), rows, 0, False,
+                                            "long technical diagnostic"),
                                             "available", "2026-12-08T19:00:00+00:00")
             return RepositoryComparison(request.value, DetailPage("Status", (), (), 0, False, "Unknown"), "unknown")
         if request.view == "archives":
@@ -725,6 +726,22 @@ def scenario():
             assert len(requests) == before_preflight + 2
             assert remote.revision == revision
             assert item("packageTargetState_0") is None or not item("packageTargetState_0").isVisible()
+            # Open actual multi-target status view without another API request.
+            assert remote.openPackageTargets(0, remote.revision)
+            wait(lambda: remote.isPackageStatus and item("compactPackageStatus_0") is not None)
+            assert item("compactPackageStatus_0").isVisible()
+            assert not item("packageRawSummary").isVisible()
+            assert item("packageStatusExplanation_0").property("text") in (
+                "Package build is running or queued.", "Paketbau läuft oder wartet.")
+            compact = item("resultCard_0").height()
+            assert QMetaObject.invokeMethod(item("packageStatusDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("resultCard_0").height() > compact)
+            assert QMetaObject.invokeMethod(item("packageStatusDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("resultCard_0").height() <= compact + 1)
+            assert remote.back()
+            wait(lambda: remote.isPackageList and not remote.busy)
+            assert remote.comparePackage(0, remote.revision, "")
+            wait(lambda: not remote.busy and len(remote.rows[0]["packageSourceStates"]) == 4)
             card = item("resultCard_0")
             collapsed = card.height()
             assert QMetaObject.invokeMethod(item("packageDetails_0"), "clicked", Qt.ConnectionType.DirectConnection)

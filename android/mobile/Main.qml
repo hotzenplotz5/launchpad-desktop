@@ -272,12 +272,34 @@ ApplicationWindow {
     ]
     property string logFeedbackText: ""
     property bool showBuildTechnical: false
+    property bool showPackageSummaryTechnical: false
+    function packageStatusExplanation(state) {
+        switch (state) {
+        case "import_available": return tr("New source code is available. Launchpad must import it before building.", "Neuer Quellcode verfügbar. Launchpad muss ihn vor dem Paketbau übernehmen.")
+        case "import_waiting": return tr("Import requested. Waiting for confirmation.", "Import angefordert. Bestätigung steht noch aus.")
+        case "build_available": return tr("A new package build is needed.", "Ein neuer Paketbau ist erforderlich.")
+        case "building": return tr("Package build is running or queued.", "Paketbau läuft oder wartet.")
+        case "failed": return tr("The last build failed. Open the build history for details.", "Der letzte Paketbau ist fehlgeschlagen. Details stehen in den Builds.")
+        case "package_current": return tr("Current package publication confirmed.", "Aktuelle Paketveröffentlichung bestätigt.")
+        case "publishing": return tr("Built successfully; publication is still pending.", "Paket gebaut; Veröffentlichung steht noch aus.")
+        case "publication_unknown": return tr("Build confirmed; publication not verified.", "Paketbau bestätigt; Veröffentlichung nicht nachgewiesen.")
+        case "import_current": return tr("Source imported; current package not confirmed.", "Quellcode importiert; aktuelles Paket nicht bestätigt.")
+        case "diverged": return tr("Source revisions differ; update direction is not confirmed.", "Quellstände weichen ab; Aktualisierungsrichtung unklar.")
+        default: return tr("Current package status could not be confirmed.", "Aktueller Paketstand konnte nicht bestätigt werden.")
+        }
+    }
+    function packageStatusAction(state) {
+        return state === "import_available" ? tr("Import source code", "Quellcode importieren")
+            : state === "build_available" ? tr("Request package build", "Paketbau starten")
+            : tr("Refresh package", "Paket aktualisieren")
+    }
     // Presentation state belongs to the view, not recycled ListView delegates.
     property var expandedDetailRows: ({})
     readonly property int detailViewEpoch: remote.viewEpoch
     onDetailViewEpochChanged: {
         expandedDetailRows = ({})
         showBuildTechnical = false
+        showPackageSummaryTechnical = false
     }
     function toggleRowDetails(identity) {
         const next = Object.assign({}, expandedDetailRows)
@@ -1213,7 +1235,7 @@ ApplicationWindow {
             model: visibleRows.length
             readonly property var emptyRow: ({index: -1, revision: -1, heading: "", headingIsLabel: false,
                 packageState: "", packageTargets: "", packageDailyPpa: "", packageCheckedAt: "",
-                packageEvidence: "", fields: [], steps: [], actions: [], writeActions: []})
+                packageEvidence: "", packageStatusCard: {}, fields: [], steps: [], actions: [], writeActions: []})
             onVerticalOvershootChanged: {
                 if (dragging && root.page === 2)
                     root.pullArmed = verticalOvershoot < -72
@@ -2169,7 +2191,23 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                     }
                     Secondary {
-                        visible: remote.summary !== "" && (remote.repositoryScope === "" || remote.repositoryScope.startsWith("project:")) && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
+                        objectName: "packageStatusIntro"
+                        visible: remote.isPackageStatus
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.tr("Each card is a separate Ubuntu build target. Choose the next action for the desired version.",
+                                      "Jede Karte ist ein eigenes Ubuntu-Paketziel. Wähle die nächste Aktion für die gewünschte Version.")
+                    }
+                    ToolButton {
+                        objectName: "packageSummaryDetails"
+                        visible: remote.isPackageStatus && remote.summary !== ""
+                        text: root.showPackageSummaryTechnical ? root.tr("Hide diagnostics", "Diagnose ausblenden")
+                            : root.tr("Technical diagnostics", "Technische Diagnose")
+                        onClicked: root.showPackageSummaryTechnical = !root.showPackageSummaryTechnical
+                    }
+                    Secondary {
+                        objectName: "packageRawSummary"
+                        visible: (!remote.isPackageStatus || root.showPackageSummaryTechnical) && remote.summary !== "" && (remote.repositoryScope === "" || remote.repositoryScope.startsWith("project:")) && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
                         text: remote.setupView === "setup_jobs" ? root.tr("Confirmed setup jobs. Build success and publication are checked separately.", "Bestätigte Aufträge. Bauerfolg und Veröffentlichung werden separat geprüft.") : remote.setupView === "setup_review" ? root.tr("Review the plan before confirming.", "Prüfe den Plan vor der Bestätigung.") : remote.setupView === "setup_options" ? root.tr("No changes yet.", "Noch keine Änderungen in Launchpad.") : remote.displaySummary(remote.summary, root.german)
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
@@ -2721,6 +2759,8 @@ ApplicationWindow {
                 readonly property bool packageDetails: !!root.expandedDetailRows[rowIdentity]
                 property bool packageListRow: rowData.packageState !== ""
                 readonly property var sources: rowData.packageSourceStates || []
+                readonly property var statusCard: rowData.packageStatusCard || ({})
+                readonly property bool packageStatusRow: !!statusCard.state
                 readonly property var setup: rowData.setupJob || ({})
                 readonly property bool setupJobRow: !!setup.jobId
                 width: Math.max(0, mainScroll.width - 32)
@@ -3161,8 +3201,52 @@ ApplicationWindow {
                               ? root.tr("Source commit and binary builds confirmed", "Quellcommit und Binär-Builds im PPA bestätigt")
                               : root.tr("Published package not yet verified", "Veröffentlichtes Paket nicht bestätigt")
                     }
+                    ColumnLayout {
+                        objectName: "compactPackageStatus_" + resultCard.rowData.index
+                        visible: resultCard.packageStatusRow
+                        Layout.fillWidth: true
+                        spacing: 5
+                        Label {
+                            Layout.fillWidth: true
+                            color: root.ink
+                            font.weight: Font.DemiBold
+                            text: "Ubuntu " + (resultCard.statusCard.series || "—") + " · " + (resultCard.statusCard.archive || "—")
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            objectName: "packageStatusExplanation_" + resultCard.rowData.index
+                            Layout.fillWidth: true
+                            color: root.statusColor(resultCard.statusCard.state === "import_available" || resultCard.statusCard.state === "build_available" ? "available" : resultCard.statusCard.state || "unknown")
+                            font.weight: Font.DemiBold
+                            text: root.packageStatusExplanation(resultCard.statusCard.state)
+                            wrapMode: Text.Wrap
+                        }
+                        Secondary {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WrapAnywhere
+                            textFormat: Text.PlainText
+                            text: resultCard.statusCard.version
+                                ? root.tr("PPA source version: ", "PPA-Quellversion: ") + resultCard.statusCard.version +
+                                    (resultCard.statusCard.versionConfirmed ? "" : root.tr(" (source revision unverified)", " (Quellstand nicht zugeordnet)"))
+                                : root.tr("PPA source version not verified", "PPA-Quellversion nicht nachgewiesen")
+                        }
+                        Secondary {
+                            visible: ["import_available", "build_available"].includes(resultCard.statusCard.state) &&
+                                !resultCard.rowData.writeActions.includes("package_refresh")
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: root.tr("This action requires the matching signed-in Launchpad account. Read-only inspection remains available.",
+                                          "Für diese Aktion ist das passende angemeldete Launchpad-Konto erforderlich. Lesen bleibt möglich.")
+                        }
+                        ToolButton {
+                            objectName: "packageStatusDetails_" + resultCard.rowData.index
+                            text: resultCard.packageDetails ? root.tr("Less", "Weniger") : root.tr("Technical details", "Technische Details")
+                            onClicked: root.toggleRowDetails(resultCard.rowIdentity)
+                        }
+                    }
                     Repeater {
-                        model: !resultCard.setupJobRow && (!resultCard.packageListRow || resultCard.packageDetails) ? resultCard.rowData.fields : []
+                        model: !resultCard.setupJobRow && ((!resultCard.packageListRow && !resultCard.packageStatusRow) || resultCard.packageDetails) ? resultCard.rowData.fields : []
                         delegate: Label {
                             required property var modelData
                             Layout.fillWidth: true
@@ -3234,8 +3318,10 @@ ApplicationWindow {
                             required property string modelData
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
-                            text: root.actionTitle(modelData)
-                            primaryAction: modelData === "assistant_setup_confirm" || modelData === "assistant_setup_advance"
+                            text: modelData === "package_refresh" && resultCard.packageStatusRow
+                                ? root.packageStatusAction(resultCard.statusCard.state) : root.actionTitle(modelData)
+                            primaryAction: modelData === "assistant_setup_confirm" || modelData === "assistant_setup_advance" ||
+                                (modelData === "package_refresh" && resultCard.packageStatusRow)
                             updateAvailable: modelData === "package_refresh"
                             destructive: ["delete_repo", "remove_source", "cancel_build", "cancel_run", "remove_dependency"].includes(modelData)
                             enabled: !remote.busy && !remote.commandBusy

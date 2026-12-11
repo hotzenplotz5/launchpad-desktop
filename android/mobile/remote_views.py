@@ -367,6 +367,22 @@ def details(title, fields, summary=""):
     return DetailPage(title, ("Field", "Value"), tuple(DetailRow((key, str(value))) for key, value in fields), 0, False, summary)
 
 
+def package_status_card(row):
+    """Compact read-only projection of an exact reviewed status row."""
+    if not isinstance(row, RefreshRow) or row.reviewed is None:
+        return {}
+    t = row.reviewed
+    state = t.state if t.recipe_check != "stale" else "unknown"
+    if state == "package_current" and t.binary_publication_state != "observed":
+        state = "publishing" if t.binary_publication_state == "waiting" else "publication_unknown"
+    return {"archive": t.archive.rstrip("/").rsplit("/", 1)[-1],
+            "series": t.series.rstrip("/").rsplit("/", 1)[-1],
+            "state": state, "version": t.published_version,
+            "versionConfirmed": bool(t.published_sha),
+            "publicationConfirmed": bool(t.github_sha and t.published_sha == t.github_sha
+                and t.binary_publication_state == "observed" and t.recipe_check != "stale")}
+
+
 def _target_scope(target):
     # Stable selected destination, not a stale revision. Refresh can show a
     # new HEAD for the same recipe/source/branch/archive/series.
@@ -1965,6 +1981,12 @@ class RemoteViews(QObject):
         return True
 
     @Property(bool, notify=changed)
+    def isPackageStatus(self):
+        return bool(self._request and self._request.view in ("package_refresh", "team_package_status")
+                    and isinstance(self._page, DetailPage) and self._page.rows
+                    and all(isinstance(row, RefreshRow) and row.reviewed for row in self._page.rows))
+
+    @Property(bool, notify=changed)
     def isPackageList(self):
         return self._is_package_list()
 
@@ -2002,6 +2024,7 @@ class RemoteViews(QObject):
                  "analysisEvidenceLink": bool(self._request.view in ("packaging_analysis", "repair_followup")
                     and len(row.cells) == 3 and row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))),
                  "setupJob": setup_job_data(row) if self._request.view == "setup_jobs" else {},
+                 "packageStatusCard": package_status_card(row) if self.isPackageStatus else {},
                  "packageSourceName": self._package_source_name(row),
                  "packageState": self._package_state(row),
                  "packageLastState": self._package_last_state(row),
@@ -2284,7 +2307,11 @@ class RemoteViews(QObject):
         if isinstance(row, (PackagingRepairRow, RepairFollowupRow)):
             return row.cells[1]
         if isinstance(row, RefreshRow):
-            return row.reviewed.target + "\nGitHub: " + row.reviewed.branch
+            t = row.reviewed
+            # Keep full exact PPA identity (including owner), but not API URL boilerplate.
+            archive = t.archive.removeprefix("https://api.launchpad.net/devel/").replace("/ubuntu/+archive/", "/")
+            series = t.series.rstrip("/").rsplit("/", 1)[-1]
+            return t.name + "\nPPA: " + archive + "\nUbuntu: " + series + "\nGitHub: " + t.github + " · " + t.branch
         if isinstance(row, AdminRow):
             return row.target
         if isinstance(row, DeleteRow):

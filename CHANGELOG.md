@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.228
+
+- Android: verständliche kompakte Paketstatuskarten pro Ubuntu-Ziel, konkrete nächste Aktion, technische Rohdaten und doppelte Diagnose standardmäßig eingeklappt. PPA-Quellversion und bestätigte Veröffentlichung bleiben getrennt. Bestehende Schreibberechtigungen unverändert.
+
 ## 0.1.227
 
 - WF.2: mobile Auswahl einzelner oder bis acht konkreter geprüfter Ziele, exakte Paketstatusnavigation mit erhaltenem Rezept-/Repository-/Branch-/PPA-/Serienkontext und gezieltem Refresh. Live-Preflight früher im bestehenden öffentlichen Diagnoselauf, HTTP-Rate-Limit getrennt anzeigen.

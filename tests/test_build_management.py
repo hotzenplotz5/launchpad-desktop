@@ -142,7 +142,7 @@ class BuildManagementTests(unittest.TestCase):
         self.assertEqual(metrics.values, (1, 0, 0, 1, 1))
 
     def test_upload_filename_collision_explains_rejection_and_next_action(self):
-        from launchpad_desktop.launchpad import build_log_findings, format_build_log_findings
+        from launchpad_desktop.launchpad import build_log_findings, format_build_log_findings, upload_collision_summary
         filename = "example_1.0~dev-0~202612111939~ubuntu24.04.1.tar.xz"
         rejection = f"File {filename} already exists in Example Daily Builds, but uploaded version has different contents."
         findings = build_log_findings(rejection)
@@ -152,6 +152,11 @@ class BuildManagementTests(unittest.TestCase):
         self.assertIn("neue eindeutige Paketversion", format_build_log_findings(findings, True))
         self.assertIn("new unique package version", format_build_log_findings(findings, False))
         self.assertNotIn("existiert bereits", format_build_log_findings(build_log_findings("Failed to upload"), True))
+        self.assertIn("Nächster Schritt:", upload_collision_summary(findings, True))
+        self.assertIn("Next step:", upload_collision_summary(findings, False))
+        self.assertEqual(upload_collision_summary(build_log_findings("Failed to upload"), True), "")
+        orig = build_log_findings("File example_1.0.orig.tar.xz already exists in Example PPA, but uploaded version has different contents.")
+        self.assertIn("Upstream-Version", upload_collision_summary(orig, True))
 
     def test_upload_failure_prefers_upload_log_across_existing_views(self):
         from launchpad_desktop.build_management import failed_build_reference

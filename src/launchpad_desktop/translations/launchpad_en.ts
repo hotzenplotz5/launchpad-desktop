@@ -529,5 +529,7 @@
 <message><source>Paketziele und Quellen; Updates und Probleme können gleichzeitig vorliegen.</source><translation>Package targets and sources; updates and problems can coexist.</translation></message>
 <message><source>Problem ansehen</source><translation>View problem</translation></message>
 <message><source>Letztes Quellpaket vom PPA abgelehnt</source><translation>Last source package rejected by PPA</translation></message>
+<message><source>Technische Details / Originalprotokoll</source><translation>Technical details / original log</translation></message>
+<message><source>Technische Details ausblenden</source><translation>Hide technical details</translation></message>
 </context>
 </TS>

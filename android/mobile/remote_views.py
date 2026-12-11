@@ -28,7 +28,7 @@ from launchpad_desktop.multi_dashboard import multi_dashboard
 from launchpad_desktop.build_management import BuildDetails, dashboard, read_build, change_build
 from launchpad_desktop.actions_commands import dispatch_workflow, change_run
 from launchpad_desktop.launchpad import (WriteUnconfirmed, format_build_log_findings,
-                                         format_build_log_repair_hints, build_log_search_needle)
+                                         format_build_log_repair_hints, build_log_search_needle, upload_collision_summary)
 from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes, package_read_progress
@@ -2189,6 +2189,12 @@ class RemoteViews(QObject):
         if not self.logFindingCount:
             return ""
         return format_build_log_findings(self._page.findings, german)
+
+    @Slot(bool, result=str)
+    def logUploadCollisionSummary(self, german):
+        if not self.logFindingCount:
+            return ""
+        return upload_collision_summary(self._page.findings, german)
 
     @Property(bool, notify=changed)
     def logHasRepairHints(self):

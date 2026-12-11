@@ -281,6 +281,34 @@ def build_log_findings(text):
     return tuple(BuildLogFinding(code, tuple(evidence)) for code, evidence in groups.items())
 
 
+def upload_collision_summary(findings, german):
+    """Explain an explicit archive rejection, not a guessed cause from status."""
+    collision = next((match for finding in findings if finding.code == "upload"
+                      for _, line in finding.evidence
+                      if (match := _UPLOAD_COLLISION.search(line))), None)
+    if not collision:
+        return ""
+    filename = collision.group("filename")
+    if ".orig.tar." in filename or re.search(r"\.orig-[^/]+\.tar\.", filename):
+        next_step = ("Wenn sich der Originalquellcode geändert hat, eine neue Upstream-Version verwenden. "
+                     "Andernfalls das bereits vorhandene unveränderte Originalarchiv wiederverwenden."
+                     if german else
+                     "Use a new upstream version if the original source changed. "
+                     "Otherwise reuse the existing identical original archive.")
+    else:
+        next_step = ("Für geänderte Quellen eine neue eindeutige Paketversion bzw. das Rezept-Versionsmuster prüfen. "
+                     "Nicht dieselbe Version erneut hochladen." if german else
+                     "For changed source, use a new unique package version or check the recipe version template. "
+                     "Do not upload the same version again.")
+    if german:
+        return ("Paketdatei existiert bereits mit anderem Inhalt\n"
+                "Das PPA hat das Paket abgelehnt, weil der Dateiname bereits vergeben ist.\n\n"
+                "Nächster Schritt: " + next_step + "\n\nBetroffene Datei: " + filename)
+    return ("Package file already exists with different content\n"
+            "The PPA rejected the package because the filename is already in use.\n\n"
+            "Next step: " + next_step + "\n\nAffected file: " + filename)
+
+
 def format_build_log_findings(findings, german):
     """Bound the UI projection; the full raw preview remains unchanged."""
     sections = []
@@ -288,17 +316,10 @@ def format_build_log_findings(findings, german):
         title = _BUILD_LOG_TITLES[finding.code][0 if german else 1]
         lines = [f"L{number}: {line[:240]}" + ("…" if len(line) > 240 else "")
                  for number, line in finding.evidence]
-        collision = next((match for _, line in finding.evidence if finding.code == "upload"
-                          and (match := _UPLOAD_COLLISION.search(line))), None)
+        collision = upload_collision_summary((finding,), german)
         if collision:
-            title = "Paketdatei existiert bereits mit anderem Inhalt" if german else "Package file already exists with different content"
-            explanation = ("Launchpad hat den Upload abgelehnt, weil der Dateiname bereits vergeben ist. "
-                           "Für eine geänderte Quelle eine neue eindeutige Paketversion bzw. das Rezept-Versionsmuster prüfen. "
-                           "Nicht dieselbe Version erneut hochladen." if german else
-                           "Launchpad rejected the upload because the filename is already in use. "
-                           "For changed source, use a new unique package version or check the recipe version template. "
-                           "Do not upload the same version again.")
-            lines = [("Betroffene Datei: " if german else "Affected file: ") + collision.group("filename"), explanation, *lines]
+            sections.append(collision + "\n\n" + "\n".join(lines))
+            continue
         sections.append("\n".join((title, *lines)))
     return "\n\n".join(sections)
 

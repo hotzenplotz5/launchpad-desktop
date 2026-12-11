@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.235
+
+- Eindeutige Upload-Ablehnung: Ursache und nächster Schritt aus dem tatsächlich gelesenen Protokoll stehen auf Desktop und Android vor den technischen Details. Originalprotokoll aufklappbar; bei Orig-Tarball-Kollision getrennte Upstream-Versions-/Wiederverwendungsberatung. QML-Regressionsfixture verwendet einen frischen Prüfzeitpunkt statt eines abgelaufenen statischen Datums.
+
 ## 0.1.234
 
 - Aufgabenorientierte Paketübersicht: ein beobachteter letzter Quellpaket-Uploadfehler bleibt gleichzeitig mit einem verfügbaren Update sichtbar. Gemeinsame fachliche Beobachtung, getrennte Problem-/Updatefilter, klare Zielserie und PPA, direkter Ursachen-Einstieg. Desktop-Projektwerkzeuge standardmäßig eingeklappt. Keine neuen Provider-Reads oder Schreibaktionen.

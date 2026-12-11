@@ -172,9 +172,10 @@ def scenario():
                                           published_sha="a", source_publication_link="source/" + archive + "/" + series,
                                           binary_builds=(("amd64", "Needs building", "binary/" + archive + "/" + series),)))
                                  for archive in ("test-ppa", "test-daily") for series in ("noble", "resolute"))
+                from datetime import datetime, timezone
                 return RepositoryComparison(request.value, DetailPage("Status", ("Recipe", "GitHub-HEAD"), rows, 0, False,
                                             "long technical diagnostic"),
-                                            "available", "2026-12-08T19:00:00+00:00")
+                                            "available", datetime.now(timezone.utc).isoformat())
             return RepositoryComparison(request.value, DetailPage("Status", (), (), 0, False, "Unknown"), "unknown")
         if request.view == "archives":
             return DetailPage("Test archives", ("PPA", "Name"),
@@ -688,6 +689,7 @@ def scenario():
             assert not item("openPackagePreflight").isVisible()
             assert not item("selectPackagePreflight").isVisible()
             assert not item("openFailureGroups").isVisible()
+            assert not remote.rows[0]["packageNeedsCheck"]
             assert not item("compareVisiblePackages").isVisible()
             assert QMetaObject.invokeMethod(item("repositoryToolsToggle"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: item("openCompatibilityMatrix").isVisible())

@@ -2578,8 +2578,15 @@ ApplicationWindow {
                         spacing: 6
                         property int shownRevision: remote.revision
                         property bool showRepairHints: false
+                        property bool showLogDetails: false
+                        readonly property string problemSummary: {
+                            const revision = remote.revision
+                            return remote.logFindingCount ? remote.logUploadCollisionSummary(root.german) : ""
+                        }
+                        readonly property bool technicalVisible: !problemSummary || showLogDetails
                         onShownRevisionChanged: {
                             showRepairHints = false
+                            showLogDetails = false
                             logSearch.clear()
                             root.logFeedbackText = ""
                         }
@@ -2604,8 +2611,23 @@ ApplicationWindow {
                         }
                         id: logTools
                         Label {
+                            objectName: "uploadProblemSummary"
+                            visible: !!logTools.problemSummary
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
+                            text: logTools.problemSummary
+                        }
+                        ToolButton {
+                            objectName: "uploadLogDetailsToggle"
+                            visible: !!logTools.problemSummary
+                            text: logTools.showLogDetails ? root.tr("Hide technical details", "Technische Details ausblenden")
+                                  : root.tr("Show technical details / original log", "Technische Details / Originalprotokoll")
+                            onClicked: logTools.showLogDetails = !logTools.showLogDetails
+                        }
+                        Label {
                             objectName: "buildLogDiagnosis"
-                            visible: remote.logMissingInstallCount > 0
+                            visible: logTools.technicalVisible && remote.logMissingInstallCount > 0
                             Layout.fillWidth: true
                             font.bold: true
                             textFormat: Text.PlainText
@@ -2613,14 +2635,14 @@ ApplicationWindow {
                             text: root.tr("Packaging error: missing source files", "Packaging-Fehler: fehlende Quelldateien") + " (" + remote.logMissingInstallCount + ")"
                         }
                         Label {
-                            visible: remote.logMissingInstallCount > 0
+                            visible: logTools.technicalVisible && remote.logMissingInstallCount > 0
                             Layout.fillWidth: true
                             textFormat: Text.PlainText
                             wrapMode: Text.WrapAnywhere
                             text: remote.logMissingInstallFiles
                         }
                         Label {
-                            visible: remote.logFindingCount > 0
+                            visible: logTools.technicalVisible && remote.logFindingCount > 0
                             Layout.fillWidth: true
                             font.bold: true
                             text: root.tr("Other detected error messages", "Weitere erkannte Fehlermeldungen")
@@ -2628,7 +2650,7 @@ ApplicationWindow {
                         }
                         Label {
                             objectName: "buildLogFindings"
-                            visible: remote.logFindingCount > 0
+                            visible: logTools.technicalVisible && remote.logFindingCount > 0
                             Layout.fillWidth: true
                             textFormat: Text.PlainText
                             wrapMode: Text.WrapAnywhere
@@ -2641,7 +2663,7 @@ ApplicationWindow {
                         }
                         ActionButton {
                             objectName: "buildLogRepairToggle"
-                            visible: remote.logHasRepairHints
+                            visible: logTools.technicalVisible && remote.logHasRepairHints
                             text: logTools.showRepairHints
                                   ? root.tr("Hide repair hints", "Reparaturhinweise ausblenden")
                                   : root.tr("Show repair hints", "Reparaturhinweise anzeigen")
@@ -2649,7 +2671,7 @@ ApplicationWindow {
                         }
                         Label {
                             objectName: "buildLogRepairHints"
-                            visible: remote.logHasRepairHints && logTools.showRepairHints
+                            visible: logTools.technicalVisible && remote.logHasRepairHints && logTools.showRepairHints
                             Layout.fillWidth: true
                             textFormat: Text.PlainText
                             wrapMode: Text.WrapAnywhere
@@ -2660,7 +2682,7 @@ ApplicationWindow {
                         }
                         ActionButton {
                             objectName: "buildLogJumpToEvidence"
-                            visible: remote.logEvidenceNeedle !== ""
+                            visible: logTools.technicalVisible && remote.logEvidenceNeedle !== ""
                             enabled: !remote.busy
                             text: root.tr("Jump to detected evidence", "Zur erkannten Belegstelle")
                             onClicked: {
@@ -2689,13 +2711,14 @@ ApplicationWindow {
                         }
                         ActionButton {
                             objectName: "openOriginalBuildLog"
-                            visible: remote.publicLogUrl !== ""
+                            visible: logTools.technicalVisible && remote.publicLogUrl !== ""
                             enabled: !remote.busy
                             text: root.tr("Open original build log", "Original-Buildlog öffnen")
                             onClicked: Qt.openUrlExternally(remote.publicLogUrl)
                         }
                         ActionButton {
                             objectName: "copyBuildLog"
+                            visible: logTools.technicalVisible
                             text: remote.logTruncated ? root.tr("Copy log preview", "Log-Vorschau kopieren") : root.tr("Copy log", "Buildlog kopieren")
                             primaryAction: true
                             enabled: !remote.busy && remote.logText !== ""
@@ -2707,7 +2730,7 @@ ApplicationWindow {
                         }
                         ActionButton {
                             objectName: "copyBuildLogLink"
-                            visible: remote.publicLogUrl !== ""
+                            visible: logTools.technicalVisible && remote.publicLogUrl !== ""
                             enabled: !remote.busy
                             text: root.tr("Copy log link", "Log-Link kopieren")
                             onClicked: if (remote.copyLog(remote.revision, true))
@@ -2715,6 +2738,7 @@ ApplicationWindow {
                         }
                         RowLayout {
                             Layout.fillWidth: true
+                            visible: logTools.technicalVisible
                             TextField {
                                 id: logSearch
                                 Layout.fillWidth: true
@@ -2730,6 +2754,7 @@ ApplicationWindow {
                         }
                         ActionButton {
                             objectName: "exportFullLog"
+                            visible: logTools.technicalVisible
                             text: root.tr("Save complete log", "Vollständigen Log speichern")
                             enabled: !remote.busy && !remote.exportBusy
                             onClicked: {
@@ -2755,6 +2780,8 @@ ApplicationWindow {
                         Secondary { objectName: "logCopyFeedback"; text: root.logFeedbackText; visible: text !== ""; color: root.accent }
                         TextArea {
                             id: logEditor
+                            objectName: "rawBuildLog"
+                            visible: logTools.technicalVisible
                             Layout.fillWidth: true
                             readOnly: true
                             selectByMouse: true

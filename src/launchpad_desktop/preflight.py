@@ -692,15 +692,12 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                         continue
                     wanted_arch = (qualifier if qualifier in _UBUNTU_CPU else target_arch)
                     uncertain = bool(profiles or qualifier in ("any", "native"))
+                    foreign = []
                     for link, pocket, component, context in scopes:
                         rows, issue = publications(link, t.series, name)
                         if issue:
                             incomplete.append(issue)
                         for version, arch, observed_pocket, observed_component, publication in rows:
-                            if wanted_arch and arch != wanted_arch and qualifier != "any":
-                                if arch == "all":
-                                    incomplete.append("Architecture-independent candidate eligibility unverified.")
-                                continue
                             if pocket and pocket != observed_pocket:
                                 continue
                             if component and component != observed_component:
@@ -710,6 +707,16 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                             evidence = (name + " " + version + " · " + arch + " · " + observed_pocket
                                         + " · " + link + " (" + context + ")"
                                         + (" · " + publication if publication else ""))
+                            record = records.get(publication)
+                            if getattr(record, "architecture_specific", None) is False:
+                                evidence += " · architecture-independent binary (publication for " + arch + ")"
+                            if wanted_arch and arch != wanted_arch and qualifier != "any":
+                                if (not conflict and not qualifier and target_arch
+                                        and arch in architectures and publication):
+                                    foreign.append((version, arch, publication, evidence))
+                                elif arch == "all":
+                                    incomplete.append("Architecture-independent candidate eligibility unverified.")
+                                continue
                             candidate_uncertain = uncertain
                             if qualifier == "any":
                                 stanza, digest, reason = binary_control(publication, name, version, arch)
@@ -728,6 +735,25 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                                     other.append(evidence)
                             except ValueError:
                                 incomplete.append("Invalid or unverified Debian version.")
+                    # A foreign-architecture record is not a publication for the
+                    # requested architecture. Inspect only when a direct match is absent;
+                    # installation context remains conditional even with verified metadata.
+                    if len(matches) == before_matches:
+                        for version, arch, publication, evidence in foreign[:3]:
+                            try:
+                                if not _dependency_relation(version, operator, requested):
+                                    continue
+                            except ValueError:
+                                incomplete.append("Invalid or unverified Debian version.")
+                                continue
+                            stanza, digest, reason = binary_control(publication, name, version, arch)
+                            if stanza is None:
+                                incomplete.append("Foreign architecture metadata unverified: " + reason)
+                            elif stanza.get("multi-arch") == "foreign":
+                                conditional.append(evidence + " · Multi-Arch: foreign · SHA256 " + digest
+                                                   + " · installed foreign architecture / resolver context unverified.")
+                        if len(foreign) > 3:
+                            incomplete.append("Additional foreign architecture candidates not inspected.")
                     # Only known selected source declarations seed virtual lookup.
                     # They do not prove the actual published binary's Provides.
                     if len(matches) > before_matches:
@@ -742,7 +768,8 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                         if issue:
                             incomplete.append(issue)
                         for version, arch, pocket, component, publication in rows:
-                            if wanted_arch and arch != wanted_arch and qualifier != "any":
+                            foreign_arch = bool(wanted_arch and arch != wanted_arch and qualifier != "any")
+                            if foreign_arch and (conflict or qualifier or not target_arch or arch not in architectures):
                                 continue
                             stanza, digest, reason = binary_control(publication, provider, version, arch)
                             if stanza is None:
@@ -750,6 +777,8 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                                 continue
                             if qualifier == "any" and stanza.get("multi-arch") != "allowed":
                                 incomplete.append("Virtual provider " + provider + " has no verified Multi-Arch: allowed.")
+                                continue
+                            if foreign_arch and stanza.get("multi-arch") != "foreign":
                                 continue
                             actual = tuple(v for virtual, v in _provides_field(stanza.get("provides", "")) if virtual == name)
                             if len(actual) != 1:
@@ -759,10 +788,12 @@ def observe_dependency_publications(reports, cancelled, *, session_factory=None,
                             evidence = (provider + " " + version + " · " + arch + " · " + pocket
                                         + " · Provides: " + name + (" (= " + provided_version + ")" if provided_version else "")
                                         + " · " + publication + " · SHA256 " + digest)
+                            if foreign_arch:
+                                evidence += " · Multi-Arch: foreign · installed foreign architecture / resolver context unverified."
                             try:
                                 if (not operator or provided_version and
                                         _dependency_relation(provided_version, operator, requested)):
-                                    (conditional if profiles or qualifier == "native" else matches).append(evidence)
+                                    (conditional if profiles or qualifier == "native" or foreign_arch else matches).append(evidence)
                                 else:
                                     incomplete.append(evidence + " · does not meet requested virtual version.")
                             except ValueError:

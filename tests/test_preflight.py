@@ -388,3 +388,36 @@ class BuildRelationshipScopeTests(TestCase):
         self.assertEqual(checks["Build-Conflicts: absent"][0], "unknown")
         self.assertEqual(checks["Build-Conflicts: libfoo | other"][0], "unknown")
         self.assertEqual(archive.getPublishedBinaries.call_count, 3)
+
+
+    def test_foreign_binary_is_conditional_not_target_arch_publication(self):
+        from types import SimpleNamespace as NS
+        from launchpad_desktop.preflight import PreflightReport, observe_dependency_publications
+        ppa = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        series = "https://api.launchpad.net/devel/ubuntu/noble"
+        target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "text", "import", "main",
+                               "a"*40, "a"*40, ppa, series, "available", recipe_check="base_target_confirmed")
+        report = PreflightReport(target, (), "demo", "1", ("demo-bin",),
+                                 ("tool, tool [arm64]",), True)
+        published = NS(binary_package_name="tool", archive_link=ppa, self_link=ppa+"/+binarypub/1",
+            status="Published", distro_arch_series_link=series+"/amd64",
+            architecture_specific=True, binary_package_version="1", pocket="Release", component_name="main")
+        archive = Mock(self_link=ppa, private=False)
+        archive.getPublishedBinaries.return_value = [published]
+        lp = Mock()
+        lp.distributions = {"ubuntu": NS(main_archive=archive)}
+        reader = Mock(return_value=NS(link=ppa, processors=("amd64", "arm64"), dependencies=(), dependencies_more=False))
+        raw = "Package: tool\nVersion: 1\nArchitecture: amd64\nMulti-Arch: foreign\n"
+        with patch("launchpad_desktop.publication_chain.read_published_binary_control", return_value=(raw, "b"*64)) as binary:
+            result, = observe_dependency_publications((report,), Event(), session_factory=lambda: lp, ppa_reader=reader)
+            binary.assert_called_once()
+        checks = {subject: (state, detail) for state, subject, detail in result.checks}
+        self.assertEqual(checks["tool"][0], "unknown")
+        self.assertEqual(checks["tool [arm64]"][0], "unknown")
+        self.assertIn("Multi-Arch: foreign", checks["tool [arm64]"][1])
+        self.assertIn("Conditional published candidates", checks["tool [arm64]"][1])
+        self.assertNotIn("Matching published binary candidates", checks["tool [arm64]"][1])
+        self.assertEqual(archive.getPublishedBinaries.call_count, 1)
+        with patch("launchpad_desktop.publication_chain.read_published_binary_control", return_value=(raw.replace("foreign", "same"), "b"*64)):
+            result, = observe_dependency_publications((report,), Event(), session_factory=lambda: lp, ppa_reader=reader)
+        self.assertFalse(any("Conditional published candidates" in detail for _, _, detail in result.checks))

@@ -39,4 +39,4 @@ jobs:
       - name: Install public API dependency
         run: python -m pip install 'launchpadlib[keyring]==2.3.0'
       - name: Read actual recipe and package evidence (no authentication or writes)
-        run: python scripts/live_package_diagnostic.py --account "$LP_ACCOUNT" --limit "$LP_LIMIT"
+        run: python scripts/live_package_diagnostic.py --account "$LP_ACCOUNT" --limit "$LP_LIMIT" --preflight

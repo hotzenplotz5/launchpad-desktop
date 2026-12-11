@@ -421,3 +421,12 @@ class BuildRelationshipScopeTests(TestCase):
         with patch("launchpad_desktop.publication_chain.read_published_binary_control", return_value=(raw.replace("foreign", "same"), "b"*64)):
             result, = observe_dependency_publications((report,), Event(), session_factory=lambda: lp, ppa_reader=reader)
         self.assertFalse(any("Conditional published candidates" in detail for _, _, detail in result.checks))
+
+
+class PreflightRateLimitTests(TestCase):
+    def test_public_read_rate_limit_distinct_from_access_denied(self):
+        from urllib.error import HTTPError
+        from launchpad_desktop.preflight import _reason
+        self.assertIn("rate limit", _reason(HTTPError("https://api.github.com/", 403, "", {"X-RateLimit-Remaining": "0"}, None)))
+        self.assertEqual(_reason(HTTPError("https://api.github.com/", 403, "", {}, None)), "HTTP 403")
+        self.assertIn("rate limit", _reason(HTTPError("https://api.github.com/", 429, "", {}, None)))

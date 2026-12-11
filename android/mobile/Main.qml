@@ -2272,6 +2272,18 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
+                        objectName: "selectPackagePreflight"
+                        visible: remote.isPackageList
+                        enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
+                        text: root.tr("Select preflight targets …", "Vorabprüfungsziele auswählen …")
+                        onClicked: {
+                            preflightScopeDialog.openedRevision = remote.revision
+                            preflightScopeDialog.choices = remote.preparePreflightSelection(mainScroll.visibleRows.map(r => r.index), remote.revision)
+                            preflightScopeDialog.selected = []
+                            preflightScopeDialog.open()
+                        }
+                    }
+                    ActionButton {
                         objectName: "openFailureGroups"
                         visible: remote.isPackageList
                         enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
@@ -3646,6 +3658,82 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: preflightScopeDialog
+        objectName: "preflightScopeDialog"
+        property int openedRevision: -1
+        property var choices: []
+        property var selected: []
+        title: root.tr("Select preflight targets", "Vorabprüfungsziele auswählen")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 24, 720)
+        standardButtons: Dialog.Cancel
+        contentItem: ColumnLayout {
+            Secondary {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: preflightScopeDialog.choices.length ?
+                    root.tr("Select one or up to eight exact reviewed targets.", "Ein bis acht exakt geprüfte Ziele auswählen.") :
+                    root.tr("No reviewed targets. Check the visible packages first.", "Keine geprüften Ziele. Zuerst sichtbare Pakete prüfen.")
+            }
+            ListView {
+                id: preflightChoicesList
+                objectName: "preflightChoices"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(root.height * 0.43, 360)
+                clip: true
+                model: preflightScopeDialog.choices.length
+                delegate: ColumnLayout {
+                    id: preflightChoice
+                    required property int index
+                    readonly property var choice: preflightScopeDialog.choices[index] || ({index: -1, label:"", source:""})
+                    width: preflightChoicesList.width
+                    CheckBox {
+                        id: choiceCheck
+                        Layout.fillWidth: true
+                        text: preflightChoice.choice.label
+                        checked: preflightScopeDialog.selected.includes(preflightChoice.choice.index)
+                        enabled: checked || preflightScopeDialog.selected.length < 8
+                        onToggled: {
+                            const i = preflightChoice.choice.index
+                            let next = preflightScopeDialog.selected.filter(v => v !== i)
+                            if (checked && next.length < 8) next.push(i)
+                            preflightScopeDialog.selected = next
+                        }
+                        contentItem: Label {
+                            leftPadding: choiceCheck.indicator.width + choiceCheck.spacing
+                            text: choiceCheck.text
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: root.ink
+                        }
+                    }
+                    Secondary {
+                        Layout.fillWidth: true
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        text: preflightChoice.choice.source
+                    }
+                }
+            }
+            ActionButton {
+                objectName: "runSelectedPreflight"
+                primaryAction: true
+                text: root.tr("Inspect selected targets", "Ausgewählte Ziele prüfen") + " (" + preflightScopeDialog.selected.length + ")"
+                enabled: preflightScopeDialog.selected.length > 0 && !remote.busy && !remote.commandBusy &&
+                         preflightScopeDialog.openedRevision === remote.revision
+                onClicked: {
+                    preflightDialog.openedRevision = preflightScopeDialog.openedRevision
+                    if (remote.startSelectedPreflight(preflightScopeDialog.selected, preflightScopeDialog.openedRevision)) {
+                        preflightScopeDialog.close()
+                        preflightDialog.open()
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: preflightDialog
         objectName: "preflightDialog"
         title: root.tr("Preflight / dependencies", "Vorabprüfung / Abhängigkeiten")
@@ -3667,8 +3755,8 @@ ApplicationWindow {
             Secondary {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: root.tr("Up to 8 reviewed targets on the visible page. Arrows are advisory, not an APT solution or build permission.",
-                              "Bis zu 8 geprüfte Ziele der sichtbaren Seite. Pfeile sind Hinweise, keine APT-Lösung oder Baufreigabe.")
+                text: root.tr("Up to 8 reviewed targets. Arrows are advisory, not an APT solution or build permission.",
+                              "Bis zu 8 geprüfte Ziele. Pfeile sind Hinweise, keine APT-Lösung oder Baufreigabe.")
             }
             Secondary {
                 Layout.fillWidth: true

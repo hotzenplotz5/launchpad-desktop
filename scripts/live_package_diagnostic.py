@@ -93,7 +93,7 @@ def main():
         parser.error("Expected public Launchpad account and 1–20 recipes")
     cancel = Event()
     observed = 0
-    preflight_targets = []
+    preflight_done = False
     with TemporaryDirectory(prefix="lpd-live-") as directory:
         configure_public_cache(directory)
         if args.preflight:
@@ -115,8 +115,6 @@ def main():
                                              "targets": len(targets)}, ensure_ascii=True), flush=True)
                 for t in targets:
                     observed += 1
-                    if args.preflight and t.github_sha and t.recipe_check == "base_target_confirmed" and t not in preflight_targets:
-                        preflight_targets.append(t)
                     print("TARGET=" + json.dumps({"github": t.github, "branch": t.branch,
                         "archive": t.archive, "series": t.series, "github_sha": t.github_sha,
                         "imported_sha": t.imported_sha, "built_sha": t.built_sha,
@@ -124,11 +122,19 @@ def main():
                         "state": t.state, "evidence": t.evidence}, ensure_ascii=True), flush=True)
                 if not targets:
                     print("REVIEW_NO_TARGET=" + json.dumps(review.page.summary, ensure_ascii=True), flush=True)
+                # Run the first eligible recipe preflight before later inventory
+                # consumes the shared anonymous GitHub API quota.
+                if args.preflight and not preflight_done:
+                    candidates = tuple(dict.fromkeys(t for t in targets if t.github_sha
+                                                     and t.recipe_check == "base_target_confirmed"))
+                    if candidates:
+                        preflight_done = True
+                        observed_preflight_probe(candidates, cancel)
             except Exception as exc:
                 print("REVIEW_ERROR=" + error_summary(exc), flush=True)
         print("LIVE_TARGETS_OBSERVED=" + str(observed), flush=True)
-        if args.preflight:
-            observed_preflight_probe(preflight_targets, cancel)
+        if args.preflight and not preflight_done:
+            observed_preflight_probe((), cancel)
     return 0 if observed else 1
 
 

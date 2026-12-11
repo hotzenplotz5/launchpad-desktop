@@ -114,8 +114,10 @@ def scenario():
         requests.append(request)
         if request.view == "package_preflight":
             from launchpad_desktop.preflight import PreflightReport, project_dependency_graph
-            assert len(request.preflight_targets) == 4
-            assert len({(t.archive, t.series) for t in request.preflight_targets}) == 4
+            assert len(request.preflight_targets) in (1, 4)
+            assert len({(t.archive, t.series) for t in request.preflight_targets}) == len(request.preflight_targets)
+            if len(request.preflight_targets) == 1:
+                assert (request.preflight_targets[0].archive, request.preflight_targets[0].series) == ("test-daily", "noble")
             reports = tuple(PreflightReport(t, (("observed", "debian/control", "fixture"),),
                                            t.name, "1", ("demo",), (), True)
                             for t in request.preflight_targets)
@@ -704,6 +706,23 @@ def scenario():
             wait(lambda: preflight_item("preflightGraph") is not None)
             assert QMetaObject.invokeMethod(preflight_dialog, "close", Qt.ConnectionType.DirectConnection)
             assert len(requests) == before_preflight + 1
+            assert remote.revision == revision
+            assert QMetaObject.invokeMethod(item("selectPackagePreflight"), "clicked", Qt.ConnectionType.DirectConnection)
+            scope_dialog = root.findChild(QObject, "preflightScopeDialog")
+            wait(lambda: scope_dialog.property("visible"))
+            scope_item = lambda name: find(scope_dialog.property("contentItem"), name)
+            wait(lambda: scope_item("preflightChoices").property("count") == 4)
+            assert len(requests) == before_preflight + 1
+            assert not remote.startSelectedPreflight([2], revision - 1)
+            assert not remote.startSelectedPreflight([99], revision)
+            scope_dialog.setProperty("selected", [2])
+            wait(lambda: scope_item("runSelectedPreflight").property("enabled"))
+            assert QMetaObject.invokeMethod(scope_item("runSelectedPreflight"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: preflight_dialog.property("visible") and not remote.busy)
+            wait(lambda: preflight_item("preflightNodes").property("count") == 1)
+            assert requests[-1].preflight_targets[0].archive == "test-daily"
+            assert QMetaObject.invokeMethod(preflight_dialog, "close", Qt.ConnectionType.DirectConnection)
+            assert len(requests) == before_preflight + 2
             assert remote.revision == revision
             assert item("packageTargetState_0") is None or not item("packageTargetState_0").isVisible()
             card = item("resultCard_0")

@@ -390,3 +390,33 @@ class MobileFailureGroupsTests(unittest.TestCase):
             with self.assertRaises(Cancelled):
                 read_page(request, event)
             read.assert_not_called()
+
+
+class MobileExactPreflightStatusTests(unittest.TestCase):
+    def test_selected_target_status_filters_existing_reader_and_retains_new_revision(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow
+        from remote_views import _target_scope
+        target = RefreshTarget("team/demo", "repo", "recipe", "demo", "text", "import",
+                               "main", "a"*40, "a"*40, "ppa", "noble", "available")
+        scope = _target_scope(target)
+        current = replace(target, github_sha="b"*40)
+        other = replace(current, series="resolute")
+        row = lambda t: RefreshRow((t.name,), reviewed=t)
+        page = DetailPage("Status", ("Recipe",), (row(other), row(current)), 0, False)
+        request = Request("recipe", target.recipe, "team_package_status", package_owner="team",
+                          lp_account="alice", expected_archive="ppa", package_target_scope=scope)
+        cancel = Event()
+        with patch("remote_views.team_recipe_status", return_value=page) as read:
+            result = read_page(request, cancel)
+            self.assertEqual(result.rows, (row(current),))
+            read.assert_called_once_with("team", "recipe", cancel, cache=None, expected_archive="ppa")
+        with patch("remote_views.team_recipe_status", return_value=replace(page, rows=(row(other),))):
+            result = read_page(request, cancel)
+            self.assertFalse(result.rows)
+            self.assertIn("no longer uniquely confirmed", result.summary)
+        github = Request("github", target.github, "package_refresh", lp_account="alice",
+                         refresh_repository=target.repository, refresh_recipe=target.recipe, package_target_scope=scope)
+        with patch("remote_views.refresh_page", return_value=page) as read:
+            self.assertEqual(read_page(github, cancel).rows, (row(current),))
+            read.assert_called_once_with("alice", ("repo", "team/demo"), cancel, "recipe", cache=None)

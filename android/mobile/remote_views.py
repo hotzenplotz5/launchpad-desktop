@@ -90,6 +90,7 @@ class Request:
     repair_receipt: RepairReceipt | None = None
     preflight_targets: tuple = ()
     failure_targets: tuple = ()
+    package_target_scope: tuple[str, ...] = ()
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -366,6 +367,24 @@ def details(title, fields, summary=""):
     return DetailPage(title, ("Field", "Value"), tuple(DetailRow((key, str(value))) for key, value in fields), 0, False, summary)
 
 
+def _target_scope(target):
+    # Stable selected destination, not a stale revision. Refresh can show a
+    # new HEAD for the same recipe/source/branch/archive/series.
+    return (target.github, target.repository, target.recipe, target.import_link,
+            target.branch, target.archive, target.series)
+
+
+def _scoped_package_page(page, scope):
+    if not scope:
+        return page
+    rows = tuple(row for row in page.rows if isinstance(row, RefreshRow) and row.reviewed
+                 and _target_scope(row.reviewed) == scope)
+    if len(rows) != 1:
+        return replace(page, rows=(), has_next=False,
+                       summary=page.summary + "\nSelected target no longer uniquely confirmed. Return to the package list and review again.")
+    return replace(page, rows=rows, has_next=False)
+
+
 def read_page(request, cancelled, cache=None):
     """One explicit, bounded public read; no local account implies authentication."""
     kind, value, view, offset = request.kind, request.value, request.view, request.offset
@@ -426,7 +445,8 @@ def read_page(request, cancelled, cache=None):
             selection += (request.package_push,)
         return compare_repository(request.lp_account, selection, cancelled, cache=cache)
     if kind == "github" and view == "package_refresh":
-        return refresh_page(request.lp_account, (request.refresh_repository, value), cancelled, request.refresh_recipe, cache=cache)
+        page = refresh_page(request.lp_account, (request.refresh_repository, value), cancelled, request.refresh_recipe, cache=cache)
+        return _scoped_package_page(page, request.package_target_scope)
     if kind == "github" and view == "branches":
         return (github_branches(value, offset, cancelled, account=request.github_account)
                 if request.github_account else github_branches(value, offset, cancelled))
@@ -483,8 +503,9 @@ def read_page(request, cancelled, cache=None):
             return compare_team_recipe(request.package_owner, value, cancelled, cache=cache,
                                        **({"expected_archive": request.expected_archive} if request.expected_archive else {}))
         if view == "team_package_status":
-            return team_recipe_status(request.package_owner, value, cancelled, cache=cache,
+            page = team_recipe_status(request.package_owner, value, cancelled, cache=cache,
                                       **({"expected_archive": request.expected_archive} if request.expected_archive else {}))
+            return _scoped_package_page(page, request.package_target_scope)
         if view == "recipe_builds":
             return list_public_recipe_builds(value, offset, cancelled)
         if view == "project_overview":
@@ -783,6 +804,7 @@ class RemoteViews(QObject):
         self._preflight = None
         self._preflight_context = None
         self._preflight_error = ""
+        self._preflight_selection = None
         self._failure_groups = self._failure_context = None
         self._failure_error = ""
         self._package_errors = {}
@@ -1762,7 +1784,37 @@ class RemoteViews(QObject):
     def startPreflight(self, indices, revision):
         if self.busy or self.commandBusy or revision != self._revision or not self._is_package_list():
             return False
+        return self._start_preflight(self._preflight_candidates(indices))
+
+    @Slot("QVariantList", int, result="QVariantList")
+    def preparePreflightSelection(self, indices, revision):
+        self._preflight_selection = None
+        if self.busy or self.commandBusy or revision != self._revision or not self._is_package_list():
+            return []
         targets = self._preflight_candidates(indices)
+        self._preflight_selection = (self._request, revision, targets)
+        return [{"index": i, "label": t.name + " · " + t.archive + " · " + t.series,
+                 "source": t.github + " · " + t.branch + " @ " + t.github_sha}
+                for i, t in enumerate(targets)]
+
+    @Slot("QVariantList", int, result=bool)
+    def startSelectedPreflight(self, indices, revision):
+        selection = self._preflight_selection
+        if (self.busy or self.commandBusy or revision != self._revision or not self._is_package_list()
+                or not selection or selection[:2] != (self._request, revision)
+                or not indices or len(indices) > 8):
+            return False
+        targets = selection[2]
+        if any(type(i) is not int or not 0 <= i < len(targets) for i in indices):
+            return False
+        chosen = tuple(targets[i] for i in dict.fromkeys(indices))
+        current = self._preflight_candidates(range(len(self._page.rows)))
+        if any(t not in current for t in chosen):
+            return False
+        self._preflight_selection = None
+        return self._start_preflight(chosen)
+
+    def _start_preflight(self, targets):
         self._preflight_context = (self._request, self._revision)
         self._preflight = None
         self._preflight_error = ""
@@ -1843,7 +1895,7 @@ class RemoteViews(QObject):
             return False
         source_index, target = selected
         if action == "status":
-            return self.openPackageTargets(source_index, revision)
+            return self._open_package_targets(source_index, revision, target)
         self._history.append(self._request)
         self._submit(Request("recipe", target.recipe,
                              "recipe_details" if action == "recipe" else "recipe_builds",
@@ -1872,6 +1924,9 @@ class RemoteViews(QObject):
 
     @Slot(int, int, result=bool)
     def openPackageTargets(self, index, revision):
+        return self._open_package_targets(index, revision)
+
+    def _open_package_targets(self, index, revision, selected=None):
         if ((self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision
                 or not self._is_package_list()):
             return False
@@ -1890,10 +1945,21 @@ class RemoteViews(QObject):
             target = Request("github", row.github_name, "package_refresh",
                              lp_account=self._request.lp_account, github_account=self._request.github_account,
                              refresh_repository=review.page.repository_link)
+        if selected is not None:
+            scope = _target_scope(selected)
+            if selected not in self._preflight_candidates((index,)):
+                self._history.pop()
+                return False
+            if target.kind == "recipe":
+                target = replace(target, value=selected.recipe, expected_archive=selected.archive,
+                                 package_target_scope=scope)
+            else:
+                target = replace(target, value=selected.github, refresh_repository=selected.repository,
+                                 refresh_recipe=selected.recipe, package_target_scope=scope)
         self._revision += 1
         self._view_epoch += 1
         self._request = target
-        self._page = review.page
+        self._page = _scoped_package_page(review.page, target.package_target_scope)
         self._error = ""
         self.changed.emit()
         return True
@@ -2387,6 +2453,7 @@ class RemoteViews(QObject):
         self._request = self._pending = self._page = None
         self._preflight = self._preflight_context = None
         self._preflight_error = ""
+        self._preflight_selection = None
         self._failure_groups = self._failure_context = None
         self._failure_error = ""
         self._package_reviews.clear()
@@ -2603,6 +2670,7 @@ class RemoteViews(QObject):
         self._request = self._pending = request
         self._preflight = self._preflight_context = None
         self._preflight_error = ""
+        self._preflight_selection = None
         self._failure_groups = self._failure_context = None
         self._failure_error = ""
         self._package_reviews.clear()

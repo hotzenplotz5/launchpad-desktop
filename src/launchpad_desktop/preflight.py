@@ -35,7 +35,13 @@ def _check(cancelled):
 
 def _reason(exc):
     status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
-    return "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
+    if str(status).isdigit():
+        headers = getattr(exc, "headers", None)
+        remaining = headers.get("X-RateLimit-Remaining") if headers is not None else None
+        suffix = (" · API rate limit reached" if str(status) == "429" or
+                  (str(status) == "403" and remaining == "0") else "")
+        return "HTTP " + str(status) + suffix
+    return type(exc).__name__
 
 
 def control_paragraphs(text):

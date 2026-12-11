@@ -462,5 +462,15 @@
 <message><source>Optionale KI-Aktionen aktivieren · Zusatzcredits deaktiviert</source><translation>Enable optional AI actions · extra credits disabled</translation></message>
 <message><source>Bevorzugte Paketvorlagen (Launchpad-Konten oder owner/PPA)</source><translation>Preferred packaging templates (Launchpad accounts or owner/PPA)</translation></message>
 <message><source>Bevorzugte GitHub-Paketierungsquellen (Owner oder owner/repository)</source><translation>Preferred GitHub packaging sources (owner or owner/repository)</translation></message>
+<message><source>Alle Aufgaben</source><translation>All tasks</translation></message>
+<message><source>Fehler / Rezeptprobleme</source><translation>Failures / recipe issues</translation></message>
+<message><source>Aktualisieren / Erstbau</source><translation>Update / first build</translation></message>
+<message><source>Laufende Vorgänge</source><translation>In progress</translation></message>
+<message><source>Unbestätigt / nicht geprüft</source><translation>Unverified / unchecked</translation></message>
+<message><source>Projektpakete suchen</source><translation>Search project packages</translation></message>
+<message><source>Alle PPAs</source><translation>All PPAs</translation></message>
+<message><source>Alle Ubuntu-Serien</source><translation>All Ubuntu series</translation></message>
+<message><source>Beobachtete Paketziele / Quellen, keine Gesamtzahl aller PPAs.</source><translation>Observed package targets / sources, not a total across all PPAs.</translation></message>
+<message><source>Letzter Prüfversuch (UTC)</source><translation>Last check attempt (UTC)</translation></message>
 </context>
 </TS>

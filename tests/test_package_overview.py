@@ -437,3 +437,36 @@ class ImportStatusPriorityTests(unittest.TestCase):
         rows = project_package_rows(("alice/core",), {"alice/core": (review,)})
         self.assertEqual(rows[0][4], "available")
         self.assertEqual(rows[0][5].build_history, "failed")
+
+
+class ProjectTaskFilterTests(unittest.TestCase):
+    def test_scoped_counts_and_exact_archive_filters(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_overview import project_task_counts, project_task_rows
+        from launchpad_desktop.package_refresh import RefreshTarget
+        a = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                          "head", "head", "alice/ppa", "noble", "package_current",
+                          recipe_check="base_target_confirmed", binary_publication_state="published")
+        def row(target, state, series):
+            return (target.github, target.name, target.archive, series, state, target, "", target.recipe)
+        current = row(a, "package_current", "noble")
+        failed = row(replace(a, archive="bob/ppa", series="resolute", state="failed"), "failed", "resolute")
+        pending = row(replace(a, binary_publication_state="waiting"), "publishing", "noble")
+        unknown = row(replace(a, recipe_check="stale"), "package_current", "noble")
+        only = ("alice/docs", "—", "—", "—", "unmapped", None, "", "")
+        rows = (current, failed, pending, unknown, only)
+        self.assertEqual(project_task_counts(rows, {"alice/docs"}),
+                         {"failed": 1, "available": 0, "pending": 1, "current": 1,
+                          "unknown": 1, "github_only": 1})
+        self.assertEqual(project_task_rows(rows, category="failed", archive="bob/ppa", series="resolute"), (failed,))
+        self.assertEqual(project_task_rows(rows, archive="alice/ppa", query="CORE"), (current, pending, unknown))
+        self.assertEqual(project_task_rows(rows, category="github_only", github_only={"alice/docs"}), (only,))
+        self.assertEqual(project_task_rows(rows, category="unknown"), (unknown, only))
+
+    def test_unverified_publication_is_not_counted_as_current(self):
+        from launchpad_desktop.package_overview import project_task_category
+        from launchpad_desktop.package_refresh import RefreshTarget
+        target = RefreshTarget("alice/core", "repo", "recipe", "daily", "", "import", "main",
+                               "head", "head", "archive", "noble", "package_current")
+        self.assertEqual(project_task_category(("alice/core", "daily", "archive", "noble",
+                         "package_current", target, "", "recipe")), "unknown")

@@ -5297,7 +5297,7 @@ class MainWindow(QMainWindow):
                     layout.insertWidget(0, notice)
             job = self.job
             if (getattr(self, "codex", None) and job is not None
-                    and job.mode == "packaging_analysis" and len(job.ppa) >= 5):
+                    and job.mode == "packaging_analysis" and len(getattr(job, "ppa", ())) >= 5):
                 target = tuple(job.ppa)
                 observed_account = self.active_account
                 def further_ai(config):

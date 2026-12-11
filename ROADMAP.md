@@ -2270,7 +2270,7 @@ Reihenfolge und Abnahmevertrag; bestehende LPD-Owner erweitern statt neu impleme
 - Einstellungen für klassische Paketvorlagen getrennt vom KI-Konto. DE/EN, native Oberfläche, Android sichtbare Funktionskennzeichnung auch ohne unterstützte Codex-Laufzeit. Providerfehler lassen klassische Ergebnisse erhalten.
 - Abnahme: frisches Profil ohne Konto, deaktivierte KI, verbundenes/aktiviertes Konto, abgemeldetes Konto, fehlende CLI, Netzwerkfehler; klassische Aktion erzeugt keinen Provider-Aufruf; optionale Aktion bleibt sichtbar. Keine automatische Mutation.
 
-### LPD.WF.1 – Projekt-Cockpit und Aufgabenliste (PLANNED)
+### LPD.WF.1 – Projekt-Cockpit und Aufgabenliste (IN_PROGRESS)
 - Vorhandene Projektprofile, Dashboard und aktuelle Buildprojektion erweitern (LPD.8.0c–f). Projektbezogene Pakete, Repositories, Rezepte und PPAs; bestätigte Zuordnung statt Namensheuristik, Filter und direkt ausführbare nächste Aktion.
 - Kompatibilitätsmatrix je Ubuntu-Serie/Architektur und aktuellem Paketstand; Pending, Fehler, veröffentlicht und unbekannt unterscheiden; alte überholte Fehler nicht als aktuelle Aufgaben zählen. Belege und Zeitstempel öffnen.
 - Fehlergruppen mit gleicher normalisierter Signatur, Quellidentität und relevantem Kontext; kein Übertragen eines ungeprüften Fixes auf andere Builds. Klassischer Logvergleich; optional KI-Zusammenfassung.
@@ -2318,3 +2318,8 @@ Klassische Buildanalyse auch bei aktiviertem Codex standardmäßig ohne Provider
 #### 0.1.208 – LPD.WF.0 Sichtbarkeit und Plattformhinweise (IN_PROGRESS)
 
 Klassische Paketvorlagen erhalten eigenen Einstellungsreiter (vor KI), unveränderte gespeicherte Präferenzen. Optionale KI-Aktionen DE/EN; Android-Log und Paketassistent zeigen sichtbaren Hinweis „KI erforderlich · derzeit nur am Desktop verfügbar“, ohne vorgetäuschten Provider-Aufruf und ohne Einschränkung klassischer Funktionen. Desktop-UI- und QML-Regressionen ergänzt. Vollständige Android-KI-Ausführung, tatsächliche Konto-/CLI-Abnahme und CI bleiben separat offen. Kein neuer Remote-Auftrag.
+
+
+#### 0.1.209 – LPD.WF.1 Projektaufgaben und lokale Filter (IN_PROGRESS)
+
+Vorhandene Projektbeobachtungen (project_package_rows) als einzige Datenbasis; Kategorien Fehler/Rezeptprobleme, Update/Erstbau, laufende Vorgänge, bestätigte Veröffentlichung, unbestätigt/nicht geprüft und bestätigtes GitHub-only. Filter nach Kategorie, exakter PPA-Identität, Ubuntu-Serie und Suchtext ohne weitere API-Anfragen; sichtbare Anzahl beobachteter Ziele/Quellen, vorhandene Aktionen unverändert, letzter Prüfversuch je Quelle (UTC), Filterreset bei Kontextwechsel. Veraltete Ziele und nicht belegte Publikation nicht als bestätigt zählen. Architekturmatrix und Fehlergruppierung sowie Android-Parität offen. 0.1.208: Linux CI success (48731321575); Windows 48731321625 Job 149801092062: zwei Regressionen (veraltete Tab-Anzahl, fehlendes ppa-Attribut im Testkontext); beide in 0.1.209 korrigiert, erneute Abnahme offen. Android 48731321645: Host success, beide APK-Builds fail bei Netzwerkzugriff der Buildumgebung (Errno 101 im x86_64-Log), kein belegter QML-Codefehler. Neue fokussierte Filtertests; CI/Live für 0.1.209 offen. Keine externe Mutation.

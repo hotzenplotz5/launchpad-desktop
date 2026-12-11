@@ -1286,3 +1286,6 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 
 0.1.208: desktop separates template settings into their own tab, keeping existing keys and owner; the optional AI settings tab retains its explicit index. Android uses visible, localized availability hints in the log and package setup contexts, without implying a functional Codex runtime. No Android provider, extra gate or mutation path introduced.
+
+
+0.1.209 / LPD.WF.1: pure task category/count/filter projection over existing project_package_rows in package_overview, no provider or persistent state. PackageHome applies local filters to existing native target table and preserves exact row actions; counts describe observed rows, not account-wide completeness. Per-source last check attempt timestamp is scoped to the current project identity; filters reset on context switch. Stale and unconfirmed publication evidence are not counted as current. Compatibility matrix and grouping remain separate next slices.

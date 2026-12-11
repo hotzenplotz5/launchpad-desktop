@@ -1,5 +1,6 @@
 """Native package-centric landing page; no provider I/O in widgets."""
 from time import monotonic
+from datetime import datetime, timezone
 from collections import deque
 import re
 import json
@@ -201,6 +202,7 @@ class PackageHome(QWidget):
         self.project = None
         self.project_identity = None
         self.project_reviews = {}
+        self.project_observed_at = {}
         self.project_check_refs = ()
         self.project_check_done = set()
         self.project_check_active = ""
@@ -396,6 +398,38 @@ class PackageHome(QWidget):
         font.setBold(True)
         self.package_heading.setFont(font)
         packages_layout.addWidget(self.package_heading)
+        self.project_tasks = QWidget()
+        task_layout = QVBoxLayout(self.project_tasks)
+        task_layout.setContentsMargins(0, 0, 0, 0)
+        self.project_task_summary = QLabel()
+        self.project_task_summary.setWordWrap(True)
+        self.project_task_summary.setObjectName("projectTaskSummary")
+        self.project_task_summary.setTextFormat(Qt.TextFormat.PlainText)
+        task_layout.addWidget(self.project_task_summary)
+        filters = QHBoxLayout()
+        self.project_task_filter = QComboBox()
+        self.project_task_filter.setObjectName("projectTaskFilter")
+        self.project_task_filter.addItem(tr("Alle Aufgaben"), "")
+        for key, label in (("failed", "Fehler / Rezeptprobleme"), ("available", "Aktualisieren / Erstbau"),
+                           ("pending", "Laufende Vorgänge"), ("current", "Veröffentlichung bestätigt"),
+                           ("unknown", "Unbestätigt / nicht geprüft"), ("github_only", "Nur GitHub")):
+            self.project_task_filter.addItem(tr(label), key)
+        self.project_ppa_filter = QComboBox()
+        self.project_ppa_filter.setObjectName("projectPPAFilter")
+        self.project_series_filter = QComboBox()
+        self.project_series_filter.setObjectName("projectSeriesFilter")
+        self.project_task_search = QLineEdit()
+        self.project_task_search.setObjectName("projectTaskSearch")
+        self.project_task_search.setPlaceholderText(tr("Projektpakete suchen"))
+        filters.addWidget(self.project_task_filter)
+        filters.addWidget(self.project_ppa_filter)
+        filters.addWidget(self.project_series_filter)
+        filters.addWidget(self.project_task_search, 1)
+        task_layout.addLayout(filters)
+        self.project_task_feedback = QLabel()
+        self.project_task_feedback.setWordWrap(True)
+        task_layout.addWidget(self.project_task_feedback)
+        packages_layout.addWidget(self.project_tasks)
         self.project_table = QTableWidget(0, 6)
         self.project_table.setHorizontalHeaderLabels([tr("GitHub-Repository"), tr("Paket / Rezept"),
                                                        tr("Ubuntu"), tr("Rezeptprüfung"), tr("Status"), tr("Details")])
@@ -407,6 +441,9 @@ class PackageHome(QWidget):
         for index in (2, 3, 4, 5):
             self.project_table.horizontalHeader().setSectionResizeMode(index, QHeaderView.ResizeMode.ResizeToContents)
         packages_layout.addWidget(self.project_table, 1)
+        for control in (self.project_task_filter, self.project_ppa_filter, self.project_series_filter):
+            control.currentIndexChanged.connect(lambda _: self.render_project_packages())
+        self.project_task_search.textChanged.connect(lambda _: self.render_project_packages())
         self.project_tabs.addTab(self.packages_tab, tr("Pakete"))
         self.project_tabs.addTab(self.setup_tab, tr("Paket einrichten"))
         self.project_tabs.addTab(self.jobs_tab, tr("Aufträge"))
@@ -421,6 +458,14 @@ class PackageHome(QWidget):
         self.project_identity = identity
         if changed:
             self.project_reviews.clear()
+            self.project_observed_at.clear()
+            for control in (self.project_task_filter, self.project_ppa_filter, self.project_series_filter):
+                control.blockSignals(True)
+                control.setCurrentIndex(0)
+                control.blockSignals(False)
+            self.project_task_search.blockSignals(True)
+            self.project_task_search.clear()
+            self.project_task_search.blockSignals(False)
             self.project_check_refs = ()
             self.project_check_done.clear()
             self.project_check_active = ""
@@ -443,6 +488,7 @@ class PackageHome(QWidget):
         self.project_monitor_note.setVisible(has_sources)
         self.package_heading.setVisible(has_sources)
         self.project_table.setVisible(has_sources)
+        self.project_tasks.setVisible(has_sources)
         self.project_tabs.setVisible(bool(project) and self.picker.isHidden())
         self.project_tabs.setTabEnabled(1, has_sources)
         self.setup_panel.setVisible(has_sources)
@@ -679,6 +725,7 @@ class PackageHome(QWidget):
         from .package_overview import merge_project_reviews
         key = name.casefold()
         self.project_reviews[key] = merge_project_reviews(self.project_reviews.get(key, ()), reviews)
+        self.project_observed_at[key] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         self.project_check_done.add(key)
         self.project_check_active = ""
         self.project_progress.setValue(done)
@@ -783,6 +830,17 @@ class PackageHome(QWidget):
         layout.addWidget(buttons)
         dialog.exec()
 
+    @staticmethod
+    def fill_project_filter(control, choices, all_label):
+        selected = control.currentData()
+        control.blockSignals(True)
+        control.clear()
+        control.addItem(tr(all_label), "")
+        for key, label in choices:
+            control.addItem(label, key)
+        control.setCurrentIndex(max(0, control.findData(selected)))
+        control.blockSignals(False)
+
     def render_project_packages(self):
         from .package_overview import (project_package_rows, project_package_groups, project_package_counts,
                                        project_recipe_check, project_archive_label, project_correction_action, project_actionable_targets)
@@ -804,7 +862,25 @@ class PackageHome(QWidget):
         from .package_overview import project_monitor_sources
         monitored = len(project_monitor_sources(self.project.repositories if self.project else (), self.project_reviews))
         self.project_monitor_note.setText(str(monitored) + " · " + tr("GitHub-Quellen mit laufenden oder angeforderten Paketvorgängen"))
-        groups = project_package_groups(entries)
+        from .package_overview import project_task_rows, project_task_counts
+        github_only = {rule.repository.casefold() for rule, state, _ in audit
+                       if rule.mode == "github_only" and state == "ok"}
+        counts = project_task_counts(entries, github_only)
+        categories = (("failed", "Fehler / Rezeptprobleme"), ("available", "Aktualisieren / Erstbau"),
+                      ("pending", "Laufende Vorgänge"), ("current", "Veröffentlichung bestätigt"),
+                      ("unknown", "Unbestätigt / nicht geprüft"), ("github_only", "Nur GitHub"))
+        self.project_task_summary.setText(" · ".join(tr(label) + ": " + str(counts[key])
+                                                    for key, label in categories))
+        self.fill_project_filter(self.project_ppa_filter,
+            [(key, tr(project_archive_label(key))) for key in sorted({row[2] for row in entries})],
+            "Alle PPAs")
+        self.fill_project_filter(self.project_series_filter,
+            [(key, key) for key in sorted({row[3] for row in entries})], "Alle Ubuntu-Serien")
+        shown = project_task_rows(entries, category=self.project_task_filter.currentData() or "",
+            archive=self.project_ppa_filter.currentData() or "", series=self.project_series_filter.currentData() or "",
+            query=self.project_task_search.text(), github_only=github_only)
+        self.project_task_feedback.setText(f"{len(shown)} / {len(entries)} · " + tr("Beobachtete Paketziele / Quellen, keine Gesamtzahl aller PPAs."))
+        groups = project_package_groups(shown)
         recipes, ppas = project_package_counts(entries)
         if self.project and hasattr(self.window, "project_profiles"):
             self.window.project_profiles.set_discovered_counts(self.project, recipes, ppas, bool(self.project_reviews))
@@ -825,6 +901,9 @@ class PackageHome(QWidget):
             previous = None
             for row in rows:
                 repo, name, _, series, state, target, note, recipe_link = row
+                observed = self.project_observed_at.get(repo.casefold())
+                if observed:
+                    note += "\n" + tr("Letzter Prüfversuch (UTC)") + ": " + observed
                 index = self.project_table.rowCount()
                 self.project_table.insertRow(index)
                 shown_repo = repo if previous != (repo, recipe_link) else ""

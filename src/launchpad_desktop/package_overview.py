@@ -383,6 +383,50 @@ def project_package_rows(repositories, observations):
     return rows
 
 
+PROJECT_TASK_CATEGORIES = ("failed", "available", "pending", "current", "unknown", "github_only")
+
+
+def project_task_category(row, github_only=()):
+    """Classify the existing observed target, not a new inference about a build.
+
+    A retained stale target or unverified publication never counts as current.
+    GitHub-only intent is honored only when the existing policy check confirmed it.
+    """
+    repo, _, _, _, state, target, _, _ = row
+    if target and target.recipe_check == "stale":
+        return "unknown"
+    if not target and state in ("github_only", "unmapped") and repo.casefold() in github_only:
+        return "github_only"
+    if state == "github_only":
+        return "github_only"
+    if state in ("failed", "recipe_error"):
+        return "failed"
+    if state in ("available", "not_built", "no_success"):
+        return "available"
+    if state in ("building", "publishing", "import_waiting"):
+        return "pending"
+    if state == "package_current" and target and target.binary_publication_state == "published":
+        return "current"
+    return "unknown"
+
+
+def project_task_rows(rows, *, category="", archive="", series="", query="", github_only=()):
+    """Filter only observed project rows. Empty filters mean all, not a scan."""
+    needle = query.strip().casefold()
+    return tuple(row for row in rows
+                 if (not category or project_task_category(row, github_only) == category)
+                 and (not archive or row[2] == archive)
+                 and (not series or row[3] == series)
+                 and (not needle or needle in " ".join((row[0], row[1], row[2], row[3])).casefold()))
+
+
+def project_task_counts(rows, github_only=()):
+    counts = dict.fromkeys(PROJECT_TASK_CATEGORIES, 0)
+    for row in rows:
+        counts[project_task_category(row, github_only)] += 1
+    return counts
+
+
 def project_package_groups(rows):
     """Group by canonical archive, never by display name or a guessed recipe."""
     groups = {}

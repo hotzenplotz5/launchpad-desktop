@@ -110,3 +110,53 @@ class PreflightTests(TestCase):
         graph = project_dependency_graph((r, a, consumer))
         self.assertFalse(graph.edges)
         self.assertEqual(graph.unresolved, ((2, "libdemo", "Multiple selected providers"),))
+
+
+    def test_publication_candidates_versions_alternatives_and_scope(self):
+        from types import SimpleNamespace
+        from launchpad_desktop.preflight import PreflightReport, observe_dependency_publications
+        ppa_link = "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily"
+        dep_link = "https://api.launchpad.net/devel/~other/ubuntu/+archive/libs"
+        ubuntu_link = "https://api.launchpad.net/devel/ubuntu/+archive/primary"
+        series = "https://api.launchpad.net/devel/ubuntu/noble"
+        target = replace(self.target, archive=ppa_link, series=series)
+        report = PreflightReport(target, (), "demo", "1", ("demo-bin",),
+            ("libfoo-dev (>= 2) | libbar-dev, libfoo-dev (>> 9), virtual, libfoo-dev:any",), True)
+        def archive(link, versions):
+            a = Mock(self_link=link, private=False)
+            def lookup(**kwargs):
+                self.assertEqual(kwargs["status"], "Published")
+                self.assertTrue(kwargs["exact_match"])
+                self.assertEqual(kwargs["distro_series"], series)
+                name = kwargs["binary_name"]
+                return [SimpleNamespace(binary_package_name=name, archive_link=link,
+                    status="Published", distro_arch_series_link=series+"/amd64",
+                    binary_package_version=v, pocket="Release", component_name="main")
+                    for v in versions.get(name, ())]
+            a.getPublishedBinaries.side_effect = lookup
+            return a
+        target_archive = archive(ppa_link, {"libfoo-dev": ("1",)})
+        dep_archive = archive(dep_link, {"libbar-dev": ("2",)})
+        ubuntu = archive(ubuntu_link, {"libfoo-dev": ("2",)})
+        lp = Mock()
+        lp.distributions = {"ubuntu": SimpleNamespace(main_archive=ubuntu)}
+        lp.load.side_effect = {ppa_link: target_archive, dep_link: dep_archive}.__getitem__
+        reader = Mock(return_value=SimpleNamespace(link=ppa_link, processors=("amd64",),
+            dependencies=((dep_link, "Release", "main", "500"),), dependencies_more=False))
+        observed, repeated = observe_dependency_publications((report, report), Event(),
+            session_factory=lambda: lp, ppa_reader=reader)
+        self.assertEqual(observed, repeated)
+        by_subject = {subject: (state, detail) for state, subject, detail in observed.checks}
+        state, detail = by_subject["libfoo-dev (>= 2) | libbar-dev"]
+        self.assertEqual(state, "observed")
+        self.assertIn(ubuntu_link, detail)
+        self.assertIn(dep_link, detail)
+        self.assertEqual(by_subject["libfoo-dev (>> 9)"][0], "warning")
+        self.assertEqual(by_subject["virtual"][0], "unknown")
+        self.assertEqual(by_subject["libfoo-dev:any"][0], "unknown")
+        reader.assert_called_once()
+        self.assertEqual(target_archive.getPublishedBinaries.call_count, 3)
+        limited, = observe_dependency_publications((report,), Event(),
+            session_factory=lambda: lp, ppa_reader=reader, max_queries=0)
+        self.assertTrue(any("budget" in detail for _, _, detail in limited.checks))
+        self.assertFalse(any(state == "observed" for state, _, _ in limited.checks))

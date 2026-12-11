@@ -3,7 +3,8 @@
 GitHub PinnedTree remains the file evidence owner. This is not dpkg-buildpackage,
 recipe assembly, an APT resolver or permission to write.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from time import monotonic
 import re
 from urllib.parse import quote
 
@@ -228,6 +229,185 @@ def inspect_targets(targets, cancelled, *, limit=8, getter=None):
         reports.append(inspect_target(target, cancelled, getter=cached))
     _check(cancelled)
     return tuple(reports), max(0, len(targets) - limit)
+
+
+_RELATION = re.compile(r"([a-z0-9][a-z0-9+.-]+)(?:\s*\((<<|<=|=|>=|>>)\s*([^()\s]+)\))?")
+_PPA_PATH = re.compile(r"https://api\.launchpad\.net/devel/~([^/?#]+)/ubuntu/\+archive/([^/?#]+)")
+_SERIES_PATH = re.compile(r"https://api\.launchpad\.net/devel/ubuntu/[a-z0-9-]+")
+
+
+def _dependency_relation(version, operator, requested):
+    if not operator:
+        return True
+    relation = compare_debian_versions(version, requested)
+    return {"<<": relation < 0, "<=": relation <= 0, "=": relation == 0,
+            ">=": relation >= 0, ">>": relation > 0}[operator]
+
+
+def observe_dependency_publications(reports, cancelled, *, session_factory=None,
+                                    ppa_reader=None, max_queries=32, seconds=20):
+    """Bounded public publication observations, never a build or APT gate.
+
+    Share archive configuration and exact publication reads within this run.
+    Incomplete or unavailable data cannot establish absence or a conflict.
+    The time budget prevents starting further reads, not in-flight HTTP.
+    """
+    from .launchpad import public_session, _api_link
+    from .ppa_admin import read_ppa
+    deadline = monotonic() + seconds
+    lp = None
+    ubuntu = None
+    config_cache, archive_cache, binary_cache = {}, {}, {}
+    queries = 0
+
+    def available():
+        _check(cancelled)
+        return monotonic() < deadline
+
+    def configuration(target):
+        if target.archive in config_cache:
+            return config_cache[target.archive]
+        if not available():
+            return (), ("Time budget reached.",)
+        match = _PPA_PATH.fullmatch(target.archive)
+        if not match:
+            return (), ("Public target PPA identity unverified.",)
+        notes = []
+        scopes = [(target.archive, "", "", "target PPA")]
+        if ubuntu:
+            scopes.append((ubuntu.self_link, "", "", "Ubuntu main archive"))
+        else:
+            notes.append("Ubuntu archive unavailable.")
+        try:
+            ppa = (ppa_reader or read_ppa)(*match.groups(), cancelled)
+            if ppa.link != target.archive:
+                raise ValueError("PPA identity changed")
+            notes.append("Configured architectures: " + (", ".join(ppa.processors or ()) or "unknown"))
+            if ppa.dependencies is None:
+                notes.append("PPA dependency configuration unavailable.")
+            else:
+                dependencies = tuple(dict.fromkeys(d for d in ppa.dependencies if d[0]))
+                for link, pocket, component, priority in dependencies[:2]:
+                    scopes.append((link, pocket, component, "configured dependency; pin " + priority))
+                if len(dependencies) > 2 or ppa.dependencies_more:
+                    notes.append("PPA dependency scope partial (at most two additional archives).")
+        except Cancelled:
+            raise
+        except Exception as exc:
+            notes.append("PPA configuration unavailable: " + _reason(exc))
+        result = tuple(dict.fromkeys(scopes)), tuple(notes)
+        config_cache[target.archive] = result
+        return result
+
+    def publications(link, series, name):
+        nonlocal queries
+        key = (link, series, name)
+        if key in binary_cache:
+            return binary_cache[key]
+        if not available() or queries >= max_queries:
+            return (), "Query/time budget reached."
+        queries += 1
+        try:
+            if link not in archive_cache:
+                archive = lp.load(_api_link(link))
+                if archive.self_link != link or archive.private is not False:
+                    raise ValueError("Public archive identity not confirmed")
+                archive_cache[link] = archive
+            archive = archive_cache[link]
+            if not available():
+                return (), "Time budget reached."
+            batch = archive.getPublishedBinaries(binary_name=name, exact_match=True,
+                                                 status="Published", distro_series=series)[:11]
+            rows = []
+            for b in batch[:10]:
+                _check(cancelled)
+                arch = str(b.distro_arch_series_link or "")
+                if (b.binary_package_name != name or b.archive_link != link
+                        or b.status != "Published" or not arch.startswith(series + "/")):
+                    continue
+                rows.append((str(b.binary_package_version), arch.rsplit("/", 1)[-1],
+                             str(b.pocket or ""), str(getattr(b, "component_name", "") or "")))
+            result = tuple(dict.fromkeys(rows)), ("Partial publication list." if len(batch) > 10 else "")
+        except Cancelled:
+            raise
+        except Exception as exc:
+            result = (), "Publication lookup unavailable: " + _reason(exc)
+        binary_cache[key] = result
+        return result
+
+    output = []
+    for report in reports:
+        _check(cancelled)
+        t = report.target
+        if not report.control_verified or t.recipe_check != "base_target_confirmed" or not _SERIES_PATH.fullmatch(t.series):
+            output.append(report)
+            continue
+        checks = list(report.checks)
+        if lp is None:
+            try:
+                if not available():
+                    raise TimeoutError()
+                lp = (session_factory or public_session)()
+                ubuntu = lp.distributions["ubuntu"].main_archive
+                if ubuntu.private is not False:
+                    ubuntu = None
+                if ubuntu is not None:
+                    archive_cache[ubuntu.self_link] = ubuntu
+            except Cancelled:
+                raise
+            except Exception as exc:
+                ubuntu = None
+                checks.append(("unknown", "Ubuntu / Launchpad", _reason(exc)))
+        if lp is None:
+            output.append(replace(report, checks=tuple(checks)))
+            continue
+        scopes, notes = configuration(t)
+        checks.extend(("unknown", "Publication scope", note) for note in notes)
+        terms = tuple(dict.fromkeys(term.strip() for field in report.dependencies
+                                    for term in field.split(",") if term.strip()))
+        for term in terms[:24]:
+            _check(cancelled)
+            alternatives = [_RELATION.fullmatch(a.strip()) for a in term.split("|")]
+            if not all(alternatives):
+                checks.append(("unknown", term, "Architecture/profile qualifier or unsupported relationship; not resolved."))
+                continue
+            matches, other, incomplete = [], [], []
+            for alternative in alternatives:
+                name, operator, requested = alternative.groups()
+                for link, pocket, component, context in scopes:
+                    rows, issue = publications(link, t.series, name)
+                    if issue:
+                        incomplete.append(issue)
+                    for version, arch, observed_pocket, observed_component in rows:
+                        evidence = (name + " " + version + " · " + arch + " · " + observed_pocket
+                                    + " · " + link + " (" + context + ")")
+                        if pocket and pocket != observed_pocket:
+                            continue
+                        if component and component != observed_component:
+                            if not observed_component:
+                                incomplete.append("Publication component unverified.")
+                            continue
+                        try:
+                            if _dependency_relation(version, operator, requested):
+                                matches.append(evidence)
+                            else:
+                                other.append(evidence)
+                        except ValueError:
+                            incomplete.append("Invalid or unverified Debian version.")
+            if matches:
+                state, detail = "observed", "Matching published binary candidates (not APT solvability):\n" + "\n".join(dict.fromkeys(matches[:12]))
+            elif other:
+                state, detail = "warning", "Possible version conflict; observed candidates do not match:\n" + "\n".join(dict.fromkeys(other[:12]))
+            else:
+                state, detail = "unknown", "No matching direct publication observed; virtual Provides, other sources and architecture eligibility unresolved."
+            if incomplete:
+                detail += "\n" + " ".join(dict.fromkeys(incomplete))
+            checks.append((state, term, detail))
+        if len(terms) > 24:
+            checks.append(("unknown", "Publication scope", str(len(terms) - 24) + " additional dependency groups omitted."))
+        output.append(replace(report, checks=tuple(checks)))
+    _check(cancelled)
+    return tuple(output)
 
 
 @dataclass(frozen=True)

@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.215
+
+- WF.2: begrenzte lesende Binärpublikationsprüfung im Ziel-PPA, Ubuntu-Hauptarchiv und bis zu zwei konfigurierten PPA-Abhängigkeiten; Debian-Versionsrelationen und Alternativen mit konkreten Versions-/Architektur-/Pocket-Belegen. Keine APT- oder Build-Garantie; virtuelle Pakete und Profil-/Architekturqualifier bleiben offen.
+- Android-Kompatibilitätsmatrix: numerisches ListView-Modell wie in der bestehenden Paketliste, separat gebundene Zeilendaten; unveränderte Vier-Ziel-Regression wartet auf Modellaktualisierung.
+
 ## 0.1.214
 
 - Projektinterner Abhängigkeitsgraph und vorgeschlagene Build-Reihenfolge aus bestehenden Preflight-Berichten; Zyklen, mögliche Versionskonflikte und ungeklärte Abhängigkeiten sichtbar.

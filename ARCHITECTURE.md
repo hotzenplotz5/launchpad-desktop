@@ -1304,3 +1304,6 @@ LPD.8.DND duplicate protection: local Cache transaction claims exact project/imp
 
 
 0.1.214: dependency graph is a pure projection of preflight reports with exact observed target scope and declared binary names. Ambiguous/versioned/qualified relationships remain unresolved; Kahn layers and actual cycle membership distinguish downstream blockage. Existing preflight UI displays advisory ordering, no dispatch or additional provider query. Successful GitHub reads are memoized only within one selected operation. Mobile matrix uses Qt-supported array iteration.
+
+
+0.1.215 / LPD.WF.2: explicit preflight extends the existing worker with bounded public binary publication observations using launchpadlib, read_ppa and compare_debian_versions. Per-run caches reuse configuration and exact series/name/archive reads; limits and unavailable data remain visible. Matching versions/alternatives are publication evidence only, not APT resolution, architecture eligibility, virtual Provides or build success. No writer, new provider, mandatory gate or persistence. Mobile matrix uses the same numeric ListView model pattern as the existing package list, with independently bound row data. CI and runtime verification remain open.

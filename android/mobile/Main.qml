@@ -3486,21 +3486,23 @@ ApplicationWindow {
                 Layout.preferredHeight: Math.min(root.height * 0.46, 420)
                 clip: true
                 spacing: 6
-                model: compatibilityDialog.filteredEntries
+                model: compatibilityDialog.filteredEntries.length
                 ScrollBar.vertical: ScrollBar {}
                 delegate: ColumnLayout {
                     id: matrixEntry
-                    required property var modelData
+                    required property int index
+                    readonly property var rowData: compatibilityDialog.filteredEntries[index] ||
+                        ({name: "", index: -1, revision: -1, source: {architectureBuilds: []}})
                     width: matrixList.width
                     Label {
                         Layout.fillWidth: true
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         font.bold: true
-                        text: matrixEntry.modelData.name + " · " + (matrixEntry.modelData.source.archive || "—") + " · " + (matrixEntry.modelData.source.series || "—")
+                        text: matrixEntry.rowData.name + " · " + (matrixEntry.rowData.source.archive || "—") + " · " + (matrixEntry.rowData.source.series || "—")
                     }
                     Secondary {
-                        text: root.packageLifecycle(matrixEntry.modelData.source) || root.tr("Target unverified", "Ziel unbestätigt")
+                        text: root.packageLifecycle(matrixEntry.rowData.source) || root.tr("Target unverified", "Ziel unbestätigt")
                     }
                     Secondary {
                         visible: !compatibilityDialog.architectures.length
@@ -3512,7 +3514,7 @@ ApplicationWindow {
                             id: archEntry
                             required property string modelData
                             Layout.fillWidth: true
-                            readonly property var attempts: (matrixEntry.modelData.source.architectureBuilds || []).filter(b => b.architecture === modelData)
+                            readonly property var attempts: (matrixEntry.rowData.source.architectureBuilds || []).filter(b => b.architecture === modelData)
                             Secondary {
                                 visible: !archEntry.attempts.length
                                 text: archEntry.modelData + " · " + root.tr("Unknown", "Unbekannt")
@@ -3525,7 +3527,7 @@ ApplicationWindow {
                                     text: modelData.architecture + " · " + remote.displayState("State", modelData.state, root.german)
                                     enabled: !remote.busy && !remote.commandBusy && compatibilityDialog.openedRevision === remote.revision
                                     onClicked: {
-                                        const entry = matrixEntry.modelData
+                                        const entry = matrixEntry.rowData
                                         const link = modelData.link
                                         if (remote.openPackageBuild(entry.index, entry.revision, "binary", link)) {
                                             compatibilityDialog.close()

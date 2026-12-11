@@ -666,7 +666,8 @@ def scenario():
             matrix_dialog = root.findChild(QObject, "compatibilityDialog")
             assert matrix_dialog is not None
             wait(lambda: matrix_dialog.property("visible"))
-            assert item("matrixTargets").property("count") == 4
+            wait(lambda: item("matrixTargets").property("count") == 4)
+            assert item("matrixResultCount").property("text").startswith("4 / 4")
             matrix_ppa = item("matrixPpaFilter")
             matrix_ppa.setProperty("currentIndex", 1)
             assert QMetaObject.invokeMethod(matrix_ppa, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
@@ -675,6 +676,7 @@ def scenario():
             matrix_series.setProperty("currentIndex", 1)
             assert QMetaObject.invokeMethod(matrix_series, "activated", Qt.ConnectionType.DirectConnection, Q_ARG(int, 1))
             wait(lambda: item("matrixTargets").property("count") == 1)
+            assert item("matrixResultCount").property("text").startswith("1 / 4")
             assert len(requests) == before_matrix
             assert QMetaObject.invokeMethod(matrix_dialog, "close", Qt.ConnectionType.DirectConnection)
             assert item("packageTargetState_0") is None or not item("packageTargetState_0").isVisible()

@@ -488,10 +488,11 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .chatgpt_auth import account_action as chatgpt_account_action
             data = chatgpt_account_action(*target, cancelled)
         elif mode == "project_preflight":
-            from .preflight import inspect_targets
+            from .preflight import inspect_targets, observe_dependency_publications
             from .package_refresh import package_github_reads
             with package_github_reads(build_state):
-                data = inspect_targets(target, cancelled)
+                reports, skipped = inspect_targets(target, cancelled)
+            data = (observe_dependency_publications(reports, cancelled), skipped)
         elif mode == "project_failure_groups":
             from .package_overview import group_project_failures
             data = group_project_failures(target, cancelled)

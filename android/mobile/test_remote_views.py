@@ -453,6 +453,28 @@ class MobileExactPreflightStatusTests(unittest.TestCase):
             read.assert_called_once_with("alice", ("repo", "team/demo"), cancel, "recipe", cache=None)
 
 
+class PackageTaskDuringCheckTests(unittest.TestCase):
+    def test_activity_does_not_replace_observed_task(self):
+        from types import SimpleNamespace
+        from remote_views import RemoteViews
+        from launchpad_desktop.launchpad import DetailPage, DetailRow
+        row = DetailRow(("demo",), github_name="owner/demo")
+        for activity in ("queued", "checking"):
+            for observed, stale, expected in (
+                ("available", False, ["available"]),
+                ("available", True, ["unknown"]),
+                ("failed", True, ["unknown", "failed"]),
+                ("building", False, ["building"]),
+                ("", False, ["unknown"]),
+            ):
+                view = SimpleNamespace(_package_state=lambda r: activity,
+                    _package_last_state=lambda r: observed, _package_key=lambda r: r.github_name,
+                    _package_reviews={}, _package_errors={}, _package_can_setup=lambda r: False,
+                    _cached_package=lambda r: (observed, "time", stale) if observed else None,
+                    _page=DetailPage("Packages", (), (row,), 0, False))
+                self.assertEqual(RemoteViews._package_task_categories(view, row), expected)
+
+
 class CompactPackageStatusTests(unittest.TestCase):
     def test_card_keeps_source_version_distinct_from_publication(self):
         from dataclasses import replace
@@ -462,8 +484,12 @@ class CompactPackageStatusTests(unittest.TestCase):
             "main", "head", "old", "https://api.launchpad.net/devel/~owner/ubuntu/+archive/daily",
             "https://api.launchpad.net/devel/ubuntu/noble", "import_available", published_version="1.2")
         card = lambda t: package_status_card(RefreshRow(("demo",), reviewed=t))
-        self.assertEqual(card(target), {"archive": "daily", "series": "noble", "state": "import_available",
-            "version": "1.2", "versionConfirmed": False, "publicationConfirmed": False})
+        value = card(target)
+        self.assertEqual({key: value[key] for key in ("archive", "series", "state", "version",
+            "versionConfirmed", "publicationConfirmed")}, {"archive": "daily", "series": "noble",
+            "state": "import_available", "version": "1.2", "versionConfirmed": False, "publicationConfirmed": False})
+        self.assertIn("Git-Import: Anderer Quellstand", value["stagesDe"])
+        self.assertIn("Git import: Different source revision", value["stagesEn"])
         self.assertEqual(card(replace(target, state="package_current"))["state"], "publication_unknown")
         published = replace(target, state="package_current", published_sha="head", binary_publication_state="observed")
         self.assertTrue(card(published)["publicationConfirmed"])

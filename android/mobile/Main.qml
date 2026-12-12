@@ -2189,6 +2189,16 @@ ApplicationWindow {
                             }
                         }
                     }
+                    Secondary {
+                        objectName: "lastKnownUpdatesNote"
+                        readonly property int count: remote.rows.filter(r =>
+                            (r.packageLastState === "available" || r.packageState === "available") &&
+                            !r.packageTaskCategories.includes("available")).length
+                        visible: remote.isPackageList && count > 0
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.tr("Last-known updates awaiting verification: ", "Zuletzt bekannte Updates, erneut zu prüfen: ") + count
+                    }
                     ColumnLayout {
                         visible: remote.repositoryScope !== "" && root.showRepositoryTools
                         Layout.fillWidth: true
@@ -3016,16 +3026,7 @@ ApplicationWindow {
                         color: root.statusColor(observedState)
                         font.weight: Font.DemiBold
                     }
-                    Secondary {
-                        objectName: "packageReadPhase_" + resultCard.rowData.index
-                        visible: resultCard.packageListRow && ["checking", "queued"].includes(resultCard.rowData.packageState)
-                        text: resultCard.rowData.packageState === "queued" ? root.tr("Waiting for package check", "Wartet auf Paketprüfung") :
-                              (remote.readActivity === resultCard.rowData.packageKey && remote.readPhase ? remote.readPhase : root.tr("Checking package…", "Paket wird geprüft …"))
-                        color: root.accent
-                        font.pixelSize: 12
-                        textFormat: Text.PlainText
-                    }
-                    Secondary {
+                     Secondary {
                         objectName: "compactTargetSummary_" + resultCard.rowData.index
                         visible: resultCard.packageListRow && !resultCard.packageDetails &&
                                  (resultCard.sources.length > 1 || (resultCard.sources.length === 0 && !!resultCard.rowData.packageDailyPpa))
@@ -3171,8 +3172,20 @@ ApplicationWindow {
                     RowLayout {
                         visible: resultCard.rowData.packageState !== ""
                         Layout.fillWidth: true
+                        Secondary {
+                            objectName: "packageReadPhase_" + resultCard.rowData.index
+                            visible: ["checking", "queued"].includes(resultCard.rowData.packageState)
+                            Layout.fillWidth: true
+                            text: resultCard.rowData.packageState === "queued" ? root.tr("Waiting for package check", "Wartet auf Paketprüfung") :
+                                  (remote.readActivity === resultCard.rowData.packageKey && remote.readPhase ? remote.readPhase : root.tr("Checking package…", "Paket wird geprüft …"))
+                            color: root.accent
+                            font.pixelSize: 12
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                        }
                         ActionButton {
                             objectName: "inlinePackage_" + resultCard.rowData.index
+                            visible: !["checking", "queued"].includes(resultCard.rowData.packageState)
                             Layout.fillWidth: true
                             Layout.minimumHeight: Math.max(44, implicitHeight)
                             Layout.preferredHeight: Math.max(44, implicitHeight)

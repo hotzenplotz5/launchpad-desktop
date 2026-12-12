@@ -2036,6 +2036,10 @@ class RemoteViews(QObject):
         key = self._package_key(row)
         review = self._package_reviews.get(key)
         cached = self._cached_package(row)
+        # Read activity is not a new package observation. Keep filters and
+        # counts stable until the worker actually delivers a result.
+        if state in ("checking", "queued"):
+            state = self._package_last_state(row) or "unchecked"
         stale = bool(key in self._package_errors or
                      (review is None and cached and cached[2]))
         rejected = (package_review_has_upload_rejection(review) or

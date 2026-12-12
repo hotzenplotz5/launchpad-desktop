@@ -1381,3 +1381,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.246: package_stage_summary is the shared bilingual read-only four-stage presentation for Desktop selected target/project dialog and mobile target status cards. Exact import equality, last observed source attempt, binary evidence for the current source identity and publication are independent. Stale data is explicitly last-known; technical chain detail remains unchanged. No provider, writer, or gate.
+
+
+0.1.247: mobile task categories during checking/queued derive from the last observed status, not the transient worker state; stale update observations are explicitly distinguished from confirmed task counts. Read activity shares the card action row with the existing details disclosure. No new read or write owner.

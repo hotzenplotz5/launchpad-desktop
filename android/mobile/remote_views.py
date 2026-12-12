@@ -95,6 +95,7 @@ class Request:
     preflight_targets: tuple = ()
     failure_targets: tuple = ()
     package_target_scope: tuple[str, ...] = ()
+    home_inventory: bool = False
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -479,6 +480,11 @@ def read_page(request, cancelled, cache=None):
                           "" if before.allowed else "Deletion unavailable / Löschen nicht möglich")
     if kind == "account":
         if view == "team_packages":
+            if request.home_inventory:
+                if value != request.lp_account or value != request.package_owner or offset:
+                    raise ValueError("Invalid personal task inventory scope")
+                page = read_recipe_inventory(value, cache, cancelled)
+                return replace(page, title=value + " · Meine Pakete")
             if request.project_recipe_refs:
                 from launchpad_desktop.package_overview import project_recipe_page
                 return project_recipe_page(value, request.repository_profile_name, request.project_recipe_refs, offset, cancelled, cache=cache, ppas=request.project_ppas)
@@ -2151,7 +2157,16 @@ class RemoteViews(QObject):
 
     @Property(bool, notify=changed)
     def hasNext(self):
-        return isinstance(self._page, DetailPage) and self._page.has_next
+        return (isinstance(self._page, DetailPage) and self._page.has_next
+                and not (self._request and self._request.home_inventory))
+
+    @Property(bool, notify=changed)
+    def homeTaskInventory(self):
+        return bool(self._request and self._request.home_inventory)
+
+    @Property(bool, notify=changed)
+    def homeTaskInventoryPartial(self):
+        return bool(self.homeTaskInventory and isinstance(self._page, DetailPage) and self._page.has_next)
 
     @Property(int, notify=changed)
     def offset(self):
@@ -2693,6 +2708,27 @@ class RemoteViews(QObject):
         return True
 
     @Slot(result=bool)
+    def openPersonalTaskPackages(self):
+        actor = self.workspace.account
+        if not actor or self.commandBusy:
+            return False
+        page = self._membership_pages.get("launchpad_preview")
+        if (not isinstance(page, DetailPage) or
+                self._membership_accounts.get("launchpad_preview") != actor):
+            return self.openPersonalRecipePackages()
+        context = self.workspace.ownerContext
+        if not self.workspace.selectOwnerContext(context["name"], context["github"], context["launchpad"], False):
+            return False
+        self._history.clear()
+        if self._membership_errors.get("launchpad_preview"):
+            page = replace(page, package_statuses=tuple(
+                (key, state, checked, True) for key, state, checked, _ in page.package_statuses))
+        self._submit(Request("account", actor, "team_packages", lp_account=actor,
+                             package_owner=actor, home_inventory=True),
+                     initial_page=replace(page, title=actor + " · Meine Pakete"))
+        return True
+
+    @Slot(result=bool)
     def openHomeOwnedRepositories(self):
         # Keep the existing public tile available; the personal dashboard
         # collection includes private repositories authorized to this login.
@@ -2753,12 +2789,13 @@ class RemoteViews(QObject):
                              repository_refs=refs, repository_profile_name=name))
         return True
 
-    def _submit(self, request, preserve=False):
+    def _submit(self, request, preserve=False, initial_page=None):
         self._reset_export()
         self._revision += 1
         if not preserve or self._request != request:
             self._view_epoch += 1
-        self._request = self._pending = request
+        self._request = request
+        self._pending = request if initial_page is None else None
         self._preflight = self._preflight_context = None
         self._preflight_error = ""
         self._preflight_selection = None
@@ -2768,7 +2805,9 @@ class RemoteViews(QObject):
         self._package_errors.clear()
         self._package_command_results.clear()
         self._package_readback = None
-        if not preserve:
+        if initial_page is not None:
+            self._page = initial_page
+        elif not preserve:
             self._page = None
         self._error = ""
         if self._job:

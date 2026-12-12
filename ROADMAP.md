@@ -2453,3 +2453,7 @@ Laufender Recipe-Build und letzter abgeschlossener Uploadfehler desselben Ziels 
 
 ### LPD.WF.1 – 0.1.243 (IN_PROGRESS)
 0.1.242 HEAD 7821e731640caf400fee02e2ffa89624db875987: Windows 48957461425, Linux 48957461390 und Android 48957461402 vollständig success (Host, ARM64, x86_64, Emulator). Gemeinsame package_task_categories für Übersichtszähler und mobile Paketfilter: stale verfügbare/aktuelle Stände zählen als erneut zu prüfen; zuletzt bekannte Buildfehler und laufende Builds bleiben parallel auffindbar. Uploadproblem weiterhin unabhängig. Unit- und QML-Regression ergänzt; keine Änderung an Remote-Reads, Schreibowner oder Abnahme-Gates. Neue CI und Geräteabnahme offen. WF.3 PLANNED.
+
+
+### LPD.WF.1 – 0.1.244 (IN_PROGRESS)
+Android persönliche Aufgaben-Kacheln öffnen den bereits geladenen kontoeigenen Rezeptbestand ohne erneuten Providerabruf; Filter erreichen auch spätere geladene Seiten. Unvollständigkeit sichtbar, normale Seitennavigation separat erreichbar, expliziter Refresh nutzt vorhandenen begrenzten Inventarreader. Keine Cache-Schreibautorität; normale Inline-Prüfung bleibt. Desktop behält bei Abruffehler zuletzt bekannte Fehler-/Buildzähler auch jenseits der Vorschau, kennzeichnet veralteten Stand und Uploadablehnung. Unit-/QML-Regression ergänzt. 0.1.243 Linux 48977364749 success, andere CI beim letzten Abruf offen. Neue CI und Geräteabnahme offen. WF.3 PLANNED.

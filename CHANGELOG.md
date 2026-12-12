@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.244
+
+- Android-Aufgaben der Startseite öffnen den bereits geladenen eigenen Rezeptbestand direkt, auch Treffer jenseits der ersten Seite. Teilbestand bleibt gekennzeichnet, normale Seitennavigation und expliziter Refresh bleiben erreichbar. Desktop behält zuletzt bekannte Fehler- und Buildzähler bei Abruffehlern und zeigt Uploadablehnungen auch in der Vorschau.
+
 ## 0.1.243
 
 - Startseitenzähler und mobile Paketfilter verwenden dieselbe Aufgabenklassifikation. Veraltete Updates und aktuelle Paketstände werden erneut zu prüfen; zuletzt bekannte Buildfehler und laufende Builds bleiben gleichzeitig auffindbar. Keine zusätzliche Provider-Abfrage oder neue Schreibberechtigung.

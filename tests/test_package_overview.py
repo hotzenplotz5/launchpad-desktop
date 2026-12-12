@@ -32,6 +32,18 @@ class PackageOverviewTests(unittest.TestCase):
         self.assertEqual(overview_counts(rows), dict(total=4, package_current=0,
                          available=0, building=1, failed=2, unknown=4))
 
+    def test_desktop_failed_refresh_preserves_counts_beyond_preview(self):
+        from launchpad_desktop.package_overview import stale_overview_group
+        group = dict(owner="alice", entries=[dict(key="a", state="available", stale=False,
+                     uploadRejected=True)], counts=dict(total=25, available=5, package_current=4,
+                     building=3, failed=7, unknown=13, partial=True))
+        result = stale_overview_group(group, "HTTP 504")
+        self.assertEqual(result["counts"], dict(total=25, available=0, package_current=0,
+                         building=3, failed=7, unknown=25, partial=True))
+        self.assertTrue(result["entries"][0]["stale"])
+        self.assertTrue(result["entries"][0]["uploadRejected"])
+        self.assertFalse(group["entries"][0]["stale"])
+
     def test_recipe_identity_and_target_are_not_inferred_from_name(self):
         page = DetailPage("Test", ("Recipe", "PPA"), (DetailRow(("plugin", "stable"), recipe_link="recipe-id"),), 0, False)
         entry = overview_entries(page, "recipes")[0]

@@ -350,7 +350,7 @@ ApplicationWindow {
         }
     }
     function openPersonalRecipes(check, category) {
-        if (remote.openPersonalRecipePackages()) {
+        if (category && category !== "all" ? remote.openPersonalTaskPackages() : remote.openPersonalRecipePackages()) {
             remoteSearch = ""; packageFilter = category || "all"; remoteReturnPage = 0; page = 2
             checkAfterOpen = check ? 1 : (!category || category === "all" ? 2 : 0)
         } else { page = 3 }
@@ -2123,6 +2123,25 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 16
                     SectionTitle { text: remote.setupView === "setup_jobs" ? root.tr("Package setup jobs", "Paketierungsaufträge") : remote.setupView === "setup_review" ? root.tr("Review package setup", "Paketierungsplan prüfen") : remote.setupView === "setup_options" ? root.tr("Package configuration", "Paket konfigurieren") : remote.repositoryScope !== "" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + root.personalGithubOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
+                    Secondary {
+                        objectName: "homeTaskInventoryScope"
+                        visible: remote.homeTaskInventory
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.tr("Loaded own recipes: ", "Geladene eigene Rezepte: ") + remote.rows.length
+                              + (remote.homeTaskInventoryPartial ? root.tr(" · partial inventory", " · Teilbestand") : "")
+                    }
+                    ActionButton {
+                        objectName: "browseAllRecipePages"
+                        visible: remote.homeTaskInventory
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.tr("Browse all recipe pages", "Alle Rezeptseiten durchsuchen")
+                        onClicked: {
+                            if (remote.openPersonalRecipePackages()) {
+                                root.remoteSearch = ""; root.checkAfterOpen = 0; root.resetScroll()
+                            }
+                        }
+                    }
                     TextField {
                         id: search
                         objectName: "localPageFilter"

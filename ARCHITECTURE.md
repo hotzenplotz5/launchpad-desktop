@@ -1372,3 +1372,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.243: package_overview.package_task_categories is the shared read-only task projection for loaded inventory counts and mobile list filters. Stale available/current observations require rechecking; last-known failed/running observations remain discoverable alongside unknown status, and independent source rejection remains a problem task. No cached write authority, new provider call or mutation.
+
+
+0.1.244: personal mobile home-task navigation reuses the already observed account-specific recipe DetailPage in the existing team_packages view, without an additional read on entry. The request explicitly scopes the loaded inventory; refresh uses the existing bounded read_recipe_inventory worker, normal provider pagination remains separately available. Cached rows retain no reviewed action authority. Desktop stale_overview_group retains full observed problem/running counts and marks freshness separately on read errors. No new provider or writer.

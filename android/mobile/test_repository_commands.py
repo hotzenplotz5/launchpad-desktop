@@ -33,6 +33,41 @@ class RepositoryCommands(unittest.TestCase):
             execute_command(req, row, "delete_repo", "alice", "alice/repo", "confirmed", cancel)
             adapter.assert_called_once_with("alice", before, cancel)
 
+    def test_home_task_inventory_uses_all_loaded_rows_without_remote_read(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.launchpad import DetailPage, PAGE_SIZE
+        from remote_views import RemoteViews, read_page
+        rows = tuple(DetailRow((str(i),), recipe_link=str(i)) for i in range(PAGE_SIZE + 1))
+        page = DetailPage("Recipes", (), rows, 0, True,
+                          package_statuses=((str(PAGE_SIZE), "failed", "time", False),))
+        workspace = SimpleNamespace(account="alice", ownerContext=dict(name="alice", github="", launchpad="", team=False),
+                                    selectOwnerContext=Mock(return_value=True))
+        view = SimpleNamespace(workspace=workspace, commandBusy=False, _history=[],
+                               _membership_pages={"launchpad_preview": page},
+                               _membership_accounts={"launchpad_preview": "alice"},
+                               _membership_errors={"launchpad_preview": "HTTP 504"},
+                               _submit=Mock(), openPersonalRecipePackages=Mock(return_value=True))
+        self.assertTrue(RemoteViews.openPersonalTaskPackages(view))
+        request = view._submit.call_args.args[0]
+        initial = view._submit.call_args.kwargs["initial_page"]
+        self.assertTrue(request.home_inventory)
+        self.assertEqual(initial.rows, rows)
+        self.assertTrue(initial.package_statuses[0][3])
+        self.assertTrue(initial.has_next)
+        with patch("remote_views.read_recipe_inventory", return_value=page) as reader:
+            cancel = Event()
+            self.assertEqual(read_page(request, cancel).rows, rows)
+            reader.assert_called_once_with("alice", None, cancel)
+            from dataclasses import replace
+            with self.assertRaises(ValueError):
+                read_page(replace(request, package_owner="bob"), cancel)
+        view._membership_accounts["launchpad_preview"] = "bob"
+        view._submit.reset_mock()
+        self.assertTrue(RemoteViews.openPersonalTaskPackages(view))
+        view.openPersonalRecipePackages.assert_called_once()
+        view._submit.assert_not_called()
+
     def test_inline_compare_uses_selected_repository_and_launchpad_actor(self):
         from remote_views import read_page
         from launchpad_desktop.package_refresh import RefreshRow, RefreshTarget

@@ -881,6 +881,28 @@ def scenario():
             wait(lambda: item("copyPackagingDiff_0") is not None and item("copyPackagingDiff_0").isVisible())
             assert QMetaObject.invokeMethod(item("copyPackagingDiff_0"), "clicked", Qt.ConnectionType.DirectConnection)
             assert app.clipboard().text() == "--- a/debian/control\n+++ b/debian/control\n"
+            # A home task must reach a known recipe beyond the first provider page.
+            from launchpad_desktop.launchpad import PAGE_SIZE
+            remote.clear()
+            root.setProperty("page", 0)
+            wait(lambda: item("homeStatus_failed").isVisible())
+            inventory_rows = tuple(DetailRow((str(i), "test-ppa"), recipe_link="loaded-" + str(i))
+                                   for i in range(PAGE_SIZE + 1))
+            late = inventory_rows[-1].recipe_link
+            remote._membership_accounts["launchpad_preview"] = workspace.account
+            remote._membership_pages["launchpad_preview"] = DetailPage(
+                "Recipes", ("Recipe", "PPA"), inventory_rows, 0, True,
+                package_statuses=((late, "failed", "time", True),))
+            remote._membership_errors.pop("launchpad_preview", None)
+            remote.membershipChanged.emit()
+            request_count = len(requests)
+            assert QMetaObject.invokeMethod(item("homeStatus_failed"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.homeTaskInventory and remote.loaded and not remote.busy)
+            wait(lambda: item("mobileScroll").property("count") == 1)
+            assert remote.rows[-1]["packageKey"] == late
+            assert not remote.hasNext and remote.homeTaskInventoryPartial
+            assert item("homeTaskInventoryScope").isVisible()
+            assert len(requests) == request_count
             root.close()
         finally:
             second_release.set()

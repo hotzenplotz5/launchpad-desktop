@@ -61,6 +61,16 @@ def overview_page_counts(page, kind, stale=False):
     return dict(overview_counts(entries), partial=bool(page and page.has_next))
 
 
+def stale_overview_group(previous, error):
+    """Keep the last observed problem/build counts, even outside the preview."""
+    counts = previous.get("counts", {})
+    if counts:
+        counts = dict(counts, package_current=0, available=0, unknown=counts["total"])
+    return dict(previous, error=error, counts=counts,
+                entries=[dict(entry, stale=True) if "state" in entry else entry
+                         for entry in previous["entries"]])
+
+
 def read_recipe_inventory(account, cache, cancelled, max_pages=20):
     """Explicit, cancellable metadata inventory; never compare every recipe."""
     from dataclasses import replace

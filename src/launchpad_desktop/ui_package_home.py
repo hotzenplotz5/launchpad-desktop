@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushBu
                                QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication,
                                QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox, QProgressBar, QPlainTextEdit, QTabWidget)
 from .i18n import tr
-from .package_overview import overview_counts
+from .package_overview import overview_counts, stale_overview_group
 from .package_refresh import COMPARISON_LABELS
 from .ui_appearance import navigation_icon, NAV_GLYPHS, status_color
 
@@ -1388,10 +1388,7 @@ class PackageHome(QWidget):
             key = group["kind"]
             previous = self.groups.get(key)
             if group["error"] and previous and previous["owner"] == group["owner"]:
-                counts = previous.get("counts", {})
-                if counts:
-                    counts = dict(counts, package_current=0, available=0, building=0, failed=0, unknown=counts["total"])
-                group = dict(previous, error=group["error"], counts=counts, entries=[dict(e, stale=True) if "state" in e else e for e in previous["entries"]])
+                group = stale_overview_group(previous, group["error"])
             self.groups[key] = group
         group = self.groups.get("recipes", {})
         entries = group.get("entries", [])
@@ -1401,9 +1398,11 @@ class PackageHome(QWidget):
             label.setText(str(counts[key]) if loaded else "—")
         self.full_inventory.setVisible(bool(loaded and counts.get("partial")))
         self.full_inventory.setEnabled(True)
-        self.note.setText(tr("Geladener Rezeptbestand · weitere Seiten vorhanden.") if counts.get("partial") else
-                          tr("Eigener Rezeptbestand · GitHub-Repositories werden nicht doppelt gezählt.") if loaded else
-                          tr("Rezeptbestand noch nicht geladen."))
+        self.note.setText((tr("Abruf fehlgeschlagen: ") + group["error"] + " · " + tr("Letzter bekannter Stand")
+                           if loaded and group.get("error") else
+                           tr("Geladener Rezeptbestand · weitere Seiten vorhanden.") if counts.get("partial") else
+                           tr("Eigener Rezeptbestand · GitHub-Repositories werden nicht doppelt gezählt.") if loaded else
+                           tr("Rezeptbestand noch nicht geladen.")))
         for kind, (status, table) in self.tables.items():
             group = self.groups.get(kind, {})
             rows = group.get("entries", [])
@@ -1426,6 +1425,8 @@ class PackageHome(QWidget):
                     label = {"package_current": "✓ ", "available": "↑ ", "failed": "✗ ", "building": "↻ "}.get(state, "") + label
                 if entry["stale"]:
                     label += " · " + tr("veraltet")
+                if entry.get("uploadRejected"):
+                    label += " · " + tr("Letztes Quellpaket vom PPA abgelehnt")
                 name = entry["name"] + (" · " + tr("Privat") if entry.get("private") else "")
                 for col, value in enumerate((name, entry["ppa"] or "—", entry["checked"] or "—", label)):
                     item = QTableWidgetItem(value)

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.243
+
+- Startseitenzähler und mobile Paketfilter verwenden dieselbe Aufgabenklassifikation. Veraltete Updates und aktuelle Paketstände werden erneut zu prüfen; zuletzt bekannte Buildfehler und laufende Builds bleiben gleichzeitig auffindbar. Keine zusätzliche Provider-Abfrage oder neue Schreibberechtigung.
+
 ## 0.1.242
 
 - Android-Host-Testfixture an die vorhandene Paketlisten-Unterscheidung angepasst; Regression prüft zusätzlich den Erhalt eines bekannten Uploadproblems bei unvollständiger Prüfung und HTTP 504. Keine Änderung der Produktlogik.

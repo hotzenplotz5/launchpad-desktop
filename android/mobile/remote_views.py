@@ -35,7 +35,8 @@ from launchpad_desktop.publication_chain import publication_chain
 from launchpad_desktop.repository_links import repository_recipes, package_read_progress
 from launchpad_desktop.repository_preferences import read_association, remember_review_association
 # Import at startup so an omitted APK module cannot silently blank the dashboard.
-from launchpad_desktop.package_overview import overview_entries, overview_page_counts, merge_recipe_preview, read_recipe_inventory
+from launchpad_desktop.package_overview import (overview_entries, overview_page_counts, merge_recipe_preview,
+                                                read_recipe_inventory, package_task_categories)
 from launchpad_desktop.project_overview import project_overview
 from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_page, advance_refresh,
                                                compare_repository, iter_repository_comparisons,
@@ -2022,6 +2023,20 @@ class RemoteViews(QObject):
                  and item.reviewed.recipe == row.recipe_link and item.reviewed.github}
         return next(iter(names)) if len(names) == 1 else ""
 
+    def _package_task_categories(self, row):
+        state = self._package_state(row)
+        if not state:
+            return []
+        key = self._package_key(row)
+        review = self._package_reviews.get(key)
+        cached = self._cached_package(row)
+        stale = bool(key in self._package_errors or
+                     (review is None and cached and cached[2]))
+        rejected = (package_review_has_upload_rejection(review) or
+                    key in self._page.package_upload_rejections)
+        return list(package_task_categories(
+            package_list_category(state, self._package_can_setup(row)), stale, rejected))
+
     @Property("QVariantList", notify=changed)
     def rows(self):
         if not isinstance(self._page, DetailPage) or self._request is None:
@@ -2051,6 +2066,7 @@ class RemoteViews(QObject):
                  "packageCommandResult": self._package_command_results.get(self._package_key(row), ""),
                  "packageKey": self._package_key(row),
                  "packageCategory": package_list_category(self._package_state(row), self._package_can_setup(row)),
+                 "packageTaskCategories": self._package_task_categories(row),
                  "packageUploadRejected": bool(self._is_package_list() and (
                      package_review_has_upload_rejection(self._package_reviews.get(self._package_key(row)))
                      or self._package_key(row) in self._page.package_upload_rejections)),

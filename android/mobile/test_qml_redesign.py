@@ -695,6 +695,22 @@ def scenario():
                 assert not remote.rows[0]["packageSourceStates"]
                 root.setProperty("packageFilter", "failed")
                 wait(lambda: item("mobileScroll").property("count") == 1)
+                # Expired cached update remains a problem but must be checked
+                # again, matching the home inventory task categories.
+                from dataclasses import replace
+                saved_page = remote._page
+                try:
+                    remote._page = replace(saved_page, package_statuses=tuple(
+                        (key, state, checked, True) for key, state, checked, _ in saved_page.package_statuses))
+                    remote.changed.emit()
+                    root.setProperty("packageFilter", "unknown")
+                    wait(lambda: item("mobileScroll").property("count") == 1)
+                    root.setProperty("packageFilter", "available")
+                    wait(lambda: item("mobileScroll").property("count") == 0)
+                    root.setProperty("packageFilter", "failed")
+                    wait(lambda: item("mobileScroll").property("count") == 1)
+                finally:
+                    remote._page = saved_page
             finally:
                 remote._package_reviews.update(saved_reviews)
                 remote.changed.emit()

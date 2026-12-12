@@ -2449,3 +2449,7 @@ Laufender Recipe-Build und letzter abgeschlossener Uploadfehler desselben Ziels 
 
 ### LPD.WF.1 – 0.1.242 (IN_PROGRESS)
 0.1.240 Android 48956071977: x86_64 success; Mobile-Host 150574340907 FAIL wegen fehlendem _is_team_package_list im SimpleNamespace der bestehenden Repository-Regression, Fixture ergänzt und Cache-Erhalt bei Teilprüfung/HTTP 504 zusätzlich geprüft. ARM64 150574340995 FAIL durch Maven Central HTTP 429 bei Gradle-Classpath (u.a. kotlin-stdlib 2.1.20), keine unbelegte Änderung der Build-Abhängigkeiten; Emulator skipped. Neue CI und Geräteabnahme offen. WF.3 PLANNED.
+
+
+### LPD.WF.1 – 0.1.243 (IN_PROGRESS)
+0.1.242 HEAD 7821e731640caf400fee02e2ffa89624db875987: Windows 48957461425, Linux 48957461390 und Android 48957461402 vollständig success (Host, ARM64, x86_64, Emulator). Gemeinsame package_task_categories für Übersichtszähler und mobile Paketfilter: stale verfügbare/aktuelle Stände zählen als erneut zu prüfen; zuletzt bekannte Buildfehler und laufende Builds bleiben parallel auffindbar. Uploadproblem weiterhin unabhängig. Unit- und QML-Regression ergänzt; keine Änderung an Remote-Reads, Schreibowner oder Abnahme-Gates. Neue CI und Geräteabnahme offen. WF.3 PLANNED.

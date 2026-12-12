@@ -17,6 +17,21 @@ class PackageOverviewTests(unittest.TestCase):
         self.assertEqual(overview_counts(entries), dict(total=4, package_current=1,
                          available=0, building=0, failed=1, unknown=2))
 
+    def test_stale_tasks_keep_problems_and_running_builds_discoverable(self):
+        from launchpad_desktop.package_overview import package_task_categories
+        self.assertEqual(package_task_categories("available", True), ("unknown",))
+        self.assertEqual(package_task_categories("package_current", True), ("unknown",))
+        self.assertEqual(package_task_categories("failed", True), ("unknown", "failed"))
+        self.assertEqual(package_task_categories("building", True), ("unknown", "building"))
+        self.assertEqual(package_task_categories("building", True, True), ("unknown", "building", "failed"))
+        self.assertEqual(package_task_categories("failed", False, True), ("failed",))
+        self.assertEqual(package_task_categories("available", False, True), ("available", "failed"))
+        self.assertIn("setup", package_task_categories("setup"))
+        rows = [dict(category=category, stale=True, uploadRejected=(category == "building"))
+                for category in ("available", "package_current", "failed", "building")]
+        self.assertEqual(overview_counts(rows), dict(total=4, package_current=0,
+                         available=0, building=1, failed=2, unknown=4))
+
     def test_recipe_identity_and_target_are_not_inferred_from_name(self):
         page = DetailPage("Test", ("Recipe", "PPA"), (DetailRow(("plugin", "stable"), recipe_link="recipe-id"),), 0, False)
         entry = overview_entries(page, "recipes")[0]

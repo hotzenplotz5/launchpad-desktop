@@ -395,8 +395,7 @@ ApplicationWindow {
                 {key: "accounts", glyph: "account", label: tr("Accounts", "Konten")}]
     }
     function matchesPackageTask(row, category) {
-        return category === "all" || row.packageCategory === category ||
-            (category === "failed" && !!row.packageUploadRejected)
+        return category === "all" || row.packageTaskCategories.includes(category)
     }
     function pageStatusCount(category) {
         return remote.rows.filter(r => r.packageState !== "" &&
@@ -1416,7 +1415,7 @@ ApplicationWindow {
                                 : root.tr("Package status not loaded yet.", "Paketstände noch nicht geladen."))
                             : root.tr("Own recipes loaded: ", "Eigene Rezepte geladen: ") + remote.personalSummary.total
                               + (remote.personalSummary.partial ? root.tr(" · partial inventory", " · Teilbestand") : "")
-                              + root.tr(". Counts reflect saved observations, not a complete error check. A recipe can have both a problem and an update.", ". Zähler beruhen auf bisherigen Prüfungen, nicht auf einer vollständigen Fehlerprüfung. Ein Rezept kann gleichzeitig ein Problem und ein Update haben.")
+                              + root.tr(". Counts reflect saved observations, not a complete error check. Problems and running builds may be last-known states. Tasks can overlap.", ". Zähler beruhen auf bisherigen Prüfungen, nicht auf einer vollständigen Fehlerprüfung. Probleme und laufende Builds können zuletzt bekannte Zustände sein. Aufgaben können sich überschneiden.")
                     }
                     ActionButton {
                         objectName: "homeCheckOwnPackages"

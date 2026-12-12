@@ -27,15 +27,29 @@ def overview_entries(page, kind, limit=4):
     return result
 
 
+def package_task_categories(category, stale=False, upload_rejected=False):
+    """Shared loaded-inventory tasks, not authority to perform an action.
+
+    A stale update/current observation needs a new check. Last-known problems
+    and running builds remain discoverable even when their status needs checking.
+    """
+    known = ("package_current", "available", "building", "failed")
+    primary = category if not stale and category in known else "unknown"
+    tasks = [primary]
+    if category in ("building", "failed", "setup") and category != primary:
+        tasks.append(category)
+    if upload_rejected and "failed" not in tasks:
+        tasks.append("failed")
+    return tuple(tasks)
+
+
 def overview_counts(entries):
     result = dict(total=0, package_current=0, available=0, building=0, failed=0, unknown=0)
     for entry in entries:
         result["total"] += 1
-        key = entry["category"]
-        category = key if not entry["stale"] and key in ("package_current", "available", "building", "failed") else "unknown"
-        result[category] += 1
-        if entry.get("uploadRejected") and category != "failed":
-            result["failed"] += 1
+        for category in package_task_categories(entry["category"], entry["stale"], entry.get("uploadRejected", False)):
+            if category in result:
+                result[category] += 1
     return result
 
 

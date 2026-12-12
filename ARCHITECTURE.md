@@ -1369,3 +1369,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.241: the shared upload rejection projection also uses the exact last completed recipe failure already carried by failed_builds while observed_recipe_build points at a pending attempt. Both references are projected for mobile navigation; stale observations and binary upload failures cannot create a source rejection marker. No extra reads or mutation.
+
+
+0.1.243: package_overview.package_task_categories is the shared read-only task projection for loaded inventory counts and mobile list filters. Stale available/current observations require rechecking; last-known failed/running observations remain discoverable alongside unknown status, and independent source rejection remains a problem task. No cached write authority, new provider call or mutation.

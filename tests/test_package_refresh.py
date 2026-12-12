@@ -929,6 +929,13 @@ class PackageRefreshTests(unittest.TestCase):
             counts = overview_page_counts(cached, "recipes")
             self.assertEqual((counts["available"], counts["failed"]), (1, 1))
             self.assertFalse(with_cached_team_statuses(Cache(path), "other", listing).package_upload_rejections)
+            for partial in (replace(target, observed_recipe_build="", observed_recipe_state=""),
+                            replace(target, observed_recipe_state="Needs building")):
+                with patch("launchpad_desktop.package_refresh.team_recipe_status", return_value=replace(
+                        reviewed, rows=(RefreshRow(("plugin",), reviewed=partial),))):
+                    compare_team_recipe("team", "recipe-one", Event(), Cache(path))
+                self.assertEqual(with_cached_team_statuses(Cache(path), "team", listing).package_upload_rejections,
+                                 ("recipe-one",))
             healthy = replace(reviewed, rows=(RefreshRow(("plugin",), reviewed=replace(
                 target, observed_recipe_state="Successfully built")),))
             with patch("launchpad_desktop.package_refresh.team_recipe_status", return_value=healthy):
@@ -938,6 +945,21 @@ class PackageRefreshTests(unittest.TestCase):
                 compare_team_recipe("team", "recipe-one", Event(), Cache(path))
             Cache(path).invalidate_package_status("team", team_cache_key("recipe-one"))
             self.assertFalse(with_cached_team_statuses(Cache(path), "team", listing).package_upload_rejections)
+
+    def test_upload_rejection_evidence_is_independent_of_aggregate_status(self):
+        from launchpad_desktop.package_refresh import comparison_from_page, review_upload_rejection, recipe_review_upload_cleared
+        target = replace(self.target("build_available"), recipe="recipe-one",
+                         observed_recipe_build="recipe-build/1", observed_recipe_state="Successfully built")
+        def review(*targets):
+            page = DetailPage("Status", (), tuple(RefreshRow(("plugin",), reviewed=t) for t in targets), 0, False)
+            return replace(comparison_from_page("repo", page), checked_at="now")
+        partial = replace(target, series="second", observed_recipe_build="", observed_recipe_state="")
+        rejected = replace(partial, observed_recipe_build="recipe-build/2", observed_recipe_state="Failed to upload")
+        self.assertIsNone(review_upload_rejection(review(target, partial)))
+        self.assertIs(review_upload_rejection(review(target, rejected)), True)
+        self.assertIs(review_upload_rejection(review(target)), False)
+        self.assertEqual(recipe_review_upload_cleared(review(target, partial)), frozenset())
+        self.assertEqual(recipe_review_upload_cleared(review(target)), frozenset(("recipe-one",)))
 
     def test_batch_refresh_keeps_distinct_targets_and_uncertain_results(self):
         from launchpad_desktop.package_refresh import refresh_package_batch

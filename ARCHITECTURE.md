@@ -1363,3 +1363,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.239: existing account-scoped SQLite public package status cache stores the independent last-known upload rejection marker atomically with the status observation in an additive keyed table; existing caches remain readable. DetailPage transports only identity markers, no cached action authority, recipe text or log. Shared overview counts overlapping problems and updates, merges preview observations, and mobile filter retains cached problems with explicit read-only recheck. Confirmed newer observation or existing mutation invalidation clears the marker; unknown observations cannot establish a successful repair. No new provider, database, mutation or gate.
+
+
+0.1.240: shared review_upload_rejection projects tri-state evidence from exact reviewed recipe attempts. Missing/partial/running history cannot clear a cached last-known rejection even if another stage reports an update. A concrete contrary completed observation across all reviewed targets permits clearing. SQLite status updates preserve the independent marker on None; mobile/desktop overview merge uses explicit cleared identities, not aggregate task state. Existing mutation invalidation remains unchanged; no provider, writer, or gate.

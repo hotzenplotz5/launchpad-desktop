@@ -41,7 +41,8 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                compare_repository, iter_repository_comparisons,
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
                                                refresh_package_batch, package_list_category, package_review_has_upload_rejection, package_target_summary, package_history_targets,
-                                               recipe_review_observations, recipe_review_upload_rejections, merge_package_observations,
+                                               recipe_review_observations, recipe_review_upload_rejections, recipe_review_upload_cleared,
+                                               review_upload_rejection, merge_package_observations,
                                                package_read_error, package_source_states, PackagingRepairRow,
                                                RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
                                                advance_repair_followup, package_github_reads, package_status_card)
@@ -2780,7 +2781,7 @@ class RemoteViews(QObject):
             if page is None or not any(row.recipe_link == review.github for row in page.rows):
                 return
             updated = merge_package_observations(page, ((review.github, review.state, review.checked_at, False),),
-                                                 recipe_review_upload_rejections(review))
+                                                 recipe_review_upload_rejections(review), recipe_review_upload_cleared(review))
             if personal:
                 self._membership_pages["launchpad_preview"] = updated
             else:
@@ -2791,7 +2792,8 @@ class RemoteViews(QObject):
                 if page is not None and any(row.github_name == review.github for row in page.rows):
                     self._membership_pages["github_preview"] = merge_package_observations(
                         page, ((review.github, review.state, review.checked_at, False),),
-                        (review.github,) if package_review_has_upload_rejection(review) else ())
+                        (review.github,) if package_review_has_upload_rejection(review) else (),
+                        (review.github,) if review_upload_rejection(review) is False else ())
             # The dashboard counts recipes, not repositories. Reuse exactly
             # the already reviewed recipe identities, never name guesses.
             if request.lp_account == self._membership_accounts["launchpad_preview"]:
@@ -2800,7 +2802,7 @@ class RemoteViews(QObject):
                     keys = {row.recipe_link for row in page.rows}
                     observations = tuple(s for s in recipe_review_observations(review) if s[0] in keys)
                     self._membership_pages["launchpad_preview"] = merge_package_observations(
-                        page, observations, recipe_review_upload_rejections(review))
+                        page, observations, recipe_review_upload_rejections(review), recipe_review_upload_cleared(review))
         else:
             return
         self.membershipChanged.emit()
@@ -2824,7 +2826,8 @@ class RemoteViews(QObject):
             remember_review_association(self.workspace.settings, (self._request.lp_account, self._request.github_account, key), review)
         if review.checked_at and isinstance(self._page, DetailPage):
             self._page = merge_package_observations(self._page, ((key, review.state, review.checked_at, False),),
-                (key,) if package_review_has_upload_rejection(review) else ())
+                (key,) if package_review_has_upload_rejection(review) else (),
+                (key,) if review_upload_rejection(review, key if self._is_team_package_list() else None) is False else ())
         self._remember_overview_review(review)
 
     @Slot(object, object, str)

@@ -2437,3 +2437,7 @@ Gemeinsame Aufgabenprojektion der bereits erkannten Buildlog-Findings: kompakte 
 
 ### LPD.WF.1 – 0.1.239 (IN_PROGRESS)
 0.1.238 HEAD fe5fae50ddbef0aada6aad59c537726a6561f406: Windows 48887997822, Linux 48887997971 und Android 48887998613 vollständig erfolgreich, einschließlich beider APKs und Emulator. Geräteabnahme bleibt offen. Letzte beobachtete Quellpaket-Ablehnung als unabhängige öffentliche Beobachtung im bestehenden kontogetrennten Statuscache erhalten; Startseitenzähler, Teilbestand und mobile Aufgabenfilter berücksichtigen sie neben Updatezustand. Ohne exakte aktuelle Buildbelege nur letzter bekannter Fehler und explizite erneute Prüfung, kein vorgetäuschter aktueller Fehler, keine Mutation. Neue Regressionen; CI/Runtime/Geräteabnahme für 0.1.239 offen. WF.3 PLANNED.
+
+
+### LPD.WF.1 – 0.1.240 (IN_PROGRESS)
+Unabhängige Uploadproblem-Beobachtung auch bei teilweise lesbarer Buildhistorie, unbekanntem Status und laufendem Versuch erhalten. Nur konkrete gegenteilige abgeschlossene Buildbelege für alle beobachteten Zielserien entfernen den Hinweis; eine neue Updateklassifikation genügt nicht. SQLite- und UI-Merge verwenden denselben dreistufigen Beleg; bestehende explizite Mutationsinvalidierung bleibt. Regressionen für Teilprüfung, laufenden Versuch und gemischte Zielserien ergänzt. 0.1.239 Linux 48955498892 und Mobile-Host 150572403089 erfolgreich, weitere CI beim Commit offen. Neue CI/Geräteabnahme offen. WF.3 PLANNED.

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.240
+
+- Bekannte Uploadprobleme bleiben bei unvollständigen Folgeprüfungen und laufenden Builds sichtbar. Nur konkrete neuere gegenteilige Buildbelege entfernen den Hinweis, nicht ein veränderter Updatezustand.
+
 ## 0.1.239
 
 - Letzte beobachtete Quellpaket-Ablehnung bleibt neben verfügbaren Updates auch nach Neuladen des Statuscaches sichtbar. Startseitenzähler und mobile Problemfilter berücksichtigen die unabhängige Beobachtung; ohne aktuelle exakte Buildbelege wird eine erneute Prüfung angeboten. Keine automatische Reparatur.

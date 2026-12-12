@@ -196,15 +196,14 @@ def home_recipe_checks(groups, limit=8, force=False):
 
 def home_recipe_observation(group, review):
     """Merge a real comparison result without inventing target evidence."""
-    from .package_refresh import package_source_states, recipe_review_upload_rejections
-    rejected = recipe_review_upload_rejections(review)
+    from .package_refresh import package_source_states, review_upload_rejection
+    rejected = review_upload_rejection(review, review.github)
     entries = []
     for entry in group["entries"]:
         if entry["key"] == review.github:
             entries.append(dict(entry, state=review.state, checked=review.checked_at or entry["checked"],
                                 category=package_list_category(review.state), stale=not bool(review.checked_at),
-                                uploadRejected=(review.github in rejected or
-                                    (review.state == "unknown" and entry.get("uploadRejected", False))),
+                                uploadRejected=(entry.get("uploadRejected", False) if rejected is None else rejected),
                                 evidence=review.page.summary, targets=package_source_states(review)))
         else:
             entries.append(entry)

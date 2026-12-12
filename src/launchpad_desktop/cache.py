@@ -188,7 +188,7 @@ class Cache:
             raise ValueError("Invalid cached build receipt")
         return value
 
-    def save_package_status(self, account, github, state, checked_at, pushed_at, *, upload_rejected=False):
+    def save_package_status(self, account, github, state, checked_at, pushed_at, *, upload_rejected=None):
         """Public observations only, never reviewed actions or recipe text."""
         with closing(self._connect()) as conn, conn:
             conn.execute(
@@ -201,7 +201,7 @@ class Cache:
             key = (account.casefold(), API_VERSION, github.casefold())
             if upload_rejected:
                 conn.execute("INSERT OR IGNORE INTO public_package_upload_rejection_v1 VALUES (?, ?, ?)", key)
-            else:
+            elif upload_rejected is False:
                 conn.execute("DELETE FROM public_package_upload_rejection_v1 WHERE account = ? "
                              "AND api_version = ? AND github = ?", key)
 

@@ -56,7 +56,9 @@ class PackageOverviewTests(unittest.TestCase):
         self.assertEqual(merged.package_upload_rejections, ("b",))
         unknown = merge_package_observations(page, (("a", "unknown", "later", False),), ())
         self.assertIn("a", unknown.package_upload_rejections)
-        resolved = merge_package_observations(unknown, (("a", "available", "later", False),), ())
+        partial = merge_package_observations(unknown, (("a", "available", "later", False),), ())
+        self.assertIn("a", partial.package_upload_rejections)
+        resolved = merge_package_observations(partial, (("a", "available", "later", False),), (), ("a",))
         self.assertEqual(resolved.package_upload_rejections, ("b",))
 
     def test_explicit_inventory_follows_pages_and_deduplicates(self):

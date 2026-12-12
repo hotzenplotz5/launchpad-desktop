@@ -1528,6 +1528,27 @@ class BinaryRepairRecipeResolutionTests(unittest.TestCase):
 
 
 class CompactPackagePresentationTests(unittest.TestCase):
+    def test_four_stage_summary_never_infers_publication_from_build_success(self):
+        from dataclasses import replace
+        from launchpad_desktop.package_refresh import RefreshTarget, package_stage_summary
+        target = RefreshTarget("owner/demo", "repo", "recipe", "demo", "", "import", "main",
+                               "head", "head", "ppa", "noble", "package_current",
+                               observed_recipe_build="build/1", observed_recipe_state="Successfully built",
+                               published_version="1", published_sha="old", binary_build_state="built",
+                               binary_publication_state="observed")
+        de = package_stage_summary(target)
+        self.assertIn("Git-Import: Aktueller Quellcode übernommen", de)
+        self.assertIn("Letzter Quellpaketbau: Erfolgreich gebaut", de)
+        self.assertIn("Binärpaketbau (aktueller Quellstand): Nicht bestätigt", de)
+        self.assertNotIn("Binärpakete im PPA nachgewiesen", de)
+        exact = replace(target, published_sha="head")
+        self.assertIn("Publication: Binary packages verified in PPA", package_stage_summary(exact, False))
+        waiting = replace(exact, binary_publication_state="waiting")
+        self.assertIn("Veröffentlichung: Veröffentlichung ausstehend", package_stage_summary(waiting))
+        self.assertTrue(package_stage_summary(replace(exact, recipe_check="stale")).startswith("Letzter bekannter Stand"))
+        no_attempt = replace(exact, observed_recipe_build="")
+        self.assertIn("Letzter Quellpaketbau: Nicht bestätigt", package_stage_summary(no_attempt))
+
     def test_only_exact_current_publication_is_presented_as_current(self):
         from dataclasses import replace
         from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, package_status_card

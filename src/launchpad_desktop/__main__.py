@@ -1113,7 +1113,7 @@ class MainWindow(QMainWindow):
             self.refresh_project_repository(github)
 
     def show_project_package_chain(self, github, target):
-        from .package_refresh import package_chain_summary
+        from .package_refresh import package_chain_summary, package_stage_summary
         from .package_overview import archive_policy_name
         from .launchpad import SourcePublication
         if self.view_mode != "home" or self.write_in_progress():
@@ -1133,6 +1133,13 @@ class MainWindow(QMainWindow):
         overview.setTextFormat(Qt.TextFormat.PlainText)
         overview.setWordWrap(True)
         layout.addWidget(overview)
+        german = resolved_language(self.settings.value("appearance/language", "system", type=str),
+                                   QLocale.system().name()) != "en"
+        stages = QLabel(package_stage_summary(target, german))
+        stages.setObjectName("projectPackageStages")
+        stages.setTextFormat(Qt.TextFormat.PlainText)
+        stages.setWordWrap(True)
+        layout.addWidget(stages)
         disclosure = QGroupBox(tr("Technische Details"))
         disclosure.setCheckable(True)
         disclosure.setChecked(False)
@@ -3463,10 +3470,18 @@ class MainWindow(QMainWindow):
     def update_package_status_action(self):
         if getattr(self, "view_mode", "") not in ("repository_refresh", "team_package_status"):
             return
-        from .package_refresh import RefreshRow
+        from .package_refresh import RefreshRow, package_stage_summary
         row = self.selected_detail()
-        self.repo_package_refresh.setText(package_status_action(row.reviewed)
-            if isinstance(row, RefreshRow) and row.reviewed else tr("Paket aktualisieren"))
+        target = row.reviewed if isinstance(row, RefreshRow) else None
+        self.repo_package_refresh.setText(package_status_action(target)
+            if target else tr("Paket aktualisieren"))
+        if target:
+            german = resolved_language(self.settings.value("appearance/language", "system", type=str),
+                                       QLocale.system().name()) != "en"
+            self.description.setText(package_stage_summary(target, german))
+            self.description.show()
+        elif self._package_status_summary:
+            self.description.setText(tr("Ziel auswählen und nächste Aktion verwenden. Technische Details sind separat verfügbar."))
 
     @Slot()
     def show_package_status_technical(self):

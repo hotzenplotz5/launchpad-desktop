@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.246
+
+- Paket-Zieldetails auf Desktop und Android zeigen vier getrennte verständliche Phasen: Git-Import, letzter Quellpaketbau, Binärpaketbau zum aktuellen Quellstand und Veröffentlichung. Erfolgreicher Build wird nicht als aktuelle Veröffentlichung ausgegeben. Technische Belege bleiben separat.
+
 ## 0.1.245
 
 - Eindeutige beobachtete Buildfehler öffnen auf Android und Desktop direkt das vorhandene Fehlerprotokoll, nicht zuerst technische Paketierungsanalyse oder Zielauswahl. Mehrdeutige Fälle bleiben auswählbar. Aufgabenansicht prüft nur sichtbare Paketstände; Rückkehr aus Details nutzt vorhandenen Bestand und erhält Aufgabenfilter.

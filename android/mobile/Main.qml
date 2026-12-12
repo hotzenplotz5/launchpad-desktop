@@ -3382,6 +3382,14 @@ ApplicationWindow {
                                 : root.tr("PPA source version not verified", "PPA-Quellversion nicht nachgewiesen")
                         }
                         Secondary {
+                            objectName: "packageStages_" + resultCard.rowData.index
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: root.german ? (resultCard.statusCard.stagesDe || "") : (resultCard.statusCard.stagesEn || "")
+                            visible: text !== ""
+                        }
+                        Secondary {
                             visible: ["import_available", "build_available"].includes(resultCard.statusCard.state) &&
                                 !resultCard.rowData.writeActions.includes("package_refresh")
                             Layout.fillWidth: true

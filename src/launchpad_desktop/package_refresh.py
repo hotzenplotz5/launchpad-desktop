@@ -17,7 +17,7 @@ from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
 from .repository_links import repository_recipes, account_recipe_matches, HEADERS, report_package_progress
 from .publication_chain import PublishedSourceEvidence, published_source_evidence
-from .build_management import FailedBuild, FAILED_BUILD_STATES, failed_build_reference, read_build
+from .build_management import FailedBuild, ACTIVE_BUILD_STATES, FAILED_BUILD_STATES, failed_build_reference, read_build
 
 # Only the explicitly selected, verified actor may supply credentials.
 # The token stays in this worker's context, never a request DTO or cache.
@@ -2321,6 +2321,63 @@ def package_history_targets(row, review):
     return tuple(targets.items())
 
 
+def package_stage_summary(target, german=True):
+    """Four independent stages; an earlier success never proves publication."""
+    def text(de, en):
+        return de if german else en
+
+    unknown = text("Nicht bestätigt", "Not verified")
+    head = target.github_sha
+    source_current = bool(head and target.published_sha == head)
+    if head and target.imported_sha == head:
+        imported = text("Aktueller Quellcode übernommen", "Current source imported")
+    elif target.state == "import_waiting":
+        imported = text("Angefordert, Bestätigung ausstehend", "Requested, awaiting confirmation")
+    elif head and target.imported_sha:
+        imported = text("Anderer Quellstand", "Different source revision")
+    else:
+        imported = unknown
+    attempt = target.observed_recipe_state if target.observed_recipe_build else ""
+    if attempt == "Successfully built":
+        source = text("Erfolgreich gebaut", "Built successfully")
+    elif attempt == "Failed to upload":
+        source = text("Upload abgelehnt", "Upload rejected")
+    elif attempt == "Cancelled build":
+        source = text("Abgebrochen", "Cancelled")
+    elif attempt in FAILED_BUILD_STATES:
+        source = text("Fehlgeschlagen", "Failed")
+    elif attempt in ACTIVE_BUILD_STATES:
+        source = text("Läuft oder wartet", "Running or queued")
+    else:
+        source = unknown
+    if attempt != "Failed to upload" and observed_upload_rejection(target):
+        source += " · " + text("letzter Upload abgelehnt", "last upload rejected")
+    binary = {
+        "built": text("Erfolgreich gebaut", "Built successfully"),
+        "building": text("Laufen oder warten", "Running or queued"),
+        "failed": text("Fehlgeschlagen", "Failed"),
+    }.get(target.binary_build_state, unknown) if source_current else unknown
+    publication = unknown
+    if source_current:
+        publication = {
+            "observed": text("Binärpakete im PPA nachgewiesen", "Binary packages verified in PPA"),
+            "waiting": text("Veröffentlichung ausstehend", "Publication pending"),
+        }.get(target.binary_publication_state, unknown)
+    elif target.published_version:
+        publication = text("Quellversion vorhanden, aktueller Stand offen",
+                           "Source version present, current revision unverified")
+    lines = (
+        (text("Git-Import", "Git import"), imported),
+        (text("Letzter Quellpaketbau", "Last source package build"), source),
+        (text("Binärpaketbau (aktueller Quellstand)", "Binary build (current source)"), binary),
+        (text("Veröffentlichung", "Publication"), publication),
+    )
+    summary = "\n".join(label + ": " + value for label, value in lines)
+    if target.recipe_check == "stale":
+        summary = text("Letzter bekannter Stand – erneut prüfen", "Last known state – check again") + "\n" + summary
+    return summary
+
+
 def package_status_card(row):
     """Compact read-only projection of an exact reviewed status row."""
     if not isinstance(row, RefreshRow) or row.reviewed is None:
@@ -2335,7 +2392,9 @@ def package_status_card(row):
             "series": t.series.rstrip("/").rsplit("/", 1)[-1],
             "state": state, "version": t.published_version,
             "versionConfirmed": bool(t.published_sha),
-            "publicationConfirmed": confirmed}
+            "publicationConfirmed": confirmed,
+            "stagesDe": package_stage_summary(t, True),
+            "stagesEn": package_stage_summary(t, False)}
 
 
 def package_chain_summary(target):

@@ -1378,3 +1378,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.245: package_problem_builds derives unique nonstale failed attempt identities from existing review evidence. Mobile single-problem navigation and Desktop selected failure open the existing log owner when an exact HTTPS log exists; missing/ambiguous evidence uses existing target/build/analysis navigation. Home inventory check selects the visible task/search intersection using the existing bounded batch owner; back uses the same account-scoped observed snapshot, never cached reviewed action authority.
+
+
+0.1.246: package_stage_summary is the shared bilingual read-only four-stage presentation for Desktop selected target/project dialog and mobile target status cards. Exact import equality, last observed source attempt, binary evidence for the current source identity and publication are independent. Stale data is explicitly last-known; technical chain detail remains unchanged. No provider, writer, or gate.

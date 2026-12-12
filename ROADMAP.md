@@ -2461,3 +2461,7 @@ Android persönliche Aufgaben-Kacheln öffnen den bereits geladenen kontoeigenen
 
 ### LPD.WF.1 – 0.1.245 (IN_PROGRESS)
 Eindeutiger beobachteter Fehler in der Android-Paketliste öffnet das vorhandene exakte Fehlerlog mit bestehendem Analysepfad; bei mehreren Fehlern bleibt Zielauswahl. Desktop nutzt verständliche Logdiagnose auch bei anderen tatsächlichen Buildfehlern, nicht nur Upload. Fehlende Logs behalten bisherige Diagnose/Builddetails. Aufgabenansicht prüft nur sichtbare Zeilen im bestehenden begrenzten Inline-Batch; Rückkehr verwendet kontogetrennten geladenen Bestand und Aufgabenfilter. Unit-/QML-Regressionsnachweise ergänzt, keine neuen Provider oder Writes. 0.1.244 Mobile-Host 150643943096 success, übrige CI bei Prüfung offen. Neue CI und Geräteabnahme offen. WF.3 PLANNED.
+
+
+### LPD.WF.1 – 0.1.246 (IN_PROGRESS)
+Gemeinsame kurze DE/EN-Projektion der vier Paketphasen in Android-Zieldetails sowie Desktop-Zielauswahl und Projekt-Paketstatusdialog, vor technischen Belegen. Binärstand/Publikation nur bei bestätigter aktueller Quellidentität; letzte Rezeptbeobachtung und stale ausdrücklich gekennzeichnet. Keine zusätzliche Provider-Abfrage oder Mutation. Regression für alte Quellversion, fehlenden Attempt, ausstehende/observed Publikation und stale. 0.1.245 Mobile-Host 150645321024 success; weitere CI beim Abruf offen. Neue CI und Geräteabnahme offen. WF.3 PLANNED.

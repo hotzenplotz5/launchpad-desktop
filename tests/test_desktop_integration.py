@@ -255,6 +255,15 @@ class DesktopTests(TestCase):
         window.enqueue_detail.assert_called_once_with("log", failure.log_url, source_name=context,
                                                       build_state=(failure.link, "recipe", "recipe"))
         window.repair_build.assert_not_called()
+        from dataclasses import replace
+        failure = replace(failure, state="Failed to build")
+        target.failed_builds = (failure,)
+        window.enqueue_detail.reset_mock()
+        MainWindow.open_project_package_target(window, "owner/repo", target, "failed")
+        context = DashboardBuildContext(identity, "owner/repo", "recipe", "archive", "noble", failure)
+        window.enqueue_detail.assert_called_once_with("log", failure.log_url, source_name=context,
+                                                      build_state=(failure.link, "recipe", "recipe"))
+        window.repair_build.assert_not_called()
 
     def test_dashboard_multiple_failed_builds_select_exact_attempt(self):
         from types import SimpleNamespace

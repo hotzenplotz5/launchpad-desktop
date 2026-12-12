@@ -961,6 +961,23 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual(recipe_review_upload_cleared(review(target, partial)), frozenset())
         self.assertEqual(recipe_review_upload_cleared(review(target)), frozenset(("recipe-one",)))
 
+    def test_single_problem_uses_exact_nonstale_build_identity(self):
+        from launchpad_desktop.build_management import FailedBuild
+        from launchpad_desktop.package_refresh import comparison_from_page, package_single_problem
+        target = replace(self.target("failed"), recipe="recipe-one",
+                         observed_recipe_build="recipe-build/1", observed_recipe_state="Failed to build",
+                         failed_builds=(FailedBuild("recipe", "recipe-build/1", "https://launchpad.net/log", "Failed to build"),))
+        def review(*targets):
+            return comparison_from_page("repo", DetailPage("Status", (), tuple(
+                RefreshRow(("plugin",), reviewed=t) for t in targets), 0, False))
+        self.assertEqual(package_single_problem(review(target))["link"], "recipe-build/1")
+        self.assertEqual(package_single_problem(review(target, target))["link"], "recipe-build/1")
+        other = replace(target, observed_recipe_build="recipe-build/2", failed_builds=())
+        self.assertEqual(package_single_problem(review(target, other)), {})
+        self.assertEqual(package_single_problem(review(replace(target, recipe_check="stale"))), {})
+        self.assertEqual(package_single_problem(review(replace(target, observed_recipe_state="Cancelled build", failed_builds=()))), {})
+        self.assertEqual(package_single_problem(None), {})
+
     def test_running_recipe_build_does_not_hide_last_completed_upload_rejection(self):
         from launchpad_desktop.build_management import FailedBuild
         from launchpad_desktop.package_refresh import (comparison_from_page, observed_upload_rejection,

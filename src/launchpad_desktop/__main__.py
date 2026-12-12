@@ -1217,7 +1217,7 @@ class MainWindow(QMainWindow):
                 selected = failures[labels.index(label)]
             context = DashboardBuildContext(self.home_panel.project_identity, github, target.recipe,
                                             target.archive, target.series, selected)
-            if selected.state == "Failed to upload" and selected.log_url:
+            if selected.log_url.startswith("https://"):
                 self.enqueue_detail("log", selected.log_url, source_name=context,
                                     build_state=(selected.link, selected.kind, target.recipe))
             else:

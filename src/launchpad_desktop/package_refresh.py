@@ -17,7 +17,7 @@ from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
 from .repository_links import repository_recipes, account_recipe_matches, HEADERS, report_package_progress
 from .publication_chain import PublishedSourceEvidence, published_source_evidence
-from .build_management import FailedBuild, failed_build_reference, read_build
+from .build_management import FailedBuild, FAILED_BUILD_STATES, failed_build_reference, read_build
 
 # Only the explicitly selected, verified actor may supply credentials.
 # The token stays in this worker's context, never a request DTO or cache.
@@ -2223,6 +2223,25 @@ def package_observed_builds(target):
             refs[(build.kind, build.link)] = dict(kind=build.kind, link=build.link,
                 state=build.state, architecture=build.architecture)
     return list(refs.values())
+
+
+def package_problem_builds(review):
+    """Exact nonstale failed attempts, without guessing which target to repair."""
+    refs = {}
+    if review is None:
+        return ()
+    for row in review.page.rows:
+        if not isinstance(row, RefreshRow) or not row.reviewed or row.reviewed.recipe_check == "stale":
+            continue
+        for build in package_observed_builds(row.reviewed):
+            if build["state"] in FAILED_BUILD_STATES and build["state"] != "Cancelled build":
+                refs[(build["kind"], build["link"])] = build
+    return tuple(refs.values())
+
+
+def package_single_problem(review):
+    builds = package_problem_builds(review)
+    return builds[0] if len(builds) == 1 else {}
 
 
 def observed_upload_rejection(target):

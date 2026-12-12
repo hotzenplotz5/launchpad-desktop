@@ -48,6 +48,7 @@ class RepositoryCommands(unittest.TestCase):
                                _membership_accounts={"launchpad_preview": "alice"},
                                _membership_errors={"launchpad_preview": "HTTP 504"},
                                _submit=Mock(), openPersonalRecipePackages=Mock(return_value=True))
+        view._home_task_page = lambda actor: RemoteViews._home_task_page(view, actor)
         self.assertTrue(RemoteViews.openPersonalTaskPackages(view))
         request = view._submit.call_args.args[0]
         initial = view._submit.call_args.kwargs["initial_page"]
@@ -67,6 +68,34 @@ class RepositoryCommands(unittest.TestCase):
         self.assertTrue(RemoteViews.openPersonalTaskPackages(view))
         view.openPersonalRecipePackages.assert_called_once()
         view._submit.assert_not_called()
+
+    def test_exact_general_failure_opens_log_without_second_lookup(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from launchpad_desktop.launchpad import DetailPage
+        from launchpad_desktop.build_management import FailedBuild
+        from launchpad_desktop.package_refresh import RefreshRow, RefreshTarget, RepositoryComparison
+        from remote_views import RemoteViews
+        failure = FailedBuild("recipe", "build/1", "https://launchpad.net/log", "Failed to build")
+        target = RefreshTarget("alice/repo", "repo", "recipe", "plugin", "text", "import",
+                               "main", "a", "a", "archive", "series", "failed",
+                               observed_recipe_build=failure.link, observed_recipe_state=failure.state,
+                               failed_builds=(failure,))
+        review = RepositoryComparison("recipe", DetailPage("Status", (), (RefreshRow(("plugin",), reviewed=target),), 0, False), "failed")
+        row = DetailRow(("plugin",), recipe_link="recipe")
+        request = Request("account", "alice", "team_packages", lp_account="alice", package_owner="alice")
+        view = SimpleNamespace(busy=False, commandBusy=False, _revision=5, _request=request,
+                               _is_package_list=lambda: True, _command_row=lambda _: row,
+                               _package_key=lambda r: r.recipe_link, _package_reviews={"recipe": review},
+                               _history=[], _submit=Mock(), openPackageBuild=Mock(return_value=True))
+        self.assertFalse(RemoteViews.openPackageFailure(view, 0, 4, "recipe", failure.link))
+        self.assertFalse(RemoteViews.openPackageFailure(view, 0, 5, "recipe", "unobserved"))
+        self.assertTrue(RemoteViews.openPackageFailure(view, 0, 5, "recipe", failure.link))
+        result = view._submit.call_args.args[0]
+        self.assertEqual((result.view, result.value, result.log_url, result.analysis_recipe),
+                         ("build_log", failure.link, failure.log_url, "recipe"))
+        self.assertEqual(view._history, [request])
+        view.openPackageBuild.assert_not_called()
 
     def test_inline_compare_uses_selected_repository_and_launchpad_actor(self):
         from remote_views import read_page

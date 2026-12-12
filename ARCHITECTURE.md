@@ -1375,3 +1375,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.244: personal mobile home-task navigation reuses the already observed account-specific recipe DetailPage in the existing team_packages view, without an additional read on entry. The request explicitly scopes the loaded inventory; refresh uses the existing bounded read_recipe_inventory worker, normal provider pagination remains separately available. Cached rows retain no reviewed action authority. Desktop stale_overview_group retains full observed problem/running counts and marks freshness separately on read errors. No new provider or writer.
+
+
+0.1.245: package_problem_builds derives unique nonstale failed attempt identities from existing review evidence. Mobile single-problem navigation and Desktop selected failure open the existing log owner when an exact HTTPS log exists; missing/ambiguous evidence uses existing target/build/analysis navigation. Home inventory check selects the visible task/search intersection using the existing bounded batch owner; back uses the same account-scoped observed snapshot, never cached reviewed action authority.

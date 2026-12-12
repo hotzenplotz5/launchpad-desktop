@@ -2457,3 +2457,7 @@ Laufender Recipe-Build und letzter abgeschlossener Uploadfehler desselben Ziels 
 
 ### LPD.WF.1 – 0.1.244 (IN_PROGRESS)
 Android persönliche Aufgaben-Kacheln öffnen den bereits geladenen kontoeigenen Rezeptbestand ohne erneuten Providerabruf; Filter erreichen auch spätere geladene Seiten. Unvollständigkeit sichtbar, normale Seitennavigation separat erreichbar, expliziter Refresh nutzt vorhandenen begrenzten Inventarreader. Keine Cache-Schreibautorität; normale Inline-Prüfung bleibt. Desktop behält bei Abruffehler zuletzt bekannte Fehler-/Buildzähler auch jenseits der Vorschau, kennzeichnet veralteten Stand und Uploadablehnung. Unit-/QML-Regression ergänzt. 0.1.243 Linux 48977364749 success, andere CI beim letzten Abruf offen. Neue CI und Geräteabnahme offen. WF.3 PLANNED.
+
+
+### LPD.WF.1 – 0.1.245 (IN_PROGRESS)
+Eindeutiger beobachteter Fehler in der Android-Paketliste öffnet das vorhandene exakte Fehlerlog mit bestehendem Analysepfad; bei mehreren Fehlern bleibt Zielauswahl. Desktop nutzt verständliche Logdiagnose auch bei anderen tatsächlichen Buildfehlern, nicht nur Upload. Fehlende Logs behalten bisherige Diagnose/Builddetails. Aufgabenansicht prüft nur sichtbare Zeilen im bestehenden begrenzten Inline-Batch; Rückkehr verwendet kontogetrennten geladenen Bestand und Aufgabenfilter. Unit-/QML-Regressionsnachweise ergänzt, keine neuen Provider oder Writes. 0.1.244 Mobile-Host 150643943096 success, übrige CI bei Prüfung offen. Neue CI und Geräteabnahme offen. WF.3 PLANNED.

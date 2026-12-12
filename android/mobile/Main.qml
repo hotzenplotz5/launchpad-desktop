@@ -401,8 +401,12 @@ ApplicationWindow {
         return remote.rows.filter(r => r.packageState !== "" &&
             matchesPackageTask(r, category)).length
     }
+    function outstandingPackageRows() {
+        const rows = remote.homeTaskInventory ? filteredRemoteRows() : remote.rows
+        return rows.filter(r => r.packageCanCompare && r.packageNeedsCheck)
+    }
     function checkOutstanding() {
-        const ids = remote.rows.filter(r => r.packageCanCompare && r.packageNeedsCheck).map(r => r.index)
+        const ids = outstandingPackageRows().map(r => r.index)
         if (ids.length) remote.comparePackages(ids, remote.revision)
     }
     function statusText(state) {
@@ -431,6 +435,12 @@ ApplicationWindow {
     }
     function openObservedPackageBuild(index, revision, kind, link) {
         if (remote.openPackageBuild(index, revision, kind, link)) {
+            remoteSearch = ""
+            Qt.callLater(resetScroll)
+        }
+    }
+    function openObservedPackageFailure(index, revision, kind, link) {
+        if (remote.openPackageFailure(index, revision, kind, link)) {
             remoteSearch = ""
             Qt.callLater(resetScroll)
         }
@@ -532,7 +542,15 @@ ApplicationWindow {
             rows.sort((a, b) => (packageSort === 1 ? 1 : -1) * (a.packageSourceName || a.heading).toLowerCase().localeCompare((b.packageSourceName || b.heading).toLowerCase()))
         return rows
     }
-    function backRemote() { root.remoteSearch = ""; root.packageFilter = "all"; if (!remote.back()) page = remoteReturnPage; else resetScroll() }
+    function backRemote() {
+        root.remoteSearch = ""
+        if (!remote.back()) {
+            root.packageFilter = "all"; page = remoteReturnPage
+        } else {
+            if (!remote.homeTaskInventory) root.packageFilter = "all"
+            resetScroll()
+        }
+    }
     function followResult(index, action, revision) {
         // follow() clears the current page synchronously. A virtualized
         // delegate may be destroyed before it returns; keep navigation and
@@ -2360,10 +2378,10 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "compareVisiblePackages"
-                        visible: remote.isPackageList && (remote.busy || remote.rows.some(row => row.packageCanCompare && row.packageNeedsCheck))
-                        enabled: !remote.busy && !remote.commandBusy &&
-                                 remote.rows.some(row => row.packageCanCompare && row.packageNeedsCheck)
-                        text: root.tr("Check remaining packages", "Offene Paketstände prüfen")
+                        visible: remote.isPackageList && (remote.busy || root.outstandingPackageRows().length > 0)
+                        enabled: !remote.busy && !remote.commandBusy && root.outstandingPackageRows().length > 0
+                        text: remote.homeTaskInventory ? root.tr("Check visible package status", "Sichtbare Paketstände prüfen")
+                                                       : root.tr("Check remaining packages", "Offene Paketstände prüfen")
                         primaryAction: true
                         onClicked: root.checkOutstanding()
                     }
@@ -3191,7 +3209,9 @@ ApplicationWindow {
                                         ["choose", "available", "unknown", "package_current", "failed", "building"].includes(resultCard.rowData.packageState)))))
                             onClicked: {
                                 const row = resultCard.rowData
-                                if (row.packageState === "available" && row.packageCanUpdate) {
+                                if (row.packageState === "failed" && !remote.busy && row.packageSingleProblem.link) {
+                                    root.openObservedPackageFailure(row.index, row.revision, row.packageSingleProblem.kind, row.packageSingleProblem.link)
+                                } else if (row.packageState === "available" && row.packageCanUpdate) {
                                     const target = remote.commandTarget(row.index, "package_refresh", row.revision)
                                     if (target !== "") {
                                         commandDialog.rowIndex = row.index

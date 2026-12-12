@@ -25,7 +25,7 @@ from launchpad_desktop.recipe_admin import list_project_repositories, read_impor
 from launchpad_desktop.dashboard_metrics import COUNTERS
 from launchpad_desktop.ui_state import BUILD_STATES, PUBLICATION_STATES
 from launchpad_desktop.multi_dashboard import multi_dashboard
-from launchpad_desktop.build_management import BuildDetails, dashboard, read_build, change_build
+from launchpad_desktop.build_management import BuildDetails, FAILED_BUILD_STATES, dashboard, read_build, change_build
 from launchpad_desktop.actions_commands import dispatch_workflow, change_run
 from launchpad_desktop.launchpad import (WriteUnconfirmed, format_build_log_findings,
                                          format_build_log_repair_hints, build_log_search_needle, upload_collision_summary,
@@ -44,7 +44,7 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                refresh_package_batch, package_list_category, package_review_has_upload_rejection, package_target_summary, package_history_targets,
                                                recipe_review_observations, recipe_review_upload_rejections, recipe_review_upload_cleared,
                                                review_upload_rejection, merge_package_observations,
-                                               package_read_error, package_source_states, PackagingRepairRow,
+                                               package_read_error, package_source_states, package_problem_builds, package_single_problem, PackagingRepairRow,
                                                RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
                                                advance_repair_followup, package_github_reads, package_status_card)
 from launchpad_desktop.preflight import run_preflight, project_dependency_graph, preflight_findings
@@ -1923,14 +1923,14 @@ class RemoteViews(QObject):
             return False
         row = self._command_row(index)
         review = self._package_reviews.get(self._package_key(row)) if row else None
-        if review is None:
+        if not any(build["kind"] == kind and build["link"] == link for build in package_problem_builds(review)):
             return False
         matches = {(item.reviewed.recipe, failure.log_url)
                    for item in review.page.rows if isinstance(item, RefreshRow) and item.reviewed
                    and item.reviewed.recipe_check != "stale"
                    for failure in item.reviewed.failed_builds
-                   if failure.kind == kind and failure.link == link and failure.state == "Failed to upload"
-                   and failure.log_url.startswith("https://")}
+                   if failure.kind == kind and failure.link == link and failure.state in FAILED_BUILD_STATES
+                   and failure.state != "Cancelled build" and failure.log_url.startswith("https://")}
         if len(matches) != 1:
             return self.openPackageBuild(index, revision, kind, link)
         recipe, log_url = next(iter(matches))
@@ -2068,6 +2068,7 @@ class RemoteViews(QObject):
                  "packageDiagnostic": self._package_diagnostic(row),
                  "packageEvidence": self._package_evidence(row),
                  "packageSourceStates": package_source_states(self._package_reviews.get(self._package_key(row))),
+                 "packageSingleProblem": package_single_problem(self._package_reviews.get(self._package_key(row))),
                  "packageError": self._package_errors.get(self._package_key(row), ""),
                  "packageCommandResult": self._package_command_results.get(self._package_key(row), ""),
                  "packageKey": self._package_key(row),
@@ -2543,7 +2544,9 @@ class RemoteViews(QObject):
         if not self._history:
             self.clear()
             return False
-        self._submit(self._history.pop())
+        request = self._history.pop()
+        page = self._home_task_page(request.lp_account) if request.home_inventory else None
+        self._submit(request, initial_page=page)
         return True
 
     @Slot()
@@ -2707,25 +2710,30 @@ class RemoteViews(QObject):
         self._submit(Request("account", actor, "team_packages", lp_account=actor, package_owner=actor))
         return True
 
+    def _home_task_page(self, actor):
+        page = self._membership_pages.get("launchpad_preview")
+        if (not actor or actor != self.workspace.account or not isinstance(page, DetailPage) or
+                self._membership_accounts.get("launchpad_preview") != actor):
+            return None
+        if self._membership_errors.get("launchpad_preview"):
+            page = replace(page, package_statuses=tuple(
+                (key, state, checked, True) for key, state, checked, _ in page.package_statuses))
+        return replace(page, title=actor + " · Meine Pakete")
+
     @Slot(result=bool)
     def openPersonalTaskPackages(self):
         actor = self.workspace.account
         if not actor or self.commandBusy:
             return False
-        page = self._membership_pages.get("launchpad_preview")
-        if (not isinstance(page, DetailPage) or
-                self._membership_accounts.get("launchpad_preview") != actor):
+        page = self._home_task_page(actor)
+        if page is None:
             return self.openPersonalRecipePackages()
         context = self.workspace.ownerContext
         if not self.workspace.selectOwnerContext(context["name"], context["github"], context["launchpad"], False):
             return False
         self._history.clear()
-        if self._membership_errors.get("launchpad_preview"):
-            page = replace(page, package_statuses=tuple(
-                (key, state, checked, True) for key, state, checked, _ in page.package_statuses))
         self._submit(Request("account", actor, "team_packages", lp_account=actor,
-                             package_owner=actor, home_inventory=True),
-                     initial_page=replace(page, title=actor + " · Meine Pakete"))
+                             package_owner=actor, home_inventory=True), initial_page=page)
         return True
 
     @Slot(result=bool)

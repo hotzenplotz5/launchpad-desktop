@@ -156,6 +156,9 @@ def scenario():
             return DetailPage("Team packages", ("Recipe",), (DetailRow(("plugin",), recipe_link="team-recipe"),), 0, False)
         if request.view == "team_compare_inline":
             from launchpad_desktop.package_refresh import RepositoryComparison, RefreshTarget, RefreshRow
+            if request.value.startswith("loaded-"):
+                assert request.package_owner == request.lp_account == "example"
+                return RepositoryComparison(request.value, DetailPage("Status", (), (), 0, False), "unknown")
             assert request.package_owner == ("example" if request.value == "own-recipe" else "example-lp-team") and request.lp_account == "example"
             if request.value == "own-recipe":
                 target = RefreshTarget("example/source", "repo", "own-recipe", "suite-package", "text", "import",
@@ -903,6 +906,9 @@ def scenario():
             assert not remote.hasNext and remote.homeTaskInventoryPartial
             assert item("homeTaskInventoryScope").isVisible()
             assert len(requests) == request_count
+            assert QMetaObject.invokeMethod(item("compareVisiblePackages"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: not remote.busy and len(requests) > request_count)
+            assert [(r.view, r.value) for r in requests[request_count:]] == [("team_compare_inline", late)]
             root.close()
         finally:
             second_release.set()

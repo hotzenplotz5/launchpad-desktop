@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.242
+
+- Android-Host-Testfixture an die vorhandene Paketlisten-Unterscheidung angepasst; Regression prüft zusätzlich den Erhalt eines bekannten Uploadproblems bei unvollständiger Prüfung und HTTP 504. Keine Änderung der Produktlogik.
+
 ## 0.1.241
 
 - Ein laufender Rezept-Build verdeckt die letzte tatsächlich beobachtete Quellpaket-Ablehnung nicht mehr, auch bei leerem Cache. Android erhält beide exakten Build-Referenzen zur getrennten Statusanzeige und Fehlerdiagnose; Desktop-Aufgabenfilter verwenden denselben Beleg.

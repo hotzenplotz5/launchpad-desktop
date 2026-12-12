@@ -125,20 +125,25 @@ class RepositoryCommands(unittest.TestCase):
         key = "owner/repo"
         view = SimpleNamespace(_package_errors={}, _package_reviews={},
                                _is_repository_list=lambda: True,
+                               _is_team_package_list=lambda: False,
                                _request=Request("github_owner", "owner", "repositories"),
-                               _page=DetailPage("Repositories", (), (), 0, False),
+                               _page=DetailPage("Repositories", (), (), 0, False,
+                                                package_upload_rejections=(key,)),
                                _remember_overview_review=Mock())
         review = RepositoryComparison(key, DetailPage("Status", (), (), 0, False),
                                       "available", "2026-12-09T05:20:00+00:00")
         RemoteViews._record_package_result(view, key, review)
         self.assertEqual(view._page.package_statuses, ((key, "available", review.checked_at, False),))
+        self.assertEqual(view._page.package_upload_rejections, (key,))
         RemoteViews._record_package_result(view, key, None, "HTTP 504")
         self.assertEqual(view._page.package_statuses, ((key, "available", review.checked_at, True),))
+        self.assertEqual(view._page.package_upload_rejections, (key,))
         self.assertEqual(view._package_errors[key], "HTTP 504")
         self.assertNotIn(key, view._package_reviews)
         RemoteViews._record_package_result(view, key, review)
         self.assertNotIn(key, view._package_errors)
         self.assertIn(key, view._package_reviews)
+        self.assertEqual(view._page.package_upload_rejections, (key,))
 
 
     def test_post_command_readback_preserves_status_and_checks_only_affected_row(self):

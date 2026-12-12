@@ -2445,3 +2445,7 @@ Unabhängige Uploadproblem-Beobachtung auch bei teilweise lesbarer Buildhistorie
 
 ### LPD.WF.1 – 0.1.241 (IN_PROGRESS)
 Laufender Recipe-Build und letzter abgeschlossener Uploadfehler desselben Ziels unabhängig aus bereits gelesenen Buildbelegen projizieren; auch ohne vorherigen Cache beide sichtbar. Android erhält exakte Fehlerreferenz neben aktivem Build, Desktop nutzt vorhandenen Fehlerpfad. Regression für laufenden Build, stale und Binärfehler sowie erfolgreiche Folgebeobachtung. Keine neuen Provider-Reads oder Writes. 0.1.240 Windows 48956071988 und Linux 48956072010 success, Android beim letzten Abruf noch laufend. Neue CI und Geräteabnahme offen. WF.3 PLANNED.
+
+
+### LPD.WF.1 – 0.1.242 (IN_PROGRESS)
+0.1.240 Android 48956071977: x86_64 success; Mobile-Host 150574340907 FAIL wegen fehlendem _is_team_package_list im SimpleNamespace der bestehenden Repository-Regression, Fixture ergänzt und Cache-Erhalt bei Teilprüfung/HTTP 504 zusätzlich geprüft. ARM64 150574340995 FAIL durch Maven Central HTTP 429 bei Gradle-Classpath (u.a. kotlin-stdlib 2.1.20), keine unbelegte Änderung der Build-Abhängigkeiten; Emulator skipped. Neue CI und Geräteabnahme offen. WF.3 PLANNED.

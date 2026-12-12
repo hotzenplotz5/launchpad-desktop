@@ -961,6 +961,31 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertEqual(recipe_review_upload_cleared(review(target, partial)), frozenset())
         self.assertEqual(recipe_review_upload_cleared(review(target)), frozenset(("recipe-one",)))
 
+    def test_running_recipe_build_does_not_hide_last_completed_upload_rejection(self):
+        from launchpad_desktop.build_management import FailedBuild
+        from launchpad_desktop.package_refresh import (comparison_from_page, observed_upload_rejection,
+            package_source_states, review_upload_rejection, recipe_review_upload_rejections)
+        target = replace(self.target("building"), recipe="recipe-one",
+                         observed_recipe_build="recipe-build/2", observed_recipe_state="Currently building",
+                         failed_builds=(FailedBuild("recipe", "recipe-build/1", "", "Failed to upload"),))
+        def review(value):
+            page = DetailPage("Status", (), (RefreshRow(("plugin",), reviewed=value),), 0, False)
+            return replace(comparison_from_page("repo", page), checked_at="now")
+        self.assertTrue(observed_upload_rejection(target))
+        self.assertIs(review_upload_rejection(review(target)), True)
+        self.assertEqual(recipe_review_upload_rejections(review(target)), frozenset(("recipe-one",)))
+        source = package_source_states(review(target))[0]
+        self.assertTrue(source["uploadRejected"])
+        self.assertEqual(source["buildState"], "Currently building")
+        self.assertEqual([(b["link"], b["state"]) for b in source["builds"]],
+                         [("recipe-build/2", "Currently building"), ("recipe-build/1", "Failed to upload")])
+        self.assertFalse(observed_upload_rejection(replace(target, recipe_check="stale")))
+        binary = replace(target, failed_builds=(FailedBuild("binary", "binary-build/1", "", "Failed to upload"),))
+        self.assertFalse(observed_upload_rejection(binary))
+        self.assertIsNone(review_upload_rejection(review(binary)))
+        completed = replace(target, observed_recipe_state="Successfully built", failed_builds=())
+        self.assertIs(review_upload_rejection(review(completed)), False)
+
     def test_batch_refresh_keeps_distinct_targets_and_uncertain_results(self):
         from launchpad_desktop.package_refresh import refresh_package_batch
         first = self.target("build_available")

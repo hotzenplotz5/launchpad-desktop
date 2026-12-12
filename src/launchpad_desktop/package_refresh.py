@@ -2206,7 +2206,7 @@ def package_list_matches(name, state, category, query="", can_setup=False):
 
 
 def package_observed_builds(target):
-    """Exact observed attempt and failed binary references; never infer a log URL."""
+    """Exact observed attempt, source rejection and failed binary references."""
     refs = {}
     if target.observed_recipe_build:
         refs[("recipe", target.observed_recipe_build)] = dict(kind="recipe", link=target.observed_recipe_build,
@@ -2217,7 +2217,9 @@ def package_observed_builds(target):
             if arch and state and link:
                 refs[("binary", link)] = dict(kind="binary", link=link, state=state, architecture=arch)
     for build in target.failed_builds:
-        if build.kind == "binary" and build.link:
+        if build.link and (build.kind == "binary" or
+                           (build.kind == "recipe" and build.state == "Failed to upload"
+                            and target.recipe_check != "stale")):
             refs[(build.kind, build.link)] = dict(kind=build.kind, link=build.link,
                 state=build.state, architecture=build.architecture)
     return list(refs.values())
@@ -2228,9 +2230,10 @@ def observed_upload_rejection(target):
 
     This is not a claim that the rejected attempt built today's GitHub HEAD.
     """
-    return bool(target and target.recipe_check != "stale"
-                and target.observed_recipe_build
-                and target.observed_recipe_state == "Failed to upload")
+    return bool(target and target.recipe_check != "stale" and (
+        (target.observed_recipe_build and target.observed_recipe_state == "Failed to upload")
+        or any(build.kind == "recipe" and build.link and build.state == "Failed to upload"
+               for build in target.failed_builds)))
 
 
 def package_review_has_upload_rejection(review):

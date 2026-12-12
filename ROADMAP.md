@@ -2441,3 +2441,7 @@ Gemeinsame Aufgabenprojektion der bereits erkannten Buildlog-Findings: kompakte 
 
 ### LPD.WF.1 – 0.1.240 (IN_PROGRESS)
 Unabhängige Uploadproblem-Beobachtung auch bei teilweise lesbarer Buildhistorie, unbekanntem Status und laufendem Versuch erhalten. Nur konkrete gegenteilige abgeschlossene Buildbelege für alle beobachteten Zielserien entfernen den Hinweis; eine neue Updateklassifikation genügt nicht. SQLite- und UI-Merge verwenden denselben dreistufigen Beleg; bestehende explizite Mutationsinvalidierung bleibt. Regressionen für Teilprüfung, laufenden Versuch und gemischte Zielserien ergänzt. 0.1.239 Linux 48955498892 und Mobile-Host 150572403089 erfolgreich, weitere CI beim Commit offen. Neue CI/Geräteabnahme offen. WF.3 PLANNED.
+
+
+### LPD.WF.1 – 0.1.241 (IN_PROGRESS)
+Laufender Recipe-Build und letzter abgeschlossener Uploadfehler desselben Ziels unabhängig aus bereits gelesenen Buildbelegen projizieren; auch ohne vorherigen Cache beide sichtbar. Android erhält exakte Fehlerreferenz neben aktivem Build, Desktop nutzt vorhandenen Fehlerpfad. Regression für laufenden Build, stale und Binärfehler sowie erfolgreiche Folgebeobachtung. Keine neuen Provider-Reads oder Writes. 0.1.240 Windows 48956071988 und Linux 48956072010 success, Android beim letzten Abruf noch laufend. Neue CI und Geräteabnahme offen. WF.3 PLANNED.

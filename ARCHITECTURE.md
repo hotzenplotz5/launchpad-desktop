@@ -1366,3 +1366,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.240: shared review_upload_rejection projects tri-state evidence from exact reviewed recipe attempts. Missing/partial/running history cannot clear a cached last-known rejection even if another stage reports an update. A concrete contrary completed observation across all reviewed targets permits clearing. SQLite status updates preserve the independent marker on None; mobile/desktop overview merge uses explicit cleared identities, not aggregate task state. Existing mutation invalidation remains unchanged; no provider, writer, or gate.
+
+
+0.1.241: the shared upload rejection projection also uses the exact last completed recipe failure already carried by failed_builds while observed_recipe_build points at a pending attempt. Both references are projected for mobile navigation; stale observations and binary upload failures cannot create a source rejection marker. No extra reads or mutation.

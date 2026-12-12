@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.241
+
+- Ein laufender Rezept-Build verdeckt die letzte tatsächlich beobachtete Quellpaket-Ablehnung nicht mehr, auch bei leerem Cache. Android erhält beide exakten Build-Referenzen zur getrennten Statusanzeige und Fehlerdiagnose; Desktop-Aufgabenfilter verwenden denselben Beleg.
+
 ## 0.1.240
 
 - Bekannte Uploadprobleme bleiben bei unvollständigen Folgeprüfungen und laufenden Builds sichtbar. Nur konkrete neuere gegenteilige Buildbelege entfernen den Hinweis, nicht ein veränderter Updatezustand.

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.248
+
+- Android-Aktivität zeigt Buildstatus-Einstieg, bestehende Überwachung und Paketierungsaufträge zuerst. Launchpad-Verwaltung separat aufklappbar. Startseite trennt tatsächliche lokale Projektprofile von zuletzt geladenen GitHub-/Launchpad-Ressourcen.
+
 ## 0.1.247
 
 - Android: Paketprüfung ersetzt nicht mehr den beobachteten Aufgabenstatus. Veraltete Updates separat kenntlich; wartende und laufende Karten ohne redundanten deaktivierten Aktionsbutton. Mobile Regression für neue Paketphasen korrigiert.

@@ -1384,3 +1384,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.247: mobile task categories during checking/queued derive from the last observed status, not the transient worker state; stale update observations are explicitly distinguished from confirmed task counts. Read activity shares the card action row with the existing details disclosure. No new read or write owner.
+
+
+0.1.248: mobile activity page promotes the existing context-scoped archive/dashboard navigation, existing buildMonitor observations, and setup job reader. Administrative navigation remains under a disclosure. Home distinguishes explicit local project profiles (existing project owner) from loaded provider previews; no inferred grouping, additional API call, or duplicate monitor.

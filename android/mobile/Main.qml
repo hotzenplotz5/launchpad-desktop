@@ -247,6 +247,7 @@ ApplicationWindow {
     }
     property bool showHomeTools: false
     property bool showHomeTeams: false
+    property bool showActivityTools: false
     function homePreviewEntries() {
         let entries = []
         for (const group of remote.personalResources) {
@@ -1305,7 +1306,7 @@ ApplicationWindow {
                 }
 
                 Panel {
-                    visible: root.page !== 0 && buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
+                    visible: root.page !== 0 && root.page !== 4 && buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
                     Layout.fillWidth: true
                     Layout.margins: 16
                     contentItem: ColumnLayout {
@@ -1328,9 +1329,82 @@ ApplicationWindow {
                     visible: root.page === 4
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    SectionTitle { text: "Launchpad · " + (workspace.ownerContext.team ? workspace.ownerContext.name : root.tr("My projects", "Meine Projekte")) }
-                    Secondary { text: workspace.ownerContext.team ? (workspace.ownerContext.launchpad || root.tr("No Launchpad team linked", "Kein Launchpad-Team verknüpft")) : workspace.account }
+                    SectionTitle { objectName: "activityTitle"; text: root.tr("Build activity", "Build-Aktivität") }
+                    Secondary {
+                        Layout.fillWidth: true
+                        text: workspace.ownerContext.team ? (workspace.ownerContext.launchpad || root.tr("No Launchpad team linked", "Kein Launchpad-Team verknüpft")) : workspace.account
+                        textFormat: Text.PlainText
+                    }
                     ActionButton {
+                        objectName: "activityOpenBuilds"
+                        primaryAction: true
+                        enabled: !!workspace.account && (!workspace.ownerContext.team || !!workspace.ownerContext.launchpad) && !remote.commandBusy
+                        text: root.tr("Open build status / PPAs", "Buildstatus / PPAs öffnen")
+                        onClicked: {
+                            if (remote.openContextAccount("archives")) {
+                                root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 4; root.page = 2
+                            }
+                        }
+                    }
+                    Secondary {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.tr("Select a PPA to view running, failed and successful builds; multiple loaded PPAs can be grouped.", "Wähle ein PPA für laufende, fehlgeschlagene und erfolgreiche Builds. Mehrere geladene PPAs können zusammen angezeigt werden.")
+                    }
+                    Panel {
+                        objectName: "activityMonitorPanel"
+                        visible: !workspace.ownerContext.team && !!workspace.account
+                        Layout.fillWidth: true
+                        contentItem: ColumnLayout {
+                            spacing: 6
+                            Label { text: root.tr("Build monitoring", "Buildüberwachung"); color: root.ink; font.weight: Font.DemiBold }
+                            Secondary {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                text: !buildMonitor.enabled ? root.tr("Monitoring is off.", "Überwachung ist aus.") :
+                                      buildMonitor.targetCount === 0 ? root.tr("Select a project with PPAs.", "Wähle ein Projekt mit PPAs.") :
+                                      root.tr("Observed changes in selected PPAs; not total builds.", "Beobachtete Änderungen in gewählten PPAs; keine Gesamtzahlen.")
+                            }
+                            RowLayout {
+                                visible: buildMonitor.enabled && buildMonitor.targetCount > 0
+                                Layout.fillWidth: true
+                                Metric { value: String(buildMonitor.succeeded); caption: root.tr("Successful", "Erfolgreich"); valueColor: root.successColor }
+                                Metric { value: String(buildMonitor.failed); caption: root.tr("Failed", "Fehlgeschlagen"); valueColor: root.dangerColor }
+                            }
+                            Secondary {
+                                visible: buildMonitor.enabled && buildMonitor.unavailable > 0
+                                color: root.warningColor
+                                text: root.tr("Unavailable PPAs: ", "Nicht erreichbare PPAs: ") + buildMonitor.unavailable
+                            }
+                            ActionButton {
+                                text: root.tr("Project and monitoring settings", "Projekt- und Überwachungseinstellungen")
+                                onClicked: root.page = 1
+                            }
+                            ActionButton {
+                                visible: buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
+                                text: root.tr("Clear activity", "Aktivität zurücksetzen")
+                                onClicked: buildMonitor.acknowledge()
+                            }
+                        }
+                    }
+                    ActionButton {
+                        objectName: "activitySetupJobs"
+                        visible: !workspace.ownerContext.team && !!workspace.account
+                        enabled: !remote.commandBusy
+                        text: root.tr("Package setup jobs", "Paketierungsaufträge")
+                        onClicked: {
+                            if (remote.openAccount("setup_jobs")) {
+                                root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 4; root.page = 2
+                            }
+                        }
+                    }
+                    ToolButton {
+                        objectName: "activityToolsToggle"
+                        text: root.showActivityTools ? root.tr("Hide Launchpad management", "Launchpad-Verwaltung ausblenden") : root.tr("Launchpad management ›", "Launchpad-Verwaltung ›")
+                        onClicked: root.showActivityTools = !root.showActivityTools
+                    }
+                    ActionButton {
+                        visible: root.showActivityTools
                         text: root.tr("Change workspace", "Arbeitsbereich wechseln")
                         onClicked: root.page = 0
                     }
@@ -1340,6 +1414,8 @@ ApplicationWindow {
                         onClicked: root.page = 3
                     }
                     GridLayout {
+                        objectName: "activityManagementGrid"
+                        visible: root.showActivityTools
                         Layout.fillWidth: true
                         columns: root.width >= 600 ? 3 : 2
                         rowSpacing: 8
@@ -1531,6 +1607,28 @@ ApplicationWindow {
                             onClicked: root.page = 1
                         }
                     }
+                    Repeater {
+                        model: workspace.projects.slice(0, 3)
+                        delegate: ActionButton {
+                            required property var modelData
+                            objectName: "homeProject_" + modelData.id
+                            Layout.fillWidth: true
+                            text: modelData.name + " · " + modelData.repositoryCount + root.tr(" repos", " Repos") +
+                                  (modelData.recipeCount ? " · " + modelData.recipeCount + root.tr(" recipes", " Rezepte") : "") +
+                                  (modelData.ppaCount ? " · " + modelData.ppaCount + " PPAs" : "") + " ›"
+                            enabled: !remote.commandBusy
+                            onClicked: {
+                                if (workspace.selectProject(modelData.id)) root.openProjectPackages(modelData.id)
+                            }
+                        }
+                    }
+                    Secondary {
+                        visible: workspace.projects.length === 0
+                        text: root.tr("Group repositories, recipes and PPAs in a project.", "Repositories, Rezepte und PPAs in einem Projekt zusammenfassen.")
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+                    SectionTitle { text: root.tr("Recent resources", "Zuletzt geladene Ressourcen"); font.pixelSize: 16 }
                     Repeater {
                         model: root.homePreviewEntries()
                         delegate: Button {
@@ -1848,54 +1946,7 @@ ApplicationWindow {
                         Metric { value: String(workspace.projects.length); caption: root.tr("Local projects", "Lokale Projekte") }
                         Metric { value: String(buildMonitor.targetCount); caption: root.tr("Selected PPAs", "Gewählte PPAs") }
                     }
-                    Panel {
-                        visible: root.showHomeTools && buildMonitor.enabled && buildMonitor.targetCount > 0 && !workspace.ownerContext.team
-                        contentItem: ColumnLayout {
-                            spacing: 8
-                            Label {
-                                text: root.tr("Build activity", "Build-Aktivität")
-                                color: root.ink
-                                font.weight: Font.DemiBold
-                            }
-                            Secondary {
-                                text: !buildMonitor.enabled ? root.tr("Monitoring is off.", "Überwachung ist aus.") :
-                                      buildMonitor.targetCount === 0 ? root.tr("Select a project with PPAs.", "Wähle ein Projekt mit PPAs.") :
-                                      root.tr("Observed changes in selected PPAs; not total builds.", "Beobachtete Änderungen in gewählten PPAs; keine Gesamtzahlen.")
-                            }
-                            RowLayout {
-                                visible: buildMonitor.enabled && buildMonitor.targetCount > 0
-                                Layout.fillWidth: true
-                                Metric { value: String(buildMonitor.succeeded); caption: root.tr("Successful", "Erfolgreich"); valueColor: root.successColor }
-                                Metric { value: String(buildMonitor.failed); caption: root.tr("Failed", "Fehlgeschlagen"); valueColor: root.dangerColor }
-                            }
-                            Secondary {
-                                visible: buildMonitor.enabled && buildMonitor.unavailable > 0
-                                color: root.warningColor
-                                text: root.tr("Unavailable PPAs: ", "Nicht erreichbare PPAs: ") + buildMonitor.unavailable
-                            }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                ActionButton {
-                                    text: root.tr("Resources", "Ressourcen")
-                                    onClicked: root.page = 1
-                                }
-                                ActionButton {
-                                    text: root.tr("Browse PPAs", "PPAs öffnen")
-                                    enabled: workspace.account !== ""
-                                    onClicked: {
-                                        if (remote.openContextAccount("archives")) {
-                                            root.remoteSearch = ""; root.remoteReturnPage = 0; root.page = 2
-                                        }
-                                    }
-                                }
-                            }
-                            ActionButton {
-                                visible: buildMonitor.enabled && (buildMonitor.succeeded > 0 || buildMonitor.failed > 0)
-                                text: root.tr("Clear activity", "Aktivität zurücksetzen")
-                                onClicked: buildMonitor.acknowledge()
-                            }
-                        }
-                    }
+
 
                 }
 

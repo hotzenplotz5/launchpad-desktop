@@ -683,6 +683,23 @@ def scenario():
             assert remote.rows[0]["packageState"] == "available"
             assert remote.rows[0]["packageUploadRejected"]
             assert item("quickPackageFilter_failed").property("text").endswith("(1)")
+            # Simulate the cached list after the exact in-memory review is gone.
+            # The flag survives; cached data must not expose a build/log action.
+            assert remote.rows[0]["packageKey"] in remote._page.package_upload_rejections
+            saved_reviews = dict(remote._package_reviews)
+            remote._package_reviews.clear()
+            try:
+                remote.changed.emit()
+                assert remote.rows[0]["packageCached"]
+                assert remote.rows[0]["packageUploadRejected"]
+                assert not remote.rows[0]["packageSourceStates"]
+                root.setProperty("packageFilter", "failed")
+                wait(lambda: item("mobileScroll").property("count") == 1)
+            finally:
+                remote._package_reviews.update(saved_reviews)
+                remote.changed.emit()
+                root.setProperty("packageFilter", "all")
+            assert len(requests) == before_matrix
             root.setProperty("packageFilter", "failed")
             wait(lambda: item("mobileScroll").property("count") == 1)
             root.setProperty("packageFilter", "available")

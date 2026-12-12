@@ -41,7 +41,8 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                compare_repository, iter_repository_comparisons,
                                                package_selection, with_cached_package_statuses, package_status_stale, team_recipe_status, compare_team_recipe, with_cached_team_statuses,
                                                refresh_package_batch, package_list_category, package_review_has_upload_rejection, package_target_summary, package_history_targets,
-                                               recipe_review_observations, package_read_error, package_source_states, PackagingRepairRow,
+                                               recipe_review_observations, recipe_review_upload_rejections, merge_package_observations,
+                                               package_read_error, package_source_states, PackagingRepairRow,
                                                RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
                                                advance_repair_followup, package_github_reads, package_status_card)
 from launchpad_desktop.preflight import run_preflight, project_dependency_graph, preflight_findings
@@ -1032,7 +1033,7 @@ class RemoteViews(QObject):
                 names = [row.github_name if kind == "github" else row.cells[0]
                          for row in page.rows if (row.github_name if kind == "github" else row.recipe_link and row.cells)]
             if kind == "github" and page is not None and getattr(self, "_preview_account", "") != self.workspace.account:
-                page = replace(page, package_statuses=())
+                page = replace(page, package_statuses=(), package_upload_rejections=())
             entries = overview_entries(page, kind, limit=None if kind == "github" else 4)
             if self._membership_errors.get(provider):
                 entries = [dict(entry, stale=True) for entry in entries]
@@ -1487,7 +1488,8 @@ class RemoteViews(QObject):
                 selections.append(package_selection(row, next(iter(repositories)) if len(repositories) == 1 else ""))
         self._page = replace(self._page, package_statuses=tuple(
             (key, state, checked, True if key in by_key else stale)
-            for key, state, checked, stale in self._page.package_statuses))
+            for key, state, checked, stale in self._page.package_statuses),
+            package_upload_rejections=tuple(key for key in self._page.package_upload_rejections if key not in by_key))
         # Dashboard observations must not continue to count the old result
         # as current after a write, even if the following read fails.
         recipe_keys = {target.recipe for target, _ in results}
@@ -1495,7 +1497,8 @@ class RemoteViews(QObject):
         def mark(page, keys):
             return replace(page, package_statuses=tuple(
                 (key, state, checked, True if key in keys else stale)
-                for key, state, checked, stale in page.package_statuses))
+                for key, state, checked, stale in page.package_statuses),
+                package_upload_rejections=tuple(key for key in page.package_upload_rejections if key not in keys))
         actor = self._request.lp_account
         owner = self._request.package_owner if team else actor
         if owner == self._membership_accounts["launchpad_preview"] and "launchpad_preview" in self._membership_pages:
@@ -2047,7 +2050,9 @@ class RemoteViews(QObject):
                  "packageCommandResult": self._package_command_results.get(self._package_key(row), ""),
                  "packageKey": self._package_key(row),
                  "packageCategory": package_list_category(self._package_state(row), self._package_can_setup(row)),
-                 "packageUploadRejected": package_review_has_upload_rejection(self._package_reviews.get(self._package_key(row))),
+                 "packageUploadRejected": bool(self._is_package_list() and (
+                     package_review_has_upload_rejection(self._package_reviews.get(self._package_key(row)))
+                     or self._package_key(row) in self._page.package_upload_rejections)),
                  "packageTargets": package_target_summary(self._package_reviews.get(self._package_key(row))),
                  "packageDailyPpa": row.cells[1] if self._is_team_package_list() and len(row.cells) > 1 else "",
                  "packageCached": bool(self._cached_package(row) and self._package_key(row) not in self._package_reviews),
@@ -2774,8 +2779,8 @@ class RemoteViews(QObject):
             page = self._membership_pages.get("launchpad_preview") if personal else self._team_previews.get(key)
             if page is None or not any(row.recipe_link == review.github for row in page.rows):
                 return
-            statuses = tuple(s for s in page.package_statuses if s[0] != review.github)
-            updated = replace(page, package_statuses=statuses + ((review.github, review.state, review.checked_at, False),))
+            updated = merge_package_observations(page, ((review.github, review.state, review.checked_at, False),),
+                                                 recipe_review_upload_rejections(review))
             if personal:
                 self._membership_pages["launchpad_preview"] = updated
             else:
@@ -2784,9 +2789,9 @@ class RemoteViews(QObject):
             if request.lp_account == getattr(self, "_preview_account", ""):
                 page = self._membership_pages.get("github_preview")
                 if page is not None and any(row.github_name == review.github for row in page.rows):
-                    statuses = tuple(s for s in page.package_statuses if s[0] != review.github)
-                    self._membership_pages["github_preview"] = replace(page, package_statuses=statuses + (
-                        (review.github, review.state, review.checked_at, False),))
+                    self._membership_pages["github_preview"] = merge_package_observations(
+                        page, ((review.github, review.state, review.checked_at, False),),
+                        (review.github,) if package_review_has_upload_rejection(review) else ())
             # The dashboard counts recipes, not repositories. Reuse exactly
             # the already reviewed recipe identities, never name guesses.
             if request.lp_account == self._membership_accounts["launchpad_preview"]:
@@ -2794,9 +2799,8 @@ class RemoteViews(QObject):
                 if page is not None:
                     keys = {row.recipe_link for row in page.rows}
                     observations = tuple(s for s in recipe_review_observations(review) if s[0] in keys)
-                    updated = {s[0] for s in observations}
-                    statuses = tuple(s for s in page.package_statuses if s[0] not in updated)
-                    self._membership_pages["launchpad_preview"] = replace(page, package_statuses=statuses + observations)
+                    self._membership_pages["launchpad_preview"] = merge_package_observations(
+                        page, observations, recipe_review_upload_rejections(review))
         else:
             return
         self.membershipChanged.emit()
@@ -2819,9 +2823,8 @@ class RemoteViews(QObject):
                 row.github_name == key and row.github_clone_url for row in self._page.rows):
             remember_review_association(self.workspace.settings, (self._request.lp_account, self._request.github_account, key), review)
         if review.checked_at and isinstance(self._page, DetailPage):
-            statuses = tuple(s for s in self._page.package_statuses if s[0] != key)
-            self._page = replace(self._page, package_statuses=statuses + (
-                (key, review.state, review.checked_at, False),))
+            self._page = merge_package_observations(self._page, ((key, review.state, review.checked_at, False),),
+                (key,) if package_review_has_upload_rejection(review) else ())
         self._remember_overview_review(review)
 
     @Slot(object, object, str)

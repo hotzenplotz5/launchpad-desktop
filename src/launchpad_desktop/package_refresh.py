@@ -2435,18 +2435,21 @@ def with_cached_package_statuses(cache, account, page):
     public = {row.github_name: row.cells[-1] for row in page.rows
               if len(package_selection(row)) == 3}
     try:
-        stored = cache.load_package_statuses(account, public)
+        stored = cache.load_package_statuses(account, public, include_upload_rejections=True)
         statuses = []
+        rejected = []
         for github, pushed in public.items():
             value = stored.get(github.casefold())
             if not value:
                 continue
-            state, checked, previous_push = value
+            state, checked, previous_push, upload_rejected = value
             if state not in COMPARISON_LABELS:
                 continue
             stale = not pushed or previous_push != pushed or package_status_stale(state, checked)
             statuses.append((github, state, checked, bool(stale)))
-        return replace(page, package_statuses=tuple(statuses))
+            if upload_rejected:
+                rejected.append(github)
+        return replace(page, package_statuses=tuple(statuses), package_upload_rejections=tuple(rejected))
     except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
         return replace(page, summary=page.summary + "\nPaketstatus-Cache nicht lesbar: " + type(exc).__name__)
 
@@ -2466,6 +2469,22 @@ def recipe_review_observations(review):
     return tuple(observations)
 
 
+def recipe_review_upload_rejections(review):
+    """Only exact observed recipe identities; no inferred repository/recipe match."""
+    return frozenset(row.reviewed.recipe for row in review.page.rows
+                     if isinstance(row, RefreshRow) and observed_upload_rejection(row.reviewed)
+                     and row.reviewed.recipe)
+
+
+def merge_package_observations(page, observations, rejected):
+    """Merge independent last-known rejection evidence alongside status observations."""
+    keys = {item[0] for item in observations}
+    known = {key for key, state, _, _ in observations if state != "unknown"}
+    flags = (set(page.package_upload_rejections) - known) | (set(rejected) & keys)
+    return replace(page, package_statuses=tuple(s for s in page.package_statuses if s[0] not in keys)
+                   + tuple(observations), package_upload_rejections=tuple(sorted(flags)))
+
+
 def compare_repository(account, selection, cancelled, cache=None):
     page = refresh_page(account, selection[:2], cancelled, cache=cache)
     _check(cancelled)
@@ -2475,10 +2494,13 @@ def compare_repository(account, selection, cancelled, cache=None):
         try:
             if result.state != "unknown":
                 cache.save_package_status(account, result.github, result.state,
-                                          result.checked_at, selection[2])
+                                          result.checked_at, selection[2],
+                                          upload_rejected=package_review_has_upload_rejection(result))
+            rejected = recipe_review_upload_rejections(result)
             for key, state, checked, _ in recipe_review_observations(result):
                 if state != "unknown":
-                    cache.save_package_status(account, team_cache_key(key), state, checked, "")
+                    cache.save_package_status(account, team_cache_key(key), state, checked, "",
+                                              upload_rejected=key in rejected)
         except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
             result = replace(result, page=replace(page, summary=page.summary +
                              "\nPaketstatus-Cache nicht gespeichert: " + type(exc).__name__))
@@ -2635,14 +2657,17 @@ def with_cached_team_statuses(cache, owner, page):
         return page
     keys = {team_cache_key(row.recipe_link): row.recipe_link for row in page.rows if row.recipe_link}
     try:
-        stored = cache.load_package_statuses(owner, keys)
+        stored = cache.load_package_statuses(owner, keys, include_upload_rejections=True)
         statuses = []
+        rejected = []
         for key, link in keys.items():
             value = stored.get(key.casefold())
             if value and value[0] in COMPARISON_LABELS:
-                state, checked, _ = value
+                state, checked, _, upload_rejected = value
                 statuses.append((link, state, checked, bool(package_status_stale(state, checked))))
-        return replace(page, package_statuses=tuple(statuses))
+                if upload_rejected:
+                    rejected.append(link)
+        return replace(page, package_statuses=tuple(statuses), package_upload_rejections=tuple(rejected))
     except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
         return replace(page, summary=page.summary + "\nPaketstatus-Cache nicht lesbar: " + type(exc).__name__)
 
@@ -2660,7 +2685,8 @@ def compare_team_recipe(owner, recipe_link, cancelled, cache=None, expected_arch
     # team_recipe_status uses the anonymous public API only. No target or text is persisted.
     if cache is not None and result.state != "unknown":
         try:
-            cache.save_package_status(owner, team_cache_key(recipe_link), result.state, result.checked_at, "")
+            cache.save_package_status(owner, team_cache_key(recipe_link), result.state, result.checked_at, "",
+                                      upload_rejected=recipe_link in recipe_review_upload_rejections(result))
         except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
             result = replace(result, page=replace(page, summary=page.summary +
                              "\nPaketstatus-Cache nicht gespeichert: " + type(exc).__name__))

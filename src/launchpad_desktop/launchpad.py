@@ -127,6 +127,8 @@ class DetailPage:
     repository_link: str = ""
     dashboard_metrics: DashboardMetrics | None = None
     package_statuses: tuple[tuple[str, str, str, bool], ...] = ()
+    # Last observed source-upload rejection; not a current HEAD failure or action authority.
+    package_upload_rejections: tuple[str, ...] = ()
 
 
 BUILD_HEADERS = ("Paket / Build", "Version", "Ubuntu-Serie", "Architektur", "Build-Status", "Erstellt", "Ziel-PPA")

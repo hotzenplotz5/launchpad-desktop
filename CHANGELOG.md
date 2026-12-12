@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.239
+
+- Letzte beobachtete Quellpaket-Ablehnung bleibt neben verfügbaren Updates auch nach Neuladen des Statuscaches sichtbar. Startseitenzähler und mobile Problemfilter berücksichtigen die unabhängige Beobachtung; ohne aktuelle exakte Buildbelege wird eine erneute Prüfung angeboten. Keine automatische Reparatur.
+
 ## 0.1.238
 
 - Verständliche klassische Fehlerdiagnose für bereits erkannte Compiler-, Linker-, Abhängigkeits-, Patch-, Test-, Chroot-, Upload- und Installationsfehler. Desktop und Android zeigen konkrete nächste Prüfschritte vor technischen Belegen, Rohlog und Export. Unbekannte Ursachen werden nicht geraten; Rezeptversionsaktion bleibt auf belegte Upload-Kollisionen begrenzt.

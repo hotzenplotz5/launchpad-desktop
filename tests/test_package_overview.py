@@ -40,6 +40,25 @@ class PackageOverviewTests(unittest.TestCase):
         self.assertEqual(overview_page_counts(page, "recipes", stale=True)["unknown"], 10)
 
 
+    def test_rejection_count_overlaps_update_and_survives_preview_merge(self):
+        from launchpad_desktop.package_refresh import merge_package_observations
+        a = DetailRow(("a",), recipe_link="a")
+        b = DetailRow(("b",), recipe_link="b")
+        page = DetailPage("Recipes", ("Recipe",), (a, b), 0, False,
+                          package_statuses=(("a", "available", "time", False),
+                                            ("b", "failed", "time", False)),
+                          package_upload_rejections=("a", "b"))
+        counts = overview_page_counts(page, "recipes")
+        self.assertEqual((counts["total"], counts["available"], counts["failed"]), (2, 1, 2))
+        fresh = DetailPage("Recipes", ("Recipe",), (a,), 0, True,
+                           package_statuses=(("a", "available", "time", False),))
+        merged = merge_recipe_preview(page, fresh)
+        self.assertEqual(merged.package_upload_rejections, ("b",))
+        unknown = merge_package_observations(page, (("a", "unknown", "later", False),), ())
+        self.assertIn("a", unknown.package_upload_rejections)
+        resolved = merge_package_observations(unknown, (("a", "available", "later", False),), ())
+        self.assertEqual(resolved.package_upload_rejections, ("b",))
+
     def test_explicit_inventory_follows_pages_and_deduplicates(self):
         from threading import Event
         from unittest.mock import patch

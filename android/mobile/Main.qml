@@ -1416,7 +1416,7 @@ ApplicationWindow {
                                 : root.tr("Package status not loaded yet.", "Paketstände noch nicht geladen."))
                             : root.tr("Own recipes loaded: ", "Eigene Rezepte geladen: ") + remote.personalSummary.total
                               + (remote.personalSummary.partial ? root.tr(" · partial inventory", " · Teilbestand") : "")
-                              + root.tr(". Counts reflect saved observations, not a complete error check.", ". Zähler beruhen auf bisherigen Prüfungen, nicht auf einer vollständigen Fehlerprüfung.")
+                              + root.tr(". Counts reflect saved observations, not a complete error check. A recipe can have both a problem and an update.", ". Zähler beruhen auf bisherigen Prüfungen, nicht auf einer vollständigen Fehlerprüfung. Ein Rezept kann gleichzeitig ein Problem und ein Update haben.")
                     }
                     ActionButton {
                         objectName: "homeCheckOwnPackages"
@@ -3017,6 +3017,23 @@ ApplicationWindow {
                         maximumLineCount: 2
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
+                    }
+                    ColumnLayout {
+                        visible: resultCard.packageListRow && !!resultCard.rowData.packageUploadRejected &&
+                                 !resultCard.sources.some(s => s.uploadRejected)
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            color: root.dangerColor
+                            wrapMode: Text.Wrap
+                            text: root.tr("Last known problem: source package rejected. Check again for the exact target and cause.",
+                                          "Letztes bekanntes Problem: Quellpaket abgelehnt. Erneut prüfen, um Ziel und Ursache zu sehen.")
+                        }
+                        ActionButton {
+                            text: root.tr("Check problem", "Problem prüfen")
+                            enabled: !remote.busy && !remote.commandBusy && resultCard.rowData.packageCanCompare
+                            onClicked: remote.comparePackage(resultCard.rowData.index, resultCard.rowData.revision, "")
+                        }
                     }
                     Repeater {
                         model: resultCard.packageListRow && !resultCard.packageDetails ? resultCard.sources.filter(s => s.uploadRejected) : []

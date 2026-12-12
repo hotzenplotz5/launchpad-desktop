@@ -912,6 +912,33 @@ class PackageRefreshTests(unittest.TestCase):
             self.assertEqual(with_cached_team_statuses(Cache(path), "team", listing).package_statuses, ())
 
 
+    def test_upload_rejection_survives_cache_reload_and_clears_on_new_observation(self):
+        from launchpad_desktop.package_refresh import compare_team_recipe, with_cached_team_statuses, team_cache_key
+        from launchpad_desktop.package_overview import overview_page_counts
+        target = replace(self.target("build_available"), recipe="recipe-one",
+                         observed_recipe_build="recipe-build/1", observed_recipe_state="Failed to upload")
+        reviewed = DetailPage("Status", (), (RefreshRow(("plugin",), reviewed=target),), 0, False)
+        listing = DetailPage("Team", ("Recipe",), (DetailRow(("one",), recipe_link="recipe-one"),
+                            DetailRow(("two",), recipe_link="recipe-two")), 0, False)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cache.sqlite"
+            with patch("launchpad_desktop.package_refresh.team_recipe_status", return_value=reviewed):
+                compare_team_recipe("team", "recipe-one", Event(), Cache(path))
+            cached = with_cached_team_statuses(Cache(path), "team", listing)
+            self.assertEqual(cached.package_upload_rejections, ("recipe-one",))
+            counts = overview_page_counts(cached, "recipes")
+            self.assertEqual((counts["available"], counts["failed"]), (1, 1))
+            self.assertFalse(with_cached_team_statuses(Cache(path), "other", listing).package_upload_rejections)
+            healthy = replace(reviewed, rows=(RefreshRow(("plugin",), reviewed=replace(
+                target, observed_recipe_state="Successfully built")),))
+            with patch("launchpad_desktop.package_refresh.team_recipe_status", return_value=healthy):
+                compare_team_recipe("team", "recipe-one", Event(), Cache(path))
+            self.assertFalse(with_cached_team_statuses(Cache(path), "team", listing).package_upload_rejections)
+            with patch("launchpad_desktop.package_refresh.team_recipe_status", return_value=reviewed):
+                compare_team_recipe("team", "recipe-one", Event(), Cache(path))
+            Cache(path).invalidate_package_status("team", team_cache_key("recipe-one"))
+            self.assertFalse(with_cached_team_statuses(Cache(path), "team", listing).package_upload_rejections)
+
     def test_batch_refresh_keeps_distinct_targets_and_uncertain_results(self):
         from launchpad_desktop.package_refresh import refresh_package_batch
         first = self.target("build_available")

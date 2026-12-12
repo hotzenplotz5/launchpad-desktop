@@ -55,6 +55,11 @@ class Cache:
                 "pushed_at TEXT NOT NULL, PRIMARY KEY(account, api_version, github))"
             )
             conn.execute(
+                "CREATE TABLE IF NOT EXISTS public_package_upload_rejection_v1 ("
+                "account TEXT NOT NULL, api_version TEXT NOT NULL, github TEXT NOT NULL, "
+                "PRIMARY KEY(account, api_version, github))"
+            )
+            conn.execute(
                 "CREATE TABLE IF NOT EXISTS package_setup_v1 ("
                 "account TEXT NOT NULL, api_version TEXT NOT NULL, "
                 "job_id TEXT NOT NULL, payload TEXT NOT NULL, "
@@ -183,7 +188,7 @@ class Cache:
             raise ValueError("Invalid cached build receipt")
         return value
 
-    def save_package_status(self, account, github, state, checked_at, pushed_at):
+    def save_package_status(self, account, github, state, checked_at, pushed_at, *, upload_rejected=False):
         """Public observations only, never reviewed actions or recipe text."""
         with closing(self._connect()) as conn, conn:
             conn.execute(
@@ -193,22 +198,37 @@ class Cache:
                 (account.casefold(), API_VERSION, github.casefold(), state, checked_at, pushed_at),
             )
 
-    def load_package_statuses(self, account, names):
+            key = (account.casefold(), API_VERSION, github.casefold())
+            if upload_rejected:
+                conn.execute("INSERT OR IGNORE INTO public_package_upload_rejection_v1 VALUES (?, ?, ?)", key)
+            else:
+                conn.execute("DELETE FROM public_package_upload_rejection_v1 WHERE account = ? "
+                             "AND api_version = ? AND github = ?", key)
+
+    def load_package_statuses(self, account, names, *, include_upload_rejections=False):
         keys = tuple(dict.fromkeys(name.casefold() for name in names))
         if not keys:
             return {}
         with closing(self._connect()) as conn:
             rows = conn.execute(
-                "SELECT github, state, checked_at, pushed_at FROM public_package_status_v1 "
-                "WHERE account = ? AND api_version = ? AND github IN (" +
+                "SELECT s.github, s.state, s.checked_at, s.pushed_at, r.github IS NOT NULL "
+                "FROM public_package_status_v1 s LEFT JOIN public_package_upload_rejection_v1 r "
+                "ON s.account = r.account AND s.api_version = r.api_version AND s.github = r.github "
+                "WHERE s.account = ? AND s.api_version = ? AND s.github IN (" +
                 ",".join("?" for _ in keys) + ")", (account.casefold(), API_VERSION, *keys),
             ).fetchall()
-        return {name: (state, checked, pushed) for name, state, checked, pushed in rows}
+        if include_upload_rejections:
+            return {name: (state, checked, pushed, bool(rejected)) for name, state, checked, pushed, rejected in rows}
+        return {name: (state, checked, pushed) for name, state, checked, pushed, _ in rows}
 
     def invalidate_package_status(self, account, github):
         with closing(self._connect()) as conn, conn:
             conn.execute(
                 "DELETE FROM public_package_status_v1 WHERE account = ? AND api_version = ? AND github = ?",
+                (account.casefold(), API_VERSION, github.casefold()),
+            )
+            conn.execute(
+                "DELETE FROM public_package_upload_rejection_v1 WHERE account = ? AND api_version = ? AND github = ?",
                 (account.casefold(), API_VERSION, github.casefold()),
             )
 

@@ -10,6 +10,7 @@ def overview_entries(page, kind, limit=4):
     if page is None:
         return []
     statuses = {key: (state, checked, stale) for key, state, checked, stale in page.package_statuses}
+    rejected = set(page.package_upload_rejections)
     result = []
     for row in page.rows:
         key = row.github_name if kind == "github" else row.recipe_link
@@ -18,6 +19,7 @@ def overview_entries(page, kind, limit=4):
         state, checked, stale = statuses.get(key, ("unchecked", "", False))
         result.append(dict(key=key, name=row.cells[0], state=state,
                            category=package_list_category(state), checked=checked, stale=bool(stale),
+                           uploadRejected=key in rejected,
                            ppa=row.cells[1] if kind != "github" and len(row.cells) > 1 else "",
                            private=kind == "github" and len(row.cells) > 4 and row.cells[4] == "Privat"))
         if limit is not None and len(result) >= limit:
@@ -30,7 +32,10 @@ def overview_counts(entries):
     for entry in entries:
         result["total"] += 1
         key = entry["category"]
-        result[key if not entry["stale"] and key in ("package_current", "available", "building", "failed") else "unknown"] += 1
+        category = key if not entry["stale"] and key in ("package_current", "available", "building", "failed") else "unknown"
+        result[category] += 1
+        if entry.get("uploadRejected") and category != "failed":
+            result["failed"] += 1
     return result
 
 
@@ -79,7 +84,9 @@ def merge_recipe_preview(previous, fresh):
         return fresh
     statuses = tuple(s for s in previous.package_statuses if s[0] not in keys)
     return replace(previous, rows=fresh.rows + previous.rows[len(keys):],
-                   package_statuses=fresh.package_statuses + statuses)
+                   package_statuses=fresh.package_statuses + statuses,
+                   package_upload_rejections=fresh.package_upload_rejections + tuple(
+                       key for key in previous.package_upload_rejections if key not in keys))
 
 
 def read_overview(account, github, team, cache, cancelled, authenticated=False, full_inventory=False, expanded=False):
@@ -189,12 +196,15 @@ def home_recipe_checks(groups, limit=8, force=False):
 
 def home_recipe_observation(group, review):
     """Merge a real comparison result without inventing target evidence."""
-    from .package_refresh import package_source_states
+    from .package_refresh import package_source_states, recipe_review_upload_rejections
+    rejected = recipe_review_upload_rejections(review)
     entries = []
     for entry in group["entries"]:
         if entry["key"] == review.github:
             entries.append(dict(entry, state=review.state, checked=review.checked_at or entry["checked"],
                                 category=package_list_category(review.state), stale=not bool(review.checked_at),
+                                uploadRejected=(review.github in rejected or
+                                    (review.state == "unknown" and entry.get("uploadRejected", False))),
                                 evidence=review.page.summary, targets=package_source_states(review)))
         else:
             entries.append(entry)

@@ -92,6 +92,9 @@ class DebianEditor(QDialog):
         self.add_patch = QPushButton(tr("Vorhandenen Patch hinzufügen"))
         self.add_patch.clicked.connect(self.add_existing_patch)
         controls2.addWidget(self.add_patch)
+        self.new_patch = QPushButton(tr("Neuen Patch anlegen"))
+        self.new_patch.clicked.connect(self.create_patch)
+        controls2.addWidget(self.new_patch)
         done = QPushButton(tr("Schließen"))
         done.clicked.connect(self.quilt_box.hide)
         controls2.addWidget(done)
@@ -168,6 +171,7 @@ class DebianEditor(QDialog):
         listed = {entry[1] for entry in series_rows(self.edits.get(self.series_path.currentText(), ""))}
         self.add_patch.setEnabled(not self.pending and bool(self.series_path.currentText())
                                   and bool(self.available_patches(listed)))
+        self.new_patch.setEnabled(not self.pending and bool(self.series_path.currentText()))
 
     def available_patches(self, listed):
         prefix = "debian/patches/"
@@ -216,6 +220,40 @@ class DebianEditor(QDialog):
         if ok and name in choices:
             self.set_series_text(append_patch(text, name))
 
+    def create_patch(self):
+        if self.pending or not self.series_path.currentText():
+            return
+        name, ok = QInputDialog.getText(self.quilt_box, tr("Neuen Patch anlegen"),
+                                      tr("Dateiname (.patch oder .diff)"))
+        if not ok:
+            return
+        name = name.strip()
+        path = "debian/patches/" + name
+        known = {p.casefold() for p in (*self.edits, *self.snapshot.omitted)}
+        text = self.edits[self.series_path.currentText()]
+        if (not valid_patch_name(name) or not name.endswith((".patch", ".diff"))
+                or path.casefold() in known or any(row[1] == name for row in series_rows(text))):
+            QMessageBox.warning(self.quilt_box, tr("Neuen Patch anlegen"),
+                                tr("Ungültiger oder bereits vorhandener Patch-Dateiname."))
+            return
+        payload, ok = QInputDialog.getMultiLineText(self.quilt_box, tr("Neuen Patch anlegen"),
+                                                  tr("Unified Diff einfügen"))
+        if not ok:
+            return
+        if not payload.strip():
+            return
+        if not payload.endswith("\n"):
+            payload += "\n"
+        self.original[path] = None
+        self.edits[path] = payload
+        item = QListWidgetItem(path + " *")
+        item.setData(Qt.ItemDataRole.UserRole, path)
+        self.files.addItem(item)
+        self.set_series_text(append_patch(text, name))
+        self.files.setCurrentItem(item)
+        self.quilt_box.hide()
+        self.editor.setFocus()
+
     def select_file(self, item, _previous):
         if item is None:
             return
@@ -236,6 +274,7 @@ class DebianEditor(QDialog):
         self.revision += 1
         self.reviewed = None
         self.diff.hide()
+        self.notice.setText(tr("Änderungen noch nicht geprüft."))
         self.update_actions()
         if self.quilt_box.isVisible():
             self.refresh_series()
@@ -257,7 +296,11 @@ class DebianEditor(QDialog):
         self.reviewed = repair
         self.diff.setPlainText(repair.diff)
         self.diff.show()
-        self.busy(False, str(len(repair.draft.files)) + " " + tr("Dateiänderungen geprüft. Diff ansehen und committen."))
+        summary = str(len(repair.draft.files)) + " " + tr("Dateiänderungen geprüft. Diff ansehen und committen.")
+        evidence = getattr(repair.draft, "quilt_evidence", ())
+        if evidence:
+            summary += "\n" + "\n".join(evidence)
+        self.busy(False, summary)
 
     def closeEvent(self, event):
         if self.pending:

@@ -10,6 +10,7 @@ from .git_discovery import _github_get, _repo_path
 from .launchpad import Cancelled, RecipeChanged
 from .project_assistant import PackageSetupValidation, packaging_identity, review_package_setup
 from .source_patches import parse_unified_patch, _apply_hunks, SourcePatchUnsupported
+from .quilt_series import valid_patch_name, series_rows
 
 SHA = re.compile(r"[a-f0-9]{40}")
 REQUIRED = ("debian/control", "debian/changelog", "debian/rules")
@@ -35,6 +36,7 @@ class PackagingDraft:
     request: tuple
     setup: object
     repair_paths: tuple[str, ...] = ()
+    quilt_evidence: tuple[str, ...] = ()
 
 
 def _check(cancelled):
@@ -85,8 +87,8 @@ class PinnedTree:
             self.trees[sha] = table
         return self.trees[sha]
 
-    def read(self, path):
-        if not _path_ok(path, self.repair_paths):
+    def read(self, path, *, extra_read_paths=()):
+        if not _path_ok(path, (*self.repair_paths, *extra_read_paths)):
             raise PackageSetupValidation("Dateipfad liegt außerhalb des geprüften Änderungskontexts: " + path)
         tree = self.root
         parts = path.split("/")
@@ -272,6 +274,21 @@ def read_debian_editor(target, cancelled, *, getter=None, reviewer=None):
     return DebianEditorSource(fresh, metadata["node_id"], pinned.root, tuple(files), tuple(omitted))
 
 
+def _new_editor_patch(path, snapshot, edits):
+    prefix = "debian/patches/"
+    if not path.startswith(prefix) or not valid_patch_name(path[len(prefix):]):
+        return False
+    if not path.endswith((".patch", ".diff")):
+        return False
+    known = {f.path.casefold() for f in snapshot.files} | {p.casefold() for p in snapshot.omitted}
+    if path.casefold() in known:
+        return False
+    name = path[len(prefix):]
+    return any(f.path.startswith(prefix) and (f.path == prefix + "series" or f.path.endswith(".series"))
+               and any(row[1] == name for row in series_rows(edits.get(f.path, f.before)))
+               for f in snapshot.files)
+
+
 def prepare_debian_editor(snapshot, edits, cancelled, *, getter=None, reviewer=None):
     """Fresh exact preimage review; use the same draft and commit contract as AI repairs."""
     from .package_refresh import _package_github_get, review_recipe, PackagingRepair
@@ -285,20 +302,31 @@ def prepare_debian_editor(snapshot, edits, cancelled, *, getter=None, reviewer=N
     if not edits or len(edits) > 24 or len(dict(edits)) != len(edits):
         raise PackageSetupValidation("Keine oder mehrdeutige Dateiänderungen.")
     changed = {}
+    edits_by_path = dict(edits)
+    if len({path.casefold() for path in edits_by_path}) != len(edits):
+        raise PackageSetupValidation("Mehrdeutige Groß-/Kleinschreibung im Entwurf.")
     for path, after in edits:
         _check(cancelled)
         old = original.get(path)
-        if (old is None or not _path_ok(path) or not isinstance(after, str)
+        new_patch = old is None and _new_editor_patch(path, snapshot, edits_by_path)
+        if ((old is None and not new_patch) or not _path_ok(path) or not isinstance(after, str)
                 or not after or "\x00" in after or "\r" in after or len(after.encode("utf-8")) > 65536):
             raise PackageSetupValidation("Nicht unterstützte Dateiänderung: " + path)
         before, mode = pinned.read(path)
-        if (before, mode) != (old.before, old.mode):
+        if new_patch:
+            if (before, mode) != (None, None):
+                raise RecipeChanged("Patch-Datei existiert bereits: " + path)
+            mode = "100644"
+        elif (before, mode) != (old.before, old.mode):
             raise RecipeChanged("Datei geändert: " + path)
         if before != after:
             changed[path] = DraftFile(path, before, after, mode)
     source = PackagingSource(fresh.github, fresh.branch, fresh.github_sha, "", "", ())
     repo_id, tree, changes, diff, _ = _finalize_files(source, metadata, pinned, changed, preserve_modes=True)
-    draft = PackagingDraft(fresh.github, fresh.branch, fresh.github_sha, repo_id, tree, changes, diff, (), None)
+    from .quilt_review import review_quilt
+    evidence = review_quilt(pinned, changed, cancelled)
+    draft = PackagingDraft(fresh.github, fresh.branch, fresh.github_sha, repo_id, tree, changes, diff, (), None,
+                           quilt_evidence=evidence)
     return PackagingRepair(fresh.github, fresh.branch, fresh.github_sha, fresh.github_sha, "", "", diff, repo_id,
         lp_repository=fresh.repository, recipe=fresh.recipe, recipe_owner=_owner(fresh.recipe),
         recipe_text=fresh.text, import_link=fresh.import_link, archive=fresh.archive, series=fresh.series, draft=draft)

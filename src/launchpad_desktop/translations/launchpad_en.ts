@@ -545,5 +545,10 @@
 <message><source>Patch bearbeiten</source><translation>Edit patch</translation></message>
 <message><source>Vorhandenen Patch hinzufügen</source><translation>Add existing patch</translation></message>
 <message><source>Patch-Datei</source><translation>Patch file</translation></message>
+<message><source>Neuen Patch anlegen</source><translation>Create new patch</translation></message>
+<message><source>Dateiname (.patch oder .diff)</source><translation>Filename (.patch or .diff)</translation></message>
+<message><source>Ungültiger oder bereits vorhandener Patch-Dateiname.</source><translation>Invalid or already existing patch filename.</translation></message>
+<message><source>Unified Diff einfügen</source><translation>Paste unified diff</translation></message>
+<message><source>Änderungen noch nicht geprüft.</source><translation>Changes not reviewed yet.</translation></message>
 </context>
 </TS>

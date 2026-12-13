@@ -68,6 +68,30 @@ class DebianEditorTests(TestCase):
             with self.assertRaises(RecipeChanged):
                 prepare_debian_editor(self.snapshot, edits, Event())
 
+    def test_new_patch_is_bound_to_existing_series_and_missing_preimage(self):
+        series = "debian/patches/series"
+        path = "debian/patches/fix.patch"
+        self.files[series] = ("# patches\n", "100644")
+        self.pinned.read.side_effect = lambda name, **kwargs: self.files.get(name, (None, None))
+        snapshot = replace(self.snapshot, files=self.snapshot.files +
+                           (DraftFile(series, "# patches\n", "# patches\n", "100644"),))
+        payload = "--- a/foo\n+++ b/foo\n@@ -1 +1 @@\n-old\n+new\n"
+        with patch("launchpad_desktop.packaging_draft._editor_source",
+                   return_value=(self.target, self.meta, self.pinned)), \
+             patch("launchpad_desktop.quilt_review.review_quilt", return_value=("advisory",)):
+            with self.assertRaises(PackageSetupValidation):
+                prepare_debian_editor(snapshot, ((path, payload),), Event())
+            repair = prepare_debian_editor(snapshot, ((series, "# patches\nfix.patch\n"),
+                                                      (path, payload)), Event())
+            patch_file = next(f for f in repair.draft.files if f.path == path)
+            self.assertIsNone(patch_file.before)
+            self.assertEqual(patch_file.mode, "100644")
+            self.assertEqual(patch_file.after, payload)
+            self.assertEqual(repair.draft.quilt_evidence, ("advisory",))
+            self.files[path] = ("already there", "100644")
+            with self.assertRaises(RecipeChanged):
+                prepare_debian_editor(snapshot, ((series, "fix.patch\n"), (path, payload)), Event())
+
     def test_read_uses_pinned_debian_tree_and_preserves_exact_text(self):
         self.pinned._tree.side_effect = lambda sha: (
             {"debian": {"type": "tree", "mode": "040000", "sha": "c"*40}}

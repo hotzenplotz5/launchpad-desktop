@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.271
+
+- WF.4: neue reguläre .patch/.diff-Dateien aus eingefügtem Unified Diff in einer vorhandenen series-Datei anlegen. Gemeinsamer geprüfter Mehrdatei-Commit mit frischem Nachweis der fehlenden Datei. Begrenzte exakte Quilt-Anwendungsprüfung auf dem bestätigten Rezept-Quellstand einschließlich lokaler Änderungen; Konflikt/fehlende Evidenz als Hinweis, kein zusätzlicher Commit-Gate und kein Buildversprechen.
+
 ## 0.1.270
 
 - WF.4: direkt sichtbare Quilt-Patchliste im nativen Debian-Editor für vorhandene series-Dateien. Reihenfolge ändern, Einträge aktivieren/deaktivieren, vorhandene Patchdateien hinzufügen und direkt bearbeiten; Kommentare und Optionen bleiben erhalten. Gemeinsamer Review/Commit/Import/Build unverändert. Neue Patchdateien und exakte Upstream-Konfliktprüfung folgen separat.

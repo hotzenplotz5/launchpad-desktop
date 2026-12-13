@@ -1446,3 +1446,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.270: native Quilt series controls project existing editor text and loaded patch files only. Explicit series selection, lossless line-position ordering, reversible comment marker for disabled entries, append existing patch and open in the same editor. All changes remain ordinary local editor edits and pass through the existing fresh preimage review and shared commit owner. No new writer, provider, worker, or gate. New patch file creation and exact replay integration are not yet implemented.
+
+
+0.1.271: explicit new flat .patch/.diff creation from supplied unified diff requires a loaded existing series reference and a fresh missing preimage; existing DraftFile(before=None, mode=100644), Git tree commit and readback remain the sole write path. Bounded advisory exact replay uses source_patches, pinned regular source text and projected edits, with each observed series independently identified. Unsupported formats, read limits and exact context mismatches are evidence, not a new gate or a dpkg-source/build result. No new worker, remote writer, local checkout or AI dependency.

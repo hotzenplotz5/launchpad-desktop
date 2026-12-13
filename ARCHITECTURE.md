@@ -1464,3 +1464,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.276: the project rail is persistent across the existing resource views, not reparented on every navigation. The existing ProjectProfilesPanel remains selection/persistence authority; its project-open signal enters the existing project workspace while exact resource menu actions remain unchanged. No new provider, worker, or authorization. The old tile-parent regression now verifies persistent rail placement and foreign-PPA identity.
+
+
+0.1.277: reactivating the selected project emits the existing project-open signal without rebuilding profile state. Compact project management menu delegates to the original local profile edit/reorder/remove methods. Removal clears the visible local project workspace, no remote mutation. No new state owner.

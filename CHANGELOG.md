@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.277
+
+- Desktop-Redesign: erneute Auswahl des aktiven Projekts kehrt aus Ressourcenansichten direkt zur Projektzentrale zurück. Bestehende lokale Projektverwaltung (Bearbeiten, Reihenfolge, Entfernen) kompakt im sichtbaren Verwaltungsmenü der Seitenleiste; keine Remote-Löschaktion.
+
 ## 0.1.276
 
 - Desktop-Redesign: persistente Projektnavigation auch in PPA-, Rezept-, Build- und GitHub-Ansichten. Projektauswahl führt direkt zur Projektzentrale, Ressourcen bleiben eindeutig an bestehende Konto-/Projektidentitäten gebunden. Aktualisierte Layout-Regression prüft die neue Seitenleiste statt der früheren Projektkacheln.

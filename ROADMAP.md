@@ -2589,3 +2589,7 @@ Die visuelle Abnahme der bisherigen Oberfläche ist laut Maintainer fehlgeschlag
 
 ### LPD.8.0 – Persistente Projektnavigation (0.1.276, IN_PROGRESS)
 0.1.273 Windows 49181243105 Job 151294400380 FAIL: 624 Tests, ein alter Layout-Test erwartet ProjectProfilesPanel als Kind von PackageHome statt neuer Seitenleiste. 0.1.274 Linux 49181436967 success. Sidebar bleibt nun durchgehend sichtbar, auch in Ressourcenansichten; bestehende Profilwahl öffnet die Projektzentrale ohne neue Konto-/Quellautorität. Test für explizite fremde PPA prüft weiterhin exakten Read-Pfad und unverändertes Konto, zusätzlich persistente Seitenleiste und Projektwechsel aus Ressourcenansicht. CI/Windows-Runtime und visuelle Abnahme offen; keine neue Funktion außerhalb des UI-Redesigns.
+
+
+### LPD.8.0 – Sidebar-Bedienkorrektur (0.1.277, IN_PROGRESS)
+0.1.274 Windows 49181436988 Job 151295022904 FAIL (625 Tests): alter Panel-Parent-Test und fehlender sync_editor_context-Mock; beide Testkontexte bereits in 0.1.275/276 angepasst. Aktives Projekt in der persistenten Sidebar erneut anklicken öffnet Projektzentrale auch aus Ressourcenansicht. Vorhandene lokale Profiloperationen direkt im sichtbaren Verwaltungsmenü, Reihenfolge und Entfernen ohne Remote-Schreibpfad; Entfernen leert lokale aktive Arbeitsfläche. Regression für erneute Auswahl und Menüstatus ergänzt. CI und visuelle Windows-/Linux-Abnahme offen. Redesign bleibt IN_PROGRESS; keine behauptete vollständige Mockup-Parität.

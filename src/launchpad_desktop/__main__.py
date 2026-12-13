@@ -919,7 +919,11 @@ class MainWindow(QMainWindow):
             self.refresh(startup_home=startup_home)
 
     def open_workspace_project(self, selected):
-        if not selected or not self.active_account or self.write_in_progress():
+        if not self.active_account or self.write_in_progress():
+            return
+        if selected is None:
+            if self.view_mode == "home":
+                self.home_panel.show_project(None, None)
             return
         if self.view_mode == "home":
             self.show_home_project(selected)

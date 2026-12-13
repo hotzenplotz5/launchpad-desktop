@@ -570,5 +570,9 @@
 <message><source>Buildfehler analysieren</source><translation>Analyze build failure</translation></message>
 <message><source>Paketstatus öffnen</source><translation>Open package status</translation></message>
 <message><source>Rezept öffnen</source><translation>Open recipe</translation></message>
+<message><source>Projekt verwalten …</source><translation>Manage project …</translation></message>
+<message><source>Projekt nach oben verschieben</source><translation>Move project up</translation></message>
+<message><source>Projekt nach unten verschieben</source><translation>Move project down</translation></message>
+<message><source>Lokales Projekt entfernen</source><translation>Remove local project</translation></message>
 </context>
 </TS>

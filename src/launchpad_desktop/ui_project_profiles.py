@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QToolButton,
                                QScrollArea, QComboBox, QDialog, QFormLayout, QLineEdit, QBoxLayout,
-                               QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle, QListWidget, QListWidgetItem, QInputDialog)
+                               QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle, QListWidget, QListWidgetItem, QInputDialog, QMenu)
 from .i18n import tr
 from .project_profiles import load_profiles, save_profiles, profile, selected_profile, save_selection, move_profile, resource_entries
 
@@ -47,6 +47,13 @@ class ProjectProfilesPanel(QWidget):
             button.clicked.connect(callback)
             head.addWidget(button)
         layout.addLayout(head)
+        self.management_menu = QMenu(self.edit)
+        self.manage_edit = self.management_menu.addAction(tr("Projekt bearbeiten"), lambda: self.edit_profile(self.selected))
+        self.management_menu.addSeparator()
+        self.manage_up = self.management_menu.addAction(tr("Projekt nach oben verschieben"), lambda: self.move(-1))
+        self.manage_down = self.management_menu.addAction(tr("Projekt nach unten verschieben"), lambda: self.move(1))
+        self.management_menu.addSeparator()
+        self.manage_remove = self.management_menu.addAction(tr("Lokales Projekt entfernen"), self.remove_profile)
         self.empty_hint = QLabel(tr("Noch kein Projekt angelegt. Mit + Neues Projekt GitHub-Repositories und Launchpad-Rezepte zusammenfassen."))
         self.empty_hint.setWordWrap(True)
         layout.addWidget(self.empty_hint)
@@ -97,6 +104,8 @@ class ProjectProfilesPanel(QWidget):
     def set_home_mode(self, enabled):
         self.home_mode = enabled
         self.head.setDirection(QBoxLayout.Direction.TopToBottom if enabled else QBoxLayout.Direction.LeftToRight)
+        self.edit.setText(tr("Projekt verwalten …") if enabled else tr("Projekt bearbeiten"))
+        self.edit.setMenu(self.management_menu if enabled else None)
         self.update_visibility()
 
     def update_visibility(self):
@@ -111,8 +120,11 @@ class ProjectProfilesPanel(QWidget):
     def activate_project_item(self, item):
         identity = item.data(Qt.ItemDataRole.UserRole)
         value = next((p for p in self.profiles if p.id == identity), None)
-        if value is not None and value != self.selected:
-            self.open_project(value)
+        if value is not None:
+            if value == self.selected:
+                self.project_opened.emit(value)
+            else:
+                self.open_project(value)
 
     def set_account(self, account):
         if self.account != (account or ""):
@@ -186,6 +198,10 @@ class ProjectProfilesPanel(QWidget):
         index = self.profiles.index(self.selected) if self.selected in self.profiles else -1
         self.left.setEnabled(index > 0)
         self.right.setEnabled(0 <= index < len(self.profiles) - 1)
+        self.manage_edit.setEnabled(self.selected is not None)
+        self.manage_remove.setEnabled(self.selected is not None)
+        self.manage_up.setEnabled(self.left.isEnabled())
+        self.manage_down.setEnabled(self.right.isEnabled())
         previous = self.resources.currentData()
         self.resources.clear()
         for label, kind, value in resource_entries(self.selected):
@@ -365,3 +381,4 @@ class ProjectProfilesPanel(QWidget):
         if self.selected and QMessageBox.question(self, tr("Projektkachel entfernen"),
                 tr("Nur die lokale Projektkachel entfernen? Remote-Ressourcen bleiben unverändert.")) == QMessageBox.StandardButton.Yes:
             self.store([p for p in self.profiles if p.id != self.selected.id], None)
+            self.project_opened.emit(None)

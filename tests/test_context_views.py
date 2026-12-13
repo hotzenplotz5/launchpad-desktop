@@ -402,6 +402,13 @@ class ContextViewTests(TestCase):
         self.assertEqual(w.view_mode, "home")
         self.assertEqual(w.project_profiles.selected, other)
         self.assertIs(w.project_profiles.parentWidget(), w.navigation_rail)
+        w.set_view("sources")
+        with patch.object(w, "load_home_preview"):
+            w.project_profiles.activate_project_item(w.project_profiles.project_list.item(1))
+        self.assertEqual(w.view_mode, "home")
+        self.assertEqual(w.project_profiles.selected, other)
+        self.assertTrue(w.project_profiles.manage_up.isEnabled())
+        self.assertFalse(w.project_profiles.manage_down.isEnabled())
 
     def test_profile_owner_group_keeps_connected_identity(self):
         from unittest.mock import patch

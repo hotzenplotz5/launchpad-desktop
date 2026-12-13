@@ -48,7 +48,8 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
                                                advance_repair_followup, package_github_reads, package_status_card)
 from launchpad_desktop.preflight import run_preflight, project_dependency_graph, preflight_findings
-from launchpad_desktop.package_overview import project_package_rows, project_failure_candidates, group_project_failures
+from launchpad_desktop.package_overview import (project_package_rows, project_failure_candidates, group_project_failures,
+                                                activity_failure_candidates, failure_signature_summary)
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
                          assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
@@ -1716,6 +1717,8 @@ class RemoteViews(QObject):
         return True
 
     def _failure_candidates(self, indices):
+        if self.currentActivity:
+            return activity_failure_candidates(self._page, indices)
         rows = []
         for index in indices:
             if type(index) is not int:
@@ -1728,7 +1731,7 @@ class RemoteViews(QObject):
 
     @Slot("QVariantList", int, result=bool)
     def startFailureGroups(self, indices, revision):
-        if self.busy or self.commandBusy or revision != self._revision or not self._is_package_list():
+        if self.busy or self.commandBusy or revision != self._revision or not (self._is_package_list() or self.currentActivity):
             return False
         candidates = self._failure_candidates(indices)
         self._failure_context = (self._request, self._revision)
@@ -1755,20 +1758,22 @@ class RemoteViews(QObject):
         skipped = 0
         if self._failure_groups is not None:
             groups, unresolved, skipped = self._failure_groups
-            def entry(number, count, context, build, evidence):
+            def entry(number, count, context, build, evidence, signature=()):
                 repo, recipe, archive, series, sha, publication, version = context
                 return dict(group=number, count=count, repository=repo, recipe=recipe, archive=archive,
                             series=series, revision=sha, publication=publication, version=version,
-                            architecture=build.architecture, link=build.link, evidence=evidence)
+                            architecture=build.architecture, link=build.link, evidence=evidence,
+                            diagnosisDe=failure_signature_summary(signature, True),
+                            diagnosisEn=failure_signature_summary(signature, False))
             for number, (context, signature, builds) in enumerate(groups, 1):
                 evidence = "\n".join(code + ": " + line for code, line in signature)
-                entries.extend(entry(number, len(builds), context, build, evidence) for build in builds)
+                entries.extend(entry(number, len(builds), context, build, evidence, signature) for build in builds)
             entries.extend(entry(0, 1, context, build, reason) for context, build, reason in unresolved)
         return {"entries": entries, "skipped": skipped, "error": self._failure_error}
 
     @Slot(str, int, result=bool)
     def openFailureGroupBuild(self, link, revision):
-        if (self.busy or self.commandBusy or revision != self._revision or not self._is_package_list()
+        if (self.busy or self.commandBusy or revision != self._revision or not (self._is_package_list() or self.currentActivity)
                 or self._failure_context != (self._request, self._revision) or self._failure_groups is None):
             return False
         groups, unresolved, _ = self._failure_groups
@@ -1777,7 +1782,11 @@ class RemoteViews(QObject):
         matches = [i for i in range(len(self._page.rows))
                    if any(build.link == link and (context, build) in observed
                           for context, build in self._failure_candidates((i,)))]
-        return len(matches) == 1 and self.openPackageBuild(matches[0], revision, "binary", link)
+        if len(matches) != 1:
+            return False
+        if self.currentActivity:
+            return self.follow(matches[0], "log", revision)
+        return self.openPackageBuild(matches[0], revision, "binary", link)
 
     def _preflight_candidates(self, indices):
         # Only exact current, non-stale review DTOs from the visible source rows.

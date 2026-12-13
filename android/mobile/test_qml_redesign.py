@@ -970,6 +970,9 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].filter_state == "Needs building"
             assert requests[-1].archives == ("example/test-ppa", "other/daily")
+            wait(lambda: item("openFailureGroups") is not None and item("openFailureGroups").isVisible())
+            assert QMetaObject.invokeMethod(item("openFailureGroups"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.failureGroupsResult.get("error") == "No current verified binary failures in the visible selection.")
             root.close()
         finally:
             second_release.set()

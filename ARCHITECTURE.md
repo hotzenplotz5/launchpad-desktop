@@ -1411,3 +1411,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.255: Android current_activity reuses multi_dashboard(current=True) with explicitly selected qualified owner/PPA identities from the existing project or loaded archive list. The shared adapter verifies archive identity via _lookup/_public and preserves the qualified archive label per row, retaining existing bounded groups and current_build_snapshot as the sole version/state projection. Existing historical dashboard stays distinct; filter after version grouping; unknown aggregate on incomplete observations. No extra monitoring worker, API or write owner.
+
+
+0.1.256: activity_failure_candidates projects the current bounded binary snapshot into existing group_project_failures. Missing SHA/publication keeps each attempt separate; exact-source grouping remains unchanged. The shared build_log_problem_summary renders signature evidence as bilingual next-action guidance. Android uses existing inline read and exact log navigation, without extra polling, provider or write owner.

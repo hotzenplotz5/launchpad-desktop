@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.256
+
+- Bauprobleme direkt aus der aktuellen Projekt-Buildansicht untersuchen. Bestehende klassische Logdiagnose erklärt erkannte Probleme und nächste Schritte; technische Belege bleiben aufklappbar. Ohne bestätigte gemeinsame Quellidentität keine Zusammenfassung zu einem gemeinsamen Reparaturfall. Vorhandener Log- und Analysepfad bleibt zuständig.
+
 ## 0.1.255
 
 - Android-Aktivität: direkte Übersicht aktueller Builds über alle ausdrücklich hinterlegten Projekt-PPAs, auch bei verschiedenen Eigentümern. Für andere PPAs steht derselbe Einstieg aus der geladenen Archivliste zur Verfügung. Bestehende Versionsgruppierung blendet überholte Bauversuche aus; Teilbeobachtungen werden nicht als vollständige Zähler dargestellt. Statusfilter, Builddetails und Fehlerprotokolle nutzen vorhandene Navigation. Historische Ansicht bleibt getrennt.

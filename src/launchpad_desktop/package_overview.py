@@ -512,6 +512,43 @@ def project_failure_candidates(rows):
     return tuple(candidates.values())
 
 
+def activity_failure_candidates(page, indices):
+    """Use only the displayed current-build snapshot, not historical rows."""
+    from .build_management import FailedBuild, FAILED_BUILD_STATES
+    if not page or not page.dashboard_metrics or not page.dashboard_metrics.current:
+        return ()
+    candidates = {}
+    for index in indices:
+        if type(index) is not int or not 0 <= index < len(page.rows):
+            continue
+        row = page.rows[index]
+        if (row.build_kind != "binary" or not row.build_link or len(row.cells) != 7
+                or not row.log_url.startswith("https://")):
+            continue
+        name, version, series, architecture, state, _, archive = row.cells
+        if not all((name, version, series, architecture, archive)) or state not in FAILED_BUILD_STATES or state == "Cancelled build":
+            continue
+        # A current binary attempt does not establish a Git SHA or a source
+        # publication identity. Keep it separate even if its log matches.
+        context = (name, "", archive, series, "", "", version)
+        candidates.setdefault(row.build_link, (context, FailedBuild(
+            "binary", row.build_link, row.log_url, state, architecture)))
+    return tuple(candidates.values())
+
+
+def failure_signature_summary(signature, german):
+    """Reuse the existing plain-language log diagnosis for stored evidence."""
+    from .launchpad import BuildLogFinding, LogPreview, build_log_problem_summary
+    missing, findings = [], {}
+    for code, line in signature:
+        if code == "missing_install":
+            missing.append(line)
+        else:
+            findings.setdefault(code, []).append((len(findings.get(code, ())) + 1, line))
+    return build_log_problem_summary(LogPreview("", False, tuple(missing), tuple(
+        BuildLogFinding(code, tuple(lines)) for code, lines in findings.items())), german)
+
+
 def failure_log_signature(preview):
     """Match concrete messages, not just error categories; incomplete logs stay separate."""
     import re
@@ -549,10 +586,11 @@ def group_project_failures(candidates, cancelled, *, limit=12, reader=None):
         if not signature:
             unresolved.append((context, build, "No complete concrete log signature"))
             continue
-        groups.setdefault((context, signature), []).append(build)
+        identity = "" if context[4] and context[5] else build.link
+        groups.setdefault((context, signature, identity), []).append(build)
     if cancelled.is_set():
         raise Cancelled()
-    return (tuple((context, signature, tuple(builds)) for (context, signature), builds in groups.items()),
+    return (tuple((context, signature, tuple(builds)) for (context, signature, _), builds in groups.items()),
             tuple(unresolved), max(0, len(candidates) - limit))
 
 

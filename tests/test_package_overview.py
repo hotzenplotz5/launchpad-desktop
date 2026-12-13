@@ -604,6 +604,28 @@ class ProjectTaskFilterTests(unittest.TestCase):
         with self.assertRaises(Cancelled):
             group_project_failures(candidates, stop, reader=lambda url, stop: logs[url])
 
+    def test_current_activity_failure_candidates_do_not_infer_common_source(self):
+        from threading import Event
+        from launchpad_desktop.package_overview import activity_failure_candidates, group_project_failures, failure_signature_summary
+        from launchpad_desktop.launchpad import DetailRow, DetailPage, LogPreview, BuildLogFinding
+        from launchpad_desktop.dashboard_metrics import DashboardMetrics
+        from dataclasses import replace
+        row = DetailRow(("demo", "1", "noble", "amd64", "Failed to build", "date", "owner/ppa"),
+                        build_link="build/1", build_kind="binary", log_url="https://example/log")
+        second = replace(row, build_link="build/2")
+        cancelled = replace(row, cells=row.cells[:4] + ("Cancelled build",) + row.cells[5:], build_link="build/3")
+        page = DetailPage("Current", (), (row, second, cancelled), 0, False,
+                          dashboard_metrics=DashboardMetrics("group", (None,) * 5, "date", current=True))
+        candidates = activity_failure_candidates(page, (0, 1, 2, 0, -1))
+        self.assertEqual(len(candidates), 2)
+        self.assertFalse(activity_failure_candidates(replace(page, dashboard_metrics=None), (0,)))
+        preview = LogPreview("", False, (), (BuildLogFinding("build_depends", ((1, "dpkg-checkbuilddeps: error: Unmet build dependencies: libdemo-dev"),)),))
+        groups, unresolved, skipped = group_project_failures(candidates, Event(), reader=lambda url, stop: preview)
+        self.assertEqual([len(g[2]) for g in groups], [1, 1])
+        self.assertFalse(unresolved)
+        self.assertIn("Nächster Schritt", failure_signature_summary(groups[0][1], True))
+        self.assertIn("Next step", failure_signature_summary(groups[0][1], False))
+
     def test_failure_candidates_exclude_stale_and_historical_builds(self):
         from dataclasses import replace
         from launchpad_desktop.package_overview import project_failure_candidates

@@ -2458,9 +2458,9 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "openFailureGroups"
-                        visible: remote.isPackageList && root.showRepositoryTools
+                        visible: remote.currentActivity || (remote.isPackageList && root.showRepositoryTools)
                         enabled: remote.loaded && !remote.busy && !remote.commandBusy && mainScroll.visibleRows.length > 0
-                        text: root.tr("Compare build failures", "Buildfehler vergleichen")
+                        text: remote.currentActivity ? root.tr("Investigate build problems", "Bauprobleme untersuchen") : root.tr("Compare build failures", "Buildfehler vergleichen")
                         onClicked: {
                             failureGroupsDialog.openedRevision = remote.revision
                             if (remote.startFailureGroups(mainScroll.visibleRows.map(r => r.index), remote.revision))
@@ -4030,8 +4030,10 @@ ApplicationWindow {
             Secondary {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: root.tr("Up to 12 current exact-source binary logs. Matching messages do not authorize a common repair.",
-                              "Bis zu 12 aktuelle Binärlogs zum exakten Quellstand. Gleiche Meldungen geben keine gemeinsame Reparatur frei.")
+                text: remote.currentActivity
+                    ? root.tr("Inspect up to 12 current failed builds in this view. Without a verified common source, each problem is analysed separately.",
+                              "Bis zu 12 fehlgeschlagene aktuelle Builds dieser Ansicht untersuchen. Ohne bestätigten gemeinsamen Quellstand wird jeder Fehler einzeln analysiert.")
+                    : root.tr("Compare up to 12 current build logs from verified source revisions.", "Bis zu 12 aktuelle Buildprotokolle aus bestätigten Quellständen vergleichen.")
             }
             Secondary {
                 Layout.fillWidth: true
@@ -4066,20 +4068,41 @@ ApplicationWindow {
                 delegate: ColumnLayout {
                     required property var modelData
                     width: failureList.width
+                    property bool technical: false
                     Secondary {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         textFormat: Text.PlainText
-                        text: (modelData.group ? root.tr("Group ", "Gruppe ") + modelData.group + " (" + modelData.count + ")" : root.tr("Unverified", "Unbestätigt")) + " · " + modelData.repository + " · " + modelData.version
+                        text: (modelData.count > 1 ? root.tr("Matching errors: ", "Gleiche Fehlermeldungen: ") + modelData.count : modelData.group ? root.tr("Problem found", "Problem erkannt") : root.tr("Cause not yet confirmed", "Ursache noch nicht bestätigt")) + " · " + modelData.repository
                     }
                     Secondary {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         textFormat: Text.PlainText
-                        text: modelData.archive + " · " + modelData.series + " · " + modelData.architecture + "\n" + modelData.recipe + " @ " + modelData.revision + "\n" + modelData.publication + "\n" + modelData.evidence
+                        text: modelData.archive + " · " + modelData.series + " · " + modelData.architecture
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        color: root.ink
+                        text: (root.german ? modelData.diagnosisDe : modelData.diagnosisEn) ||
+                              root.tr("The cause could not be established from the available log. Open the build to investigate.",
+                                      "Die Ursache konnte aus dem verfügbaren Protokoll nicht ermittelt werden. Öffne den Bau zur weiteren Prüfung.")
+                    }
+                    ToolButton {
+                        text: technical ? root.tr("Hide technical details", "Technische Details ausblenden") : root.tr("Technical details", "Technische Details")
+                        onClicked: technical = !technical
+                    }
+                    Secondary {
+                        visible: technical
+                        Layout.fillWidth: true
+                        wrapMode: Text.WrapAnywhere
+                        textFormat: Text.PlainText
+                        text: [modelData.version, modelData.recipe, modelData.revision, modelData.publication, modelData.evidence].filter(Boolean).join("\n")
                     }
                     ActionButton {
-                        text: root.tr("Build details", "Build-Details")
+                        text: remote.currentActivity ? root.tr("Open error log", "Fehlerprotokoll öffnen") : root.tr("Build details", "Build-Details")
                         enabled: !remote.busy && !remote.commandBusy && failureGroupsDialog.openedRevision === remote.revision
                         onClicked: {
                             if (remote.openFailureGroupBuild(modelData.link, failureGroupsDialog.openedRevision)) {

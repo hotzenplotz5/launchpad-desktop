@@ -1,9 +1,9 @@
 """Native editor for a bounded, pinned Debian source snapshot."""
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFontDatabase, QSyntaxHighlighter, QTextCharFormat
+from PySide6.QtGui import QColor, QFontDatabase, QPalette, QSyntaxHighlighter, QTextCharFormat
 from PySide6.QtWidgets import (QDialog, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit,
                                QPushButton, QCheckBox, QHBoxLayout, QVBoxLayout, QSplitter,
-                               QMessageBox, QInputDialog, QComboBox)
+                               QMessageBox, QInputDialog, QComboBox, QFrame, QGridLayout)
 import re
 
 from .i18n import tr
@@ -12,9 +12,16 @@ from .quilt_series import series_rows, change_series, append_patch, valid_patch_
 
 class DebianHighlight(QSyntaxHighlighter):
     def highlightBlock(self, text):
+        fmt = QTextCharFormat()
         match = re.match(r"^(?:[A-Za-z][A-Za-z0-9-]*:|#.*)", text)
-        if match:
-            fmt = QTextCharFormat()
+        if text.startswith(("+", "-", "@@")):
+            from PySide6.QtWidgets import QApplication
+            dark = QApplication.instance().palette().color(QPalette.ColorRole.Base).lightness() < 128
+            color = ("#8bd9a7" if dark else "#167342") if text.startswith("+") else (
+                "#ff9ba2" if dark else "#a32834") if text.startswith("-") else ("#91c5ff" if dark else "#0757b9")
+            fmt.setForeground(QColor(color))
+            self.setFormat(0, len(text), fmt)
+        elif match:
             fmt.setFontWeight(700)
             self.setFormat(0, len(match.group()), fmt)
 
@@ -30,13 +37,21 @@ class DebianEditor(QDialog):
         self.reviewed = None
         self.pending = False
         self.finished_write = False
+        self.context_valid = True
+        self.workspace_closed = None
         self.setWindowTitle(tr("Debian-Paketierung bearbeiten"))
         self.setObjectName("debianEditor")
         self.resize(1000, 680)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
         t = snapshot.target
-        title = QLabel(t.github + " · " + t.branch + " @ " + t.github_sha[:12] +
-                       "\n" + t.archive + " · " + t.series)
+        title = QLabel(t.github + "  /  " + tr("Debian-Paketierung bearbeiten"))
+        title.setObjectName("inspectorTitle")
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(title)
+        title = QLabel(t.branch + " @ " + t.github_sha[:12] +
+                       "  ·  " + t.archive + "  ·  " + t.series)
         title.setTextFormat(Qt.TextFormat.PlainText)
         title.setWordWrap(True)
         layout.addWidget(title)
@@ -49,7 +64,8 @@ class DebianEditor(QDialog):
             omitted.setWordWrap(True)
             omitted.setTextFormat(Qt.TextFormat.PlainText)
             layout.addWidget(omitted)
-        splitter = QSplitter()
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        sidebar = QSplitter(Qt.Orientation.Vertical)
         self.files = QListWidget()
         self.files.setObjectName("debianEditorFiles")
         self.editor = QPlainTextEdit()
@@ -57,20 +73,25 @@ class DebianEditor(QDialog):
         self.editor.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.highlighter = DebianHighlight(self.editor.document())
-        splitter.addWidget(self.files)
+        self.files.setMinimumWidth(185)
+        sidebar.addWidget(self.files)
+        sidebar.setChildrenCollapsible(False)
+        splitter.addWidget(sidebar)
         splitter.addWidget(self.editor)
-        splitter.setStretchFactor(1, 1)
-        splitter.setSizes([220, 780])
+        splitter.setStretchFactor(1, 2)
+        splitter.setSizes([260, 740])
         layout.addWidget(splitter, 2)
         self.series_path = QComboBox()
         self.series_path.setObjectName("quiltSeriesFile")
         self.series_path.addItems([f.path for f in snapshot.files
                                    if f.path == "debian/patches/series"
                                    or (f.path.startswith("debian/patches/") and f.path.endswith(".series"))])
-        self.quilt_box = QDialog(self)
-        self.quilt_box.setWindowTitle(tr("Quilt-Patches"))
-        self.quilt_box.resize(620, 420)
+        self.quilt_box = QFrame()
+        self.quilt_box.setObjectName("quiltInlinePanel")
         quilt_layout = QVBoxLayout(self.quilt_box)
+        quilt_layout.setContentsMargins(4, 6, 4, 4)
+        quilt_layout.setSpacing(5)
+        quilt_layout.addWidget(QLabel(tr("Quilt-Patches")))
         quilt_layout.addWidget(QLabel(tr("Patch-Reihenfolge in der ausgewählten series-Datei")))
         scope = QLabel(tr("Flache Patchnamen; verschachtelte oder nicht unterstützte Einträge bleiben unverändert."))
         scope.setWordWrap(True)
@@ -79,16 +100,17 @@ class DebianEditor(QDialog):
         self.patch_list = QListWidget()
         self.patch_list.setObjectName("quiltPatchList")
         quilt_layout.addWidget(self.patch_list)
-        controls = QHBoxLayout()
+        controls = QGridLayout()
         self.patch_actions = []
         for label, action in ((tr("Nach oben"), "up"), (tr("Nach unten"), "down"),
                               (tr("Aktivieren / deaktivieren"), "toggle")):
             button = QPushButton(label)
             button.clicked.connect(lambda _checked=False, a=action: self.modify_series(a))
-            controls.addWidget(button)
+            index = len(self.patch_actions)
+            controls.addWidget(button, index // 2, index % 2, 1, 2 if index == 2 else 1)
             self.patch_actions.append(button)
         quilt_layout.addLayout(controls)
-        controls2 = QHBoxLayout()
+        controls2 = QVBoxLayout()
         self.open_patch = QPushButton(tr("Patch bearbeiten"))
         self.open_patch.clicked.connect(self.edit_selected_patch)
         controls2.addWidget(self.open_patch)
@@ -98,24 +120,28 @@ class DebianEditor(QDialog):
         self.new_patch = QPushButton(tr("Neuen Patch anlegen"))
         self.new_patch.clicked.connect(self.create_patch)
         controls2.addWidget(self.new_patch)
-        done = QPushButton(tr("Schließen"))
-        done.clicked.connect(self.quilt_box.hide)
-        controls2.addWidget(done)
         quilt_layout.addLayout(controls2)
+        sidebar.addWidget(self.quilt_box)
+        sidebar.setSizes([190, 360])
         self.series_path.currentIndexChanged.connect(self.refresh_series)
         self.patch_list.itemDoubleClicked.connect(lambda _item: self.edit_selected_patch())
         self.patch_list.currentItemChanged.connect(lambda *_args: self.update_quilt_actions())
         self.quilt_button = QPushButton(tr("Quilt-Patches"))
         self.quilt_button.setObjectName("debianQuiltPatches")
-        self.quilt_button.clicked.connect(self.show_quilt)
-        layout.addWidget(self.quilt_button)
+        self.quilt_button.setCheckable(True)
+        self.quilt_button.setChecked(bool(self.series_path.count()))
+        self.quilt_button.toggled.connect(self.show_quilt)
+        layout.insertWidget(3, self.quilt_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.quilt_box.setVisible(bool(self.series_path.count()))
         self.diff = QPlainTextEdit()
         self.diff.setObjectName("debianEditorDiff")
         self.diff.setReadOnly(True)
         self.diff.setFont(self.editor.font())
         self.diff.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.diff_highlighter = DebianHighlight(self.diff.document())
+        splitter.addWidget(self.diff)
+        splitter.setStretchFactor(2, 2)
         self.diff.hide()
-        layout.addWidget(self.diff, 1)
         bar = QHBoxLayout()
         self.review = QPushButton(tr("Änderungen prüfen"))
         self.review.setObjectName("debianEditorReview")
@@ -141,13 +167,23 @@ class DebianEditor(QDialog):
         self.files.currentItemChanged.connect(self.select_file)
         self.editor.textChanged.connect(self.changed)
         self.files.setCurrentRow(0)
+        self.refresh_series()
         self.update_actions()
 
-    def show_quilt(self):
-        self.refresh_series()
-        self.quilt_box.show()
-        self.quilt_box.raise_()
-        self.quilt_box.activateWindow()
+    def show_quilt(self, visible=True):
+        self.quilt_box.setVisible(visible)
+        if visible:
+            self.refresh_series()
+
+    def set_context_valid(self, valid):
+        if valid == self.context_valid:
+            return
+        self.context_valid = valid
+        self.reviewed = None
+        self.diff.hide()
+        self.notice.setText(tr("Projektkontext geändert. Entwurf erhalten; zum ursprünglichen Projekt zurückkehren oder Editor schließen.")
+                            if not valid else tr("Änderungen noch nicht geprüft."))
+        self.update_actions()
 
     def refresh_series(self, *_args, selected=None):
         path = self.series_path.currentText()
@@ -207,7 +243,6 @@ class DebianEditor(QDialog):
         for row in range(self.files.count()):
             if self.files.item(row).data(Qt.ItemDataRole.UserRole) == path:
                 self.files.setCurrentRow(row)
-                self.quilt_box.hide()
                 self.editor.setFocus()
                 break
 
@@ -254,7 +289,6 @@ class DebianEditor(QDialog):
         self.files.addItem(item)
         self.set_series_text(append_patch(text, name))
         self.files.setCurrentItem(item)
-        self.quilt_box.hide()
         self.editor.setFocus()
 
     def select_file(self, item, _previous):
@@ -284,8 +318,8 @@ class DebianEditor(QDialog):
 
     def update_actions(self):
         self.editor.setReadOnly(self.pending)
-        self.review.setEnabled(not self.pending and bool(self.changes()))
-        self.commit.setEnabled(not self.pending and self.reviewed is not None)
+        self.review.setEnabled(self.context_valid and not self.pending and bool(self.changes()))
+        self.commit.setEnabled(self.context_valid and not self.pending and self.reviewed is not None)
         self.quilt_button.setEnabled(not self.pending and self.series_path.count() > 0)
         self.update_quilt_actions()
 
@@ -319,6 +353,9 @@ class DebianEditor(QDialog):
             self.window.debian_editor = None
         self.quilt_box.hide()
         event.accept()
+        if self.workspace_closed:
+            callback, self.workspace_closed = self.workspace_closed, None
+            callback()
 
     def reject(self):
         self.close()

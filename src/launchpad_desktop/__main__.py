@@ -988,8 +988,10 @@ class MainWindow(QMainWindow):
                     if previous and previous[0] == scope[0] and (
                             not previous[3] or (scope[3] and previous[1].casefold() == scope[1].casefold())):
                         self.home_panel.project_identity = (scope, project.id, project.repositories)
+                        self.home_panel.sync_editor_context()
                         return
                 self.home_pending = True
+        self.home_panel.sync_editor_context()
 
     def load_home_preview(self):
         resume_wait = bool(self.home_pending and self.home_panel.project_check_refs)
@@ -1212,10 +1214,14 @@ class MainWindow(QMainWindow):
         if self.view_mode != "home" or self.write_in_progress() or not editor_target_supported(target):
             return
         previous = getattr(self, "debian_editor", None)
-        if previous is not None and not previous.close():
-            return
-        self.debian_editor = None
         context = self.debian_editor_context()
+        if previous is not None:
+            if previous.context == context and previous.snapshot.target.identity == target.identity:
+                self.home_panel.project_tabs.setCurrentWidget(previous)
+                return
+            if not previous.close():
+                return
+        self.debian_editor = None
         self.status.setText(tr("Debian-Dateien werden geladen …"))
         self.enqueue_detail("debian_editor_read", target, source_name=context, build_state=context[1])
 
@@ -4431,6 +4437,9 @@ class MainWindow(QMainWindow):
             def analyze(config=None):
                 if not has_target or self.write_in_progress() or self.active_account != observed_account:
                     return
+                if project_context is not None and (self.view_mode != "home" or
+                        project_context.identity != self.home_panel.project_identity):
+                    return
                 link, kind, recipe = analysis_target
                 actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
                 target = (link, kind, url, preview, recipe)
@@ -4566,7 +4575,13 @@ class MainWindow(QMainWindow):
                 toggle.setText(tr("Technische Details ausblenden") if checked else tr("Technische Details / Originalprotokoll"))
             toggle.toggled.connect(toggle_technical)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.show()
+        if project_context is not None and self.view_mode == "home" and project_context.identity == self.home_panel.project_identity:
+            close_log = QPushButton(tr("Log schließen"))
+            close_log.clicked.connect(dialog.close)
+            layout.insertWidget(0, close_log, alignment=Qt.AlignmentFlag.AlignRight)
+            self.home_panel.attach_build_log(dialog)
+        else:
+            dialog.show()
 
     def take_pending(self):
         if self.closing:
@@ -5990,7 +6005,7 @@ class MainWindow(QMainWindow):
                 from .ui_debian_editor import DebianEditor
                 editor = DebianEditor(self, data, self.job.source_name)
                 self.debian_editor = editor
-                editor.show()
+                self.home_panel.attach_editor(editor)
                 self.status.setText(tr("Debian-Dateien geladen."))
             return
         if kind == "debian_editor_review":
@@ -6663,6 +6678,10 @@ class MainWindow(QMainWindow):
             self.hide()
             event.ignore()
         else:
+            editor = getattr(self, "debian_editor", None)
+            if editor is not None and not editor.close():
+                event.ignore()
+                return
             self.desktop.close()
             self.updates.close()
             self.github_connection.close()

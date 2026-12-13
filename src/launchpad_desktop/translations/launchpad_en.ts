@@ -561,5 +561,8 @@
 <message><source>Wähle ein Paket aus der Liste, um dessen Status und Aktionen zu sehen.</source><translation>Select a package to view its status and actions.</translation></message>
 <message><source>Quellcommit</source><translation>Source commit</translation></message>
 <message><source>Letzte Prüfung</source><translation>Last check</translation></message>
+<message><source>Debian / Patches</source><translation>Debian / patches</translation></message>
+<message><source>Log schließen</source><translation>Close log</translation></message>
+<message><source>Projektkontext geändert. Entwurf erhalten; zum ursprünglichen Projekt zurückkehren oder Editor schließen.</source><translation>Project context changed. Draft retained; return to its original project or close the editor.</translation></message>
 </context>
 </TS>

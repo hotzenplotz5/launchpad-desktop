@@ -1455,3 +1455,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.273: desktop project workspace redesign moves the existing ProjectProfilesPanel to the navigation rail in home mode and projects its existing selected profile through a compact native list. PackageHome projects its existing observed rows into a master-detail table and selected-target inspector; actions delegate to the same MainWindow methods with exact row/target identity. Selection is restored by repository/recipe/archive/series after existing incremental updates. No new read, mutation, cache or worker owner. Light/dark rail and inspector share the palette. Visual runtime acceptance pending.
+
+
+0.1.274: existing DebianEditor and project-associated build-log dialog are embedded as temporary project tabs using native widget flags; their original application callbacks remain authoritative. Quilt controls share the editor splitter, diff appears beside text. Editor context changes invalidate reviewed draft presentation, retain local edits, and preserve the original exact-context checks. Read-only log page is scoped to the current project; close and context change remove it. No extra worker, writer, or cache. Offscreen and visual acceptance pending.

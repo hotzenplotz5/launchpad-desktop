@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.274
+
+- Desktop-Redesign: der vorhandene Debian-/Quilt-Editor und projektbezogene Buildlogs öffnen sich als Arbeitsflächen im Projekt statt separater Fenster. Integrierte Dateiliste, Quilt-Reihenfolge, Texteditor und seitliche Diff-Vorschau; Kontextwechsel erhält lokale Entwürfe ohne Übernahme alter Review-Autorität. Buildlog-Suche, klassische/optionale KI-Reparaturanalyse und bestehende Remote-Owner bleiben erhalten.
+
 ## 0.1.273
 
 - Desktop-Redesign: kompakte Projektnavigation in der linken Seitenleiste, Master-Detail-Arbeitsbereich für Projektpakete. Statt Aktionsbuttons in jeder Tabellenzeile zeigt die Auswahl ihren Paketstatus, Ziel, Version, Quelle und passende Aktionen im rechten Inspektor. Paketketten und Aktivität bleiben direkt erreichbar. Helles/dunkles Farbschema mit gemeinsamem Navigationsstil. Vorhandene Worker, Status- und Schreibowner unverändert.

@@ -155,6 +155,53 @@ class DesktopTests(TestCase):
             self.assertTrue(home.project_table.isVisible())
             home.close()
 
+
+    def test_project_tools_are_embedded_and_close_to_package_workspace(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from PySide6.QtWidgets import QDialog
+        from PySide6.QtCore import Qt
+        from launchpad_desktop.ui_package_home import PackageHome
+        from launchpad_desktop.project_profiles import profile
+        from launchpad_desktop.ui_debian_editor import DebianEditor
+        from launchpad_desktop.packaging_draft import DraftFile
+        with TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+            project = profile("Example", repositories=("alice/plugin",))
+            window = Mock(settings=settings, active_account="alice", authenticated=False,
+                          setup_jobs_known=True, project_profiles=SimpleNamespace(selected=project, set_discovered_counts=Mock()))
+            home = PackageHome(window)
+            context = ("alice", "actor", project.id)
+            window.debian_editor_context.return_value = context
+            home.show_project(project, project.id)
+            home.show()
+            parent = QMainWindow()
+            parent.authenticated = False
+            parent.review_debian_editor = lambda editor: None
+            parent.commit_debian_editor = lambda editor: None
+            target = SimpleNamespace(github="alice/plugin", branch="main",
+                                     github_sha="a"*40, archive="ppa", series="noble")
+            snapshot = SimpleNamespace(target=target, omitted=(),
+                files=(DraftFile("debian/control", "Source: plugin\\n", "Source: plugin\\n", "100644"),))
+            editor = DebianEditor(parent, snapshot, context)
+            home.attach_editor(editor)
+            self.assertIs(home.project_tabs.currentWidget(), editor)
+            self.assertFalse(editor.isWindow())
+            editor.finished_write = True
+            editor.close()
+            self.assertIsNone(home.editor_page)
+            self.assertIs(home.project_tabs.currentWidget(), home.packages_tab)
+            log = QDialog(parent)
+            log.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            home.attach_build_log(log)
+            self.assertIs(home.project_tabs.currentWidget(), log)
+            self.assertFalse(log.isWindow())
+            log.close()
+            self.assertIsNone(home.log_page)
+            self.assertIs(home.project_tabs.currentWidget(), home.packages_tab)
+            home.close()
+            parent.close()
+
     def test_unavailable_tray_does_not_hide_window_even_if_preferred(self):
         from launchpad_desktop.ui_desktop import DesktopIntegration
         with TemporaryDirectory() as directory:

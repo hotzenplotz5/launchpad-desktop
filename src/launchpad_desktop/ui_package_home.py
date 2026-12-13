@@ -279,6 +279,8 @@ class PackageHome(QWidget):
         self.project_phase_timer.timeout.connect(self.update_project_phase_clock)
         self.project_tabs = QTabWidget()
         self.project_tabs.setDocumentMode(True)
+        self.editor_page = None
+        self.log_page = None
         self.packages_tab = QWidget()
         packages_layout = QVBoxLayout(self.packages_tab)
         packages_layout.setContentsMargins(0, 8, 0, 0)
@@ -715,11 +717,53 @@ class PackageHome(QWidget):
             elif action == "recipe":
                 self.window.enqueue_detail("recipe_details", target.recipe)
 
+    def attach_editor(self, editor):
+        self.editor_page = editor
+        editor.setWindowFlags(Qt.WindowType.Widget)
+        editor.workspace_closed = lambda: self.detach_editor(editor)
+        self.project_tabs.addTab(editor, tr("Debian / Patches"))
+        self.project_tabs.setCurrentWidget(editor)
+        editor.show()
+
+    def detach_editor(self, editor):
+        if self.editor_page is not editor:
+            return
+        self.editor_page = None
+        index = self.project_tabs.indexOf(editor)
+        if index >= 0:
+            self.project_tabs.removeTab(index)
+        editor.deleteLater()
+        self.project_tabs.setCurrentWidget(self.packages_tab)
+
+    def attach_build_log(self, dialog):
+        if self.log_page is not None:
+            self.log_page.close()
+        self.log_page = dialog
+        dialog.setWindowFlags(Qt.WindowType.Widget)
+        def detached(*_):
+            if self.log_page is not dialog:
+                return
+            self.log_page = None
+            index = self.project_tabs.indexOf(dialog)
+            if index >= 0:
+                self.project_tabs.removeTab(index)
+            self.project_tabs.setCurrentWidget(self.packages_tab)
+        dialog.finished.connect(detached)
+        self.project_tabs.addTab(dialog, tr("Build-Log"))
+        self.project_tabs.setCurrentWidget(dialog)
+        dialog.show()
+
+    def sync_editor_context(self):
+        if self.editor_page is not None:
+            self.editor_page.set_context_valid(self.editor_page.context == self.window.debian_editor_context())
+
     def show_project(self, project, identity):
         changed = identity != self.project_identity
         self.project = project
         self.project_identity = identity
         if changed:
+            if self.log_page is not None:
+                self.log_page.close()
             self.project_reviews.clear()
             self.project_observed_at.clear()
             self.project_table.setCurrentCell(-1, -1)
@@ -768,6 +812,7 @@ class PackageHome(QWidget):
         elif changed:
             self.project_note.setText(tr("Launchpad-Pakete zu den ausgewählten GitHub-Quellen"))
         self.render_project_packages()
+        self.sync_editor_context()
 
     def set_setup_jobs(self, jobs):
         item = self.setup_job_list.currentItem()
@@ -1291,6 +1336,7 @@ class PackageHome(QWidget):
             self.project_task_filter.setCurrentIndex(index)
 
     def project_tab_changed(self, *_):
+        self.sync_editor_context()
         # MainWindow creates the shared job owners after the home widget.
         if not hasattr(self.window, "setup_jobs_known"):
             return

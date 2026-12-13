@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.249
+
+- Paketvergleich: bereits im selben Lesevorgang geladene Rezept-, Import- und Kontodaten wiederverwenden. Eine anonyme Launchpad-Sitzung pro sequenzieller Sammelprüfung; DNS-Fehler beim Öffnen einmal wiederholen, nach erneutem DNS-Fehler keine weiteren Sitzungsstarts in derselben Prüfung. Neue Einzel-/Sammelprüfung bleibt möglich. Android zeigt bei unbestätigter Quelle den Rezeptnamen mit eindeutigem Hinweis. Geräte-/Live-DNS-Abnahme offen.
+
 ## 0.1.248
 
 - Android-Aktivität zeigt Buildstatus-Einstieg, bestehende Überwachung und Paketierungsaufträge zuerst. Launchpad-Verwaltung separat aufklappbar. Startseite trennt tatsächliche lokale Projektprofile von zuletzt geladenen GitHub-/Launchpad-Ressourcen.

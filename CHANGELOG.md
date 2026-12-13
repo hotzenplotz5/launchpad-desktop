@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.251
+
+- Android-Paketkarten erklären zuerst den beobachteten Zustand, die Wirkung der nächsten Aktion und wann ein Problem analysiert werden sollte. Technische Build-/Commit-/Versionsbelege unter Details, Aktionszeile vor den Belegen; Zielauswahl bleibt erhalten.
+- Android-Quellpaketprüfung: optionale native p4a-Rezepte liblzma/libbz2 für Debian-Archive ergänzt. Interne Lesefehler nicht als Paketbaufehler ausgeben; fehlendes Modul in technischen Details, native Codec-Diagnose ohne Funktionssperre. Geräteabnahme offen.
+
 ## 0.1.250
 
 - Android-Updates: Ein erfolgreicher ARM64-Build bleibt bei ausschließlich fehlgeschlagenem x86-64-Build verfügbar, wenn gemeinsame Host-Regressionen erfolgreich und der davon abhängige Emulator übersprungen sind. Exakte Job-/Run-/Commit-Identität wird vor Auswahl und Download bestätigt. Signatur-, Paket-, Versions-, Archiv- und SHA256-Prüfungen bleiben unverändert.

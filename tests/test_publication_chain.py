@@ -306,6 +306,31 @@ class PublicationChainTests(TestCase):
         self.assertIn("nicht bestätigt", evidence.note)
         self.record.getBuilds.assert_not_called()
 
+    def test_missing_archive_codec_keeps_observed_version_and_names_module(self):
+        archive = NS(self_link=self.record.archive_link, getPublishedSources=Mock(return_value=[self.record]))
+        series = NS(self_link=self.record.distro_series_link)
+        with patch("launchpad_desktop.publication_chain._read_manifest",
+                   side_effect=ModuleNotFoundError("missing", name="_lzma")):
+            evidence = published_source_evidence(archive, series, "source", {"lp:source"}, "a"*40, self.cancel)
+        self.assertEqual((evidence.sha, evidence.version, evidence.state), ("", "1.2", "unknown"))
+        self.assertIn("ModuleNotFoundError (_lzma)", evidence.note)
+        self.record.getBuilds.assert_not_called()
+
+    def test_debian_archive_codecs_are_supported(self):
+        import bz2
+        import lzma
+        import io
+        import tarfile
+        from launchpad_desktop.publication_chain import _expanded_source
+        raw = io.BytesIO()
+        with tarfile.open(fileobj=raw, mode="w") as archive:
+            data = b"source metadata"
+            member = tarfile.TarInfo("debian/control")
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+        for codec in (lzma, bz2):
+            self.assertEqual(_expanded_source(codec.compress(raw.getvalue())), raw.getvalue())
+
     def test_version_and_manifest_survive_binary_read_failure(self):
         from urllib.error import HTTPError
         archive = NS(self_link=self.record.archive_link, getPublishedSources=Mock(return_value=[self.record]))

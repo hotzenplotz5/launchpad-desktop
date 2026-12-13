@@ -41,6 +41,17 @@ def configure_android():
     cache.mkdir(parents=True, exist_ok=True)
     configure_public_cache(cache)
     qInfo("LPD_AND_MOBILE_TRANSPORT_READY")
+    # Verify the actual packaged native codecs, not only host imports.
+    # This diagnostic must not block unrelated application functions.
+    for name in ("lzma", "bz2"):
+        try:
+            codec = __import__(name)
+            sample = b"Launchpad source archive"
+            if codec.decompress(codec.compress(sample)) != sample:
+                raise ValueError("Codec round trip mismatch")
+            qInfo("LPD_AND_MOBILE_CODEC " + name + " PASS")
+        except Exception as exc:
+            qInfo("LPD_AND_MOBILE_CODEC " + name + " FAIL " + type(exc).__name__)
     return context
 
 

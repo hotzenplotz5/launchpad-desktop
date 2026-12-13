@@ -1393,3 +1393,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.250: mobile_updates retains the successful-workflow fast path and existing artifact provenance/installer checks. For an ARM64 phone only, a completed failed mobile workflow may qualify when its exact latest job set proves shared mobile-workspace and ARM64 success, x86_64 failure and dependent emulator skipped, all with matching run and commit. One bounded jobs read for that fallback, repeated before download; x86_64 eligibility unchanged. No workflow/gate, signing, package identity, versionCode, account or installation changes.
+
+
+0.1.251: package_next_step is the shared bilingual read-only action explanation derived from exact RefreshTarget observations, not a second decision or repair engine. Mobile groups identical explanations and puts the existing action row ahead of expanded technical target evidence; detailed stage/version/commit/diagnostic data remains available. The pinned p4a Python recipe's optional liblzma/libbz2 dependencies are included for the mobile archive reader; real native codec round trips are diagnostic only. ModuleNotFoundError records a sanitized module identifier in technical evidence, without inferring a remote build failure. No new provider, permission, writer, or gate.

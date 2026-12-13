@@ -43,7 +43,7 @@ run_phase() {
            grep -Fq "LPD_AND_MOBILE_BUILD $head QML match" "$logs" &&
            { [[ -z "$version" ]] || grep -Fq "LPD_AND_MOBILE_PACKAGE $version match" "$logs"; }; then
             adb shell pidof "$package"
-            grep -E 'LPD_ANDROID_(PACKAGE|CLASSLOADER_)|LPD_AND_MOBILE_(BUILD |PACKAGE |TRANSPORT_READY|WORKSPACE_START_OK|KEYSTORE_READY|KEYSTORE_WRITTEN|KEYSTORE_RESTORED_AND_REMOVED)' "$logs" | tail -n 20
+            grep -E 'LPD_ANDROID_(PACKAGE|CLASSLOADER_)|LPD_AND_MOBILE_(BUILD |PACKAGE |CODEC |TRANSPORT_READY|WORKSPACE_START_OK|KEYSTORE_READY|KEYSTORE_WRITTEN|KEYSTORE_RESTORED_AND_REMOVED)' "$logs" | tail -n 20
             kill "$log_pid" 2>/dev/null || true
             wait "$log_pid" 2>/dev/null || true
             log_pid=""

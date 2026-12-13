@@ -1,0 +1,255 @@
+"""Modeless desktop projection of existing job owners; no API or write authority."""
+from dataclasses import dataclass
+import json
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton,
+                               QPlainTextEdit, QTableWidget, QTableWidgetItem,
+                               QVBoxLayout, QHeaderView)
+
+from .i18n import tr
+from .package_overview import archive_policy_name, project_package_rows
+from .preflight import package_chain_page
+from .repair_tracking import load_tracking, tracking_key
+
+
+def chain_key(account):
+    return "package_chain/v1/" + account.casefold()
+
+
+def archive_label(archive):
+    return archive_policy_name(archive) or archive
+
+
+@dataclass(frozen=True)
+class JobRow:
+    kind: str
+    key: tuple
+    name: str
+    target: str
+    status: str
+    detail: str
+    payload: object
+    phase: str = ""
+
+
+def job_rows(window):
+    """Separate rows by evidence type; no inferred publication or merged jobs."""
+    rows = []
+    account = window.active_account
+    if not account:
+        return rows
+    if window.setup_jobs_account == account:
+        labels = {"waiting": "Wartet", "error": "Fehler", "unconfirmed": "Unbestätigt",
+                  "conflict": "Konflikt", "complete": "Einrichtung bestätigt", "cancelled": "Angehalten"}
+        for job in window.home_panel.setup_jobs:
+            p = job.progress
+            rows.append(JobRow("setup", ("setup", account, p.job_id), job.github, archive_label(job.archive),
+                               tr(labels.get(p.state, p.state)),
+                               job.branch + "\n" + p.message + "\n" +
+                               "\n".join(step + " · " + state for step, state, _ in p.steps),
+                               job, p.state))
+    context = window.repair_tracking_context()
+    if context:
+        labels = {"waiting": "Wird verfolgt", "paused": "Pausiert", "published": "Veröffentlicht",
+                  "failed": "Fehlgeschlagen", "stopped": "Ziel erneut prüfen"}
+        for receipt, phase, signature in reversed(load_tracking(window.settings, context[0])):
+            p = receipt.repair
+            detail = p.repository + " · " + p.branch + "\n" + receipt.commit
+            if signature:
+                try:
+                    steps, message = json.loads(signature)
+                    detail += "\n\n" + str(message) + "\n" + "\n".join(
+                        str(state) + " · " + str(label) for state, label in steps)
+                except (ValueError, TypeError):
+                    pass
+            rows.append(JobRow("repair", ("repair", context[0], *tracking_key(receipt)), p.repository,
+                               archive_label(p.archive) + " · " + p.series.rstrip("/").rsplit("/", 1)[-1],
+                               tr(labels[phase]), detail, (context, receipt), phase))
+    raw = window.settings.value(chain_key(account), "", type=str)
+    if raw:
+        checked = getattr(window, "job_chain_observation", None)
+        page = checked[2] if checked and checked[:2] == (account, raw) else package_chain_page(raw)
+        if not page.rows:
+            rows.append(JobRow("chain", ("chain", account, raw, -1), tr("Paketkettenplan"), "",
+                               tr("Nicht bestätigt"), page.summary, raw))
+        for index, row in enumerate(page.rows):
+            rows.append(JobRow("chain", ("chain", account, raw, index), row.cells[0], row.cells[1],
+                               row.cells[2], page.summary + "\n\n" + row.cells[3], raw))
+    project = window.project_profiles.selected
+    if project and window.home_panel.project is not None and window.home_panel.project.id == project.id:
+        for github, name, archive, series, state, target, evidence, _ in project_package_rows(
+                project.repositories, window.home_panel.project_reviews):
+            if target is None or state not in ("building", "import_waiting", "publishing", "failed", "publication_unknown"):
+                continue
+            labels = {"building": "Paketbau läuft / wartet", "import_waiting": "Import ausstehend",
+                      "publishing": "Veröffentlichung ausstehend", "failed": "Fehlgeschlagen",
+                      "publication_unknown": "Veröffentlichung unbestätigt"}
+            if target.recipe_check == "stale":
+                status = tr("Zuletzt beobachtet: ") + tr(labels[state])
+            else:
+                status = tr(labels[state])
+            rows.append(JobRow("project", ("project", account, window.home_panel.project_identity, target.recipe, target.archive, target.series),
+                               github, archive_label(archive) + " · " + series, status,
+                               name + "\n" + evidence, (window.home_panel.project_identity, target), state))
+    return rows
+
+
+class JobCenter(QDialog):
+    def __init__(self, window):
+        super().__init__(window)
+        self.window = window
+        self.setObjectName("jobCenter")
+        self.setWindowTitle(tr("Auftragszentrum"))
+        self.resize(1000, 620)
+        layout = QVBoxLayout(self)
+        self.summary = QLabel()
+        self.summary.setTextFormat(Qt.TextFormat.PlainText)
+        self.summary.setWordWrap(True)
+        layout.addWidget(self.summary)
+        self.coverage = QLabel()
+        self.coverage.setWordWrap(True)
+        layout.addWidget(self.coverage)
+        bar = QHBoxLayout()
+        self.filter = QComboBox()
+        self.kinds = {"setup": tr("Einrichtung"), "repair": tr("Reparatur"),
+                      "chain": tr("Paketkette"), "project": tr("Projektstatus")}
+        self.filter.addItem(tr("Alle Einträge"), "")
+        for kind, label in self.kinds.items():
+            self.filter.addItem(label, kind)
+        bar.addWidget(self.filter)
+        load = QPushButton(tr("Lokale Aufträge laden"))
+        load.clicked.connect(window.load_job_center)
+        bar.addWidget(load)
+        bar.addStretch()
+        layout.addLayout(bar)
+        self.table = QTableWidget(0, 4)
+        self.table.setObjectName("jobCenterTable")
+        self.table.setHorizontalHeaderLabels([tr("Typ"), tr("Paket / Quelle"), tr("Ziel"), tr("Stand")])
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.table.verticalHeader().hide()
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(self.table, 1)
+        self.detail = QPlainTextEdit()
+        self.detail.setReadOnly(True)
+        self.detail.setMaximumHeight(155)
+        layout.addWidget(self.detail)
+        actions = QHBoxLayout()
+        self.primary = QPushButton(tr("Status prüfen"))
+        self.secondary = QPushButton(tr("Anhalten"))
+        self.primary.clicked.connect(self.open_selected)
+        self.secondary.clicked.connect(self.toggle_selected)
+        actions.addWidget(self.primary)
+        actions.addWidget(self.secondary)
+        actions.addStretch()
+        close = QPushButton(tr("Schließen"))
+        close.clicked.connect(self.close)
+        actions.addWidget(close)
+        layout.addLayout(actions)
+        self.rows = []
+        self.table.itemSelectionChanged.connect(self.update_selection)
+        self.filter.currentIndexChanged.connect(self.reload)
+        self.reload()
+
+    def reload(self, *_):
+        previous = self.selected()
+        previous_key = previous.key if previous else None
+        rows = job_rows(self.window)
+        account = self.window.active_account or "—"
+        self.summary.setText(tr("Konto: ") + account + "  ·  " + "  |  ".join(
+            label + ": " + str(sum(r.kind == kind for r in rows)) for kind, label in self.kinds.items()))
+        notes = [tr("Letzte bekannte Belege; Projektstatus nur für geladenes Projekt. "
+                    "Einträge unterschiedlicher Typen können dasselbe Paket betreffen.")]
+        if self.window.setup_jobs_account != self.window.active_account or not self.window.setup_jobs_known:
+            notes.append(tr("Einrichtungsaufträge noch nicht geladen."))
+        if not self.window.repair_tracking_context():
+            notes.append(tr("Reparaturen: Launchpad und GitHub verbinden."))
+        self.coverage.setText(" ".join(notes))
+        kind = self.filter.currentData()
+        self.rows = [row for row in rows if not kind or row.kind == kind]
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(self.rows))
+        selected = -1
+        for index, row in enumerate(self.rows):
+            for col, value in enumerate((self.kinds[row.kind], row.name, row.target, row.status)):
+                self.table.setItem(index, col, QTableWidgetItem(value))
+            if row.key == previous_key:
+                selected = index
+        self.table.clearSelection()
+        if self.rows:
+            self.table.selectRow(selected if selected >= 0 else 0)
+        self.table.blockSignals(False)
+        self.update_selection()
+
+    def selected(self):
+        index = self.table.currentRow()
+        return self.rows[index] if 0 <= index < len(self.rows) else None
+
+    def update_selection(self):
+        row = self.selected()
+        self.detail.setPlainText(row.detail if row else tr("Keine Einträge in dieser Auswahl."))
+        self.primary.setEnabled(row is not None)
+        self.primary.setText(tr("Status prüfen"))
+        self.secondary.setVisible(False)
+        if row is None:
+            return
+        if row.kind == "setup":
+            self.primary.setText(tr("Fortsetzen / erneut prüfen"))
+            active = row.phase not in ("complete", "cancelled")
+            self.primary.setEnabled(active and self.window.authenticated)
+            self.secondary.setVisible(active)
+            self.secondary.setText(tr("Auftrag anhalten"))
+        elif row.kind == "repair":
+            self.secondary.setVisible(row.phase in ("waiting", "paused", "stopped"))
+            self.secondary.setText(tr("Verfolgung pausieren") if row.phase == "waiting" else
+                                   tr("Statusverfolgung fortsetzen"))
+        elif row.kind == "chain":
+            self.primary.setText(tr("Paketkettenplan prüfen"))
+        elif row.kind == "project":
+            self.primary.setText(tr("Rezept-Builds öffnen"))
+
+    def current_selected(self):
+        row = self.selected()
+        if row is None:
+            return None
+        # Resolve against current account, selection and local evidence, never
+        # execute an action from a stale row retained across a context change.
+        return next((r for r in job_rows(self.window) if r.key == row.key), None)
+
+    def open_selected(self):
+        row = self.current_selected()
+        w = self.window
+        if row is None:
+            self.reload()
+            return
+        if row.kind == "repair":
+            context, receipt = row.payload
+            w.open_tracked_repair(context, receipt)
+            return
+        if w.write_in_progress():
+            return
+        if row.kind == "setup" and row.phase not in ("complete", "cancelled") and w.authenticated:
+            w.setup_job_action("advance", row.payload.progress.job_id)
+        elif row.kind == "chain":
+            w.check_job_chain(row.payload)
+        elif row.kind == "project":
+            identity, target = row.payload
+            if w.home_panel.project_identity == identity:
+                w.request_detail("recipe_builds", target.recipe, 0)
+                self.hide()
+
+    def toggle_selected(self):
+        row = self.current_selected()
+        w = self.window
+        if row is None:
+            self.reload()
+            return
+        if row.kind == "setup" and row.phase not in ("complete", "cancelled") and not w.write_in_progress():
+            w.setup_job_action("cancel", row.payload.progress.job_id)
+        elif row.kind == "repair":
+            context, receipt = row.payload
+            w.toggle_tracked_repair(context, receipt, row.phase)
+        self.reload()

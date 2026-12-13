@@ -360,6 +360,74 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(evidence, "recipe evidence")
         self.assertEqual(evidence2, "existing source evidence")
 
+    def test_job_center_combines_existing_journals_without_dispatch(self):
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt
+        from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
+        from launchpad_desktop.repair_tracking import tracking_scope, record_tracking
+        from launchpad_desktop.ui_job_center import job_rows, chain_key
+        import json
+        w = self.window
+        scope = tracking_scope("example", "git-user")
+        receipt = RepairReceipt(PackagingRepair(
+            "owner/demo", "main", "a"*40, "b"*40, "", "", "", "id",
+            "repo", "recipe", "owner", "text", "import", "ppa", "noble",
+            auto_followup=True), "b"*40)
+        record_tracking(self.settings, scope, receipt, "waiting", create=True)
+        w.setup_jobs_account = "example"
+        w.setup_jobs_known = True
+        w.home_panel.set_setup_jobs((PackageSetupJob("owner/setup", "main", "ppa",
+            PackageSetupProgress("id", "complete", "confirmed", ())),))
+        raw = json.dumps({"schema": 1, "scope": "test", "steps": [{
+            "name": "chain", "github": "owner/demo", "repository": "repo", "recipe": "recipe",
+            "archive": "ppa", "series": "noble", "sha": "b"*40, "branch": "main",
+            "identity": "c"*64, "layer": 1, "needs": [], "unresolved": 0}]})
+        self.settings.setValue(chain_key("example"), raw)
+        with patch.object(w, "repair_tracking_context", return_value=(scope, "git-user")), \
+                patch.object(w, "enqueue_detail") as enqueue:
+            w.open_job_center()
+            rows = job_rows(w)
+            self.assertEqual([r.kind for r in rows], ["setup", "repair", "chain"])
+            self.assertEqual(rows[0].phase, "complete")
+            self.assertEqual(rows[1].phase, "waiting")
+            self.assertFalse(rows[1].payload[1].repair.auto_followup)
+            self.assertEqual(w.job_center.table.rowCount(), 3)
+            enqueue.assert_not_called()
+            w.job_center.filter.setCurrentIndex(w.job_center.filter.findData("repair"))
+            self.assertEqual(w.job_center.table.rowCount(), 1)
+            w.job_center.toggle_selected()
+            self.assertEqual(job_rows(w)[1].phase, "paused")
+            enqueue.assert_not_called()
+            w.job_center.close()
+
+    def test_desktop_chain_save_and_check_use_exact_local_plan(self):
+        from launchpad_desktop.ui_job_center import chain_key
+        w = self.window
+        raw = '{"schema": 1, "scope": "test", "steps": []}'
+        with patch.object(w, "open_job_center") as opened, \
+                patch.object(w, "enqueue_detail") as enqueue:
+            w.save_job_chain(raw, "other")
+            self.assertEqual(self.settings.value(chain_key("example"), "", type=str), "")
+            opened.assert_not_called()
+            w.save_job_chain(raw, "example")
+            opened.assert_called_once()
+            self.assertEqual(self.settings.value(chain_key("example"), "", type=str), raw)
+            enqueue.assert_not_called()
+            w.check_job_chain("old plan")
+            enqueue.assert_not_called()
+            w.check_job_chain(raw)
+            self.assertEqual(enqueue.call_args.args, ("job_chain_check", raw))
+
+    def test_job_center_does_not_show_other_account_setup_or_chain(self):
+        from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
+        from launchpad_desktop.ui_job_center import job_rows, chain_key
+        w = self.window
+        w.setup_jobs_account = "other"
+        w.home_panel.set_setup_jobs((PackageSetupJob("other/repo", "main", "ppa",
+            PackageSetupProgress("id", "waiting", "waiting", ())),))
+        self.settings.setValue(chain_key("other"), "not this account")
+        with patch.object(w, "repair_tracking_context", return_value=None):
+            self.assertEqual(job_rows(w), [])
+
     def test_repair_tracking_persists_exact_target_without_write_authority(self):
         from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt, RecipeBranchUpdate
         from launchpad_desktop.repair_tracking import tracking_scope, record_tracking, load_tracking

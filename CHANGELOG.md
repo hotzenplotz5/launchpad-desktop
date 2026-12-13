@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.262
+
+- Desktop-Auftragszentrum: modeless Übersicht vorhandener kontobezogener Einrichtungsaufträge, Reparaturbelege, gespeicherter Paketketten und beobachteter laufender/fehlgeschlagener Projektziele. Filter, konkrete Statusbelege und vorhandene Fortsetzungs-/Pausenaktionen; keine neue Ausführungswarteschlange. Desktop-Vorabprüfung kann einen lokalen Paketkettenvorschlag speichern/ersetzen und über den bestehenden lesenden Kettencheck erneut prüfen. Keine automatische Mutation aus dem Plan.
+
 ## 0.1.261
 
 - Desktop-Reparaturverfolgung: Schließen des Fortschrittsfensters unterbricht nicht mehr die bestätigte automatische Fortsetzung. Exakte Reparaturziele werden kontobezogen gespeichert und nach Neustart ausschließlich lesend überwacht; ungewisse Schreibaufträge werden nicht automatisch wiederholt. Reparaturen über die Statusleiste erneut öffnen, prüfen oder pausieren. Beobachtete Statuswechsel aktualisieren die betroffene Projektquelle gezielt; optionale bestehende Desktop-Benachrichtigungen bei Veröffentlichung und erneutem Fehler. Paketverfolgung für bekannte laufende Projektziele standardmäßig 60 Sekunden, bisherige explizite Einstellungen bleiben erhalten.

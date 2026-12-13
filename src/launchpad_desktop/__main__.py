@@ -877,6 +877,12 @@ class MainWindow(QMainWindow):
         self.repair_tracking_button.setObjectName("repairTracking")
         self.repair_tracking_button.clicked.connect(self.open_repair_tracking)
         self.statusBar().addPermanentWidget(self.repair_tracking_button)
+        self.job_center_button = QPushButton(tr("Auftragszentrum"))
+        self.job_center_button.setObjectName("openJobCenter")
+        self.job_center_button.clicked.connect(self.open_job_center)
+        self.statusBar().addPermanentWidget(self.job_center_button)
+        self.job_center = None
+        self.job_chain_observation = None
         self.repair_cycle_active = False
         self.repair_tracking_cursor = 0
         self.repair_tracking_timer = QTimer(self)
@@ -1530,6 +1536,7 @@ class MainWindow(QMainWindow):
             self.project_profiles.set_account(account)
         self.active_account = account
         self.home_identity_changed()
+        self.refresh_job_center()
         self.show_owner_context()
         self.clear_details()
         self.set_view("sources")
@@ -4726,8 +4733,77 @@ class MainWindow(QMainWindow):
             return None
         return tracking_scope(self.active_account, actor), actor
 
-    def open_repair_tracking(self):
+    def open_job_center(self):
+        from .ui_job_center import JobCenter
+        if self.job_center is None:
+            self.job_center = JobCenter(self)
+        self.job_center.reload()
+        self.job_center.show()
+        self.job_center.raise_()
+        self.job_center.activateWindow()
+        if not self.setup_jobs_known:
+            self.load_job_center()
+
+    def refresh_job_center(self):
+        center = getattr(self, "job_center", None)
+        if center is not None and center.isVisible():
+            center.reload()
+
+    def load_job_center(self):
+        self.refresh_job_center()
+        if (self.active_account and self.cache is not None and not self.closing
+                and self.job is None and self.pending is None and self.pending_account is None):
+            self.enqueue_detail("project_assistant_setup_list", None)
+
+    def save_job_chain(self, raw, account):
+        from .ui_job_center import chain_key
+        if account and account == self.active_account:
+            self.settings.setValue(chain_key(account), raw)
+            self.settings.sync()
+            self.job_chain_observation = None
+            self.open_job_center()
+
+    def check_job_chain(self, raw):
+        from .ui_job_center import chain_key
+        if (not self.active_account or self.write_in_progress()
+                or raw != self.settings.value(chain_key(self.active_account), "", type=str)):
+            return
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        self.enqueue_detail("job_chain_check", raw, build_state=actor)
+
+    def open_tracked_repair(self, context, receipt):
+        from .repair_tracking import tracking_key
+        if self.repair_tracking_context() != context:
+            return
+        dialog = getattr(self, "repair_cycle_dialog", None)
+        if (dialog is not None and self.repair_cycle_active
+                and getattr(self, "repair_cycle_scope", None) == context[0]
+                and getattr(self, "repair_cycle_key", None) == tracking_key(receipt)):
+            dialog.show()
+            dialog.raise_()
+            dialog.activateWindow()
+        elif not self.write_in_progress():
+            self.enqueue_detail("repair_followup", receipt, build_state=context[1])
+
+    def toggle_tracked_repair(self, context, receipt, phase):
         from .repair_tracking import load_tracking, record_tracking, tracking_key
+        if self.repair_tracking_context() != context or phase not in ("waiting", "paused", "stopped"):
+            return
+        scope, _ = context
+        current = next((r for r in load_tracking(self.settings, scope)
+                        if tracking_key(r[0]) == tracking_key(receipt)), None)
+        if current is None or current[1] != phase:
+            return
+        if (phase == "waiting" and getattr(self, "repair_cycle_scope", None) == scope
+                and getattr(self, "repair_cycle_key", None) == tracking_key(receipt)
+                and self.repair_cycle_active):
+            self.repair_cycle_pause()
+        else:
+            record_tracking(self.settings, scope, receipt, "paused" if phase == "waiting" else "waiting")
+        self.refresh_job_center()
+
+    def open_repair_tracking(self):
+        from .repair_tracking import load_tracking
         context = self.repair_tracking_context()
         if not context:
             self.status.setText(tr("Für die Reparaturverfolgung Launchpad und GitHub verbinden."))
@@ -4750,23 +4826,9 @@ class MainWindow(QMainWindow):
             title = p.repository + " · " + p.series.rstrip("/").rsplit("/", 1)[-1] + " · " + labels[phase]
             item = menu.addMenu(title)
             def check(checked=False, receipt=receipt):
-                if self.repair_tracking_context() == context and not self.write_in_progress():
-                    self.enqueue_detail("repair_followup", receipt, build_state=actor)
+                self.open_tracked_repair(context, receipt)
             def toggle(checked=False, receipt=receipt, phase=phase):
-                if self.repair_tracking_context() != context:
-                    return
-                current = next((r for r in load_tracking(self.settings, scope)
-                                if tracking_key(r[0]) == tracking_key(receipt)), None)
-                if current is None or current[1] != phase:
-                    return
-                # Stop the live continuation as well, but never cancel a sent remote build.
-                if (phase == "waiting" and getattr(self, "repair_cycle_scope", None) == scope
-                        and getattr(self, "repair_cycle_key", None) == tracking_key(receipt)
-                        and self.repair_cycle_active):
-                    self.repair_cycle_pause()
-                else:
-                    record_tracking(self.settings, scope, receipt,
-                                    "paused" if phase == "waiting" else "waiting")
+                self.toggle_tracked_repair(context, receipt, phase)
             item.addAction("Status prüfen / Details öffnen", check)
             if phase in ("waiting", "paused", "stopped"):
                 item.addAction("Verfolgung pausieren" if phase == "waiting" else
@@ -4815,6 +4877,8 @@ class MainWindow(QMainWindow):
             if phase in ("published", "failed") and old_phase != phase:
                 self.desktop.notify_repair(receipt.repair.repository, phase)
         self.repair_tracking_timer.setInterval(60000)
+        if changed:
+            self.refresh_job_center()
 
     def start_repair_cycle(self, receipt):
         """One existing repair-status dialog, with cancellable bounded observation."""
@@ -4830,6 +4894,7 @@ class MainWindow(QMainWindow):
             return
         scope, _ = context
         record_tracking(self.settings, scope, receipt, "waiting", "", create=True)
+        self.refresh_job_center()
         self.repair_cycle_scope = scope
         self.repair_cycle_key = tracking_key(receipt)
         self.repair_cycle_active = True
@@ -4968,6 +5033,7 @@ class MainWindow(QMainWindow):
         def pause():
             halt("Verfolgung pausiert. Bereits gesendete Aufträge bleiben bestehen.")
             record_tracking(self.settings, scope, receipt, "paused")
+            self.refresh_job_center()
         def dispose():
             halt()
             timer.deleteLater()
@@ -5620,6 +5686,14 @@ class MainWindow(QMainWindow):
             self.codex.receive(data)
             self.status.setText(data[3])
             return
+        if kind == "job_chain_check":
+            from .ui_job_center import chain_key
+            if (self.job is not None and self.job.account == self.active_account
+                    and self.job.ppa == self.settings.value(chain_key(self.active_account), "", type=str)):
+                self.job_chain_observation = (self.active_account, self.job.ppa, data)
+                self.refresh_job_center()
+                self.status.setText(tr("Paketkettenplan geprüft."))
+            return
         if kind == "project_preflight":
             if (self.view_mode == "home" and self.job is not None
                     and self.job.source_name == self.home_panel.project_identity):
@@ -6128,6 +6202,7 @@ class MainWindow(QMainWindow):
                     self.home_check_pending = False
                     self.compare_repository_page()
             self.updates.advance_update()
+            self.refresh_job_center()
 
     def closeEvent(self, event):
         if self.write_in_progress():

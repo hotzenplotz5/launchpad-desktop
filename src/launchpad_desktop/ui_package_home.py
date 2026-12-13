@@ -390,6 +390,9 @@ class PackageHome(QWidget):
         self.jobs_tab = QWidget()
         jobs_layout = QVBoxLayout(self.jobs_tab)
         jobs_layout.setContentsMargins(0, 8, 0, 0)
+        center = QPushButton(tr("Auftragszentrum öffnen"))
+        center.clicked.connect(lambda: self.window.open_job_center())
+        jobs_layout.addWidget(center)
         jobs_layout.addWidget(self.setup_job_panel)
         jobs_layout.addStretch()
         self.package_heading = QLabel(tr("Was ist zu tun?"))
@@ -1168,6 +1171,7 @@ class PackageHome(QWidget):
         identity = self.project_identity
         account = self.window.active_account
         navigation = []
+        saved_chain = []
         def navigate(action, target):
             if (self.project_identity == identity and self.window.active_account == account
                     and not self.window.write_in_progress() and target in self.project_preflight_targets):
@@ -1188,10 +1192,26 @@ class PackageHome(QWidget):
                                                 identity, account)
         if ai_button is not None:
             layout.addWidget(ai_button)
+        if reports:
+            from .preflight import package_chain_draft
+            from .ui_job_center import chain_key
+            existing_plan = self.window.settings.value(chain_key(account), "", type=str) if account else ""
+            save_chain = QPushButton(tr("Paketkettenplan ersetzen") if existing_plan else tr("Paketkettenplan speichern"))
+            save_chain.setObjectName("saveDesktopChainPlan")
+            save_chain.setEnabled(bool(account))
+            def save():
+                if self.project_identity == identity and self.window.active_account == account:
+                    scope = self.project.name if self.project is not None else account
+                    saved_chain.append(package_chain_draft(reports, graph, skipped, scope))
+                    dialog.accept()
+            save_chain.clicked.connect(save)
+            layout.addWidget(save_chain)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(dialog.reject)
         layout.addWidget(close)
         dialog.exec()
+        if saved_chain and self.project_identity == identity and self.window.active_account == account:
+            self.window.save_job_chain(saved_chain[0], account)
         if navigation and self.project_identity == identity and self.window.active_account == account:
             action, target = navigation
             if not self.window.write_in_progress() and target in self.project_preflight_targets:

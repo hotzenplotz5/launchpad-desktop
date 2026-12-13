@@ -57,6 +57,13 @@ def job_rows(window):
         for receipt, phase, signature in reversed(load_tracking(window.settings, context[0])):
             p = receipt.repair
             detail = p.repository + " · " + p.branch + "\n" + receipt.commit
+            if p.failure_signature:
+                detail += "\n" + tr("Fehlersignatur: ") + p.failure_signature + "\n" + p.failure_kind + " · " + p.failure_architecture
+                detail += "\n" + tr("Ursprünglicher Build: ") + p.failure_build
+                if phase == "published":
+                    detail += "\n" + tr("Als erfolgreich veröffentlicht belegte Korrektur; vor Wiederverwendung erneut prüfen.")
+                if p.fix_digest:
+                    detail += "\n" + tr("Änderungsfingerabdruck: ") + p.fix_digest
             if signature:
                 try:
                     steps, message = json.loads(signature)

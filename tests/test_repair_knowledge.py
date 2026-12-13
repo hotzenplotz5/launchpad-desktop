@@ -1,0 +1,91 @@
+"""Historical repair evidence remains advisory, scoped and publication based."""
+from dataclasses import replace
+from unittest import TestCase
+from unittest.mock import Mock
+import json
+
+from launchpad_desktop.launchpad import LogPreview, BuildLogFinding
+from launchpad_desktop.package_refresh import PackagingRepair, PackagingRepairRow, RepairExistingSourceRow, RepairReceipt, RepairSourceRow
+from launchpad_desktop.repair_tracking import (
+    failure_signature, stamp_repair_evidence, known_repair_matches,
+    encode_receipt, decode_receipt, tracking_scope, record_tracking, load_tracking,
+)
+
+
+class RepairKnowledgeTests(TestCase):
+    def setUp(self):
+        self.target = PackagingRepair("owner/demo", "main", "a"*40, "a"*40,
+            "private preimage", "private postimage", "same reviewed diff", "id",
+            "repo", "recipe", "owner", "recipe text", "import", "ppa", "noble")
+        self.preview = LogPreview("private log", False, (),
+            (BuildLogFinding("build_depends", ((7, "Missing build dependency: libdemo-dev"),)),))
+        self.row = self.stamp(self.target)
+        self.receipt = decode_receipt(encode_receipt(RepairReceipt(self.row.reviewed, "b"*40)))
+
+    def stamp(self, repair, *, preview=None, architecture="amd64", cls=PackagingRepairRow):
+        return stamp_repair_evidence((cls(("Candidate", "", ""), reviewed=repair),),
+            preview or self.preview, "binary", architecture, "build-link")[0]
+
+    def test_signature_ignores_line_number_not_error_or_path(self):
+        same = replace(self.preview, findings=(BuildLogFinding("build_depends",
+            ((42, "Missing  build dependency: libdemo-dev"),)),))
+        self.assertEqual(failure_signature(same), failure_signature(self.preview))
+        other = replace(self.preview, findings=(BuildLogFinding("build_depends",
+            ((7, "Missing build dependency: libother-dev"),)),))
+        self.assertNotEqual(failure_signature(other), failure_signature(self.preview))
+        self.assertEqual(failure_signature(LogPreview("unknown", False)), "")
+        self.assertNotEqual(failure_signature(LogPreview("", False, ("a",))),
+                            failure_signature(LogPreview("", False, ("b",))))
+
+    def test_published_receipt_matches_current_reverified_fix_only(self):
+        records = ((self.receipt, "published", ""),)
+        current = self.stamp(replace(self.target, base_sha="c"*40, head="c"*40))
+        self.assertEqual(known_repair_matches((current,), records), ((current, self.receipt),))
+        for phase in ("waiting", "failed", "paused", "stopped"):
+            self.assertEqual(known_repair_matches((current,), ((self.receipt, phase, ""),)), ())
+        for changed in (replace(self.target, archive="other"), replace(self.target, series="resolute"),
+                        replace(self.target, diff="conflicting diff"), replace(self.target, repo_id="other"),
+                        replace(self.target, recipe_text="changed"), replace(self.target, branch="stable")):
+            self.assertEqual(known_repair_matches((self.stamp(changed),), records), ())
+        self.assertEqual(known_repair_matches((self.stamp(self.target, architecture="arm64"),), records), ())
+        source = RepairSourceRow(("Observed", "", ""), target=self.row.reviewed)
+        self.assertEqual(known_repair_matches((source,), records), ())
+
+    def test_existing_source_requires_same_published_commit(self):
+        records = ((self.receipt, "published", ""),)
+        candidate = replace(self.target, head=self.receipt.commit, diff="")
+        existing = self.stamp(candidate, cls=RepairExistingSourceRow)
+        self.assertEqual(known_repair_matches((existing,), records), ((existing, self.receipt),))
+        other = self.stamp(replace(candidate, head="d"*40), cls=RepairExistingSourceRow)
+        self.assertEqual(known_repair_matches((other,), records), ())
+
+    def test_roundtrip_preserves_provenance_without_patch_or_write_authority(self):
+        encoded = encode_receipt(RepairReceipt(replace(self.row.reviewed, auto_followup=True), "b"*40))
+        raw = json.dumps(encoded)
+        for secret in ("private log", "private preimage", "private postimage", "same reviewed diff",
+                       "Missing build dependency"):
+            self.assertNotIn(secret, raw)
+        self.assertEqual(self.receipt.repair.diff, "")
+        self.assertFalse(self.receipt.repair.auto_followup)
+        self.assertTrue(self.receipt.repair.fix_digest)
+        self.assertEqual(self.receipt.repair.failure_build, "build-link")
+        for field in ("failure_signature", "failure_kind", "failure_architecture", "failure_build", "fix_digest"):
+            encoded["repair"].pop(field)
+        old = decode_receipt(encoded)
+        self.assertEqual(known_repair_matches((self.row,), ((old, "published", ""),)), ())
+
+    def test_journal_scope_and_status_only_read_keep_evidence(self):
+        settings = Mock()
+        stored = {}
+        settings.value.side_effect = lambda key, default="", **kw: stored.get(key, default)
+        settings.setValue.side_effect = lambda key, value: stored.__setitem__(key, value)
+        scope = tracking_scope("alice", "actor")
+        record_tracking(settings, scope, self.receipt, "published", create=True)
+        self.assertEqual(load_tracking(settings, tracking_scope("bob", "actor")), [])
+        self.assertEqual(load_tracking(settings, tracking_scope("alice", "other")), [])
+        no_evidence = replace(self.receipt, repair=replace(self.receipt.repair,
+            failure_signature="", failure_kind="", failure_architecture="", failure_build="", fix_digest=""))
+        record_tracking(settings, scope, no_evidence, "published")
+        records = load_tracking(settings, scope)
+        self.assertEqual(records[0][0].repair.failure_signature, self.row.reviewed.failure_signature)
+        self.assertEqual(known_repair_matches((self.row,), records)[0][1].commit, self.receipt.commit)

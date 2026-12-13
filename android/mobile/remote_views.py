@@ -59,7 +59,7 @@ from launchpad_desktop.preflight import _chain_steps
 from launchpad_desktop.chain_execution import (inspect_chain, execute_chain_step, automatic_chain_tick,
     chain_failure_choices, propose_chain_repair, load_execution, save_execution, remember_readback, remember_dispatch)
 from launchpad_desktop.repair_tracking import (tracking_scope, tracking_key, load_tracking, record_tracking,
-                                               observation_signature)
+                                               observation_signature, known_repair_matches)
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
 
 
@@ -1287,6 +1287,15 @@ class RemoteViews(QObject):
     @Property(str, notify=changed)
     def summary(self):
         return self._page.summary if isinstance(self._page, DetailPage) else ""
+
+    @Property(str, notify=changed)
+    def knownRepairCommit(self):
+        request = self._request
+        if (not request or request.view != "packaging_analysis" or not isinstance(self._page, DetailPage)
+                or (request.lp_account, request.github_account) != self._actors()):
+            return ""
+        matches = known_repair_matches(self._page.rows, self._chain_repairs())
+        return matches[0][1].commit if matches else ""
 
     @Property("QVariantList", notify=changed)
     def dashboardMetrics(self):

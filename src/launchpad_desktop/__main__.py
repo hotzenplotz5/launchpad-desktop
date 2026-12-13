@@ -6088,11 +6088,29 @@ class MainWindow(QMainWindow):
                 message = ("Noch keine eindeutig übernehmbare Korrektur gefunden. "
                            "Du kannst die KI-Analyse verwenden oder die ermittelten Belege prüfen. Es wurde nichts geändert."
                            if german else "No unambiguous repair is ready yet. Use AI analysis or inspect the evidence. Nothing has been changed.")
+            # Historical knowledge can only annotate a candidate that the
+            # current read-only analysis has independently verified.
+            from .repair_tracking import known_repair_matches
+            historical = known_repair_matches(data.rows, self.chain_repairs())
+            selected_candidate = existing if existing is not None else reviewed
+            known = next((receipt for row, receipt in historical if row.reviewed == selected_candidate), None)
+            if known is not None:
+                message = ("Bekannte Korrektur: Für denselben Fehler und dasselbe Paketziel wurde bereits eine "
+                           "erfolgreiche Veröffentlichung bestätigt. Die aktuelle Korrektur wurde erneut geprüft. "
+                           "Der neue Build bleibt bis zur Veröffentlichung unbestätigt." if german else
+                           "Known fix: publication was previously confirmed for the same failure and target. "
+                           "The current candidate has been rechecked. The new build remains unconfirmed until publication.")
             notice = QLabel(message)
             notice.setObjectName("packagingRepairUnavailable" if not reviewed and not existing and not superseded else "packagingRepairOutcome")
             notice.setWordWrap(True)
             notice.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
             layout.insertWidget(0, notice)
+            if known is not None:
+                history = QLabel(("Früher veröffentlicht: " if german else "Previously published: ") + known.commit[:12])
+                history.setObjectName("knownRepairEvidence")
+                history.setTextFormat(Qt.TextFormat.PlainText)
+                history.setToolTip(known.link)
+                layout.insertWidget(1, history)
             missing = next((row.cells[1] for row in data.rows if row.cells[0] == "Missing install files"), "")
             if missing:
                 reason = QLabel(("Fehlende Dateien im Paket: " if german else "Files missing from package: ") +

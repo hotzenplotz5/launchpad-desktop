@@ -1,15 +1,85 @@
 """Local read-only repair tracking; persisted observations never authorize writes."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from hashlib import sha256
 import json
 
 from .package_refresh import (PackagingRepair, PackagingComponent, RecipeBranchUpdate,
-                              RepairReceipt, repair_progress)
+                              RepairReceipt, repair_progress, PackagingRepairRow,
+                              RepairExistingSourceRow, RepairSourceRow)
 
 
 IDENTITY_FIELDS = ("repository", "branch", "base_sha", "head", "repo_id", "lp_repository",
                    "recipe", "recipe_owner", "recipe_text", "import_link", "archive", "series",
                    "attempt")
+EVIDENCE_FIELDS = ("failure_signature", "failure_kind", "failure_architecture", "failure_build", "fix_digest")
+
+
+def _digest(value):
+    return sha256(value.encode("utf-8")).hexdigest()
+
+
+def failure_signature(preview):
+    """Exact recognized evidence, without raw log storage or line-number noise."""
+    if preview is None:
+        return ""
+    findings = sorted({(f.code, " ".join(line.split()))
+                       for f in preview.findings for _, line in f.evidence if line.strip()})
+    missing = sorted({p.removeprefix("./") for p in preview.missing_install_files if p})
+    if not findings and not missing:
+        return ""
+    return _digest(json.dumps([1, findings, missing], ensure_ascii=False, separators=(",", ":")))
+
+
+def repair_fix_digest(repair):
+    # A recorded digest is only provenance, never an editable patch.
+    return _digest(repair.diff) if repair.diff else repair.fix_digest
+
+
+def stamp_repair_evidence(rows, preview, kind, architecture, build_link):
+    signature = failure_signature(preview)
+    if not signature or kind not in ("recipe", "binary"):
+        return tuple(rows)
+    def stamp(repair):
+        return replace(repair, failure_signature=signature, failure_kind=kind,
+                       failure_architecture=str(architecture or ""), failure_build=build_link,
+                       fix_digest=repair_fix_digest(repair))
+    return tuple(replace(row, reviewed=stamp(row.reviewed))
+                 if isinstance(row, (PackagingRepairRow, RepairExistingSourceRow)) and row.reviewed
+                 else replace(row, target=stamp(row.target))
+                 if isinstance(row, RepairSourceRow) and row.target else row for row in rows)
+
+
+def known_repair_matches(rows, records):
+    """Annotate only an independently reverified candidate with exact historical provenance.
+
+    No historical patch is restored; only a published receipt, same failure and
+    exact target/configuration, and the same fix content or existing commit match.
+    """
+    matches = []
+    for row in rows:
+        if not isinstance(row, (PackagingRepairRow, RepairExistingSourceRow)) or not row.reviewed:
+            continue
+        p = row.reviewed
+        if not p.failure_signature or not p.repo_id or p.component:
+            continue
+        for receipt, phase, _ in reversed(records):
+            old = receipt.repair
+            if phase != "published" or old.component or not old.failure_signature:
+                continue
+            fields = ("repo_id", "lp_repository", "recipe", "recipe_owner", "recipe_text", "import_link",
+                      "archive", "series", "branch", "failure_signature", "failure_kind", "failure_architecture")
+            if p.repository.casefold() != old.repository.casefold() or any(
+                    not getattr(p, f) and f != "failure_architecture" or getattr(p, f) != getattr(old, f)
+                    for f in fields):
+                continue
+            if isinstance(row, RepairExistingSourceRow):
+                if p.head != receipt.commit:
+                    continue
+            elif not repair_fix_digest(p) or repair_fix_digest(p) != repair_fix_digest(old):
+                continue
+            matches.append((row, receipt))
+            break
+    return tuple(matches)
 
 
 def tracking_scope(account, actor):
@@ -24,6 +94,8 @@ def tracking_key(receipt):
 def encode_receipt(receipt):
     p = receipt.repair
     data = {field: getattr(p, field) for field in IDENTITY_FIELDS}
+    data.update({field: getattr(p, field) for field in EVIDENCE_FIELDS})
+    data["fix_digest"] = repair_fix_digest(p)
     if p.component:
         data["component"] = asdict(p.component)
     if p.recipe_update:
@@ -34,6 +106,7 @@ def encode_receipt(receipt):
 def decode_receipt(data):
     raw = data["repair"]
     args = {field: raw[field] for field in IDENTITY_FIELDS}
+    args.update({field: str(raw.get(field, "")) for field in EVIDENCE_FIELDS})
     if raw.get("component"):
         args["component"] = PackagingComponent(**raw["component"])
     if raw.get("recipe_update"):
@@ -78,6 +151,11 @@ def record_tracking(settings, scope, receipt, phase=None, signature=None, *, cre
     for index, (old, old_phase, old_signature) in enumerate(records):
         if tracking_key(old) != key:
             continue
+        # A later status-only read (or an old client) must not erase the
+        # provenance collected for the same exact receipt.
+        if old.repair.failure_signature and not receipt.repair.failure_signature:
+            receipt = replace(receipt, repair=replace(receipt.repair, **{
+                field: getattr(old.repair, field) for field in EVIDENCE_FIELDS}))
         next_phase = old_phase if phase is None else phase
         next_signature = old_signature if signature is None else signature
         if ((next_phase, next_signature) == (old_phase, old_signature)

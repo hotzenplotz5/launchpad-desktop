@@ -567,6 +567,11 @@ class PackagingRepair:
     attempt: int = 1
     component: PackagingComponent | None = None
     recipe_update: RecipeBranchUpdate | None = None
+    failure_signature: str = ""
+    failure_kind: str = ""
+    failure_architecture: str = ""
+    failure_build: str = ""
+    fix_digest: str = ""
 
 
 @dataclass(frozen=True)
@@ -1396,7 +1401,10 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
     def add(label, value, link=""):
         rows.append(DetailRow((label, str(value), link)))
     def page():
-        return DetailPage("Packaging analysis", ("Check", "Evidence", "Link"), tuple(rows), 0, False,
+        # Stamp only freshly attributable repair targets, not arbitrary log rows.
+        from .repair_tracking import stamp_repair_evidence
+        stamped = stamp_repair_evidence(rows, preview, kind, details.architecture, build_link)
+        return DetailPage("Packaging analysis", ("Check", "Evidence", "Link"), stamped, 0, False,
                           "Read-only; current configuration is not historical build configuration.")
     def error(exc):
         _check(cancelled)

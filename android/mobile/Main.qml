@@ -2417,6 +2417,15 @@ ApplicationWindow {
                         text: root.tr("Check package status", "Paketstände prüfen")
                         onClicked: remote.checkChain()
                     }
+                    Secondary {
+                        objectName: "knownRepairNotice"
+                        Layout.fillWidth: true
+                        visible: remote.knownRepairCommit !== ""
+                        textFormat: Text.PlainText
+                        text: root.tr("Known fix: previously published for the same failure and target; current candidate rechecked. New build not yet confirmed.",
+                            "Bekannte Korrektur: Für denselben Fehler und dasselbe Ziel bereits veröffentlicht; aktueller Vorschlag erneut geprüft. Neuer Build noch nicht bestätigt.")
+                            + "\n" + remote.knownRepairCommit.slice(0, 12)
+                    }
                     ActionButton {
                         objectName: "mobileRepairAutomatic"
                         visible: remote.isRepairFollowup && (remote.repairAutomatic || remote.repairAutomaticText(remote.revision) !== "")

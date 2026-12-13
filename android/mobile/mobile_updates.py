@@ -72,12 +72,59 @@ def reviewed_artifact(row, installed, now):
     return rid, head, expires, row["id"], digest
 
 
-def eligible_run(run, rid, head, installed):
+def _run_identity(run, rid, head, installed):
     number = run.get("run_number")
     return (run.get("id") == rid and run.get("workflow_id") == MOBILE_WORKFLOW_ID
             and run.get("head_sha") == head and run.get("head_branch") == "main"
-            and run.get("status") == "completed" and run.get("conclusion") == "success"
+            and run.get("status") == "completed"
             and type(number) is int and installed.run_number < number < 2000000000 - VERSION_BASE)
+
+
+def eligible_run(run, rid, head, installed, *, jobs=None):
+    if not _run_identity(run, rid, head, installed):
+        return False
+    if run.get("conclusion") == "success":
+        return True
+    # Narrow exception: the shared host regressions and phone APK passed;
+    # only the unrelated x86_64 build failed, preventing its emulator job.
+    # Do not accept cancelled/running runs, host failures or an x86 APK
+    # without its existing successful-workflow requirement.
+    if run.get("conclusion") != "failure" or installed.abi != "arm64-v8a":
+        return False
+    expected = {"mobile-workspace": "success",
+                "android-mobile (aarch64, arm64-v8a)": "success",
+                "android-mobile (x86_64, x86_64)": "failure",
+                "emulator": "skipped"}
+    if not isinstance(jobs, dict) or jobs.get("total_count") != len(expected):
+        return False
+    rows = jobs.get("jobs")
+    if not isinstance(rows, list) or len(rows) != len(expected):
+        return False
+    seen = set()
+    for job in rows:
+        if not isinstance(job, dict):
+            return False
+        name = job.get("name")
+        if (not isinstance(name, str) or name in seen or name not in expected
+                or job.get("run_id") != rid or job.get("head_sha") != head
+                or job.get("status") != "completed"
+                or job.get("conclusion") != expected[name]):
+            return False
+        seen.add(name)
+    return seen == set(expected)
+
+
+def _verified_run(run, rid, head, installed, cancelled, token):
+    if eligible_run(run, rid, head, installed):
+        return True
+    if (not _run_identity(run, rid, head, installed)
+            or run.get("conclusion") != "failure" or installed.abi != "arm64-v8a"):
+        return False
+    # Latest jobs include successful jobs retained by GitHub on partial
+    # reruns. Verify run/commit identity, not equality of attempt numbers.
+    jobs, _ = _github_get(ROOT + f"/actions/runs/{rid}/jobs", cancelled,
+                          {"per_page": 100, "filter": "latest"}, token)
+    return eligible_run(run, rid, head, installed, jobs=jobs)
 
 
 def discover_update(owner, installed, cancelled, now=None):
@@ -93,7 +140,7 @@ def discover_update(owner, installed, cancelled, now=None):
     # run_number (not ID, artifact order or commit timestamp) is the version.
     for rid, head, expires, aid, digest in sorted(options, key=lambda x: (x[0], x[3]), reverse=True)[:5]:
         run, _ = _github_get(ROOT + f"/actions/runs/{rid}", cancelled, token=token)
-        if eligible_run(run, rid, head, installed):
+        if _verified_run(run, rid, head, installed, cancelled, token):
             found.append(MobileUpdate(MobileBuild(head, installed.abi, run["run_number"]), rid, aid, digest, expires))
     return max(found, key=lambda x: (x.build.run_number, x.artifact_id), default=None)
 
@@ -123,7 +170,8 @@ def download_update(owner, installed, selected, bridge, cancelled, now=None, *, 
         raise ValueError("Update expired or wrong ABI")
     token = _github_token(owner)
     run, _ = _github_get(ROOT + f"/actions/runs/{selected.run_id}", cancelled, token=token)
-    if not eligible_run(run, selected.run_id, selected.build.head, installed) or run["run_number"] != selected.build.run_number:
+    if (not _verified_run(run, selected.run_id, selected.build.head, installed, cancelled, token)
+            or run["run_number"] != selected.build.run_number):
         raise ValueError("Update run no longer eligible")
     listing, _ = _github_get(ROOT + f"/actions/runs/{selected.run_id}/artifacts",
                              cancelled, {"per_page": 100}, token)

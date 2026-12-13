@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.250
+
+- Android-Updates: Ein erfolgreicher ARM64-Build bleibt bei ausschließlich fehlgeschlagenem x86-64-Build verfügbar, wenn gemeinsame Host-Regressionen erfolgreich und der davon abhängige Emulator übersprungen sind. Exakte Job-/Run-/Commit-Identität wird vor Auswahl und Download bestätigt. Signatur-, Paket-, Versions-, Archiv- und SHA256-Prüfungen bleiben unverändert.
+
 ## 0.1.249
 
 - Paketvergleich: bereits im selben Lesevorgang geladene Rezept-, Import- und Kontodaten wiederverwenden. Eine anonyme Launchpad-Sitzung pro sequenzieller Sammelprüfung; DNS-Fehler beim Öffnen einmal wiederholen, nach erneutem DNS-Fehler keine weiteren Sitzungsstarts in derselben Prüfung. Neue Einzel-/Sammelprüfung bleibt möglich. Android zeigt bei unbestätigter Quelle den Rezeptnamen mit eindeutigem Hinweis. Geräte-/Live-DNS-Abnahme offen.

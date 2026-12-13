@@ -1390,3 +1390,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.249: team_recipe_status reuses the already observed anonymous session, repository, recipe, owner and import objects only within the same synchronous worker review; existing identity and target checks remain. A sequential read-only comparison batch shares its anonymous session through a scoped context reset before each result is yielded. Initial DNS failure receives one cancellable retry, persistent DNS bootstrap failure is retained only for that batch. New explicit reads may reconnect; unrelated failures stay independent. No write operation shares this scope, no persisted credentials or remote authority, no DNS/TLS/proxy changes. Android falls back to the actual recipe title with explicit unverified source label.
+
+
+0.1.250: mobile_updates retains the successful-workflow fast path and existing artifact provenance/installer checks. For an ARM64 phone only, a completed failed mobile workflow may qualify when its exact latest job set proves shared mobile-workspace and ARM64 success, x86_64 failure and dependent emulator skipped, all with matching run and commit. One bounded jobs read for that fallback, repeated before download; x86_64 eligibility unchanged. No workflow/gate, signing, package identity, versionCode, account or installation changes.

@@ -172,7 +172,9 @@ def configure():
     if updated.count(requirements_anchor) != 1:
         raise RuntimeError("Unexpected upstream requirements configuration")
     if mobile_p4a:
-        requirements.append("pyjnius")
+        # Pinned p4a Python3 recipe requires these optional native recipes
+        # for _lzma and _bz2, used by publication_chain on real Debian archives.
+        requirements.extend(("pyjnius", "liblzma", "libbz2"))
     target_requirements = ",".join(["python3", "shiboken6", "PySide6", *requirements])
     updated = updated.replace(
         requirements_anchor,

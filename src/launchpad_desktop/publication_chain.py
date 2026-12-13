@@ -821,4 +821,9 @@ def published_source_evidence(archive, series, source_name, aliases, head, cance
         status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
         from .repository_links import report_package_progress
         report_package_progress("Quellpaketprüfung fehlgeschlagen · " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__))
-        return PublishedSourceEvidence(sha=sha, version=version, note="Quellpaket nicht vollständig lesbar: " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__), source_link=link, source_name=source_name if link else "")
+        reason = "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
+        if isinstance(exc, ModuleNotFoundError):
+            module = exc.name or ""
+            if re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_.]{0,100}", module):
+                reason += " (" + module + ")"
+        return PublishedSourceEvidence(sha=sha, version=version, note="Quellpaket nicht vollständig lesbar: " + reason, source_link=link, source_name=source_name if link else "")

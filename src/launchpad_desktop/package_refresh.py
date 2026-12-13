@@ -2272,6 +2272,60 @@ def package_review_has_upload_rejection(review):
                 for row in review.page.rows if isinstance(row, RefreshRow)))
 
 
+def package_next_step(target, german=True):
+    """Explain the observed situation and next action without inventing a build cause."""
+    def text(de, en):
+        return de if german else en
+
+    t = target
+    if t.recipe_check == "stale":
+        return text("Der letzte Stand ist veraltet. Paket erneut prüfen, bevor du etwas änderst.",
+                    "The last observation is stale. Check the package again before making changes.")
+    if observed_upload_rejection(t) or t.state == "failed":
+        return text("Der letzte Bau oder Upload ist fehlgeschlagen. Problem ansehen: Die App prüft das Fehlerprotokoll und zeigt mögliche Korrekturen. Erst danach erneut bauen.",
+                    "The last build or upload failed. View the problem: the app checks the log and shows possible fixes. Rebuild afterwards.")
+    if t.state == "import_available":
+        return text("Neuer Quellcode ist verfügbar. Aktualisieren übernimmt ihn in Launchpad; danach kann das Paket neu gebaut werden.",
+                    "New source code is available. Update imports it into Launchpad; the package can then be rebuilt.")
+    if t.state == "build_available":
+        if t.evidence.startswith(("Launchpad meldet weitere Rezeptänderungen.", "Launchpad meldet das Rezept als veraltet.")):
+            reason = text("Launchpad meldet Änderungen am Baurezept.", "Launchpad reports changes to the build recipe.")
+        elif t.evidence.startswith("Noch kein erfolgreicher Recipe-Build"):
+            reason = text("Für dieses Ubuntu-Ziel gibt es noch keinen bestätigten erfolgreichen Paketbau.",
+                          "No successful package build is confirmed for this Ubuntu target yet.")
+        elif t.evidence.startswith("GitHub enthält neuere Commits"):
+            reason = text("Seit dem letzten erfolgreichen Paketbau gibt es neuen Quellcode.",
+                          "There is new source code since the last successful package build.")
+        else:
+            reason = text("Ein neuer Paketbau ist erforderlich.", "A new package build is needed.")
+        result = reason + " " + text("Aktualisieren startet einen neuen Paketbau für das gewählte Ubuntu-Ziel. Bei Erfolg veröffentlicht Launchpad die Pakete.",
+                                      "Update requests a new build for the selected Ubuntu target. If successful, Launchpad publishes the packages.")
+        if "ModuleNotFoundError" in t.evidence:
+            result += " " + text("Die App konnte das vorhandene Paket nicht vollständig prüfen. Das ist kein nachgewiesener Baufehler.",
+                                  "The app could not fully inspect the existing package. This is not a confirmed build failure.")
+        return result
+    if t.state == "building":
+        return text("Launchpad baut das Paket bereits oder wartet auf einen freien Builder. Kein weiterer Bau nötig; Buildstatus ansehen.",
+                    "Launchpad is building the package or waiting for a builder. No additional build is needed; view build status.")
+    if t.state == "import_waiting":
+        return text("Die Übernahme des Quellcodes wurde angefordert. Erneut prüfen, sobald Launchpad den Import bestätigt.",
+                    "Source import has been requested. Check again once Launchpad confirms the import.")
+    if t.github_sha and t.published_sha == t.github_sha and t.binary_publication_state == "waiting":
+        return text("Das Paket wurde gebaut; die Veröffentlichung ist noch nicht abgeschlossen. Später erneut prüfen.",
+                    "The package was built; publication is not yet complete. Check again later.")
+    if t.state == "package_current" and t.github_sha and t.published_sha == t.github_sha and t.binary_publication_state == "observed":
+        return text("Aktuelle Pakete sind im PPA nachgewiesen. Du musst nichts tun.",
+                    "Current packages are verified in the PPA. No action needed.")
+    if "ModuleNotFoundError" in t.evidence:
+        return text("Die App konnte das vorhandene Paket wegen eines internen Fehlers nicht vollständig prüfen. Kein Baufehler nachgewiesen. App aktualisieren und erneut prüfen.",
+                    "The app could not fully inspect the existing package due to an internal error. No build failure is confirmed. Update the app and check again.")
+    if t.state == "diverged":
+        return text("Quellstände weichen ab. Erst die Zuordnung prüfen; ein neuer Paketbau ist nicht eindeutig begründet.",
+                    "Source revisions differ. Check the mapping first; a rebuild is not clearly justified.")
+    return text("Der aktuelle Paketstand ist noch nicht bestätigt. Paket erneut prüfen oder die vorhandenen Builds ansehen.",
+                "The current package status is not confirmed. Check again or view existing builds.")
+
+
 def package_source_states(review):
     """Separate confirmed import equality from PPA publication/build evidence."""
     if review is None:
@@ -2292,6 +2346,7 @@ def package_source_states(review):
                            built=target.built_sha[:12], series=target.series.rstrip("/").rsplit("/", 1)[-1],
                            version=target.publication_version_label,
                            note=target.evidence if target.state != "package_current" else "",
+                           nextStepDe=package_next_step(target), nextStepEn=package_next_step(target, False),
                            buildState=target.observed_recipe_state,
                            uploadRejected=observed_upload_rejection(target),
                            binaryState=target.binary_build_state,
@@ -2405,6 +2460,7 @@ def package_status_card(row):
             "state": state, "version": t.published_version,
             "versionConfirmed": bool(t.published_sha),
             "publicationConfirmed": confirmed,
+            "nextStepDe": package_next_step(t), "nextStepEn": package_next_step(t, False),
             "stagesDe": package_stage_summary(t, True),
             "stagesEn": package_stage_summary(t, False)}
 

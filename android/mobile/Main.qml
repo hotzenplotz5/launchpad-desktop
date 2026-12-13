@@ -3091,8 +3091,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         objectName: "compactSingleVersion_" + resultCard.rowData.index
-                        visible: resultCard.packageListRow && !resultCard.packageDetails &&
-                                 resultCard.sources.length === 1 && !!resultCard.sources[0].version
+                        visible: false // full package version remains in technical details
                         text: resultCard.sources.length === 1 && resultCard.sources[0].version ? resultCard.sources[0].version : ""
                         font.pixelSize: 11
                         elide: Text.ElideRight
@@ -3156,70 +3155,32 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }
-                    Repeater {
-                        model: resultCard.packageListRow && resultCard.packageDetails ? resultCard.sources : []
-                        delegate: ColumnLayout {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Secondary {
-                                objectName: "packageTargetState_" + resultCard.rowData.index
-                                font.pixelSize: 12
-                                text: "PPA: " + modelData.archive + " · " + modelData.series + (resultCard.packageDetails ? " · " + (modelData.state === "package_current" ? "✓ " : modelData.state === "failed" ? "✗ " : modelData.state === "available" ? "↑ " : "") + root.statusText(modelData.state) : "")
-                                color: resultCard.packageDetails ? root.statusColor(modelData.state) : root.muted
-                                font.weight: resultCard.packageDetails ? Font.DemiBold : Font.Normal
-                                wrapMode: Text.Wrap
+                    Label {
+                        objectName: "packageNextStep_" + resultCard.rowData.index
+                        Layout.fillWidth: true
+                        visible: resultCard.packageListRow && text !== ""
+                        color: root.ink
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        text: {
+                            if (resultCard.rowData.packageError)
+                                return root.tr("The package check failed. Check again; the last known status may be outdated.",
+                                               "Die Paketprüfung ist fehlgeschlagen. Erneut prüfen; der letzte bekannte Stand kann veraltet sein.")
+                            if (resultCard.rowData.packageCached && resultCard.rowData.packageNeedsCheck)
+                                return root.tr("Check again before updating.", "Vor dem Aktualisieren erneut prüfen.")
+                            const groups = new Map()
+                            for (const source of resultCard.sources) {
+                                const message = root.german ? source.nextStepDe : source.nextStepEn
+                                if (!message) continue
+                                const target = "Ubuntu " + source.series + " · " + source.archive
+                                const targets = groups.get(message) || []
+                                if (!targets.includes(target)) targets.push(target)
+                                groups.set(message, targets)
                             }
-                            Secondary {
-                                objectName: "packageLifecycle_" + resultCard.rowData.index
-                                visible: text !== ""
-                                text: root.packageLifecycle(modelData)
-                                textFormat: Text.PlainText
-                            }
-                            Secondary {
-                                visible: resultCard.packageDetails || resultCard.sources.length === 1
-                                text: modelData.architectureObserved
-                                    ? root.tr("Observed architecture builds", "Beobachtete Architektur-Builds")
-                                    : root.tr("Architecture coverage unverified", "Architekturabdeckung unbestätigt")
-                            }
-                            Repeater {
-                                model: modelData.builds || []
-                                delegate: ActionButton {
-                                    required property var modelData
-                                    objectName: "packageObservedBuild_" + resultCard.rowData.index
-                                    text: (modelData.kind === "binary" ? root.tr("Binary build", "Binär-Build") + (modelData.architecture ? " · " + modelData.architecture : "") : root.tr("Source build", "Quellpaket-Build")) + " · " + remote.displayState("State", modelData.state, root.german) + root.tr(" · Details", " · Details")
-                                    enabled: !remote.busy && !remote.commandBusy
-                                    onClicked: root.openObservedPackageBuild(resultCard.rowData.index, resultCard.rowData.revision, modelData.kind, modelData.link)
-                                }
-                            }
-                            Secondary {
-                                objectName: "packageSourceRelation_" + resultCard.rowData.index
-                                visible: resultCard.packageDetails || resultCard.sources.length === 1
-                                color: modelData.relation === "equal" ? root.successColor : modelData.relation === "ahead" ? root.warningColor : root.muted
-                                text: (modelData.relation === "equal" ? root.tr("✓ Import current", "✓ Import aktuell")
-                                    : modelData.relation === "ahead" ? root.tr("GitHub newer than import", "GitHub neuer als Import")
-                                    : modelData.relation === "different" ? root.tr("Import differs", "Import weicht ab")
-                                    : root.tr("Import status unknown", "Importstand unbekannt")) + " · " + modelData.branch
-                            }
-                            Secondary {
-                                objectName: "packageCommitDetails_" + resultCard.rowData.index
-                                visible: resultCard.packageDetails
-                                text: "GitHub " + (modelData.github || "—") + " / LP " + (modelData.imported || "—")
-                                font.pixelSize: 11
-                            }
-                            Secondary {
-                                visible: resultCard.packageDetails
-                                text: root.tr("Built: ", "Gebaut: ") + (modelData.built || "—") + " · " + modelData.series +
-                                    (modelData.version ? " · PPA " + modelData.version : "")
-                                font.pixelSize: 11
-                            }
-                            Secondary {
-                                visible: resultCard.packageDetails && !!modelData.note
-                                text: modelData.note || ""
-                                font.pixelSize: 11
-                                textFormat: Text.PlainText
-                                wrapMode: Text.Wrap
-                            }
+                            if (!groups.size && resultCard.rowData.packageDiagnostic)
+                                return root.tr("Package status could not be confirmed. Check again or open details.",
+                                               "Paketstand nicht bestätigt. Erneut prüfen oder Details öffnen.")
+                            return Array.from(groups.entries()).map(entry => (groups.size > 1 ? entry[1].join(", ") + ": " : "") + entry[0]).join("\n\n")
                         }
                     }
                     RowLayout {
@@ -3324,10 +3285,76 @@ ApplicationWindow {
                         }
                         ToolButton {
                             objectName: "packageDetails_" + resultCard.rowData.index
-                            Layout.preferredWidth: 58
+                            Layout.preferredWidth: Math.max(64, implicitWidth)
                             text: resultCard.packageDetails ? root.tr("Less", "Weniger") : root.tr("Details", "Details")
                             Accessible.description: resultCard.packageDetails ? root.tr("Hide technical details", "Technische Details ausblenden") : root.tr("Show all package targets and technical details", "Alle Paketziele und technischen Details anzeigen")
                             onClicked: root.toggleRowDetails(resultCard.rowIdentity)
+                        }
+                    }
+                    Repeater {
+                        model: resultCard.packageListRow && resultCard.packageDetails ? resultCard.sources : []
+                        delegate: ColumnLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Secondary {
+                                objectName: "packageTargetState_" + resultCard.rowData.index
+                                font.pixelSize: 12
+                                text: "PPA: " + modelData.archive + " · " + modelData.series + (resultCard.packageDetails ? " · " + (modelData.state === "package_current" ? "✓ " : modelData.state === "failed" ? "✗ " : modelData.state === "available" ? "↑ " : "") + root.statusText(modelData.state) : "")
+                                color: resultCard.packageDetails ? root.statusColor(modelData.state) : root.muted
+                                font.weight: resultCard.packageDetails ? Font.DemiBold : Font.Normal
+                                wrapMode: Text.Wrap
+                            }
+                            Secondary {
+                                objectName: "packageLifecycle_" + resultCard.rowData.index
+                                visible: text !== ""
+                                text: root.packageLifecycle(modelData)
+                                textFormat: Text.PlainText
+                            }
+                            Secondary {
+                                visible: resultCard.packageDetails || resultCard.sources.length === 1
+                                text: modelData.architectureObserved
+                                    ? root.tr("Observed architecture builds", "Beobachtete Architektur-Builds")
+                                    : root.tr("Architecture coverage unverified", "Architekturabdeckung unbestätigt")
+                            }
+                            Repeater {
+                                model: modelData.builds || []
+                                delegate: ActionButton {
+                                    required property var modelData
+                                    objectName: "packageObservedBuild_" + resultCard.rowData.index
+                                    text: (modelData.kind === "binary" ? root.tr("Binary build", "Binär-Build") + (modelData.architecture ? " · " + modelData.architecture : "") : root.tr("Source build", "Quellpaket-Build")) + " · " + remote.displayState("State", modelData.state, root.german) + root.tr(" · Details", " · Details")
+                                    enabled: !remote.busy && !remote.commandBusy
+                                    onClicked: root.openObservedPackageBuild(resultCard.rowData.index, resultCard.rowData.revision, modelData.kind, modelData.link)
+                                }
+                            }
+                            Secondary {
+                                objectName: "packageSourceRelation_" + resultCard.rowData.index
+                                visible: resultCard.packageDetails || resultCard.sources.length === 1
+                                color: modelData.relation === "equal" ? root.successColor : modelData.relation === "ahead" ? root.warningColor : root.muted
+                                text: (modelData.relation === "equal" ? root.tr("✓ Import current", "✓ Import aktuell")
+                                    : modelData.relation === "ahead" ? root.tr("GitHub newer than import", "GitHub neuer als Import")
+                                    : modelData.relation === "different" ? root.tr("Import differs", "Import weicht ab")
+                                    : root.tr("Import status unknown", "Importstand unbekannt")) + " · " + modelData.branch
+                            }
+                            Secondary {
+                                objectName: "packageCommitDetails_" + resultCard.rowData.index
+                                visible: resultCard.packageDetails
+                                text: "GitHub " + (modelData.github || "—") + " / LP " + (modelData.imported || "—")
+                                font.pixelSize: 11
+                            }
+                            Secondary {
+                                visible: resultCard.packageDetails
+                                text: root.tr("Built: ", "Gebaut: ") + (modelData.built || "—") + " · " + modelData.series +
+                                    (modelData.version ? " · PPA " + modelData.version : "")
+                                font.pixelSize: 11
+                            }
+                            Secondary {
+                                visible: resultCard.packageDetails && !!modelData.note
+                                text: modelData.note || ""
+                                font.pixelSize: 11
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                            }
                         }
                     }
                     Secondary {
@@ -3361,7 +3388,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         objectName: "packageReadError_" + resultCard.rowData.index
-                        visible: resultCard.packageListRow && !!resultCard.rowData.packageError
+                        visible: resultCard.packageListRow && resultCard.packageDetails && !!resultCard.rowData.packageError
                         color: root.dangerColor
                         text: resultCard.rowData.packageError || ""
                         textFormat: Text.PlainText
@@ -3369,7 +3396,7 @@ ApplicationWindow {
                     }
                     Secondary {
                         objectName: "packageDiagnostic_" + resultCard.rowData.index
-                        visible: resultCard.packageListRow && !!resultCard.rowData.packageDiagnostic && !resultCard.rowData.packageError
+                        visible: resultCard.packageListRow && resultCard.packageDetails && !!resultCard.rowData.packageDiagnostic && !resultCard.rowData.packageError
                         text: resultCard.rowData.packageDiagnostic || ""
                         color: root.warningColor
                         textFormat: Text.PlainText
@@ -3439,6 +3466,15 @@ ApplicationWindow {
                             wrapMode: Text.Wrap
                         }
                         Secondary {
+                            objectName: "packageStatusNextStep_" + resultCard.rowData.index
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: root.german ? (resultCard.statusCard.nextStepDe || "") : (resultCard.statusCard.nextStepEn || "")
+                            visible: text !== ""
+                        }
+                        Secondary {
+                            visible: resultCard.packageDetails
                             Layout.fillWidth: true
                             wrapMode: Text.WrapAnywhere
                             textFormat: Text.PlainText
@@ -3453,7 +3489,7 @@ ApplicationWindow {
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
                             text: root.german ? (resultCard.statusCard.stagesDe || "") : (resultCard.statusCard.stagesEn || "")
-                            visible: text !== ""
+                            visible: resultCard.packageDetails && text !== ""
                         }
                         Secondary {
                             visible: ["import_available", "build_available"].includes(resultCard.statusCard.state) &&

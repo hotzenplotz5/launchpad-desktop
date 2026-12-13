@@ -263,6 +263,11 @@ class StartupNavigationTests(unittest.TestCase):
         try:
             button = dialog.findChild(QPushButton, "copyPackagingDiff")
             self.assertIsNotNone(button)
+            self.assertFalse(button.isVisible())
+            details = dialog.findChild(QPushButton, "packagingAnalysisDetails")
+            self.assertTrue(details.isVisible())
+            details.click()
+            self.assertTrue(button.isVisible())
             button.click()
             self.assertEqual(self.app.clipboard().text(), patch_text)
         finally:

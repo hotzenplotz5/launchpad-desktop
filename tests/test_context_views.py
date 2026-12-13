@@ -68,6 +68,7 @@ class ContextViewTests(TestCase):
                 self.assertTrue(button.isVisible())
                 self.assertTrue(button.isEnabled())
                 self.assertIs(dialog.layout().itemAt(1).widget(), button)
+                self.assertIn(button.text(), ("Korrektur vorbereiten …", "Prepare repair …"))
                 button.click()
                 enqueue.assert_called_once_with("packaging_analysis",
                     (target[0], target[1], url, preview, target[2]), build_state="")
@@ -88,6 +89,7 @@ class ContextViewTests(TestCase):
             self.assertIn("L2: foo.cpp:3:9: error: missing declaration", label.text())
             editor = dialog.findChild(QPlainTextEdit)
             self.assertEqual(editor.toPlainText(), raw)
+            dialog.findChild(QPushButton, "uploadLogDetailsToggle").click()
             toggle = dialog.findChild(QPushButton, "buildLogRepairToggle")
             hints = dialog.findChild(QLabel, "buildLogRepairHints")
             self.assertFalse(hints.isVisible())

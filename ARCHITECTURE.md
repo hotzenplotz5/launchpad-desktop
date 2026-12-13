@@ -1417,3 +1417,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.257: the first WF.3 Android slice stores a bounded advisory preflight chain snapshot in the existing account-scoped QSettings store, one explicitly replaceable plan per account. The immutable target identity digest and dependency layers preserve intent, not write authority. Opening is offline; explicit status checking uses review_recipe in the existing read worker and only marks exact confirmed publication. No automatic mutation, new database, worker or remote API. Execution journal integration remains a subsequent slice.
+
+
+0.1.258: desktop log and packaging analysis dialogs prioritize the existing repair preparation and typed outcome actions, with raw evidence behind disclosure. Classic reviewed repairs can use the existing combined confirmation and bounded RepairCycle when the full target is available; no change to remote writer, receipts, revalidation or publication success criteria. No additional provider or state owner.

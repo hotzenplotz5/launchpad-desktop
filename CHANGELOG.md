@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.258
+
+- Desktop-Reparatur: klare Hauptaktion „Korrektur vorbereiten“, kompakter Problemdialog, verständlicher Ausgang der Analyse und technische Belege aufklappbar. Vorhandene Korrekturen, vorbereitete Änderungen und nicht bestätigte Lösungen werden unterschieden. Auch klassische geprüfte Korrekturen können bei vollständig belegtem Ziel nach expliziter kombinierter Bestätigung den bestehenden Import-/Build-Zyklus nutzen.
+
 ## 0.1.257
 
 - Erster Paketkettenplan: Vorabprüfung als lokalen Vorschlag mit Quellstand, Rezept, PPA, Ubuntu-Ziel und Abhängigkeiten speichern; unter Aktivität erneut öffnen. Explizite Paketstandsprüfung erkennt Veröffentlichung, geänderten Plan und wartende direkte Abhängigkeiten. Kein automatischer Bauauftrag; ein gespeicherter Plan pro Konto.

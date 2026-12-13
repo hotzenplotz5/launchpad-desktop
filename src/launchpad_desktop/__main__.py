@@ -4277,7 +4277,10 @@ class MainWindow(QMainWindow):
         problem = build_log_problem_summary(preview, german) if github_target is None else ""
         technical_widgets = [log_information]
         if problem:
+            dialog.setWindowTitle("Paketbau fehlgeschlagen" if german else "Package build failed")
+            dialog.resize(780, 400)
             summary = QLabel(problem)
+            summary.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
             summary.setObjectName("uploadProblemSummary")
             summary.setTextFormat(Qt.TextFormat.PlainText)
             summary.setWordWrap(True)
@@ -4334,29 +4337,42 @@ class MainWindow(QMainWindow):
                 hint_button.toggled.connect(toggle_hints)
             if project_context is not None:
                 analysis_target = (project_context.build.link, project_context.build.kind, project_context.recipe)
-            analysis = QPushButton("Fehler klassisch analysieren …" if german else "Analyze failure without AI …")
+            analysis = QPushButton("Korrektur vorbereiten …" if german else "Prepare repair …")
+            analysis.setMinimumHeight(36)
+            analysis.setStyleSheet("QPushButton:enabled { background-color: #2163b5; color: white; font-weight: bold; }")
             analysis.setObjectName("buildLogPackagingAnalysis")
             has_target = bool(analysis_target and analysis_target[0] and analysis_target[1] in ("binary", "recipe"))
             analysis.setEnabled(has_target)
             if not has_target:
                 analysis.setToolTip("Buildlog über den zugehörigen Build öffnen." if german else
                                     "Open the log from its associated build.")
+            observed_account = self.active_account
             def analyze(config=None):
-                if not has_target or self.write_in_progress():
+                if not has_target or self.write_in_progress() or self.active_account != observed_account:
                     return
                 link, kind, recipe = analysis_target
                 actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
                 target = (link, kind, url, preview, recipe)
                 self.enqueue_detail("packaging_analysis", target + (config,) if config else target,
                                     build_state=actor)
+                self.status.setText("Korrektur wird vorbereitet …" if german else "Preparing repair …")
+                dialog.close()
             analysis.clicked.connect(lambda: analyze())
-            layout.insertWidget(1 if not problem else 2, analysis)
+            layout.insertWidget(1, analysis)
+            if problem and has_target:
+                guidance = QLabel("Die App prüft den gebauten Quellstand und sucht eine passende Korrektur. "
+                                  "Du entscheidest anschließend, ob sie übernommen und ein neuer Paketbau gestartet wird."
+                                  if german else "The app checks the built source and looks for a suitable fix. "
+                                  "You then decide whether to apply it and request a new build.")
+                guidance.setWordWrap(True)
+                guidance.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+                layout.insertWidget(2, guidance)
             if getattr(self, "codex", None):
                 ai_action = self.codex.action_button("Mit KI analysieren …" if german else "Analyze with AI …",
                                                      analyze, german=german, parent=dialog)
                 ai_action.setObjectName("buildLogAIAnalysis")
                 ai_action.setEnabled(has_target)
-                layout.insertWidget(2 if not problem else 3, ai_action)
+                layout.insertWidget(2 if not (problem and has_target) else 3, ai_action)
             if url:
                 original = QPushButton(tr("Original-Buildlog öffnen"))
                 original.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
@@ -4364,10 +4380,10 @@ class MainWindow(QMainWindow):
                 technical_widgets.append(original)
         if project_context is not None:
             build = project_context.build
-            context_label = QLabel("\n".join((project_context.github,
-                project_context.archive + " · " + project_context.series.rstrip("/").rsplit("/", 1)[-1],
-                ("Binär-Build" if build.kind == "binary" else "Rezept-Build") +
-                (" · " + build.architecture if build.architecture else "") + " · Beobachtet: " + build.state)))
+            archive = project_context.archive.rstrip("/").rsplit("/", 1)[-1]
+            context_label = QLabel(" · ".join(filter(None, (project_context.github, archive,
+                "Ubuntu " + project_context.series.rstrip("/").rsplit("/", 1)[-1], build.architecture))))
+            context_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
             context_label.setTextFormat(Qt.TextFormat.PlainText)
             context_label.setWordWrap(True)
             layout.addWidget(context_label)
@@ -4377,7 +4393,10 @@ class MainWindow(QMainWindow):
                 button = QPushButton(tr(label))
                 button.clicked.connect(lambda _, value=action: self.open_dashboard_build_action(project_context, value))
                 actions.addWidget(button)
-            layout.addLayout(actions)
+            action_panel = QWidget()
+            action_panel.setLayout(actions)
+            layout.addWidget(action_panel)
+            technical_widgets.append(action_panel)
         search = QLineEdit()
         search.setPlaceholderText("Im angezeigten Log suchen")
         search_row = QHBoxLayout()
@@ -4451,12 +4470,16 @@ class MainWindow(QMainWindow):
             toggle = QPushButton(tr("Technische Details / Originalprotokoll"))
             toggle.setObjectName("uploadLogDetailsToggle")
             toggle.setCheckable(True)
-            layout.insertWidget(1, toggle)
+            layout.addWidget(toggle)
+            layout.addStretch(1)
             for widget in technical_widgets:
                 widget.hide()
             def toggle_technical(checked):
                 for widget in technical_widgets:
                     widget.setVisible(checked)
+                layout.setStretch(layout.count() - 1, 0 if checked else 1)
+                if checked:
+                    dialog.resize(1000, 700)
                 if not checked and hints:
                     hint_button.setChecked(False)
                 toggle.setText(tr("Technische Details ausblenden") if checked else tr("Technische Details / Originalprotokoll"))
@@ -5334,42 +5357,63 @@ class MainWindow(QMainWindow):
             dialog = QDialog(self)
             german = resolved_language(self.settings.value("appearance/language", "system", type=str),
                                        QLocale.system().name()) != "en"
-            dialog.setWindowTitle("Buildfehler reparieren" if german else "Repair build failure")
-            dialog.resize(900, 600)
+            dialog.setWindowTitle("Korrektur vorbereiten" if german else "Prepare repair")
+            dialog.resize(800, 440)
             layout = QVBoxLayout(dialog)
             report = QPlainTextEdit()
             report.setReadOnly(True)
             report.setPlainText(data.summary + "\n\n" + "\n\n".join(
                 "\n".join(cell for cell in row.cells if cell) for row in data.rows))
+            report.setObjectName("packagingAnalysisTechnicalReport")
             layout.addWidget(report)
+            technical_widgets = [report]
             diffs = [row.cells[1] for row in data.rows if row.cells[0] == "Candidate diff (not applied)"]
             if diffs:
                 copy_diff = QPushButton(tr("Änderungsvorschlag kopieren"))
                 copy_diff.setObjectName("copyPackagingDiff")
                 copy_diff.clicked.connect(lambda: QApplication.clipboard().setText("\n".join(diffs)))
                 layout.addWidget(copy_diff)
+                technical_widgets.append(copy_diff)
             ai_diffs = [row.cells[1] for row in data.rows if row.cells[0] == "AI candidate diff (not applied)"]
             if ai_diffs:
                 copy_ai = QPushButton("KI-Patch kopieren (ungeprüft)" if german else "Copy AI patch (unverified)")
                 copy_ai.setObjectName("copyCodexDiff")
                 copy_ai.clicked.connect(lambda: QApplication.clipboard().setText("\n".join(ai_diffs)))
                 layout.addWidget(copy_ai)
+                technical_widgets.append(copy_ai)
             reviewed = next((row.reviewed for row in data.rows if isinstance(row, PackagingRepairRow) and row.reviewed), None)
             existing = next((row.reviewed for row in data.rows
                              if isinstance(row, RepairExistingSourceRow) and row.reviewed), None)
             superseded = next((row for row in data.rows if isinstance(row, RepairSupersededRow)), None)
             if superseded:
-                notice = QLabel("Fehler bereits durch neueren Build behoben" if german else "Failure superseded by newer successful build")
-                notice.setWordWrap(True)
-                layout.insertWidget(0, notice)
-            if not reviewed and not existing and not superseded:
-                german = resolved_language(self.settings.value("appearance/language", "system", type=str),
-                                           QLocale.system().name()) != "en"
-                notice = QLabel("Kein automatisch übernehmbarer Reparaturvorschlag." if german else
-                                "No repair proposal available for automatic application.")
-                notice.setObjectName("packagingRepairUnavailable")
-                notice.setWordWrap(True)
-                layout.insertWidget(0, notice)
+                message = ("Ein neuerer Paketbau war erfolgreich. Du musst diesen alten Fehler nicht erneut reparieren. "
+                           "Die Veröffentlichung ist noch nicht geprüft." if german else
+                           "A newer build succeeded. You do not need to repair this old failure again. Publication is not yet verified.")
+            elif existing:
+                message = ("Eine passende Korrektur ist bereits im Quellcode vorhanden. "
+                           "Die App kann den bestätigten Quellstand übernehmen und einen neuen Paketbau anfordern."
+                           if german else "A suitable fix already exists in the source. The app can use the verified source and request a new build.")
+            elif reviewed:
+                message = ("Eine konkrete Korrektur ist vorbereitet. Prüfe die Änderungen und übernimm sie. "
+                           "Ein erfolgreicher Paketbau ist erst nach dem Neubau nachgewiesen."
+                           if german else "A concrete repair is ready. Review and apply the changes. Build success must still be verified.")
+            else:
+                message = ("Noch keine eindeutig übernehmbare Korrektur gefunden. "
+                           "Du kannst die KI-Analyse verwenden oder die ermittelten Belege prüfen. Es wurde nichts geändert."
+                           if german else "No unambiguous repair is ready yet. Use AI analysis or inspect the evidence. Nothing has been changed.")
+            notice = QLabel(message)
+            notice.setObjectName("packagingRepairUnavailable" if not reviewed and not existing and not superseded else "packagingRepairOutcome")
+            notice.setWordWrap(True)
+            notice.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+            layout.insertWidget(0, notice)
+            missing = next((row.cells[1] for row in data.rows if row.cells[0] == "Missing install files"), "")
+            if missing:
+                reason = QLabel(("Fehlende Dateien im Paket: " if german else "Files missing from package: ") +
+                                ", ".join(missing.splitlines()[:3]))
+                reason.setTextFormat(Qt.TextFormat.PlainText)
+                reason.setWordWrap(True)
+                reason.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+                layout.insertWidget(1, reason)
             unavailable = next((row for row in data.rows if row.cells[0] == "Build log unavailable"
                                 and row.build_link and row.build_kind), None)
             if unavailable is not None:
@@ -5388,7 +5432,10 @@ class MainWindow(QMainWindow):
                                   and self.job.mode == "packaging_analysis"
                                   and len(self.job.ppa) > 6 else 1)
                 apply = QPushButton(("Bisherigen Zweig reparieren …" if german else "Repair previous branch …")
-                                    if existing is not None and existing.recipe_update else tr("Geprüften Vorschlag committen …"))
+                                    if existing is not None and existing.recipe_update else
+                                    ("Korrektur prüfen und übernehmen …" if german else "Review and apply repair …"))
+                apply.setMinimumHeight(36)
+                apply.setStyleSheet("QPushButton:enabled { background-color: #2163b5; color: white; font-weight: bold; }")
                 apply.setObjectName("commitPackagingRepair")
                 actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
                 lp_account = self.active_account
@@ -5399,9 +5446,9 @@ class MainWindow(QMainWindow):
                     if (self.write_in_progress() or self.github_connection.owner() != actor
                             or self.github_connection.state.state != "connected" or self.active_account != lp_account):
                         return
-                    ai = getattr(reviewed, "draft", None) is not None
-                    automatic = bool(ai and self.active_account and self.authenticated
-                                     and reviewed.recipe and reviewed.archive and reviewed.series)
+                    automatic = bool(self.active_account and self.authenticated and
+                                     all((reviewed.lp_repository, reviewed.recipe, reviewed.recipe_owner,
+                                          reviewed.recipe_text, reviewed.import_link, reviewed.archive, reviewed.series)))
                     attempt = repair_attempt
                     if self.confirm_packaging_repair(dialog, reviewed, automatic):
                         if (self.write_in_progress() or self.github_connection.owner() != actor
@@ -5411,16 +5458,17 @@ class MainWindow(QMainWindow):
                             return
                         apply.setEnabled(False)
                         self.enqueue_detail("github_packaging_repair", (actor, replace(reviewed,
-                            auto_followup=automatic, attempt=attempt) if ai else reviewed))
-                        if automatic:
-                            dialog.close()
+                            auto_followup=automatic, attempt=attempt)))
+                        dialog.close()
                 apply.clicked.connect(confirm_repair)
-                layout.addWidget(apply)
+                layout.insertWidget(2 if missing else 1, apply)
             if existing is not None:
                 update = existing.recipe_update
                 use_existing = QPushButton(("Rezept aktualisieren und neu bauen …" if german else "Update recipe and rebuild …")
                                            if update else ("Aktuellen Quellstand neu bauen …" if german else "Build current source …"))
                 use_existing.setObjectName("buildExistingRepairSource")
+                use_existing.setMinimumHeight(36)
+                use_existing.setStyleSheet("QPushButton:enabled { background-color: #2163b5; color: white; font-weight: bold; }")
                 actor = self.github_connection.owner()
                 lp_account = self.active_account
                 use_existing.setEnabled(bool(actor and lp_account and self.authenticated))
@@ -5445,14 +5493,14 @@ class MainWindow(QMainWindow):
                         dialog.close()
                         self.start_repair_cycle(receipt)
                 use_existing.clicked.connect(confirm_existing)
-                layout.insertWidget(0, use_existing)
+                layout.insertWidget(2 if missing else 1, use_existing)
                 if update:
                     notice = QLabel(("Vorhandene Fehlerkorrektur gefunden\n" if german else "Existing fix found\n")
                                     + update.previous_branch + " → " + existing.branch
                                     + ("\nKein zusätzlicher GitHub-Commit erforderlich." if german else "\nNo additional GitHub commit required."))
                     notice.setTextFormat(Qt.TextFormat.PlainText)
                     notice.setWordWrap(True)
-                    layout.insertWidget(0, notice)
+                    layout.insertWidget(2 if missing else 1, notice)
             job = self.job
             if (getattr(self, "codex", None) and job is not None
                     and job.mode == "packaging_analysis" and len(getattr(job, "ppa", ())) >= 5):
@@ -5465,10 +5513,15 @@ class MainWindow(QMainWindow):
                     next_target = target[:5] + (config,) + target[6:]
                     self.enqueue_detail("packaging_analysis", next_target, build_state=actor)
                     dialog.close()
-                ai_action = self.codex.action_button("Zusätzlich mit KI analysieren …" if german else "Additional AI analysis …",
-                                                     further_ai, german=german, parent=dialog)
+                ai_label = ("KI-Korrektur vorbereiten …" if german else "Prepare AI repair …") if not reviewed and not existing and not superseded else ("Zusätzlich mit KI analysieren …" if german else "Additional AI analysis …")
+                ai_action = self.codex.action_button(ai_label, further_ai, german=german, parent=dialog)
                 ai_action.setObjectName("repairAIAnalysis")
-                layout.addWidget(ai_action)
+                if not reviewed and not existing and not superseded:
+                    ai_action.setMinimumHeight(36)
+                    ai_action.setStyleSheet("QPushButton:enabled { background-color: #2163b5; color: white; font-weight: bold; }")
+                    layout.insertWidget(2 if missing else 1, ai_action)
+                else:
+                    layout.addWidget(ai_action)
             links = [(row.cells[0] + " · " + row.cells[1].split("\n", 1)[0][:80], row.cells[2])
                      for row in data.rows if row.cells[2].startswith(("https://github.com/", "https://launchpad.net/"))]
             if links:
@@ -5479,6 +5532,21 @@ class MainWindow(QMainWindow):
                 open_link = QPushButton(tr("Beleg öffnen"))
                 open_link.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(choices.currentData())))
                 layout.addWidget(open_link)
+                technical_widgets.extend((choices, open_link))
+            technical = QPushButton("Technische Details / Änderungsvorschlag" if german else "Technical details / proposed changes")
+            technical.setObjectName("packagingAnalysisDetails")
+            technical.setCheckable(True)
+            layout.addWidget(technical)
+            layout.addStretch(1)
+            for widget in technical_widgets:
+                widget.hide()
+            def toggle_analysis_details(checked):
+                for widget in technical_widgets:
+                    widget.setVisible(checked)
+                layout.setStretch(layout.count() - 1, 0 if checked else 1)
+                if checked:
+                    dialog.resize(900, 600)
+            technical.toggled.connect(toggle_analysis_details)
             dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             dialog.show()
             self.status.setText(tr("Paketierungsanalyse geladen."))

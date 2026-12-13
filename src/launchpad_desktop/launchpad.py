@@ -1,14 +1,17 @@
 """Launchpad adapter; all calls belong to the I/O worker."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import Event
 import re
+import socket
 
 from .dashboard_metrics import DashboardMetrics
 
 
 API_VERSION = "devel"
 _public_cache_directory = None
+_public_read_scope = ContextVar("public_read_scope", default=None)
 
 
 def configure_public_cache(directory):
@@ -27,7 +30,48 @@ class Cancelled(Exception):
     """The caller superseded a read operation."""
 
 
+@contextmanager
+def public_read_scope(state, cancelled):
+    """Reuse an anonymous session only inside the current sequential read batch."""
+    token = _public_read_scope.set((state, cancelled))
+    try:
+        yield
+    finally:
+        _public_read_scope.reset(token)
+
+
 def public_session():
+    scope = _public_read_scope.get()
+    if scope is None:
+        return _open_public_session()
+    state, cancelled = scope
+    if cancelled.is_set():
+        raise Cancelled()
+    if "session" in state:
+        return state["session"]
+    if "dns_failure" in state:
+        error_type, args = state["dns_failure"]
+        raise error_type(*args)
+    for attempt in range(2):
+        try:
+            state["session"] = _open_public_session()
+            return state["session"]
+        except Exception as exc:
+            if not (isinstance(exc, socket.gaierror) or type(exc).__name__ == "ServerNotFoundError"):
+                raise
+            if cancelled.is_set():
+                raise Cancelled() from exc
+            if attempt == 0:
+                if cancelled.wait(0.75):
+                    raise Cancelled() from exc
+                continue
+            # One failed bootstrap for this batch is not evidence that every
+            # recipe is missing. A new individual/batch read can try again.
+            state["dns_failure"] = (type(exc), exc.args)
+            raise
+
+
+def _open_public_session():
     from launchpadlib.launchpad import Launchpad
 
     options = {"version": API_VERSION, "timeout": 30}

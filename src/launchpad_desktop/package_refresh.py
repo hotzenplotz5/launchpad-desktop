@@ -11,7 +11,7 @@ import sqlite3
 from urllib.parse import quote
 
 from .git_discovery import _github_get, _repo_path, _github_token
-from .launchpad import PAGE_SIZE, Cancelled, DetailPage, DetailRow, RecipeChanged, WriteUnconfirmed, _api_link, public_session, read_public_log
+from .launchpad import PAGE_SIZE, Cancelled, DetailPage, DetailRow, RecipeChanged, WriteUnconfirmed, _api_link, public_session, public_read_scope, read_public_log
 from .operations import request_recipe_build
 from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
@@ -160,7 +160,10 @@ def _read_package_phase(phase, cancelled, reader):
                 status = getattr(getattr(exc, "response", None), "status", None)
             if not str(status).isdigit():
                 report_package_progress(phase + " · " + type(exc).__name__)
-                raise PackageReadError(phase, type(exc).__name__) from exc
+                reason = type(exc).__name__
+                detail = ("Namensauflösung fehlgeschlagen; erneut prüfen"
+                          if reason in ("ServerNotFoundError", "gaierror") else "")
+                raise PackageReadError(phase, reason, detail) from exc
             report_package_progress(phase + " · HTTP " + str(status))
             if str(status) in ("502", "503", "504") and attempt == 0:
                 if cancelled.wait(0.75):
@@ -1930,12 +1933,18 @@ def _source_name_from_control(github, head, cancelled):
         return ""
 
 
-def review_recipe(account, github, repository, recipe_link, cancelled, *, allow_missing_ref=False):
+def review_recipe(account, github, repository, recipe_link, cancelled, *, allow_missing_ref=False, _observed=None):
     _check(cancelled)
-    lp = _read_package_phase("Launchpad-Verbindung", cancelled, public_session)
-    repo = _read_package_phase("Launchpad-Git-Repository", cancelled, lambda: lp.load(_api_link(repository)))
-    recipe = _read_package_phase("Launchpad-Rezept", cancelled, lambda: lp.load(_api_link(recipe_link)))
-    person = _read_package_phase("Launchpad-Konto", cancelled, lambda: lp.people[account])
+    if _observed is None:
+        lp = _read_package_phase("Launchpad-Verbindung", cancelled, public_session)
+        repo = _read_package_phase("Launchpad-Git-Repository", cancelled, lambda: lp.load(_api_link(repository)))
+        recipe = _read_package_phase("Launchpad-Rezept", cancelled, lambda: lp.load(_api_link(recipe_link)))
+        person = _read_package_phase("Launchpad-Konto", cancelled, lambda: lp.people[account])
+        entry = None
+    else:
+        # Same read operation/worker only; never use cached UI identities
+        # as authority for a new review or a later write.
+        lp, repo, recipe, person, entry = _observed
     if repo.self_link != repository or recipe.self_link != recipe_link:
         raise RecipeChanged("Launchpad-Repository oder Rezeptidentität stimmt nicht überein.")
     if recipe.base_git_repository_link != repository:
@@ -1944,7 +1953,10 @@ def review_recipe(account, github, repository, recipe_link, cancelled, *, allow_
         raise RecipeChanged("Rezept gehört nicht zum gewählten Launchpad-Konto.")
     if not repo.code_import_link:
         raise RecipeChanged("Am Basisrepository ist kein Git-Import verknüpft.")
-    entry = _read_package_phase("Launchpad-Git-Import", cancelled, lambda: lp.load(_api_link(repo.code_import_link)))
+    if entry is None:
+        entry = _read_package_phase("Launchpad-Git-Import", cancelled, lambda: lp.load(_api_link(repo.code_import_link)))
+    elif entry.self_link != repo.code_import_link:
+        raise RecipeChanged("Git-Importidentität stimmt nicht überein.")
     if entry.git_repository_link != repository:
         raise RecipeChanged("Git-Import verweist auf ein anderes Launchpad-Repository.")
     if github_source_name(entry.url).casefold() != github.casefold():
@@ -2616,11 +2628,13 @@ def iter_repository_comparisons(selections, cancelled, reader):
     selections = tuple(dict.fromkeys(selections))
     if len(selections) > PAGE_SIZE:
         raise ValueError("Repository comparison exceeds one page")
+    session_state = {}
     for selection in selections:
         _check(cancelled)
         github = selection[1]
         try:
-            result = reader(selection)
+            with public_read_scope(session_state, cancelled):
+                result = reader(selection)
             if result.github != github:
                 raise ValueError("Unexpected repository comparison identity")
         except Cancelled:
@@ -2635,7 +2649,7 @@ def iter_repository_comparisons(selections, cancelled, reader):
         yield result
 
 
-def refresh_page(account, selection, cancelled, recipe_link="", cache=None, *, allow_missing_ref=False):
+def refresh_page(account, selection, cancelled, recipe_link="", cache=None, *, allow_missing_ref=False, _observed=None):
     repository, github = selection
     if not account or not github:
         raise ValueError("Launchpad workspace and GitHub repository required")
@@ -2682,9 +2696,13 @@ def refresh_page(account, selection, cancelled, recipe_link="", cache=None, *, a
         selections = tuple(dict.fromkeys((repository, r.recipe_link) for r in owned))
     # A small number of recipes sharing the verified import is compared
     # directly, with each target retaining its own identity.
+    if _observed is not None and not recipe_link:
+        raise ValueError("Observed resources require one explicit recipe")
+    options = {"allow_missing_ref": True} if allow_missing_ref else {}
+    if _observed is not None:
+        options["_observed"] = _observed
     targets = tuple(t for base, key in selections
-                    for t in review_recipe(account, github, base, key, cancelled,
-                                           **({"allow_missing_ref": True} if allow_missing_ref else {})))
+                    for t in review_recipe(account, github, base, key, cancelled, **options))
     notes = []
     observed = []
     for t in targets:
@@ -2728,8 +2746,8 @@ def team_recipe_status(owner, recipe_link, cancelled, cache=None, expected_archi
     lp = _read_package_phase("Launchpad-Verbindung", cancelled, public_session)
     recipe = _read_package_phase("Launchpad-Rezept", cancelled, lambda: lp.load(_api_link(recipe_link)))
     person = _read_package_phase("Launchpad-Konto", cancelled, lambda: lp.people[owner])
-    if recipe.owner_link != person.self_link:
-        raise RecipeChanged("Recipe owner does not match selected team")
+    if recipe.self_link != recipe_link or recipe.owner_link != person.self_link:
+        raise RecipeChanged("Recipe identity or owner does not match selected team")
     if expected_archive and str(recipe.daily_build_archive_link or "") != expected_archive:
         return DetailPage(recipe.name + " · Paketstatus", (), (), 0, False,
                           "Ziel-PPA hat sich geändert. Projektliste neu laden und Zuordnung prüfen.")
@@ -2745,7 +2763,8 @@ def team_recipe_status(owner, recipe_link, cancelled, cache=None, expected_archi
     if not github:
         return DetailPage(recipe.name + " · Paketstatus", (), (), 0, False,
                           "Kein unterstützter GitHub-Import für dieses Rezept nachgewiesen. Rezept und Builds bleiben verfügbar.")
-    page = refresh_page(owner, (repository, github), cancelled, recipe_link, cache=cache)
+    page = refresh_page(owner, (repository, github), cancelled, recipe_link, cache=cache,
+                        _observed=(lp, repo, recipe, person, entry))
     if expected_archive and any(isinstance(row, RefreshRow) and row.reviewed and row.reviewed.archive != expected_archive for row in page.rows):
         return replace(page, rows=(), summary="Ziel-PPA hat sich während der Prüfung geändert. Projektliste neu laden.")
     return page

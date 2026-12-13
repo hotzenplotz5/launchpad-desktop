@@ -2934,7 +2934,7 @@ ApplicationWindow {
                             objectName: "packageSourceTitle_" + resultCard.rowData.index
                             Layout.fillWidth: true
                             text: resultCard.setupJobRow ? resultCard.setup.github.split("/").pop() : resultCard.rowData.headingIsLabel ? remote.displayLabel(resultCard.rowData.heading, root.german)
-                                : resultCard.packageListRow && resultCard.rowData.teamPackage ? (resultCard.rowData.packageSourceName ? resultCard.rowData.packageSourceName.split("/").pop() : root.tr("Source not verified", "Quelle nicht bestätigt"))
+                                : resultCard.packageListRow && resultCard.rowData.teamPackage ? (resultCard.rowData.packageSourceName ? resultCard.rowData.packageSourceName.split("/").pop() : resultCard.rowData.heading)
                                 : resultCard.packageListRow ? resultCard.rowData.heading.split("/").pop()
                                 : resultCard.buildHistoryRow && resultCard.rowData.buildKind === "recipe" && /\/\+git\/[^ ]+ recipe build in ubuntu /i.test(resultCard.rowData.heading)
                                     ? resultCard.rowData.heading.split("/+git/").pop().split(" recipe build in ubuntu ")[0]
@@ -3061,7 +3061,9 @@ ApplicationWindow {
                         objectName: "packageRecipeName_" + resultCard.rowData.index
                         visible: resultCard.packageListRow && resultCard.rowData.teamPackage &&
                                  (resultCard.packageDetails || !resultCard.rowData.packageSourceName)
-                        text: root.tr("Recipe: ", "Rezept: ") + resultCard.rowData.heading
+                        text: resultCard.rowData.packageSourceName
+                              ? root.tr("Recipe: ", "Rezept: ") + resultCard.rowData.heading
+                              : root.tr("Recipe · GitHub source not verified", "Rezept · GitHub-Quelle nicht bestätigt")
                         font.pixelSize: 11
                         textFormat: Text.PlainText
                         wrapMode: Text.WrapAnywhere

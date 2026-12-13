@@ -610,6 +610,10 @@ def scenario():
             assert requests[-1].value == requests[-1].package_owner == "example"
             assert remote.rows[0]["heading"] == "suite-package" and remote.rows[0]["packageDailyPpa"] == "test-ppa"
             assert remote.rows[0]["packageSourceName"] == ""
+            item("mobileScroll").setProperty("contentY", 0.0)
+            wait(lambda: item("packageSourceTitle_0") is not None and item("packageSourceTitle_0").property("text") == "suite-package")
+            assert item("packageRecipeName_0").isVisible()
+            assert item("packageRecipeName_0").property("text") in ("Recipe · GitHub source not verified", "Rezept · GitHub-Quelle nicht bestätigt")
             assert QMetaObject.invokeMethod(item("compareVisiblePackages"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: not remote.busy and remote.rows[0]["packageState"] == "available")
             assert requests[-1].value == "own-recipe" and requests[-1].package_owner == "example"

@@ -734,6 +734,19 @@ class PackageRefreshTests(unittest.TestCase):
                          [("recipe", failed_other.self_link)])
         self.assertEqual({t.series:t.published_version for t in results}, {noble:"2", resolute:"1"})
         self.assertTrue(all(t.recipe_check == "base_target_confirmed" for t in results))
+        # The team path already reads exactly these objects to resolve the
+        # source. The review must retain validation without reloading them.
+        from launchpad_desktop.package_refresh import team_recipe_status
+        with patch("launchpad_desktop.package_refresh.public_session", return_value=lp) as login, \
+             patch.object(lp, "load", wraps=lp.load) as load, \
+             patch("launchpad_desktop.package_refresh._github_get", side_effect=[(branch, False), ({"status": "ahead"}, False)]), \
+             patch("launchpad_desktop.package_refresh.published_source_evidence", side_effect=[PublishedSourceEvidence(sha, "2", "built"), PublishedSourceEvidence("b"*40, "1")]):
+            page = team_recipe_status("owner", recipe_link, Event(), expected_archive=archive)
+            login.assert_called_once()
+            self.assertCountEqual([call.args[0] for call in load.call_args_list],
+                                  [recipe_link, repo_link, import_link])
+            self.assertEqual({row.reviewed.series: row.reviewed.state for row in page.rows},
+                             {noble: "package_current", resolute: "build_available"})
         with patch("launchpad_desktop.package_refresh.public_session", return_value=lp), patch("launchpad_desktop.package_refresh._github_get", return_value=(branch, False)), patch("launchpad_desktop.package_refresh.published_source_evidence", return_value=PublishedSourceEvidence()), patch("launchpad_desktop.package_refresh._source_name_from_control", return_value=""), patch("launchpad_desktop.package_refresh._last_built_sha", return_value=(sha, "")):
             unconfirmed = review_recipe("owner", "owner/project", repo_link, recipe_link, Event())
         self.assertNotIn("package_current", {t.state for t in unconfirmed})
@@ -822,6 +835,38 @@ class PackageRefreshTests(unittest.TestCase):
         self.assertIn("HTTP 503", failed.page.summary)
         self.assertEqual(next(results).github, "owner/third")
         self.assertEqual(list(results), [])
+
+    def test_batch_reuses_anonymous_session_and_limits_dns_bootstrap_failure(self):
+        from launchpad_desktop.launchpad import public_session
+        from launchpad_desktop.package_refresh import iter_repository_comparisons, _read_package_phase
+
+        class ServerNotFoundError(Exception):
+            pass
+
+        targets = (("", "owner/first"), ("", "owner/second"), ("", "owner/third"))
+        cancel = Event()
+        seen = []
+        def reader(selection):
+            seen.append(_read_package_phase("Launchpad-Verbindung", cancel, public_session))
+            return comparison_from_page(selection[1], DetailPage("Test", (), (), 0, False))
+
+        session = object()
+        with patch("launchpad_desktop.launchpad._open_public_session", return_value=session) as login:
+            self.assertEqual(len(list(iter_repository_comparisons(targets, cancel, reader))), 3)
+            login.assert_called_once()
+            self.assertEqual(seen, [session] * 3)
+            public_session()
+            self.assertEqual(login.call_count, 2)
+
+        with patch.object(cancel, "wait", return_value=False), \
+             patch("launchpad_desktop.launchpad._open_public_session",
+                   side_effect=[ServerNotFoundError("DNS"), ServerNotFoundError("DNS"), session]) as login:
+            failed = list(iter_repository_comparisons(targets, cancel, reader))
+            self.assertEqual(login.call_count, 2)
+            self.assertTrue(all(r.state == "unknown" and "ServerNotFoundError" in r.page.summary
+                                and "Namensauflösung" in r.page.summary for r in failed))
+            self.assertIs(public_session(), session)
+            self.assertEqual(login.call_count, 3)
 
     def test_batch_cancellation_keeps_completed_result_and_skips_remaining(self):
         from launchpad_desktop.package_refresh import iter_repository_comparisons

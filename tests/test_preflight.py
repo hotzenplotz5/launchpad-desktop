@@ -33,6 +33,35 @@ class PreflightTests(TestCase):
         pinned.read.side_effect = lambda path: self.files.get(path, (None, None))
         return pinned
 
+    def test_saved_chain_rechecks_exact_target_and_publication_without_writes(self):
+        from launchpad_desktop.preflight import (PreflightReport, project_dependency_graph,
+                                                 package_chain_draft, package_chain_page)
+        base = "https://api.launchpad.net/devel/~owner/+recipe/"
+        provider = replace(self.target, recipe=base+"provider", name="provider")
+        consumer = replace(self.target, recipe=base+"consumer", name="consumer", github="owner/consumer")
+        reports = (PreflightReport(provider, (), "provider", "1", ("libdemo-dev",), (), True),
+                   PreflightReport(consumer, (), "consumer", "1", ("consumer",), ("libdemo-dev",), True))
+        graph = project_dependency_graph(reports)
+        raw = package_chain_draft(reports, graph, 0, "Demo")
+        offline = package_chain_page(raw)
+        self.assertIn("ungeprüft", offline.rows[0].cells[2])
+        self.assertNotIn(provider.text, raw)
+        def read(owner, github, repository, recipe, cancelled):
+            return (provider if recipe == provider.recipe else consumer,)
+        with patch("launchpad_desktop.package_refresh.review_recipe", side_effect=read) as reviewed:
+            page = package_chain_page(raw, Event())
+            self.assertIn("auf Veröffentlichung warten", page.rows[1].cells[3])
+            self.assertEqual(reviewed.call_count, 2)
+        published = replace(provider, state="package_current", published_sha=provider.github_sha,
+                            binary_publication_state="observed")
+        with patch("launchpad_desktop.package_refresh.review_recipe", side_effect=[(published,), (consumer,)]):
+            page = package_chain_page(raw, Event())
+            self.assertEqual(page.rows[0].cells[2], "Veröffentlicht")
+            self.assertNotIn("auf Veröffentlichung warten", page.rows[1].cells[3])
+        with patch("launchpad_desktop.package_refresh.review_recipe", side_effect=[(replace(provider, github_sha="b"*40),), (consumer,)]):
+            page = package_chain_page(raw, Event())
+            self.assertEqual(page.rows[0].cells[2], "Plan geändert")
+
     def test_pinned_metadata_and_missing_patch(self):
         with patch("launchpad_desktop.preflight.PinnedTree", return_value=self.tree()):
             report = inspect_target(self.target, Event(), getter=self.get)

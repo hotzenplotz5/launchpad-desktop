@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.257
+
+- Erster Paketkettenplan: Vorabprüfung als lokalen Vorschlag mit Quellstand, Rezept, PPA, Ubuntu-Ziel und Abhängigkeiten speichern; unter Aktivität erneut öffnen. Explizite Paketstandsprüfung erkennt Veröffentlichung, geänderten Plan und wartende direkte Abhängigkeiten. Kein automatischer Bauauftrag; ein gespeicherter Plan pro Konto.
+
 ## 0.1.256
 
 - Bauprobleme direkt aus der aktuellen Projekt-Buildansicht untersuchen. Bestehende klassische Logdiagnose erklärt erkannte Probleme und nächste Schritte; technische Belege bleiben aufklappbar. Ohne bestätigte gemeinsame Quellidentität keine Zusammenfassung zu einem gemeinsamen Reparaturfall. Vorhandener Log- und Analysepfad bleibt zuständig.

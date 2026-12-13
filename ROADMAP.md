@@ -2291,7 +2291,7 @@ Reihenfolge und Abnahmevertrag; bestehende LPD-Owner erweitern statt neu impleme
 - Projektinterne Paketkanten anhand tatsächlicher Quell-/Binärnamen, Versionen und Ziel-PPA; Zyklen, Alternativen, fehlende/mehrdeutige Kanten sichtbar. Vorgeschlagene Reihenfolge ohne zwingende Sperre für manuelle Builds. Optionale KI-Erklärung komplexer Befunde.
 - Abnahme: fehlende Dateien, divergente Refs, Multi-Series, alternative/virtuelle Abhängigkeiten, Versionskonflikt, Zyklus und unvollständige Daten.
 
-### LPD.WF.3 – Fortsetzbare Paketketten (PLANNED)
+### LPD.WF.3 – Fortsetzbare Paketketten (IN_PROGRESS)
 - Bestehende Refresh-, Setup-, RepairCycle- und Importbelege verwenden; Projektplan mit Ziel/Quell-SHA/PPA/Serie, bestätigte Schritte, Pausieren/Fortsetzen und nach Neustart Statusprüfung. Keine automatische Mutation allein durch Neustart.
 - Abhängiges Paket erst nach bestätigter relevanter Veröffentlichung vorschlagen bzw. innerhalb eines konkret bestätigten Plans anfordern; keine Duplikate bei Timeout, Parallelbuild oder bereits importiertem SHA. Abbruch, Teilfehler und manuelle Fortsetzung.
 - Abnahme: Neustart, Verbindungsabbruch nach POST, geändertes Rezept, paralleler Build, ausstehende/fehlgeschlagene Publikation, Konto-/Zielwechsel.
@@ -2519,3 +2519,7 @@ Mobile-Host 0.1.254 (151056248885) und Linux 49106507415 success, restliche CI b
 
 ### LPD.WF.1 – 0.1.256 (IN_PROGRESS)
 0.1.255 Head d94d9dcd0bfa3c9f3e51dc99dcf5a32305a93f8e: Windows 49106897590, Linux 49106897544 und Android 49106897593 success. Fehleranalyse jetzt aus aktueller Android-Aktivität über sichtbare, beobachtete Binärversuche (maximal zwölf HTTPS-Logs im vorhandenen Worker). Ohne Git-SHA und Quellpublikationsidentität bleiben Versuche einzeln; exakte Projektquellgruppen unverändert. Gemeinsame build_log_problem_summary-Projektion aus normalisierter Signatur, verständliche nächste Handlung vor ausklappbaren technischen Belegen, Navigation zum vorhandenen Log. Tests für historische/abgebrochene Ausschlüsse, fehlende gemeinsame Identität, Diagnose und QML-Einstieg ergänzt. Neue CI und Geräteabnahme offen. WF.3 als nächster fachlicher Abschnitt; WF.1 Live-Messung/Abnahme offen.
+
+
+### LPD.WF.3 – 0.1.257 (IN_PROGRESS)
+Erster durchgängiger Android-Slice: vorhandenes Preflight-Ergebnis (maximal acht Ziele) als Vorschlag lokal im bestehenden kontobezogenen QSettings-Store speichern, ein Plan pro Konto, expliziter Ersatz. Exakte Rezept-/Ref-/PPA-/Serienidentität über Digest, Reihenfolge und offene Kanten aus bestehendem DependencyGraph; keine Tokens, keine reviewed DTOs. Unter Aktivität offline erneut öffnen, explizites Paketstände prüfen nutzt review_recipe und bestehende read-only Session-Wiederverwendung, erkennt geänderte Identität oder fehlende Bestätigung und Veröffentlichung des geplanten SHA. Unveröffentlichte direkte Vorgänger werden als Wartehinweis angezeigt. Keine automatische Mutation, keine neue Datenbank oder Worker. Offline-Regressionen und QML-Einstieg ergänzt; CI/Live-Abnahme offen. Noch offen: persistente bestätigte Ausführungsschritte, Pause/Fortsetzen konkreter Aufträge, POST-Unsicherheit, Abgleich mit Refresh-/Setup-/Repair-Belegen, Desktop-Parität.

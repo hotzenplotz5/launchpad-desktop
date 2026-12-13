@@ -1414,3 +1414,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.256: activity_failure_candidates projects the current bounded binary snapshot into existing group_project_failures. Missing SHA/publication keeps each attempt separate; exact-source grouping remains unchanged. The shared build_log_problem_summary renders signature evidence as bilingual next-action guidance. Android uses existing inline read and exact log navigation, without extra polling, provider or write owner.
+
+
+0.1.257: the first WF.3 Android slice stores a bounded advisory preflight chain snapshot in the existing account-scoped QSettings store, one explicitly replaceable plan per account. The immutable target identity digest and dependency layers preserve intent, not write authority. Opening is offline; explicit status checking uses review_recipe in the existing read worker and only marks exact confirmed publication. No automatic mutation, new database, worker or remote API. Execution journal integration remains a subsequent slice.

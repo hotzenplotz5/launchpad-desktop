@@ -971,3 +971,145 @@ def project_dependency_graph(reports):
     cycles = {i for i in remaining if returns_to(i)}
     return DependencyGraph(tuple(sorted(edges)), tuple(dict.fromkeys(unresolved)), tuple(layers),
                            tuple(sorted(cycles)), tuple(sorted(remaining - cycles)))
+
+
+def _chain_identity(target):
+    import hashlib
+    import json
+    return hashlib.sha256(json.dumps(target.identity, ensure_ascii=False,
+                                     separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def package_chain_draft(reports, graph, skipped, scope):
+    """Small local, advisory snapshot; contains no reviewed write DTO or credentials."""
+    import json
+    from datetime import datetime, timezone
+    reports = tuple(reports)
+    if not reports or len(reports) > 8:
+        raise ValueError("Invalid chain selection")
+    layers = {node: layer for layer, nodes in enumerate(graph.layers, 1) for node in nodes}
+    steps = []
+    for i, report in enumerate(reports):
+        t = report.target
+        steps.append(dict(name=report.source or t.name, github=t.github, repository=t.repository,
+                          recipe=t.recipe, archive=t.archive, series=t.series, sha=t.github_sha,
+                          branch=t.branch, identity=_chain_identity(t), layer=layers.get(i, 0),
+                          needs=sorted({p for p, c, _ in graph.edges if c == i}),
+                          unresolved=sum(node == i for node, _, _ in graph.unresolved)))
+    return json.dumps(dict(schema=1, scope=scope, created=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                           skipped=skipped, steps=steps), ensure_ascii=False, sort_keys=True)
+
+
+def _chain_steps(raw):
+    import json
+    plan = json.loads(raw)
+    if not isinstance(plan, dict) or plan.get("schema") != 1:
+        raise ValueError("Invalid saved chain")
+    steps = plan.get("steps")
+    if not isinstance(steps, list) or not 1 <= len(steps) <= 8:
+        raise ValueError("Invalid saved chain steps")
+    for step in steps:
+        if (not isinstance(step, dict) or
+                any(not isinstance(step.get(k), str) for k in
+                    ("name", "github", "repository", "recipe", "archive", "series", "sha", "branch", "identity")) or
+                not re.fullmatch(r"[a-f0-9]{64}", step["identity"]) or
+                type(step.get("layer")) is not int or not 0 <= step["layer"] <= 8 or
+                type(step.get("unresolved")) is not int or step["unresolved"] < 0 or
+                not isinstance(step.get("needs"), list) or
+                any(type(i) is not int or not 0 <= i < len(steps) for i in step["needs"])):
+            raise ValueError("Invalid saved chain target")
+    return plan, steps
+
+
+def package_chain_page(raw, cancelled=None, *, german=True):
+    """Open saved intent offline; explicitly recheck through the existing read owner.
+
+    No remote mutation, even when every predecessor is published.
+    """
+    from .launchpad import DetailPage, DetailRow, public_read_scope, RecipeChanged
+    from .package_refresh import review_recipe, package_next_step
+    def tr(de, en):
+        return de if german else en
+    title = tr("Paketkettenplan", "Package chain plan")
+    headers = (tr("Paket", "Package"), tr("Ziel", "Target"), tr("Stand", "Status"),
+               tr("Nächster Schritt", "Next step"))
+    if not raw:
+        return DetailPage(title, headers, (), 0, False,
+                          tr("Noch kein Plan gespeichert. Öffne die Paket-Vorabprüfung und speichere die Auswahl.",
+                             "No plan saved. Open package preflight and save the selection."))
+    try:
+        plan, steps = _chain_steps(raw)
+    except (ValueError, TypeError, KeyError):
+        return DetailPage(title, headers, (), 0, False,
+                          tr("Gespeicherter Plan nicht lesbar. Erstelle ihn aus einer neuen Vorabprüfung.",
+                             "Saved plan unreadable. Create a new plan from preflight."))
+    observations, checked, state = {}, {}, {}
+    if cancelled is not None:
+        session = {}
+        for i, step in enumerate(steps):
+            _check(cancelled)
+            # Derive the owner only from the canonical saved recipe identity;
+            # review_recipe still checks ownership, source and target afresh.
+            match = re.fullmatch(r"https://api\.launchpad\.net/devel/~([a-z0-9][a-z0-9.+-]*)/\+recipe/[a-z0-9][a-z0-9.+-]*", step["recipe"])
+            if not match:
+                state[i] = "unknown"
+                continue
+            key = (match.group(1), step["github"], step["repository"], step["recipe"])
+            try:
+                if key not in observations:
+                    with public_read_scope(session, cancelled):
+                        observations[key] = tuple(review_recipe(*key, cancelled))
+                candidates = [t for t in observations[key] if t.archive == step["archive"] and t.series == step["series"]]
+                if not candidates:
+                    state[i] = "changed"
+                elif len(candidates) != 1 or candidates[0].recipe_check != "base_target_confirmed":
+                    state[i] = "unknown"
+                elif _chain_identity(candidates[0]) != step["identity"]:
+                    state[i] = "changed"
+                else:
+                    t = candidates[0]
+                    checked[i] = t
+                    state[i] = ("published" if t.state == "package_current" and t.github_sha
+                                and t.published_sha == t.github_sha and t.binary_publication_state == "observed"
+                                else "checked")
+            except Cancelled:
+                raise
+            except RecipeChanged:
+                state[i] = "changed"
+            except Exception:
+                _check(cancelled)
+                state[i] = "unknown"
+        _check(cancelled)
+    rows = []
+    for i in sorted(range(len(steps)), key=lambda i: (steps[i]["layer"] or 99, i)):
+        s = steps[i]
+        status = state.get(i, "saved")
+        pending = [steps[p]["name"] for p in s["needs"] if state.get(p) != "published"]
+        prefix = (str(s["layer"]) + ". " if s["layer"] else tr("Offen · ", "Unordered · "))
+        if status == "published":
+            label, advice = tr("Veröffentlicht", "Published"), tr("Der geplante Quellstand ist veröffentlicht.", "The planned source is published.")
+        elif status == "changed":
+            label, advice = tr("Plan geändert", "Plan changed"), tr("Quellstand, Rezept oder Ziel hat sich geändert. Neue Vorabprüfung durchführen.", "Source, recipe or target changed. Run a new preflight.")
+        elif status == "unknown":
+            label, advice = tr("Nicht bestätigt", "Unconfirmed"), tr("Paketstand erneut prüfen; kein neuer Bau empfohlen.", "Check the package again; no new build recommended.")
+        elif status == "checked":
+            label = tr("Geprüft", "Checked")
+            advice = package_next_step(checked[i], german)
+            if pending:
+                advice = tr("Vor einem neuen Bau auf Veröffentlichung warten: ", "Before a new build, wait for publication: ") + ", ".join(pending) + ". " + advice
+            elif not s["layer"]:
+                advice = tr("Reihenfolge ungeklärt. Abhängigkeiten prüfen. ", "Order unresolved. Review dependencies. ") + advice
+        else:
+            label, advice = tr("Gespeichert · ungeprüft", "Saved · unchecked"), tr("Paketstände prüfen, um den Plan fortzusetzen.", "Check package status to resume the plan.")
+        if s["unresolved"]:
+            advice += tr(" Offene Abhängigkeiten: ", " Unresolved dependencies: ") + str(s["unresolved"]) + "."
+        archive = s["archive"].split("/+archive/ubuntu/")[-1]
+        if "/~" in s["archive"]:
+            archive = s["archive"].split("/~", 1)[1].split("/", 1)[0] + "/" + archive
+        rows.append(DetailRow((prefix + s["name"], archive + " · " + s["series"].rsplit("/", 1)[-1],
+                               label, advice)))
+    summary = tr("Gespeicherter Vorschlag, kein automatischer Bauauftrag. ", "Saved proposal, not an automatic build request. ")
+    summary += str(plan.get("scope", "")) + " · " + str(plan.get("created", ""))
+    if plan.get("skipped"):
+        summary += tr(" · Nicht geprüfte Ziele: ", " · Uninspected targets: ") + str(plan["skipped"])
+    return DetailPage(title, headers, tuple(rows), 0, False, summary)

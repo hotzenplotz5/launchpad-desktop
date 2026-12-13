@@ -973,6 +973,13 @@ def scenario():
             wait(lambda: item("openFailureGroups") is not None and item("openFailureGroups").isVisible())
             assert QMetaObject.invokeMethod(item("openFailureGroups"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.failureGroupsResult.get("error") == "No current verified binary failures in the visible selection.")
+            root.findChild(QObject, "failureGroupsDialog").close()
+            root.setProperty("page", 4)
+            wait(lambda: item("activityChainPlan") is not None and item("activityChainPlan").isVisible())
+            assert QMetaObject.invokeMethod(item("activityChainPlan"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.isPackageChain and remote.loaded and not remote.busy)
+            assert item("checkSavedChain").isVisible()
+            assert not remote.rows
             root.close()
         finally:
             second_release.set()

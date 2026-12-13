@@ -47,7 +47,8 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                package_read_error, package_source_states, package_problem_builds, package_single_problem, PackagingRepairRow,
                                                RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
                                                advance_repair_followup, package_github_reads, package_status_card)
-from launchpad_desktop.preflight import run_preflight, project_dependency_graph, preflight_findings
+from launchpad_desktop.preflight import (run_preflight, project_dependency_graph, preflight_findings,
+                                        package_chain_draft, package_chain_page)
 from launchpad_desktop.package_overview import (project_package_rows, project_failure_candidates, group_project_failures,
                                                 activity_failure_candidates, failure_signature_summary)
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
@@ -97,6 +98,8 @@ class Request:
     failure_targets: tuple = ()
     package_target_scope: tuple[str, ...] = ()
     home_inventory: bool = False
+    chain_plan: str = ""
+    chain_german: bool = True
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -396,6 +399,9 @@ def read_page(request, cancelled, cache=None):
     kind, value, view, offset = request.kind, request.value, request.view, request.offset
     if cancelled.is_set():
         raise Cancelled()
+    if view == "package_chain":
+        with package_github_reads(request.github_account):
+            return package_chain_page(request.chain_plan, cancelled, german=request.chain_german)
     if view == "package_failure_groups":
         return group_project_failures(request.failure_targets, cancelled)
     if view == "package_preflight":
@@ -1851,6 +1857,47 @@ class RemoteViews(QObject):
                                         lp_account=self._request.lp_account,
                                         github_account=self._actors()[1],
                                         preflight_targets=targets))
+        return True
+
+    def _chain_key(self):
+        return "package_chain/v1/" + self.workspace.account.casefold()
+
+    def _chain_request(self, raw):
+        return Request("account", self.workspace.account, "package_chain",
+                       lp_account=self.workspace.account, github_account=self._actors()[1],
+                       chain_plan=raw, chain_german=self.workspace.language == "de", repository_scope="")
+
+    @Property(bool, notify=changed)
+    def isPackageChain(self):
+        return bool(self._request and self._request.view == "package_chain")
+
+    @Slot(int, result=bool)
+    def saveChainPlan(self, revision):
+        if (self.busy or self.commandBusy or revision != self._revision
+                or self._preflight_context != (self._request, self._revision)
+                or self._preflight is None or not self.workspace.account
+                or self._request.lp_account != self.workspace.account):
+            return False
+        reports, graph, skipped = self._preflight
+        if not reports:
+            return False
+        raw = package_chain_draft(reports, graph, skipped,
+                                  self._request.repository_profile_name or self._request.package_owner or self._request.value)
+        self.workspace.settings.setValue(self._chain_key(), raw)
+        self.workspace.settings.sync()
+        request = self._chain_request(raw)
+        self._history.append(self._request)
+        self._submit(request, initial_page=package_chain_page(raw, german=request.chain_german))
+        return True
+
+    @Slot(result=bool)
+    def openChainPlan(self):
+        if not self.workspace.account or self.commandBusy:
+            return False
+        raw = self.workspace.settings.value(self._chain_key(), "", type=str)
+        request = self._chain_request(raw)
+        self._history.clear()
+        self._submit(request, initial_page=package_chain_page(raw, german=request.chain_german))
         return True
 
     @Slot()

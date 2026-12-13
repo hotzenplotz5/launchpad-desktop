@@ -1409,6 +1409,17 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
+                        objectName: "activityChainPlan"
+                        visible: !!workspace.account
+                        enabled: !remote.commandBusy
+                        text: root.tr("Resume saved package plan", "Gespeicherten Paketplan fortsetzen")
+                        onClicked: {
+                            if (remote.openChainPlan()) {
+                                root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 4; root.page = 2
+                            }
+                        }
+                    }
+                    ActionButton {
                         objectName: "activitySetupJobs"
                         visible: !workspace.ownerContext.team && !!workspace.account
                         enabled: !remote.commandBusy
@@ -2338,6 +2349,14 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
+                    }
+                    ActionButton {
+                        objectName: "checkSavedChain"
+                        visible: remote.isPackageChain
+                        enabled: !remote.busy && !remote.commandBusy
+                        primaryAction: true
+                        text: root.tr("Check package status", "Paketstände prüfen")
+                        onClicked: remote.refresh()
                     }
                     Secondary {
                         objectName: "currentActivityIntro"
@@ -4235,6 +4254,19 @@ ApplicationWindow {
                 text: preflightDialog.preflightData.error === "No reviewed targets. Check the visible packages first."
                       ? root.tr("No reviewed targets. Check the visible packages first.", "Keine geprüften Ziele. Zuerst sichtbare Pakete prüfen.")
                       : (preflightDialog.preflightData.error || "")
+            }
+            ActionButton {
+                objectName: "savePackageChain"
+                visible: (preflightDialog.preflightData.nodes || []).length > 0
+                enabled: !remote.busy && !remote.commandBusy && preflightDialog.openedRevision === remote.revision
+                text: root.tr("Save plan (replaces previous plan)", "Plan speichern (ersetzt bisherigen Plan)")
+                onClicked: {
+                    if (remote.saveChainPlan(preflightDialog.openedRevision)) {
+                        preflightDialog.close()
+                        root.remoteSearch = ""
+                        Qt.callLater(root.resetScroll)
+                    }
+                }
             }
             Secondary {
                 objectName: "preflightCount"

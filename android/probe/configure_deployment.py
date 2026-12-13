@@ -16,6 +16,30 @@ def replace_once(path, anchor, replacement):
     path.write_text(source.replace(anchor, replacement), encoding="utf-8")
 
 
+def patch_gradle_retry(source):
+    """Retry only an observed Maven Central HTTP 429 at Gradle assembly."""
+    anchor = ('            output = shprint(gradlew, "clean", gradle_task, _tail=20,\n'
+              '                             _critical=True, _env=env)')
+    if source.count(anchor) != 1:
+        raise RuntimeError("Unexpected pinned p4a Gradle assembly")
+    replacement = """            for gradle_attempt in range(2):
+                try:
+                    output = shprint(gradlew, "clean", gradle_task, _tail=20,
+                                     _critical=False, _env=env)
+                    break
+                except sh.ErrorReturnCode as exc:
+                    lines = (exc.stdout + exc.stderr).decode("utf-8", errors="replace").splitlines()
+                    rate_limited = any("https://repo.maven.apache.org/" in line and
+                                       ("status code 429" in line or "HTTP 429" in line)
+                                       for line in lines)
+                    if gradle_attempt or not rate_limited:
+                        raise
+                    warning("Maven Central HTTP 429; retrying only Gradle assembly once in 30 seconds")
+                    from time import sleep
+                    sleep(30)"""
+    return source.replace(anchor, replacement)
+
+
 def prepare_mobile_p4a(directory):
     # Keep the working 3.11 pin. Backport only the Qt JNI bridge from
     # upstream PRs 3308 (merged) and 3403 (open), in the isolated CI checkout.
@@ -27,6 +51,10 @@ def prepare_mobile_p4a(directory):
     if actual != P4A_COMMIT:
         raise RuntimeError("Unexpected p4a commit")
     root = directory / "pythonforandroid"
+    toolchain = root / "toolchain.py"
+    patched = patch_gradle_retry(toolchain.read_text(encoding="utf-8"))
+    compile(patched, str(toolchain), "exec")
+    toolchain.write_text(patched, encoding="utf-8")
     bootstraps = root / "bootstraps"
     java = bootstraps / "qt/build/src/main/java/org/kivy/android"
     for name in ("LpdBuildNotifications.java", "LpdCredentialCrypto.java",

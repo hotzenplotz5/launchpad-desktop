@@ -1399,3 +1399,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.252: the isolated mobile Android build installs autopoint/gettext for the pinned native liblzma recipe's autoreconf step. The probe and runtime remain unchanged. No new gate or permission.
+
+
+Android CI reliability: reuse the existing setup-java Gradle dependency cache across both Android ABIs with a key derived from checked-in toolchain inputs. In the isolated pinned p4a checkout, only the Gradle assembly is retried once after a detected Maven Central HTTP 429; other failures propagate unchanged. No mirror, signing or permission changes, no runtime dependency or new CI gate.

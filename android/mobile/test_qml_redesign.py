@@ -71,6 +71,7 @@ def scenario():
     requests = []
     from threading import Event
     second_release = Event()
+    navigation_test = Event()
     multiple_targets = Event()
     incomplete_mapping = Event()
     metrics = DashboardMetrics.from_counters(
@@ -138,7 +139,12 @@ def scenario():
                 report_package_progress("Launchpad-Git-Import lesen")
                 assert second_release.wait(5), "Second repository released too late"
             summary = "Kontorezepte: Teilprüfung: kein bestätigter Import" if incomplete_mapping.is_set() else "No mapping"
-            return comparison_from_page(request.value, DetailPage("Test mapping", (), (), 0, False, summary))
+            result = comparison_from_page(request.value, DetailPage("Test mapping", (), (), 0, False, summary))
+            if navigation_test.is_set():
+                from dataclasses import replace
+                from datetime import datetime, timezone
+                result = replace(result, checked_at=datetime.now(timezone.utc).isoformat())
+            return result
         if request.kind == "assistant":
             if incomplete_mapping.is_set() and request.resume_setup:
                 from admin_forms import setup_jobs_page
@@ -921,6 +927,29 @@ def scenario():
             assert QMetaObject.invokeMethod(item("compareVisiblePackages"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: not remote.busy and len(requests) > request_count)
             assert [(r.view, r.value) for r in requests[request_count:]] == [("team_compare_inline", late)]
+            # Leave a running batch for a completed row's existing setup
+            # navigation. Only the outstanding read is cancelled; the list
+            # observation survives Back without a duplicate inventory fetch.
+            remote.clear()
+            navigation_test.set()
+            second_release.clear()
+            assert remote.openRepositoryScope("shared")
+            wait(lambda: remote.loaded and not remote.busy)
+            assert remote.comparePackages([0, 1], remote.revision)
+            wait(lambda: remote.packageProgress == "1/2" and remote.rows[0]["packageReadyDuringBatch"])
+            assert remote.openAutomaticSetup(0, remote.revision)
+            assert remote.readCancelling
+            second_release.set()
+            wait(lambda: remote.loaded and not remote.busy and remote.setupView == "setup_options")
+            before_back = len(requests)
+            assert remote.back()
+            assert remote.loaded and remote.isPackageList and not remote.busy
+            assert len(requests) == before_back
+            assert remote.rows[0]["packageState"] == "unmapped"
+            assert remote.rows[0]["packageCached"]
+            assert not remote.rows[0]["packageCanSetup"]
+            assert not remote.rows[0]["packageCanUpdate"]
+            assert remote.rows[1]["packageState"] == "unchecked"
             root.close()
         finally:
             second_release.set()

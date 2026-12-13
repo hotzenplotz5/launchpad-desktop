@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.254
+
+- Android: fertig geprüfte Pakete, ihre bekannten Builddetails und Fehlerprotokolle während einer Sammelprüfung öffnen. Ausstehende Prüfungen werden abgebrochen, neue Abfragen bleiben sequenziell. Zurück zeigt die bereits geladene Paketliste mit bisherigen Beobachtungen ohne erneuten Inventurabruf; erneute Prüfung vor neuen Paketaktionen.
+
 ## 0.1.253
 
 - Paket-Sammelprüfung: vollständigen Rezeptbestand eines Kontos innerhalb derselben Prüfung einmal lesen und wiederverwenden. Unvollständige Inventuren werden nicht wiederverwendet; Import-, Quell- und Zielprüfung bleiben unverändert.

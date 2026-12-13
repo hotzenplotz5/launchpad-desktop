@@ -806,6 +806,7 @@ class RemoteViews(QObject):
         self._page = None
         self._error = ""
         self._history = []
+        self._batch_return_page = None
         self._revision = 0
         self._view_epoch = 0
         self._command = None
@@ -1918,7 +1919,7 @@ class RemoteViews(QObject):
     @Slot(int, int, str, str, result=bool)
     def openPackageFailure(self, index, revision, kind, link):
         """Use the observed failed attempt log, without a second build lookup."""
-        if (self.busy or self.commandBusy or revision != self._revision
+        if ((self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision
                 or not self._is_package_list() or not link or kind not in ("recipe", "binary")):
             return False
         row = self._command_row(index)
@@ -1942,7 +1943,7 @@ class RemoteViews(QObject):
 
     @Slot(int, int, str, str, result=bool)
     def openPackageBuild(self, index, revision, kind, link):
-        if (self.busy or self.commandBusy or revision != self._revision
+        if ((self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision
                 or not self._is_package_list() or not link or kind not in ("recipe", "binary")):
             return False
         row = self._command_row(index)
@@ -1994,6 +1995,7 @@ class RemoteViews(QObject):
             else:
                 target = replace(target, value=selected.github, refresh_repository=selected.repository,
                                  refresh_recipe=selected.recipe, package_target_scope=scope)
+        self._remember_batch_return()
         self._revision += 1
         self._view_epoch += 1
         self._request = target
@@ -2532,7 +2534,7 @@ class RemoteViews(QObject):
 
     @Slot(int, str, int, result=bool)
     def follow(self, index, action, revision):
-        if (self.busy or revision != self._revision or
+        if ((self.busy and not self._batch_result_ready(index)) or revision != self._revision or
                 not isinstance(self._page, DetailPage) or not self._request or
                 not 0 <= index < len(self._page.rows)):
             return False
@@ -2549,7 +2551,13 @@ class RemoteViews(QObject):
             self.clear()
             return False
         request = self._history.pop()
-        page = self._home_task_page(request.lp_account) if request.home_inventory else None
+        saved = self._batch_return_page
+        if saved is not None and saved[0] == request:
+            # Display-only observations: _submit clears reviewed write targets.
+            page = saved[1]
+            self._batch_return_page = None
+        else:
+            page = self._home_task_page(request.lp_account) if request.home_inventory else None
         self._submit(request, initial_page=page)
         return True
 
@@ -2574,6 +2582,7 @@ class RemoteViews(QObject):
         self._package_command_results.clear()
         self._package_readback = None
         self._history.clear()
+        self._batch_return_page = None
         self._revision += 1
         self._view_epoch += 1
         self._error = ""
@@ -2801,7 +2810,21 @@ class RemoteViews(QObject):
                              repository_refs=refs, repository_profile_name=name))
         return True
 
+    def _remember_batch_return(self):
+        """Keep only the visible list observation when leaving a running batch."""
+        job = self._job
+        if (job is not None and job.request.package_batch
+                and getattr(job, "inline_context", None) == (self._request, self._revision)
+                and self._is_package_list() and isinstance(self._page, DetailPage)
+                and self._history and self._history[-1] == self._request):
+            self._batch_return_page = (self._request, self._page)
+
     def _submit(self, request, preserve=False, initial_page=None):
+        if request != self._request:
+            if not self._history:
+                self._batch_return_page = None
+            else:
+                self._remember_batch_return()
         self._reset_export()
         self._revision += 1
         if not preserve or self._request != request:

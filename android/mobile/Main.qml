@@ -814,7 +814,9 @@ ApplicationWindow {
                     Label {
                         objectName: "packageReadStripPhase"
                         Layout.fillWidth: true
-                        text: remote.readPhase || root.tr("Waiting for response…", "Warte auf Antwort …")
+                        text: remote.readCancelling
+                            ? root.tr("Finished results are kept.", "Fertige Ergebnisse bleiben erhalten.")
+                            : (remote.readPhase || root.tr("Waiting for response…", "Warte auf Antwort …"))
                         color: root.muted
                         font.pixelSize: 11
                         elide: Text.ElideRight
@@ -3141,7 +3143,7 @@ ApplicationWindow {
                                 visible: !!attempt
                                 text: root.tr("Understand / resolve problem", "Problem verstehen / lösen")
                                 primaryAction: true
-                                enabled: !remote.busy && !remote.commandBusy
+                                enabled: (!remote.busy || resultCard.rowData.packageReadyDuringBatch) && !remote.commandBusy
                                 onClicked: if (attempt && remote.openPackageFailure(resultCard.rowData.index, resultCard.rowData.revision, attempt.kind, attempt.link)) {
                                     root.remoteSearch = ""
                                     Qt.callLater(root.resetScroll)
@@ -3236,7 +3238,7 @@ ApplicationWindow {
                                         ["choose", "available", "unknown", "package_current", "failed", "building"].includes(resultCard.rowData.packageState)))))
                             onClicked: {
                                 const row = resultCard.rowData
-                                if (row.packageState === "failed" && !remote.busy && row.packageSingleProblem.link) {
+                                if (row.packageState === "failed" && (!remote.busy || row.packageReadyDuringBatch) && row.packageSingleProblem.link) {
                                     root.openObservedPackageFailure(row.index, row.revision, row.packageSingleProblem.kind, row.packageSingleProblem.link)
                                 } else if (row.packageState === "available" && row.packageCanUpdate) {
                                     const target = remote.commandTarget(row.index, "package_refresh", row.revision)
@@ -3323,7 +3325,7 @@ ApplicationWindow {
                                     required property var modelData
                                     objectName: "packageObservedBuild_" + resultCard.rowData.index
                                     text: (modelData.kind === "binary" ? root.tr("Binary build", "Binär-Build") + (modelData.architecture ? " · " + modelData.architecture : "") : root.tr("Source build", "Quellpaket-Build")) + " · " + remote.displayState("State", modelData.state, root.german) + root.tr(" · Details", " · Details")
-                                    enabled: !remote.busy && !remote.commandBusy
+                                    enabled: (!remote.busy || resultCard.rowData.packageReadyDuringBatch) && !remote.commandBusy
                                     onClicked: root.openObservedPackageBuild(resultCard.rowData.index, resultCard.rowData.revision, modelData.kind, modelData.link)
                                 }
                             }
@@ -3578,7 +3580,7 @@ ApplicationWindow {
                             text: modelData === "log" && resultCard.buildHistoryRow && root.fieldColor("State", resultCard.historyState) === root.dangerColor
                                 ? root.tr("View error cause", "Fehlerursache ansehen") : root.actionTitle(modelData)
                             primaryAction: modelData === "dashboard" || modelData === "log"
-                            enabled: !remote.busy
+                            enabled: !remote.busy || resultCard.rowData.packageReadyDuringBatch
                             onClicked: root.followResult(resultCard.rowData.index, modelData,
                                                          resultCard.rowData.revision)
                         }

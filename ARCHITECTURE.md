@@ -1405,3 +1405,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.253: the existing sequential repository comparison batch shares complete plain account recipe inventories through a scoped ContextVar, reset before each yielded result. Partial inventories are not reused. The existing per-source import verification, target validation, bounded discovery and mutation readback remain unchanged. Debug timing records only ordinal, elapsed milliseconds and state; no repository/account names or tokens. No new persistence or provider.
+
+
+0.1.254: RemoteViews permits existing read navigation for completed rows in the active package batch. Leaving a running batch for a child page retains one exact request and display page for Back, cancels remaining reads through the existing worker, and rejects late results by revision/context. Returning restores observations only; _submit clears reviewed write DTOs. Identity/workspace clear discards the snapshot. No parallel worker or automatic mutation.

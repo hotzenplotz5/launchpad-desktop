@@ -270,7 +270,7 @@ class PackageHome(QWidget):
         for label, seconds in (("Paketverfolgung: aus", 0), ("Paketverfolgung: 60 s", 60),
                                ("Paketverfolgung: 120 s", 120), ("Paketverfolgung: 300 s", 300)):
             self.project_monitor.addItem(tr(label), seconds)
-        interval = self.window.settings.value("project_monitor_seconds", 0, type=int)
+        interval = self.window.settings.value("project_monitor_seconds", 60, type=int)
         self.project_monitor.setCurrentIndex(max(0, self.project_monitor.findData(interval)))
         self.project_monitor.setToolTip(tr("Nur laufende oder bereits angeforderte Paketziele des sichtbaren Projekts lesen. Keine automatische Build-Anforderung."))
         monitor_row.addWidget(self.project_monitor)

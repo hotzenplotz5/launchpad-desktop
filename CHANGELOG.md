@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.261
+
+- Desktop-Reparaturverfolgung: Schließen des Fortschrittsfensters unterbricht nicht mehr die bestätigte automatische Fortsetzung. Exakte Reparaturziele werden kontobezogen gespeichert und nach Neustart ausschließlich lesend überwacht; ungewisse Schreibaufträge werden nicht automatisch wiederholt. Reparaturen über die Statusleiste erneut öffnen, prüfen oder pausieren. Beobachtete Statuswechsel aktualisieren die betroffene Projektquelle gezielt; optionale bestehende Desktop-Benachrichtigungen bei Veröffentlichung und erneutem Fehler. Paketverfolgung für bekannte laufende Projektziele standardmäßig 60 Sekunden, bisherige explizite Einstellungen bleiben erhalten.
+
 ## 0.1.260
 
 - Desktop-Reparatur: verständliche Bestätigung für vorhandene Korrekturen, Rezeptzweigwechsel und neue GitHub-Commits. Ziel-PPA, Rezept, ausgewählte Ubuntu-Serie und alle durch Rezeptänderungen betroffenen Serien bleiben sichtbar. Technische Belege einschließlich vollständiger Diffs sind aufklappbar. Vorhandener Fix ist als Empfehlung hervorgehoben, Reparatur des bisherigen Zweigs als Alternative. Bestehende Schreib- und Fortschrittslogik unverändert.

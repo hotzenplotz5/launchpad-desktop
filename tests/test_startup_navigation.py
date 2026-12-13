@@ -360,6 +360,83 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(evidence, "recipe evidence")
         self.assertEqual(evidence2, "existing source evidence")
 
+    def test_repair_tracking_persists_exact_target_without_write_authority(self):
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt, RecipeBranchUpdate
+        from launchpad_desktop.repair_tracking import tracking_scope, record_tracking, load_tracking
+        scope = tracking_scope("example", "git-user")
+        update = RecipeBranchUpdate("old", "a"*40, "old recipe", ("noble", "resolute"),
+                                    True, "version", "tree")
+        repair = PackagingRepair("owner/demo", "main", "a"*40, "b"*40, "old file", "new file",
+                                 "private patch", "id", "repo", "recipe", "owner", "new recipe",
+                                 "import", "ppa", "resolute", auto_followup=True, recipe_update=update)
+        receipt = RepairReceipt(repair, "b"*40)
+        self.assertEqual(record_tracking(self.settings, scope, receipt, "waiting", create=True), (True, ""))
+        restored, phase, _ = load_tracking(self.settings, scope)[0]
+        self.assertEqual(phase, "waiting")
+        self.assertEqual(restored.commit, receipt.commit)
+        self.assertEqual(restored.repair.recipe_update.series, update.series)
+        self.assertEqual(restored.repair.recipe_text, "new recipe")
+        self.assertFalse(restored.repair.auto_followup)
+        self.assertEqual(restored.repair.diff, "")
+        self.assertNotIn("private patch", self.settings.value(scope))
+        self.assertEqual(load_tracking(self.settings, tracking_scope("other", "git-user")), [])
+        self.assertEqual(record_tracking(self.settings, scope, restored, "published", "confirmed"), (True, "waiting"))
+        self.assertEqual(record_tracking(self.settings, scope, restored, "published", "confirmed"), (False, "published"))
+
+    def test_restored_repair_monitor_only_reads_waiting_target(self):
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt, RepairFollowupPage
+        from launchpad_desktop.repair_tracking import tracking_scope, record_tracking, load_tracking
+        w = self.window
+        w.job = None
+        w.pending = None
+        w.pending_account = None
+        scope = tracking_scope("example", "git-user")
+        receipt = RepairReceipt(PackagingRepair(
+            "owner/demo", "main", "a"*40, "b"*40, "", "", "", "id",
+            "repo", "recipe", "owner", "text", "import", "ppa", "series",
+            auto_followup=True), "b"*40)
+        record_tracking(self.settings, scope, receipt, "waiting", create=True)
+        with patch.object(w, "repair_tracking_context", return_value=(scope, "git-user")), \
+                patch.object(w, "enqueue_detail") as enqueue:
+            w.monitor_repair_tracking()
+            mode, restored = enqueue.call_args.args
+            self.assertEqual(mode, "repair_followup")
+            self.assertEqual(enqueue.call_args.kwargs, {"source_name": "repair_tracking", "build_state": "git-user"})
+            self.assertFalse(restored.repair.auto_followup)
+            self.assertEqual(restored.commit, receipt.commit)
+            record_tracking(self.settings, scope, receipt, "paused")
+            enqueue.reset_mock()
+            w.monitor_repair_tracking()
+            enqueue.assert_not_called()
+            page = RepairFollowupPage("Repair", (), (), 0, False, phase="waiting")
+            w.observe_tracked_repair(restored, page)
+            self.assertEqual(load_tracking(self.settings, scope)[0][1], "paused")
+
+    def test_closed_repair_dialog_does_not_stop_live_continuation(self):
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt
+        from launchpad_desktop.repair_tracking import tracking_scope, load_tracking
+        w = self.window
+        w.job = None
+        w.pending = None
+        w.authenticated = True
+        repair = PackagingRepair("owner/demo", "main", "a"*40, "b"*40, "", "", "", "id",
+                                 "repo", "recipe", "owner", "text", "import", "ppa", "series",
+                                 auto_followup=True)
+        receipt = RepairReceipt(repair, "b"*40)
+        scope = tracking_scope("example", "git-user")
+        with patch.object(w, "repair_tracking_context", return_value=(scope, "git-user")), \
+                patch.object(w.github_connection, "owner", return_value="git-user"):
+            w.start_repair_cycle(receipt)
+            dialog = w.repair_cycle_dialog
+            dialog.close()
+            self.assertTrue(w.repair_cycle_active)
+            self.assertFalse(dialog.isVisible())
+            self.assertEqual(load_tracking(self.settings, scope)[0][1], "waiting")
+            w.repair_cycle_pause()
+            self.assertFalse(w.repair_cycle_active)
+            self.assertEqual(load_tracking(self.settings, scope)[0][1], "paused")
+            w.repair_cycle_dispose()
+
     def test_repair_followup_checks_and_requests_only_after_confirmation(self):
         from PySide6.QtWidgets import QDialog, QPushButton, QMessageBox
         from launchpad_desktop.launchpad import DetailPage

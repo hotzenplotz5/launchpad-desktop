@@ -100,6 +100,16 @@ class DesktopIntegration:
                                   f"{notice.succeeded} erfolgreich · {notice.failed} fehlgeschlagen\n"
                                   "Beobachtete Statuswechsel auf der geladenen Build-Seite.", icon)
 
+    def notify_repair(self, repository, phase):
+        if not (self.notices.isChecked() and self.tray.isVisible()
+                and QSystemTrayIcon.isSystemTrayAvailable() and QSystemTrayIcon.supportsMessages()):
+            return
+        failed = phase == "failed"
+        self.tray.showMessage("Launchpad App · Reparatur", repository + "\n" +
+                              ("Paketbau erneut fehlgeschlagen." if failed else "Paketveröffentlichung bestätigt."),
+                              QSystemTrayIcon.MessageIcon.Warning if failed else
+                              QSystemTrayIcon.MessageIcon.Information)
+
     def close(self):
         self.tray.hide()
         self.tracker.reset()

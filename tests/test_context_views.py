@@ -378,9 +378,10 @@ class ContextViewTests(TestCase):
         p = profile("yaVDR", ["seahawk1986/repo"], ["yavdr"], ["other/ppa"])
         w.project_profiles.store([p], p)
         w.set_view("dashboard")
-        self.assertTrue(w.project_profiles.isHidden())
+        self.assertFalse(w.project_profiles.isHidden())
+        self.assertIs(w.project_profiles.parentWidget(), w.navigation_rail)
         self.assertFalse(w.project_resource_menu.isHidden())
-        # The visible project resource menu replaces the old embedded panel.
+        # The persistent rail retains project identity; the existing resource menu opens exact targets.
         action = next(a for a in w.project_resource_menu.menu().actions()
                       if a.text() == "PPA · other/ppa")
         with patch.object(w, "request_detail") as request:
@@ -391,9 +392,16 @@ class ContextViewTests(TestCase):
             w.open_home()
         self.assertEqual(w.view_mode, "home")
         self.assertFalse(w.project_profiles.isHidden())
-        self.assertIs(w.project_profiles.parentWidget(), w.home_panel)
+        self.assertIs(w.project_profiles.parentWidget(), w.navigation_rail)
         w.set_view("sources")
-        self.assertTrue(w.project_profiles.isHidden())
+        self.assertFalse(w.project_profiles.isHidden())
+        other = profile("Other", ["someone/else"])
+        w.project_profiles.store([p, other], p)
+        with patch.object(w, "load_home_preview"):
+            w.project_profiles.activate_project_item(w.project_profiles.project_list.item(1))
+        self.assertEqual(w.view_mode, "home")
+        self.assertEqual(w.project_profiles.selected, other)
+        self.assertIs(w.project_profiles.parentWidget(), w.navigation_rail)
 
     def test_profile_owner_group_keeps_connected_identity(self):
         from unittest.mock import patch

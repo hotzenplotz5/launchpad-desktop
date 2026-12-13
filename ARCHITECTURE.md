@@ -1461,3 +1461,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.275: package status reuses the exact reviewed target and existing stage/chain projections in a read-only project tab; the prior follow-up routes are retained with identity/account checks. Project-context changes discard read-only status pages. A common palette-based native widget stylesheet covers both themes; existing local home styling remains. No new API, cache, worker, or write owner. Mockup parity and device acceptance remain unverified.
+
+
+0.1.276: the project rail is persistent across the existing resource views, not reparented on every navigation. The existing ProjectProfilesPanel remains selection/persistence authority; its project-open signal enters the existing project workspace while exact resource menu actions remain unchanged. No new provider, worker, or authorization. The old tile-parent regression now verifies persistent rail placement and foreign-PPA identity.

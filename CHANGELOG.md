@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.276
+
+- Desktop-Redesign: persistente Projektnavigation auch in PPA-, Rezept-, Build- und GitHub-Ansichten. Projektauswahl führt direkt zur Projektzentrale, Ressourcen bleiben eindeutig an bestehende Konto-/Projektidentitäten gebunden. Aktualisierte Layout-Regression prüft die neue Seitenleiste statt der früheren Projektkacheln.
+
 ## 0.1.275
 
 - Desktop-Redesign: Paketstatus als integrierte Arbeitsfläche mit vier getrennt belegten Import-/Build-/Publikationsphasen, vorhandener Historie/Rezept-/Binärpublikationsnavigation und optionalen technischen Details. Kontextbezogene, eindeutige Paketaktionen statt doppelter Schaltflächen. Gemeinsame native Gestaltung für Hell/Dunkel, Tabellen, Eingabefelder und Dialoge.

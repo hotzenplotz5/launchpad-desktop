@@ -785,7 +785,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.package_status_details)
         self.project_profiles = ProjectProfilesPanel(settings, self.open_profile_resource, self)
         self.project_profiles.selection_changed.connect(self.sync_project_context)
-        self.project_profiles.project_opened.connect(self.open_project_packages)
+        self.project_profiles.project_opened.connect(self.open_workspace_project)
         self.project_profiles.sources_requested.connect(self.open_project_picker)
         self.project_profiles.inventory_changed.connect(self.home_panel.receive_project_choices)
         self.project_profiles.repository_choices = self.project_repository_choices
@@ -793,8 +793,9 @@ class MainWindow(QMainWindow):
         self.project_inventory = None
         self.project_profiles.request_launchpad_choices = self.load_project_launchpad_choices
         self.project_context.currentIndexChanged.connect(self.change_project_context)
-        self.profile_layout = layout
-        layout.addWidget(self.project_profiles)
+        self.rail_layout.insertWidget(1, self.project_profiles, 1)
+        self.rail_layout.setStretch(self.rail_layout.count() - 1, 0)
+        self.project_profiles.set_home_mode(True)
         self.dashboard_panel = DashboardPanel()
         layout.addWidget(self.dashboard_panel)
         self.dashboard_filter_bar = QWidget(details_pane)
@@ -917,6 +918,14 @@ class MainWindow(QMainWindow):
             # Initialize the account and queue I/O before the first navigation event.
             self.refresh(startup_home=startup_home)
 
+    def open_workspace_project(self, selected):
+        if not selected or not self.active_account or self.write_in_progress():
+            return
+        if self.view_mode == "home":
+            self.show_home_project(selected)
+        else:
+            self.open_home()
+
     @Slot()
     def open_home(self):
         if self.write_in_progress():
@@ -927,9 +936,6 @@ class MainWindow(QMainWindow):
         blocked = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(-1)
         self.navigation.blockSignals(blocked)
-        self.rail_layout.insertWidget(1, self.project_profiles, 1)
-        self.project_profiles.set_home_mode(True)
-        self.project_profiles.show()
         self.content_stack.setCurrentWidget(self.home_panel)
         self.home_identity_changed()
         if not self.active_account:
@@ -1880,9 +1886,6 @@ class MainWindow(QMainWindow):
 
     def set_view(self, mode):
         self.home_button.setChecked(False)
-        self.project_profiles.set_home_mode(False)
-        if self.project_profiles.parentWidget() is self.navigation_rail:
-            self.profile_layout.insertWidget(self.profile_layout.indexOf(self.dashboard_panel), self.project_profiles)
         self.home_pending = False
         self.home_check_pending = False
         self.content_stack.setCurrentIndex(0)
@@ -1919,8 +1922,7 @@ class MainWindow(QMainWindow):
         self.ppa_menu.setVisible(mode == "sources")
         self.window_layout.set_ppa_visible(mode in PPA_MODES)
         dashboard = mode in ("dashboard", "dashboard_multi", "profile_ppa")
-        # Project administration belongs to the existing Overview workspace.
-        self.project_profiles.hide()
+        # Projects remain visible in the global rail, including resource views.
         self.dashboard_panel.setVisible(dashboard)
         self.dashboard_filter_bar.setVisible(dashboard)
         self.package_action_bar.setVisible(mode in ("github_repositories", "github_private_repositories", "team_recipes"))

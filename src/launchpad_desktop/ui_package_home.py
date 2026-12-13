@@ -517,6 +517,12 @@ class PackageHome(QWidget):
         chain_shortcut.setObjectName("openProjectChain")
         chain_shortcut.clicked.connect(lambda: self.project_tabs.setCurrentWidget(self.chain_tab))
         action_bar.addWidget(chain_shortcut)
+        self.debian_editor_button = QPushButton(tr("Debian-Dateien bearbeiten"))
+        self.debian_editor_button.setObjectName("openDebianEditor")
+        self.debian_editor_button.setToolTip(tr("Paket in der Liste auswählen, dann dessen Debian-Dateien öffnen."))
+        self.debian_editor_button.setEnabled(False)
+        self.debian_editor_button.clicked.connect(self.open_selected_debian_editor)
+        action_bar.addWidget(self.debian_editor_button)
         action_bar.addStretch()
         task_layout.addLayout(action_bar)
         self.project_tools_toggle = QPushButton(tr("Technische Werkzeuge"))
@@ -557,6 +563,9 @@ class PackageHome(QWidget):
         self.project_table.verticalHeader().hide()
         self.project_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.project_table.setAlternatingRowColors(True)
+        self.project_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.project_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.project_table.currentCellChanged.connect(self.update_debian_editor_action)
         self.project_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.project_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         for index in (2, 3, 4, 5):
@@ -1067,6 +1076,7 @@ class PackageHome(QWidget):
                     item.setToolTip(repo + "\n" + note)
                     if col == 0:
                         item.setData(Qt.ItemDataRole.UserRole, (repo, shown_repo))
+                        item.setData(Qt.ItemDataRole.UserRole + 1, target)
                     self.project_table.setItem(index, col, item)
                 if correction:
                     correction_button = QPushButton(tr(diagnostic if recipe_link else
@@ -1126,6 +1136,21 @@ class PackageHome(QWidget):
                 self.project_table.setCellWidget(index, 5, details)
                 self.project_table.setRowHeight(index, max(36, button.sizeHint().height() + 4))
         self.update_project_check_rows()
+        self.update_debian_editor_action()
+
+    def selected_debian_target(self):
+        item = self.project_table.item(self.project_table.currentRow(), 0)
+        return item.data(Qt.ItemDataRole.UserRole + 1) if item else None
+
+    def update_debian_editor_action(self, *_):
+        from .packaging_draft import editor_target_supported
+        self.debian_editor_button.setEnabled(editor_target_supported(self.selected_debian_target()))
+
+    def open_selected_debian_editor(self):
+        from .packaging_draft import editor_target_supported
+        target = self.selected_debian_target()
+        if editor_target_supported(target):
+            self.window.open_debian_editor(target)
 
     def select_project_task(self, key):
         index = self.project_task_filter.findData(key)

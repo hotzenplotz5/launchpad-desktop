@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.269
+
+- WF.4: nativer Debian-Texteditor direkt aus der Desktop-Paketübersicht für ein bestätigtes einfaches Basisrezept. Mehrdatei-Bearbeitung mit Dateiliste, exakten Git-Preimages und Modi, Diff und vorhandener gemeinsamer Draft-Validierung; bestehender Commit-/RepairCycle-Owner für Commit und optionalen Import/Build. Begrenzter Umfang bestehender regulärer UTF-8-LF-Dateien, keine Dateilöschung, kein neuer Schreibtransport. Korrektur des Stale-Log-Fehlerpfads aus 0.1.268.
+
 ## 0.1.268
 
 - WF.4: vorhandenes konto-/GitHub-Akteur-bezogenes Reparaturjournal ergänzt um gehashte konkrete Fehlersignatur, Buildtyp/Architektur, ursprünglichen Build und Änderungsfingerabdruck. Nur bestätigte Veröffentlichung und ein erneut unabhängig geprüfter, exakt passender Kandidat werden als bekannte Korrektur in der vorhandenen Desktop-/Android-Reparaturansicht gekennzeichnet. Keine Speicherung roher Logs/Patches, kein neuer Schreibpfad, keine ungeprüfte Wiederanwendung. Frühere Belege ohne Signatur bleiben einsehbar, zählen aber nicht als Treffer.

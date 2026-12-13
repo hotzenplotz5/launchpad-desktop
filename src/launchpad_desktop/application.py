@@ -524,6 +524,12 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .codex_repair import project_advice
             kind, original, evidence, config, german = target
             data = (kind, original, project_advice(kind, evidence, config, cancelled, german))
+        elif mode in ("debian_editor_read", "debian_editor_review"):
+            from .packaging_draft import read_debian_editor, prepare_debian_editor
+            from .package_refresh import package_github_reads
+            with package_github_reads(build_state):
+                data = (read_debian_editor(target, cancelled) if mode == "debian_editor_read"
+                        else prepare_debian_editor(*target, cancelled))
         elif mode == "packaging_analysis":
             from .package_refresh import analyze_failed_packaging, package_github_reads
             with package_github_reads(build_state):
@@ -544,7 +550,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             kind = {"codex_account": "codex_account", "repair_followup": "repair_followup", "repair_followup_write": "repair_followup_written",
                     "repair_cycle": "repair_cycle", "job_chain_check": "job_chain_check", "job_chain_execute": "job_chain_executed", "job_chain_tick": "job_chain_tick", "job_chain_failure": "job_chain_failure",
                     "job_chain_repair_plan": "job_chain_repair_plan", "project_failure_groups": "project_failure_groups", "project_preflight": "project_preflight", "project_advice": "project_advice",
-                    "github_packaging_repair": "packaging_repair_committed", "packaging_analysis": "packaging_analysis", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
+                    "github_packaging_repair": "packaging_repair_committed", "packaging_analysis": "packaging_analysis",
+                    "debian_editor_read": "debian_editor_read", "debian_editor_review": "debian_editor_review", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
                     "copy_choices": "copy_choices", "copy_batch_choices": "copy_batch_choices",
                     "copy_batch": "copy_batch_finished", "build_choices": "build_choices",
                     "copy_package": "copy_result", "check_copy": "copy_result", "monitor_copy": "copy_result",

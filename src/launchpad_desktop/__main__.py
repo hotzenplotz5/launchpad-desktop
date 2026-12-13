@@ -1209,6 +1209,52 @@ class MainWindow(QMainWindow):
             context = DashboardBuildContext(identity, github, target.recipe, target.archive, target.series, attempt)
             self.enqueue_detail("build_details", (requested_link, "recipe"), source_name=context)
 
+    def debian_editor_context(self):
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        return (self.active_account, actor, self.home_panel.project_identity)
+
+    def open_debian_editor(self, target):
+        from .packaging_draft import editor_target_supported
+        if self.view_mode != "home" or self.write_in_progress() or not editor_target_supported(target):
+            return
+        previous = getattr(self, "debian_editor", None)
+        if previous is not None and not previous.close():
+            return
+        self.debian_editor = None
+        context = self.debian_editor_context()
+        self.status.setText(tr("Debian-Dateien werden geladen …"))
+        self.enqueue_detail("debian_editor_read", target, source_name=context, build_state=context[1])
+
+    def review_debian_editor(self, editor):
+        if (editor is not getattr(self, "debian_editor", None) or editor.context != self.debian_editor_context()
+                or editor.pending or self.write_in_progress() or not editor.changes()):
+            return
+        editor.reviewed = None
+        editor.diff.hide()
+        editor.busy(True, tr("Dateiänderungen werden gegen den GitHub-Quellstand geprüft …"))
+        self.enqueue_detail("debian_editor_review", (editor.snapshot, editor.changes()),
+                            source_name=(editor.context, id(editor), editor.revision), build_state=editor.context[1])
+
+    def commit_debian_editor(self, editor):
+        if (editor is not getattr(self, "debian_editor", None) or editor.context != self.debian_editor_context()
+                or editor.pending or not editor.reviewed or self.write_in_progress()):
+            return
+        actor = editor.context[1]
+        if not actor:
+            editor.notice.setText(tr("GitHub verbinden, um die Änderungen zu committen."))
+            return
+        reviewed = editor.reviewed
+        automatic = bool(self.authenticated and editor.automatic.isChecked())
+        if not self.confirm_packaging_repair(editor, reviewed, automatic):
+            return
+        if (editor.context != self.debian_editor_context() or editor.reviewed != reviewed
+                or editor.pending or self.write_in_progress()):
+            return
+        from dataclasses import replace
+        editor.busy(True, tr("Geprüfte Änderungen werden committet …"))
+        self.enqueue_detail("github_packaging_repair", (actor, replace(reviewed, auto_followup=automatic)),
+                            source_name=("debian_editor", id(editor), editor.revision))
+
     def open_project_package_target(self, github, target, state, recipe_link=""):
         if self.write_in_progress() or not self.active_account:
             return
@@ -5702,6 +5748,13 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
+            editor = getattr(self, "debian_editor", None)
+            if (editor is not None and self.job is not None
+                    and getattr(self.job, "source_name", None) in ((editor.context, id(editor), editor.revision),
+                                                 ("debian_editor", id(editor), editor.revision))):
+                editor.reviewed = None
+                editor.diff.hide()
+                editor.busy(False, str(data))
             if (self.job is not None and self.job.mode == "project_preflight"
                     and self.job.source_name == ("chain", self.home_panel.project_identity)):
                 self.home_panel.update_chain_scope()
@@ -5922,7 +5975,30 @@ class MainWindow(QMainWindow):
             self.show_log("", preview, github_target=target)
             self.status.setText("GitHub-Job-Log geladen.")
             return
+        if kind == "debian_editor_read":
+            if self.view_mode == "home" and self.job is not None and self.job.source_name == self.debian_editor_context():
+                from .ui_debian_editor import DebianEditor
+                editor = DebianEditor(self, data, self.job.source_name)
+                self.debian_editor = editor
+                editor.show()
+                self.status.setText(tr("Debian-Dateien geladen."))
+            return
+        if kind == "debian_editor_review":
+            editor = getattr(self, "debian_editor", None)
+            if (editor is not None and self.job is not None and editor.context == self.debian_editor_context()
+                    and self.job.source_name == (editor.context, id(editor), editor.revision)):
+                editor.receive_review(data)
+            return
         if kind == "packaging_repair_committed":
+            editor = getattr(self, "debian_editor", None)
+            if (editor is not None and self.job is not None
+                    and self.job.source_name == ("debian_editor", id(editor), editor.revision)):
+                editor.finished_write = True
+                editor.busy(False)
+                editor.close()
+                self.debian_editor = None
+                if not data.repair.auto_followup:
+                    self.queue_repair_project_readback(data)
             self.status.setText(tr("GitHub-Commit bestätigt: ") + data.link)
             if getattr(data.repair, "auto_followup", False):
                 self.start_repair_cycle(data)
@@ -6454,6 +6530,13 @@ class MainWindow(QMainWindow):
 
     @Slot(int)
     def on_finished(self, generation):
+        editor = getattr(self, "debian_editor", None)
+        if (editor is not None and editor.pending and self.job is not None
+                and self.job.source_name in ((editor.context, id(editor), editor.revision),
+                                             ("debian_editor", id(editor), editor.revision))):
+            editor.reviewed = None
+            editor.diff.hide()
+            editor.busy(False, tr("Auftrag nicht bestätigt. Änderungen bleiben im Editor erhalten."))
         if (self.job is not None and self.job.mode == "project_preflight"
                 and self.job.source_name == ("chain", self.home_panel.project_identity)):
             if self.job.cancelled.is_set():

@@ -1,9 +1,10 @@
-"""Exact read-only multi-file preparation of an AI Debian packaging proposal."""
+"""Exact read-only preparation of Debian packaging drafts."""
 from base64 import b64decode
 from dataclasses import dataclass, replace
 from difflib import unified_diff
 from hashlib import sha1
 import re
+from urllib.parse import quote
 
 from .git_discovery import _github_get, _repo_path
 from .launchpad import Cancelled, RecipeChanged
@@ -166,6 +167,11 @@ def prepare_files(source, patch, cancelled, getter=None, *, repair_preimages=Non
             changed[path] = DraftFile(path, before, after, new_mode)
     if not set(restorations).issubset(changed):
         raise PackageSetupValidation("Wiederherstellungsentwurf enthält nicht alle bestätigten Dateien.")
+    return _finalize_files(source, metadata, pinned, changed, repair_preimages)
+
+
+def _finalize_files(source, metadata, pinned, changed, repair_preimages=None, *, preserve_modes=False):
+    """Single package validation and exact diff projection for all draft inputs."""
     keys = sorted(changed)
     if any(b.casefold().startswith(a.casefold() + "/") for a in keys for b in keys):
         raise PackageSetupValidation("Datei-/Verzeichniskonflikt im KI-Entwurf.")
@@ -176,7 +182,7 @@ def prepare_files(source, patch, cancelled, getter=None, *, repair_preimages=Non
         value, mode = (changed[path].after, changed[path].mode) if path in changed else pinned.read(path)
         if not value:
             raise PackageSetupValidation("KI-Entwurf unvollständig: " + path)
-        if repair_preimages is None and path == "debian/rules" and mode != "100755":
+        if not preserve_modes and repair_preimages is None and path == "debian/rules" and mode != "100755":
             changed[path] = DraftFile(path, value, value, "100755")
         files[path.split("/", 1)[1]] = value
     issues = []
@@ -193,6 +199,109 @@ def prepare_files(source, patch, cancelled, getter=None, *, repair_preimages=Non
                 tofile="b/" + item.path)))
     return metadata["node_id"], pinned.root, changes, "\n\n".join(diffs), replace(
         source, package=package, version=version, issues=())
+
+
+@dataclass(frozen=True)
+class DebianEditorSource:
+    target: object
+    repo_id: str
+    tree: str
+    files: tuple[DraftFile, ...]
+    omitted: tuple[str, ...] = ()
+
+
+def editor_target_supported(target):
+    return bool(target and target.recipe_check == "base_target_confirmed"
+                and target.github_sha and target.branch and target.recipe
+                and len([line for line in target.text.splitlines()
+                         if line.strip() and not line.lstrip().startswith("#")]) == 1)
+
+
+def _editor_source(target, cancelled, getter, reviewer):
+    from .chain_execution import _owner
+    owner = _owner(target.recipe)
+    if not owner or not editor_target_supported(target):
+        raise PackageSetupValidation("Nur ein bestätigtes Basisrezept mit eindeutigem Git-Zweig wird unterstützt.")
+    values = reviewer(owner, target.github, target.repository, target.recipe, cancelled)
+    fresh = next((t for t in values if t.identity == target.identity
+                  and editor_target_supported(t)), None)
+    if fresh is None:
+        raise RecipeChanged("Rezept oder Quellstand geändert; Paketstände erneut prüfen.")
+    base = _repo_path(fresh.github)
+    metadata, _ = getter(base, cancelled)
+    if (str(metadata.get("full_name", "")).casefold() != fresh.github.casefold()
+            or metadata.get("private") is not False or metadata.get("archived") is not False
+            or not metadata.get("node_id")):
+        raise PackageSetupValidation("Öffentliche GitHub-Quelle nicht bestätigt.")
+    ref, _ = getter(base + "/branches/" + quote(fresh.branch, safe=""), cancelled)
+    if ref.get("name") != fresh.branch or (ref.get("commit") or {}).get("sha") != fresh.github_sha:
+        raise RecipeChanged("GitHub-Zweig geändert.")
+    return fresh, metadata, PinnedTree(base, fresh.github_sha, cancelled, getter)
+
+
+def read_debian_editor(target, cancelled, *, getter=None, reviewer=None):
+    """Read bounded regular text files from the exact selected recipe HEAD."""
+    from .package_refresh import _package_github_get, review_recipe
+    getter, reviewer = getter or _package_github_get, reviewer or review_recipe
+    fresh, metadata, pinned = _editor_source(target, cancelled, getter, reviewer)
+    entry = pinned._tree(pinned.root).get("debian")
+    if not entry or entry.get("type") != "tree" or entry.get("mode") != "040000":
+        raise PackageSetupValidation("Kein reguläres debian-Verzeichnis im bestätigten Quellstand.")
+    entries = pinned._tree(_sha(entry.get("sha")))
+    paths = ["debian/" + name for name, value in entries.items()
+             if value.get("type") == "blob" and _path_ok("debian/" + name)]
+    patches = entries.get("patches")
+    if patches and patches.get("type") == "tree" and patches.get("mode") == "040000":
+        paths.extend("debian/patches/" + name for name, value in pinned._tree(_sha(patches.get("sha"))).items()
+                     if value.get("type") == "blob" and _path_ok("debian/patches/" + name))
+    order = (*REQUIRED, "debian/install", "debian/copyright", "debian/patches/series")
+    paths.sort(key=lambda path: (order.index(path) if path in order else len(order), path))
+    files, omitted = [], list(paths[24:])
+    for path in paths[:24]:
+        _check(cancelled)
+        try:
+            value, mode = pinned.read(path)
+            if value is not None:
+                files.append(DraftFile(path, value, value, mode))
+            else:
+                omitted.append(path)
+        except (PackageSetupValidation, UnicodeError, ValueError):
+            omitted.append(path)
+    if not files:
+        raise PackageSetupValidation("Keine unterstützten Debian-Textdateien im Quellstand gefunden.")
+    return DebianEditorSource(fresh, metadata["node_id"], pinned.root, tuple(files), tuple(omitted))
+
+
+def prepare_debian_editor(snapshot, edits, cancelled, *, getter=None, reviewer=None):
+    """Fresh exact preimage review; use the same draft and commit contract as AI repairs."""
+    from .package_refresh import _package_github_get, review_recipe, PackagingRepair
+    from .project_assistant import PackagingSource
+    from .chain_execution import _owner
+    getter, reviewer = getter or _package_github_get, reviewer or review_recipe
+    fresh, metadata, pinned = _editor_source(snapshot.target, cancelled, getter, reviewer)
+    if metadata["node_id"] != snapshot.repo_id or pinned.root != snapshot.tree:
+        raise RecipeChanged("Geprüfter Quellbaum geändert.")
+    original = {f.path: f for f in snapshot.files}
+    if not edits or len(edits) > 24 or len(dict(edits)) != len(edits):
+        raise PackageSetupValidation("Keine oder mehrdeutige Dateiänderungen.")
+    changed = {}
+    for path, after in edits:
+        _check(cancelled)
+        old = original.get(path)
+        if (old is None or not _path_ok(path) or not isinstance(after, str)
+                or not after or "\x00" in after or "\r" in after or len(after.encode("utf-8")) > 65536):
+            raise PackageSetupValidation("Nicht unterstützte Dateiänderung: " + path)
+        before, mode = pinned.read(path)
+        if (before, mode) != (old.before, old.mode):
+            raise RecipeChanged("Datei geändert: " + path)
+        if before != after:
+            changed[path] = DraftFile(path, before, after, mode)
+    source = PackagingSource(fresh.github, fresh.branch, fresh.github_sha, "", "", ())
+    repo_id, tree, changes, diff, _ = _finalize_files(source, metadata, pinned, changed, preserve_modes=True)
+    draft = PackagingDraft(fresh.github, fresh.branch, fresh.github_sha, repo_id, tree, changes, diff, (), None)
+    return PackagingRepair(fresh.github, fresh.branch, fresh.github_sha, fresh.github_sha, "", "", diff, repo_id,
+        lp_repository=fresh.repository, recipe=fresh.recipe, recipe_owner=_owner(fresh.recipe),
+        recipe_text=fresh.text, import_link=fresh.import_link, archive=fresh.archive, series=fresh.series, draft=draft)
 
 
 def prepare_draft(account, source, result, request, cancelled):

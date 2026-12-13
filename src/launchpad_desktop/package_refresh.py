@@ -1403,7 +1403,7 @@ def analyze_failed_packaging(build_link, kind, log_url, preview, recipe_link, ca
     def page():
         # Stamp only freshly attributable repair targets, not arbitrary log rows.
         from .repair_tracking import stamp_repair_evidence
-        stamped = stamp_repair_evidence(rows, preview, kind, details.architecture, build_link)
+        stamped = stamp_repair_evidence(rows, preview, kind, getattr(details, "architecture", ""), build_link)
         return DetailPage("Packaging analysis", ("Check", "Evidence", "Link"), stamped, 0, False,
                           "Read-only; current configuration is not historical build configuration.")
     def error(exc):

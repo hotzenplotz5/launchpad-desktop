@@ -564,5 +564,11 @@
 <message><source>Debian / Patches</source><translation>Debian / patches</translation></message>
 <message><source>Log schließen</source><translation>Close log</translation></message>
 <message><source>Projektkontext geändert. Entwurf erhalten; zum ursprünglichen Projekt zurückkehren oder Editor schließen.</source><translation>Project context changed. Draft retained; return to its original project or close the editor.</translation></message>
+<message><source>Wähle links ein Projekt oder lege ein neues Projekt an.</source><translation>Select a project on the left or create a new project.</translation></message>
+<message><source>Paketstand prüfen</source><translation>Check package status</translation></message>
+<message><source>Rezept korrigieren</source><translation>Correct recipe</translation></message>
+<message><source>Buildfehler analysieren</source><translation>Analyze build failure</translation></message>
+<message><source>Paketstatus öffnen</source><translation>Open package status</translation></message>
+<message><source>Rezept öffnen</source><translation>Open recipe</translation></message>
 </context>
 </TS>

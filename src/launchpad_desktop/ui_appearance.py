@@ -47,7 +47,39 @@ def refresh_theme_palette(value):
     dark = value == "dark" or (value == "system" and
                                app.styleHints().colorScheme() == Qt.ColorScheme.Dark)
     app.setPalette(desktop_palette(dark))
+    app.setStyleSheet(desktop_workspace_style())
     return dark
+
+
+def desktop_workspace_style():
+    """Common native-widget tokens for both themes and existing dialogs."""
+    return """
+        QMainWindow { background: palette(window); }
+        QWidget#mainHeader, QWidget#connectionBar { background: palette(window); }
+        QPushButton { background: palette(base); color: palette(button-text);
+            border: 1px solid palette(midlight); border-radius: 5px; padding: 5px 9px; }
+        QPushButton:hover:enabled { border-color: palette(highlight); }
+        QPushButton:pressed:enabled, QPushButton:checked:enabled { background: palette(alternate-base); }
+        QPushButton:disabled { color: palette(button-text); background: palette(window); }
+        QLineEdit, QComboBox, QPlainTextEdit { background: palette(base); color: palette(text);
+            border: 1px solid palette(midlight); border-radius: 4px; padding: 4px; }
+        QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus { border-color: palette(highlight); }
+        QTableWidget, QListWidget { background: palette(base); alternate-background-color: palette(alternate-base);
+            border: 1px solid palette(midlight); border-radius: 4px; }
+        QHeaderView::section { background: palette(alternate-base); color: palette(text);
+            border: 0; border-bottom: 1px solid palette(midlight); padding: 6px; }
+        QTabWidget::pane { border: 1px solid palette(midlight); }
+        QTabBar::tab { background: palette(window); padding: 8px 13px; border-bottom: 2px solid transparent; }
+        QTabBar::tab:selected { border-bottom-color: palette(highlight); font-weight: bold; }
+        QSplitter::handle { background: palette(window); }
+        QLabel#inspectorTitle { font-size: 17pt; font-weight: bold; }
+        QLabel#inspectorEyebrow { font-weight: bold; color: palette(placeholder-text); }
+        QFrame#overviewCard, QFrame#quiltInlinePanel { background: palette(base);
+            border: 1px solid palette(midlight); border-radius: 7px; }
+        QStatusBar { border-top: 1px solid palette(midlight); }
+        QPushButton#debianEditorCommit:enabled, QPushButton#debianEditorReview:enabled {
+            background: palette(highlight); color: palette(highlighted-text); font-weight: bold; }
+    """
 
 
 def apply_theme(value):

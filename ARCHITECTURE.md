@@ -1458,3 +1458,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.274: existing DebianEditor and project-associated build-log dialog are embedded as temporary project tabs using native widget flags; their original application callbacks remain authoritative. Quilt controls share the editor splitter, diff appears beside text. Editor context changes invalidate reviewed draft presentation, retain local edits, and preserve the original exact-context checks. Read-only log page is scoped to the current project; close and context change remove it. No extra worker, writer, or cache. Offscreen and visual acceptance pending.
+
+
+0.1.275: package status reuses the exact reviewed target and existing stage/chain projections in a read-only project tab; the prior follow-up routes are retained with identity/account checks. Project-context changes discard read-only status pages. A common palette-based native widget stylesheet covers both themes; existing local home styling remains. No new API, cache, worker, or write owner. Mockup parity and device acceptance remain unverified.

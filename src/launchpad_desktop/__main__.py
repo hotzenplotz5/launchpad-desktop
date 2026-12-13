@@ -9,7 +9,7 @@ from threading import Event
 from PySide6.QtCore import QLocale, QUrl, QRegularExpression, QObject, QRunnable, QSettings, QStandardPaths, QThreadPool, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor, QPalette
 from PySide6.QtWidgets import (
-    QApplication, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
+    QApplication, QGridLayout, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
     QComboBox, QDialog, QPlainTextEdit, QDialogButtonBox, QCheckBox, QListWidget, QInputDialog, QMessageBox, QFileDialog, QListWidgetItem, QScrollArea, QMenu, QFrame, QTabWidget, QGroupBox, QSizePolicy, QStackedWidget, QButtonGroup,
 )
@@ -274,6 +274,7 @@ class MainWindow(QMainWindow):
         self.settings_button = QPushButton(tr("Einstellungen …"))
         heading_row.addWidget(self.settings_button)
         header = QWidget(central)
+        header.setObjectName("mainHeader")
         header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         header.setLayout(heading_row)
         heading_row.setContentsMargins(0, 0, 0, 0)
@@ -363,6 +364,7 @@ class MainWindow(QMainWindow):
         account_status.addWidget(self.github_connection.label)
         account_status.addStretch()
         self.connection_bar = QWidget(central)
+        self.connection_bar.setObjectName("connectionBar")
         self.connection_bar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.connection_bar.setLayout(account_status)
         account_status.setContentsMargins(0, 0, 0, 0)
@@ -1143,10 +1145,15 @@ class MainWindow(QMainWindow):
         dialog.resize(780, 520)
         layout = QVBoxLayout(dialog)
         name, archive_label, series, version, status = compact_package_status(target)
-        title = QLabel(github + " · " + name + "\n" + archive_label + " · " + series)
+        title = QLabel(name)
+        title.setObjectName("inspectorTitle")
         title.setTextFormat(Qt.TextFormat.PlainText)
         title.setWordWrap(True)
         layout.addWidget(title)
+        subtitle = QLabel(github + "  ·  " + archive_label + "  ·  " + series)
+        subtitle.setTextFormat(Qt.TextFormat.PlainText)
+        subtitle.setWordWrap(True)
+        layout.addWidget(subtitle)
         overview = QLabel(status + "\n" + tr("PPA-Quellversion") + ": " + version)
         overview.setObjectName("projectPackageStatusOverview")
         overview.setTextFormat(Qt.TextFormat.PlainText)
@@ -1154,10 +1161,31 @@ class MainWindow(QMainWindow):
         layout.addWidget(overview)
         german = resolved_language(self.settings.value("appearance/language", "system", type=str),
                                    QLocale.system().name()) != "en"
-        stages = QLabel(package_stage_summary(target, german))
+        stages = QWidget()
         stages.setObjectName("projectPackageStages")
-        stages.setTextFormat(Qt.TextFormat.PlainText)
-        stages.setWordWrap(True)
+        grid = QGridLayout(stages)
+        grid.setContentsMargins(0, 0, 0, 0)
+        lines = package_stage_summary(target, german).splitlines()
+        if target.recipe_check == "stale" and lines:
+            warning = QLabel(lines.pop(0))
+            warning.setWordWrap(True)
+            warning.setTextFormat(Qt.TextFormat.PlainText)
+            layout.addWidget(warning)
+        for i, line in enumerate(lines):
+            label, _, value = line.partition(": ")
+            card = QFrame()
+            card.setObjectName("overviewCard")
+            card_layout = QVBoxLayout(card)
+            heading = QLabel(label)
+            heading.setObjectName("inspectorEyebrow")
+            heading.setWordWrap(True)
+            heading.setTextFormat(Qt.TextFormat.PlainText)
+            card_layout.addWidget(heading)
+            observation = QLabel(value)
+            observation.setTextFormat(Qt.TextFormat.PlainText)
+            observation.setWordWrap(True)
+            card_layout.addWidget(observation)
+            grid.addWidget(card, i // 2, i % 2)
         layout.addWidget(stages)
         disclosure = QGroupBox(tr("Technische Details"))
         disclosure.setCheckable(True)
@@ -1187,23 +1215,29 @@ class MainWindow(QMainWindow):
             requested.clicked.connect(lambda: dialog.done(6))
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        answer = dialog.exec()
-        if self.view_mode != "home" or self.home_panel.project_identity != identity:
-            return
-        if answer == 2:
-            self.refresh_project_sources((github,), known=True)
-        elif answer == 3:
-            self.enqueue_detail("recipe_details", target.recipe)
-        elif answer == 4:
-            self.request_detail("recipe_builds", target.recipe, 0)
-        elif answer == 5 and publication.isEnabled():
-            source = SourcePublication(target.source_publication_name, target.published_version,
-                target.series.rstrip("/").rsplit("/", 1)[-1], "Release", "Published", target.source_publication_link)
-            self.request_detail("source_chain_binaries", (archive.split("/", 1)[1], source, 0), 0)
-        elif answer == 6 and requested_link:
-            attempt = FailedBuild("recipe", requested_link, "", target.requested_build_state)
-            context = DashboardBuildContext(identity, github, target.recipe, target.archive, target.series, attempt)
-            self.enqueue_detail("build_details", (requested_link, "recipe"), source_name=context)
+        publication_available = publication.isEnabled()
+        account = self.active_account
+        def handle_answer(answer):
+            if (self.view_mode != "home" or self.home_panel.project_identity != identity
+                    or self.active_account != account or self.write_in_progress()):
+                return
+            if answer == 2:
+                self.refresh_project_sources((github,), known=True)
+            elif answer == 3:
+                self.enqueue_detail("recipe_details", target.recipe)
+            elif answer == 4:
+                self.request_detail("recipe_builds", target.recipe, 0)
+            elif answer == 5 and publication_available:
+                source = SourcePublication(target.source_publication_name, target.published_version,
+                    target.series.rstrip("/").rsplit("/", 1)[-1], "Release", "Published", target.source_publication_link)
+                self.request_detail("source_chain_binaries", (archive.split("/", 1)[1], source, 0), 0)
+            elif answer == 6 and requested_link:
+                attempt = FailedBuild("recipe", requested_link, "", target.requested_build_state)
+                context = DashboardBuildContext(identity, github, target.recipe, target.archive, target.series, attempt)
+                self.enqueue_detail("build_details", (requested_link, "recipe"), source_name=context)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.home_panel.attach_package_status(dialog)
+        dialog.finished.connect(handle_answer)
 
     def debian_editor_context(self):
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""

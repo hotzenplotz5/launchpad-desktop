@@ -199,6 +199,15 @@ class DesktopTests(TestCase):
             log.close()
             self.assertIsNone(home.log_page)
             self.assertIs(home.project_tabs.currentWidget(), home.packages_tab)
+            status = QDialog(parent)
+            status.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            home.attach_package_status(status)
+            self.assertIs(home.project_tabs.currentWidget(), status)
+            self.assertFalse(status.isWindow())
+            other = profile("Other", repositories=("alice/other",))
+            home.show_project(other, other.id)
+            self.assertIsNone(home.status_page)
+            self.assertIs(home.project_tabs.currentWidget(), home.packages_tab)
             home.close()
             parent.close()
 
@@ -366,7 +375,7 @@ class DesktopTests(TestCase):
         old = ("lp", "alice", "lp", False)
         new = ("lp", "alice", "lp", True)
         panel = SimpleNamespace(scope=old, project_identity=(old, project.id, project.repositories),
-                                begin=Mock(), project_reviews={"alice/core": ("observed",)})
+                                begin=Mock(), sync_editor_context=Mock(), project_reviews={"alice/core": ("observed",)})
         window = SimpleNamespace(active_account="lp", home_preview_scope=lambda: new,
                                  home_panel=panel, view_mode="home", home_pending=False,
                                  project_profiles=SimpleNamespace(selected=project))

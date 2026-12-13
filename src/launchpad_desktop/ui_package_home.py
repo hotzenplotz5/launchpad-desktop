@@ -281,6 +281,7 @@ class PackageHome(QWidget):
         self.project_tabs.setDocumentMode(True)
         self.editor_page = None
         self.log_page = None
+        self.status_page = None
         self.packages_tab = QWidget()
         packages_layout = QVBoxLayout(self.packages_tab)
         packages_layout.setContentsMargins(0, 8, 0, 0)
@@ -648,6 +649,8 @@ class PackageHome(QWidget):
         self.inspector_note.setWordWrap(True)
         layout.addWidget(self.inspector_note)
         scroll = QScrollArea()
+        scroll.setObjectName("workspaceInspectorScroll")
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidgetResizable(True)
         scroll.setMinimumWidth(245)
         scroll.setMaximumWidth(450)
@@ -669,6 +672,8 @@ class PackageHome(QWidget):
             self.inspector_note.setText(tr("Wähle ein Paket aus der Liste, um dessen Status und Aktionen zu sehen."))
             for button in actions:
                 button.setEnabled(False)
+                button.setVisible(button is self.inspector_primary)
+            self.inspector_primary.setText(tr("Paket öffnen"))
             return
         repo, name, archive, series, state, target, note, link, diagnostic, correction, action_state, label, rejection = row
         self.inspector_title.setText(target.name if target else repo.rsplit("/", 1)[-1])
@@ -682,13 +687,31 @@ class PackageHome(QWidget):
             facts.extend(((tr("Branch"), target.branch or "—"),
                           (tr("Quellcommit"), target.github_sha[:12] or "—"),
                           (tr("PPA-Quellversion"), target.publication_version_label or "—")))
-        self.inspector_facts.setText("\n\n".join(key + "\n" + value for key, value in facts))
-        self.inspector_primary.setText(tr(label))
+        self.inspector_facts.setText("\n".join(key + ": " + value for key, value in facts))
+        if correction and (state in ("unmapped", "unknown", "unchecked", "recipe_error") or diagnostic == "Soll-Abweichung"):
+            primary_label = {"assistant": "Paket einrichten", "recheck": "Paketstand prüfen",
+                             "recipe_editor": "Rezept korrigieren"}.get(correction, "Paket öffnen")
+        elif state == "github_only":
+            primary_label = "GitHub-Repository öffnen"
+        elif action_state == "available":
+            primary_label = "Quellcode importieren" if target and target.state == "import_available" else "Paketbau starten"
+        elif action_state == "failed":
+            primary_label = "Buildfehler analysieren"
+        elif action_state == "details":
+            primary_label = "Paketstatus öffnen"
+        else:
+            primary_label = "Rezept öffnen" if target or link else "GitHub-Repository öffnen"
+        self.inspector_primary.setText(tr(primary_label))
         self.inspector_primary.setEnabled(True)
-        self.inspector_details.setEnabled(True)
+        self.inspector_details.setText(tr("Buildfehler analysieren") if rejection or state == "failed" else tr("Paketstatus öffnen"))
+        self.inspector_details.setEnabled(bool(target or link))
+        self.inspector_details.setVisible(bool(target or link) and primary_label not in ("Paketstatus öffnen", "Buildfehler analysieren"))
         self.inspector_history.setEnabled(bool(target and target.recipe))
+        self.inspector_history.setVisible(bool(target and target.recipe))
         self.inspector_recipe.setEnabled(bool(target and target.recipe))
+        self.inspector_recipe.setVisible(bool(target and target.recipe) and primary_label != "Rezept öffnen")
         self.inspector_github.setEnabled(bool(repo))
+        self.inspector_github.setVisible(bool(repo) and primary_label != "GitHub-Repository öffnen")
         observed = self.project_observed_at.get(repo.casefold())
         self.inspector_note.setText((tr("Letzter Prüfversuch (UTC)") + ": " + observed) if observed else tr("Noch nicht geprüft"))
         self.inspector_status.setToolTip(note)
@@ -735,23 +758,30 @@ class PackageHome(QWidget):
         editor.deleteLater()
         self.project_tabs.setCurrentWidget(self.packages_tab)
 
-    def attach_build_log(self, dialog):
-        if self.log_page is not None:
-            self.log_page.close()
-        self.log_page = dialog
+    def attach_read_page(self, slot, dialog, title):
+        previous = getattr(self, slot)
+        if previous is not None:
+            previous.close()
+        setattr(self, slot, dialog)
         dialog.setWindowFlags(Qt.WindowType.Widget)
         def detached(*_):
-            if self.log_page is not dialog:
+            if getattr(self, slot) is not dialog:
                 return
-            self.log_page = None
+            setattr(self, slot, None)
             index = self.project_tabs.indexOf(dialog)
             if index >= 0:
                 self.project_tabs.removeTab(index)
             self.project_tabs.setCurrentWidget(self.packages_tab)
         dialog.finished.connect(detached)
-        self.project_tabs.addTab(dialog, tr("Build-Log"))
+        self.project_tabs.addTab(dialog, title)
         self.project_tabs.setCurrentWidget(dialog)
         dialog.show()
+
+    def attach_build_log(self, dialog):
+        self.attach_read_page("log_page", dialog, tr("Build-Log"))
+
+    def attach_package_status(self, dialog):
+        self.attach_read_page("status_page", dialog, tr("Paketstatus"))
 
     def sync_editor_context(self):
         if self.editor_page is not None:
@@ -762,8 +792,9 @@ class PackageHome(QWidget):
         self.project = project
         self.project_identity = identity
         if changed:
-            if self.log_page is not None:
-                self.log_page.close()
+            for page in (self.log_page, self.status_page):
+                if page is not None:
+                    page.close()
             self.project_reviews.clear()
             self.project_observed_at.clear()
             self.project_table.setCurrentCell(-1, -1)
@@ -806,7 +837,7 @@ class PackageHome(QWidget):
         self.setup_job_panel.setVisible(bool(project))
         self.render_setup_choices()
         if not project:
-            self.project_note.setText(tr("Wähle oben eine Projektkachel oder lege ein neues Projekt an."))
+            self.project_note.setText(tr("Wähle links ein Projekt oder lege ein neues Projekt an."))
         elif not has_sources:
             self.project_note.setText(tr("Noch keine GitHub-Quellen hinzugefügt."))
         elif changed:
@@ -1317,7 +1348,9 @@ class PackageHome(QWidget):
 
     def update_debian_editor_action(self, *_):
         from .packaging_draft import editor_target_supported
-        self.debian_editor_button.setEnabled(editor_target_supported(self.selected_debian_target()))
+        supported = editor_target_supported(self.selected_debian_target())
+        self.debian_editor_button.setEnabled(supported)
+        self.debian_editor_button.setVisible(self.selected_package_row() is not None)
         self.update_package_inspector()
 
     def open_selected_debian_editor(self):

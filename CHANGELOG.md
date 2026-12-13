@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.252
+
+- Android-Build: fehlende Host-Werkzeuge autopoint/gettext für die native XZ-Kompressionsbibliothek ergänzt. Benutzerführung und Paketprüfung aus 0.1.251 unverändert.
+
 ## 0.1.251
 
 - Android-Paketkarten erklären zuerst den beobachteten Zustand, die Wirkung der nächsten Aktion und wann ein Problem analysiert werden sollte. Technische Build-/Commit-/Versionsbelege unter Details, Aktionszeile vor den Belegen; Zielauswahl bleibt erhalten.

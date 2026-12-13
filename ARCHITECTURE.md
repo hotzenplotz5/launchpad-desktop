@@ -1396,3 +1396,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 0.1.251: package_next_step is the shared bilingual read-only action explanation derived from exact RefreshTarget observations, not a second decision or repair engine. Mobile groups identical explanations and puts the existing action row ahead of expanded technical target evidence; detailed stage/version/commit/diagnostic data remains available. The pinned p4a Python recipe's optional liblzma/libbz2 dependencies are included for the mobile archive reader; real native codec round trips are diagnostic only. ModuleNotFoundError records a sanitized module identifier in technical evidence, without inferring a remote build failure. No new provider, permission, writer, or gate.
+
+
+0.1.252: the isolated mobile Android build installs autopoint/gettext for the pinned native liblzma recipe's autoreconf step. The probe and runtime remain unchanged. No new gate or permission.

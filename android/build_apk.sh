@@ -15,6 +15,11 @@ stage="$RUNNER_TEMP/mobile-$variant"
 wheels="$RUNNER_TEMP/android-wheels"
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends build-essential autoconf automake libtool libltdl-dev pkg-config zip unzip zlib1g-dev libffi-dev libssl-dev libgl1 libegl1 libxkbcommon0
+# The mobile liblzma recipe regenerates its build system with autoreconf,
+# which invokes autopoint. The probe does not include that recipe.
+if [ "$variant" = mobile ]; then
+  sudo apt-get install -y --no-install-recommends autopoint gettext
+fi
 python -m venv "$RUNNER_TEMP/android-venv"
 source "$RUNNER_TEMP/android-venv/bin/activate"
 python -m pip install PySide6==6.11.3

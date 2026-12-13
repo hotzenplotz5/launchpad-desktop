@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QToolButton,
-                               QScrollArea, QComboBox, QDialog, QFormLayout, QLineEdit,
+                               QScrollArea, QComboBox, QDialog, QFormLayout, QLineEdit, QBoxLayout,
                                QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle, QListWidget, QListWidgetItem, QInputDialog)
 from .i18n import tr
 from .project_profiles import load_profiles, save_profiles, profile, selected_profile, save_selection, move_profile, resource_entries
@@ -26,8 +26,10 @@ class ProjectProfilesPanel(QWidget):
         self.request_launchpad_choices = lambda: None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        head = QHBoxLayout()
-        head.addWidget(QLabel(tr("Meine Projekte")), 1)
+        head = self.head = QHBoxLayout()
+        heading = QLabel(tr("Meine Projekte"))
+        heading.setObjectName("railHeading")
+        head.addWidget(heading, 1)
         self.add = QPushButton(tr("+ Neues Projekt"))
         self.edit = QPushButton(tr("Projekt bearbeiten"))
         self.remove = QPushButton(tr("Projektkachel entfernen"))
@@ -56,6 +58,12 @@ class ProjectProfilesPanel(QWidget):
         self.tile_layout.setContentsMargins(0, 0, 0, 0)
         scroll.setWidget(self.tiles)
         layout.addWidget(scroll)
+        self.project_list = QListWidget()
+        self.project_list.setObjectName("workspaceProjectList")
+        self.project_list.setMinimumHeight(72)
+        self.project_list.itemClicked.connect(self.activate_project_item)
+        self.project_list.itemActivated.connect(self.activate_project_item)
+        layout.addWidget(self.project_list, 1)
         self.resource_row = QWidget()
         row = QHBoxLayout(self.resource_row)
         row.setContentsMargins(0, 0, 0, 0)
@@ -88,14 +96,23 @@ class ProjectProfilesPanel(QWidget):
 
     def set_home_mode(self, enabled):
         self.home_mode = enabled
+        self.head.setDirection(QBoxLayout.Direction.TopToBottom if enabled else QBoxLayout.Direction.LeftToRight)
         self.update_visibility()
 
     def update_visibility(self):
-        self.project_scroll.setVisible(bool(self.profiles))
+        self.project_scroll.setVisible(bool(self.profiles) and not self.home_mode)
+        self.project_list.setVisible(bool(self.profiles) and self.home_mode)
         self.empty_hint.setVisible(self.home_mode and not self.profiles)
         self.resource_row.setVisible(not self.home_mode and self.selected is not None)
-        for control in (self.edit, self.remove, self.left, self.right):
+        self.edit.setVisible(self.selected is not None)
+        for control in (self.remove, self.left, self.right):
             control.setVisible(self.selected is not None and not self.home_mode)
+
+    def activate_project_item(self, item):
+        identity = item.data(Qt.ItemDataRole.UserRole)
+        value = next((p for p in self.profiles if p.id == identity), None)
+        if value is not None and value != self.selected:
+            self.open_project(value)
 
     def set_account(self, account):
         if self.account != (account or ""):
@@ -117,9 +134,22 @@ class ProjectProfilesPanel(QWidget):
             self.discovered_counts[key] = (recipes, ppas)
         if value.id in self.tile_buttons:
             self.tile_buttons[value.id].setText(self.tile_text(value))
+        for index in range(self.project_list.count()):
+            item = self.project_list.item(index)
+            if item.data(Qt.ItemDataRole.UserRole) == value.id:
+                item.setToolTip(self.tile_text(value))
 
     def render(self):
         self.tile_buttons.clear()
+        self.project_list.clear()
+        for value in self.profiles:
+            item = QListWidgetItem(value.name)
+            item.setData(Qt.ItemDataRole.UserRole, value.id)
+            item.setToolTip(self.tile_text(value))
+            item.setSizeHint(QSize(0, 34))
+            self.project_list.addItem(item)
+            if value == self.selected:
+                self.project_list.setCurrentItem(item)
         while self.tile_layout.count():
             item = self.tile_layout.takeAt(0)
             if item.widget():

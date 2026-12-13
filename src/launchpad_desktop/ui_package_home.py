@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt, QTimer, QMimeData
 from PySide6.QtGui import QColor, QBrush, QPalette, QDrag
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout, QWidget, QApplication,
-                               QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox, QProgressBar, QPlainTextEdit, QTabWidget)
+                               QListWidget, QListWidgetItem, QLineEdit, QComboBox, QDialog, QDialogButtonBox, QMessageBox, QProgressBar, QPlainTextEdit, QTabWidget, QSplitter, QScrollArea)
 from .i18n import tr
 from .package_overview import overview_counts, stale_overview_group
 from .package_refresh import COMPARISON_LABELS
@@ -471,6 +471,7 @@ class PackageHome(QWidget):
         self.project_task_summary = QLabel()
         self.project_task_summary.setWordWrap(True)
         self.project_task_summary.setObjectName("projectTaskSummary")
+        self.project_task_summary.hide()
         self.project_task_summary.setTextFormat(Qt.TextFormat.PlainText)
         task_layout.addWidget(self.project_task_summary)
         filters = QHBoxLayout()
@@ -516,13 +517,12 @@ class PackageHome(QWidget):
         chain_shortcut.setProperty("primaryAction", True)
         chain_shortcut.setObjectName("openProjectChain")
         chain_shortcut.clicked.connect(lambda: self.project_tabs.setCurrentWidget(self.chain_tab))
-        action_bar.addWidget(chain_shortcut)
+        chain_shortcut.hide()
         self.debian_editor_button = QPushButton(tr("Debian-Dateien bearbeiten"))
         self.debian_editor_button.setObjectName("openDebianEditor")
         self.debian_editor_button.setToolTip(tr("Paket in der Liste auswählen, dann dessen Debian-Dateien öffnen."))
         self.debian_editor_button.setEnabled(False)
         self.debian_editor_button.clicked.connect(self.open_selected_debian_editor)
-        action_bar.addWidget(self.debian_editor_button)
         action_bar.addStretch()
         task_layout.addLayout(action_bar)
         self.project_tools_toggle = QPushButton(tr("Technische Werkzeuge"))
@@ -559,7 +559,9 @@ class PackageHome(QWidget):
         packages_layout.addWidget(self.project_tasks)
         self.project_table = QTableWidget(0, 6)
         self.project_table.setHorizontalHeaderLabels([tr("GitHub-Repository"), tr("Paket / Rezept"),
-                                                       tr("Ubuntu"), tr("Rezeptprüfung"), tr("Status"), tr("Details")])
+                                                       tr("Ubuntu"), tr("Rezeptprüfung"), tr("Status"), tr("Letzte Prüfung")])
+        self.project_table.setShowGrid(False)
+        self.project_table.setObjectName("workspacePackageTable")
         self.project_table.verticalHeader().hide()
         self.project_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.project_table.setAlternatingRowColors(True)
@@ -568,9 +570,21 @@ class PackageHome(QWidget):
         self.project_table.currentCellChanged.connect(self.update_debian_editor_action)
         self.project_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.project_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for index in (2, 3, 4, 5):
-            self.project_table.horizontalHeader().setSectionResizeMode(index, QHeaderView.ResizeMode.ResizeToContents)
-        packages_layout.addWidget(self.project_table, 1)
+        self.project_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        for index, width in ((3, 135), (4, 155), (5, 120)):
+            self.project_table.horizontalHeader().setSectionResizeMode(index, QHeaderView.ResizeMode.Interactive)
+            self.project_table.setColumnWidth(index, width)
+        self.project_table.setColumnHidden(5, True)
+        self.project_table.setMinimumWidth(240)
+        self.project_table.cellDoubleClicked.connect(lambda *_: self.activate_selected_package("details"))
+        package_split = QSplitter(Qt.Orientation.Horizontal)
+        package_split.setChildrenCollapsible(False)
+        package_split.addWidget(self.project_table)
+        package_split.addWidget(self.build_package_inspector())
+        package_split.setStretchFactor(0, 3)
+        package_split.setStretchFactor(1, 2)
+        package_split.setSizes([650, 310])
+        packages_layout.addWidget(package_split, 1)
         for control in (self.project_task_filter, self.project_ppa_filter, self.project_series_filter):
             control.currentIndexChanged.connect(lambda _: self.render_project_packages())
         self.project_task_search.textChanged.connect(lambda _: self.render_project_packages())
@@ -584,6 +598,123 @@ class PackageHome(QWidget):
         outer.addWidget(self.workspace, 1)
         self.show_project(None, None)
 
+    def build_package_inspector(self):
+        frame = QFrame()
+        frame.setObjectName("packageInspector")
+        frame.setMinimumWidth(235)
+        frame.setMaximumWidth(440)
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(9)
+        eyebrow = QLabel(tr("Ausgewähltes Paket"))
+        eyebrow.setObjectName("inspectorEyebrow")
+        layout.addWidget(eyebrow)
+        self.inspector_title = QLabel()
+        self.inspector_title.setObjectName("inspectorTitle")
+        self.inspector_title.setWordWrap(True)
+        self.inspector_title.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.inspector_title)
+        self.inspector_status = QLabel()
+        self.inspector_status.setWordWrap(True)
+        self.inspector_status.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.inspector_status)
+        self.inspector_facts = QLabel()
+        self.inspector_facts.setWordWrap(True)
+        self.inspector_facts.setTextFormat(Qt.TextFormat.PlainText)
+        self.inspector_facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(self.inspector_facts)
+        self.inspector_primary = QPushButton(tr("Paket öffnen"))
+        self.inspector_primary.setObjectName("overviewPrimary")
+        self.inspector_primary.clicked.connect(lambda: self.activate_selected_package("primary"))
+        layout.addWidget(self.inspector_primary)
+        self.inspector_details = QPushButton(tr("Status und Buildverlauf"))
+        self.inspector_details.clicked.connect(lambda: self.activate_selected_package("details"))
+        layout.addWidget(self.inspector_details)
+        layout.addWidget(self.debian_editor_button)
+        self.inspector_history = QPushButton(tr("Build-Historie"))
+        self.inspector_history.clicked.connect(lambda: self.activate_selected_package("history"))
+        layout.addWidget(self.inspector_history)
+        self.inspector_recipe = QPushButton(tr("Rezept bearbeiten"))
+        self.inspector_recipe.clicked.connect(lambda: self.activate_selected_package("recipe"))
+        layout.addWidget(self.inspector_recipe)
+        self.inspector_github = QPushButton(tr("GitHub-Repository öffnen"))
+        self.inspector_github.clicked.connect(lambda: self.activate_selected_package("github"))
+        layout.addWidget(self.inspector_github)
+        layout.addStretch(1)
+        self.inspector_note = QLabel()
+        self.inspector_note.setTextFormat(Qt.TextFormat.PlainText)
+        self.inspector_note.setWordWrap(True)
+        layout.addWidget(self.inspector_note)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setMinimumWidth(245)
+        scroll.setMaximumWidth(450)
+        scroll.setWidget(frame)
+        return scroll
+
+    def selected_package_row(self):
+        item = self.project_table.item(self.project_table.currentRow(), 0)
+        return item.data(Qt.ItemDataRole.UserRole + 2) if item else None
+
+    def update_package_inspector(self):
+        row = self.selected_package_row()
+        actions = (self.inspector_primary, self.inspector_details, self.inspector_history,
+                   self.inspector_recipe, self.inspector_github)
+        if not row:
+            self.inspector_title.setText(tr("Paket auswählen"))
+            self.inspector_status.clear()
+            self.inspector_facts.clear()
+            self.inspector_note.setText(tr("Wähle ein Paket aus der Liste, um dessen Status und Aktionen zu sehen."))
+            for button in actions:
+                button.setEnabled(False)
+            return
+        repo, name, archive, series, state, target, note, link, diagnostic, correction, action_state, label, rejection = row
+        self.inspector_title.setText(target.name if target else repo.rsplit("/", 1)[-1])
+        self.inspector_status.setText(tr(label))
+        color = status_color(state, self.dark)
+        self.inspector_status.setStyleSheet("font-weight: bold;" + ("color:" + color + ";" if color else ""))
+        from .package_overview import project_archive_label
+        facts = [("GitHub", repo), (tr("Ziel-PPA"), project_archive_label(archive)),
+                 ("Ubuntu", series), (tr("Rezeptprüfung"), tr(diagnostic))]
+        if target:
+            facts.extend(((tr("Branch"), target.branch or "—"),
+                          (tr("Quellcommit"), target.github_sha[:12] or "—"),
+                          (tr("PPA-Quellversion"), target.publication_version_label or "—")))
+        self.inspector_facts.setText("\n\n".join(key + "\n" + value for key, value in facts))
+        self.inspector_primary.setText(tr(label))
+        self.inspector_primary.setEnabled(True)
+        self.inspector_details.setEnabled(True)
+        self.inspector_history.setEnabled(bool(target and target.recipe))
+        self.inspector_recipe.setEnabled(bool(target and target.recipe))
+        self.inspector_github.setEnabled(bool(repo))
+        observed = self.project_observed_at.get(repo.casefold())
+        self.inspector_note.setText((tr("Letzter Prüfversuch (UTC)") + ": " + observed) if observed else tr("Noch nicht geprüft"))
+        self.inspector_status.setToolTip(note)
+
+    def activate_selected_package(self, action):
+        row = self.selected_package_row()
+        if not row:
+            return
+        repo, name, archive, series, state, target, note, link, diagnostic, correction, action_state, label, rejection = row
+        if action == "primary":
+            if correction and state in ("unmapped", "unknown", "unchecked", "recipe_error"):
+                self.window.open_project_correction(repo, link, correction)
+            elif state == "github_only":
+                self.window.open_home_repository(repo)
+            elif correction and diagnostic == "Soll-Abweichung":
+                self.window.open_project_correction(repo, link, correction)
+            else:
+                self.window.open_project_package_target(repo, target, action_state, link)
+        elif action == "details":
+            self.window.open_project_package_target(repo, target, "failed" if rejection else "details", link)
+        elif action == "github":
+            self.window.open_home_repository(repo)
+        elif target and target.recipe and not self.window.write_in_progress():
+            if action == "history":
+                self.window.request_detail("recipe_builds", target.recipe, 0)
+            elif action == "recipe":
+                self.window.enqueue_detail("recipe_details", target.recipe)
+
     def show_project(self, project, identity):
         changed = identity != self.project_identity
         self.project = project
@@ -591,6 +722,7 @@ class PackageHome(QWidget):
         if changed:
             self.project_reviews.clear()
             self.project_observed_at.clear()
+            self.project_table.setCurrentCell(-1, -1)
             for control in (self.project_task_filter, self.project_ppa_filter, self.project_series_filter):
                 control.blockSignals(True)
                 control.setCurrentIndex(0)
@@ -1034,6 +1166,10 @@ class PackageHome(QWidget):
         recipes, ppas = project_package_counts(entries)
         if self.project and hasattr(self.window, "project_profiles"):
             self.window.project_profiles.set_discovered_counts(self.project, recipes, ppas, bool(self.project_reviews))
+        old_selection = self.selected_package_row()
+        selected_key = (old_selection[0], old_selection[2], old_selection[3], old_selection[7]) if old_selection else None
+        next_selection = first_package_row = -1
+        previous_signals = self.project_table.blockSignals(True)
         self.project_table.clearSpans()
         self.project_table.setRowCount(0)
         for archive, rows in groups:
@@ -1078,13 +1214,6 @@ class PackageHome(QWidget):
                         item.setData(Qt.ItemDataRole.UserRole, (repo, shown_repo))
                         item.setData(Qt.ItemDataRole.UserRole + 1, target)
                     self.project_table.setItem(index, col, item)
-                if correction:
-                    correction_button = QPushButton(tr(diagnostic if recipe_link else
-                        {"assistant": "Paket einrichten", "recheck": "Erneut prüfen"}[correction]))
-                    correction_button.setToolTip(note)
-                    correction_button.clicked.connect(lambda _, r=repo, link=recipe_link, action=correction:
-                        self.window.open_project_correction(r, link, action))
-                    self.project_table.setCellWidget(index, 3, correction_button)
                 label = {"package_current": "✓ Aktuell", "available": "↑ Aktualisieren",
                          "publishing": "Publikation offen", "publication_unknown": "Publikation unbestätigt",
                          "failed": "✗ Buildfehler – Reparieren", "building": "Build läuft",
@@ -1112,29 +1241,28 @@ class PackageHome(QWidget):
                 if state in ("not_built", "no_success") and target and target.state in ("import_available", "build_available"):
                     label += " · ↑ Aktualisieren"
                     action_state = "available"
-                button = QPushButton(tr(label))
                 color = status_color("failed" if state == "recipe_error" else "building" if state in ("not_built", "no_success", "publishing") else "unknown" if state == "publication_unknown" else state, self.dark)
+                status_item = QTableWidgetItem(tr(label))
                 if color:
-                    button.setStyleSheet("QPushButton { font-weight: bold; color: " + color + "; }")
-                button.setToolTip(note)
-                if correction and (state in ("unmapped", "unknown", "unchecked", "recipe_error")):
-                    button.clicked.connect(lambda _, r=repo, link=recipe_link, action=correction:
-                        self.window.open_project_correction(r, link, action))
-                elif state == "github_only":
-                    button.clicked.connect(lambda _, r=repo: self.window.open_home_repository(r))
-                else:
-                    button.clicked.connect(lambda _, r=repo, t=target, s=action_state, link=recipe_link:
-                                           self.window.open_project_package_target(r, t, s, link))
-                self.project_table.setCellWidget(index, 4, button)
+                    status_item.setForeground(QBrush(QColor(color)))
+                status_item.setToolTip(note)
+                self.project_table.setItem(index, 4, status_item)
+                self.project_table.setItem(index, 5, QTableWidgetItem(observed or "—"))
                 rejection = observed_upload_rejection(target)
-                details = QPushButton(tr("Problem ansehen" if rejection or state == "failed" else "Details"))
-                if rejection:
-                    details.setStyleSheet("QPushButton { font-weight: bold; color: " + status_color("failed", self.dark) + "; }")
-                details.clicked.connect(lambda _, r=repo, t=target, link=recipe_link, action="failed" if rejection else "details":
-                                        self.window.open_project_package_target(r, t, action, link))
-                details.setToolTip((tr("Letztes Quellpaket vom PPA abgelehnt") + "\n" if rejection else "") + note)
-                self.project_table.setCellWidget(index, 5, details)
-                self.project_table.setRowHeight(index, max(36, button.sizeHint().height() + 4))
+                item = self.project_table.item(index, 0)
+                item.setData(Qt.ItemDataRole.UserRole + 2,
+                    (repo, name, row[2], series, state, target, note, recipe_link,
+                     diagnostic, correction, action_state, label, rejection))
+                self.project_table.setRowHeight(index, 36)
+                if first_package_row < 0:
+                    first_package_row = index
+                if selected_key == (repo, row[2], series, recipe_link):
+                    next_selection = index
+        if next_selection < 0:
+            next_selection = first_package_row
+        if next_selection >= 0:
+            self.project_table.setCurrentCell(next_selection, 0)
+        self.project_table.blockSignals(previous_signals)
         self.update_project_check_rows()
         self.update_debian_editor_action()
 
@@ -1145,6 +1273,7 @@ class PackageHome(QWidget):
     def update_debian_editor_action(self, *_):
         from .packaging_draft import editor_target_supported
         self.debian_editor_button.setEnabled(editor_target_supported(self.selected_debian_target()))
+        self.update_package_inspector()
 
     def open_selected_debian_editor(self):
         from .packaging_draft import editor_target_supported
@@ -1598,7 +1727,12 @@ class PackageHome(QWidget):
         disabled = palette.color(QPalette.ColorGroup.Disabled, r.ButtonText).name()
         self.setStyleSheet(
             f"QWidget#packageHome {{ background: {window}; color: {ink}; }}"
-            f"QFrame#overviewCard {{ background: {base}; border: 1px solid {border}; border-radius: 9px; }}"
+            f"QFrame#overviewCard, QFrame#packageInspector {{ background: {base}; border: 1px solid {border}; border-radius: 8px; }}"
+            f"QLabel#inspectorTitle {{ font-size: 17pt; font-weight: bold; color: {ink}; }}"
+            f"QLabel#inspectorEyebrow {{ font-weight: bold; color: {c(r.PlaceholderText)}; }}"
+            f"QTabWidget::pane {{ border: 0; }} QTabBar::tab {{ padding: 10px 16px; border: 0; color: {ink}; }}"
+            f"QTabBar::tab:selected {{ border-bottom: 3px solid {c(r.Highlight)}; font-weight: bold; }}"
+            f"QTableWidget#workspacePackageTable {{ border: 1px solid {border}; border-radius: 5px; }}"
             f"QLabel {{ color: {ink}; }}"
             f"QTableWidget {{ background: {base}; alternate-background-color: {alternate}; color: {text}; "
             f"gridline-color: {border}; selection-background-color: {c(r.Highlight)}; selection-color: {c(r.HighlightedText)}; }}"

@@ -1452,3 +1452,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.272: Android's explicit shared-module staging includes quilt_series and quilt_review because packaging_draft now imports the former. Existing mobile UI and mutation owners remain unchanged. Desktop advisory replay distinguishes exact context conflict and edited inactive files, with explicit flat-series UI scope; no new gate.
+
+
+0.1.273: desktop project workspace redesign moves the existing ProjectProfilesPanel to the navigation rail in home mode and projects its existing selected profile through a compact native list. PackageHome projects its existing observed rows into a master-detail table and selected-target inspector; actions delegate to the same MainWindow methods with exact row/target identity. Selection is restored by repository/recipe/archive/series after existing incremental updates. No new read, mutation, cache or worker owner. Light/dark rail and inspector share the palette. Visual runtime acceptance pending.

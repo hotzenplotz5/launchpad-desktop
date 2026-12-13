@@ -210,33 +210,27 @@ class MainWindow(QMainWindow):
             item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, tr(hint))
         self.navigation.setMinimumWidth(175)
         self.navigation.setMaximumWidth(360)
+        self.navigation.setMaximumHeight(330)
         decorate_navigation(self.navigation)
         self.navigation.setCurrentRow(1)
         navigation_rail = QWidget()
         navigation_rail.setObjectName("primaryRail")
-        navigation_rail.setStyleSheet("""
-            QWidget#primaryRail { background: #102a43; border-radius: 9px; }
-            QWidget#primaryRail QListWidget { background: #102a43; color: #f3f7fc; border: 0; outline: 0; }
-            QWidget#primaryRail QListWidget::item { padding: 5px 8px; border-radius: 6px; }
-            QWidget#primaryRail QListWidget::item:selected { background: #0766cc; color: white; }
-            QWidget#primaryRail QListWidget::item:hover:!selected { background: #23445f; }
-            QPushButton#packageHomeNavigation { background: #102a43; color: white; text-align: left; padding: 12px; border: 0; border-radius: 7px; }
-            QPushButton#packageHomeNavigation:checked { background: #0766cc; }
-        """)
+        self.navigation_rail = navigation_rail
         nav_palette = self.navigation.palette()
-        nav_palette.setColor(QPalette.ColorRole.Text, QColor("#f3f7fc"))
-        nav_palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
-        self.navigation.setPalette(nav_palette)
-        decorate_navigation(self.navigation)
-        rail = QVBoxLayout(navigation_rail)
-        rail.setContentsMargins(0, 0, 0, 0)
-        self.home_button = QPushButton(tr("Übersicht"))
+        rail = self.rail_layout = QVBoxLayout(navigation_rail)
+        rail.setContentsMargins(10, 12, 10, 10)
+        rail.setSpacing(6)
+        self.home_button = QPushButton(tr("Projektzentrale"))
         self.home_button.setCheckable(True)
         self.home_button.setObjectName("packageHomeNavigation")
         self.home_button.setIcon(navigation_icon("M3 11L12 3L21 11 M5 10V21H10V15H14V21H19V10", nav_palette))
         self.home_button.clicked.connect(self.open_home)
         rail.addWidget(self.home_button)
-        rail.addWidget(self.navigation, 1)
+        resources_heading = QLabel(tr("Ressourcen"))
+        resources_heading.setObjectName("railHeading")
+        rail.addWidget(resources_heading)
+        rail.addWidget(self.navigation)
+        rail.addStretch(1)
         self.navigation_splitter.addWidget(navigation_rail)
         content = QWidget()
         self.content_stack = QStackedWidget()
@@ -931,7 +925,7 @@ class MainWindow(QMainWindow):
         blocked = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(-1)
         self.navigation.blockSignals(blocked)
-        self.home_panel.layout().insertWidget(0, self.project_profiles)
+        self.rail_layout.insertWidget(1, self.project_profiles, 1)
         self.project_profiles.set_home_mode(True)
         self.project_profiles.show()
         self.content_stack.setCurrentWidget(self.home_panel)
@@ -1614,13 +1608,29 @@ class MainWindow(QMainWindow):
         self.settings.setValue("appearance/theme", value)
         dark = apply_theme(value)
         self.home_panel.apply_appearance(dark)
+        self.apply_rail_theme()
+
+    def apply_rail_theme(self):
+        palette = QApplication.instance().palette()
+        self.navigation.setPalette(palette)
+        self.home_button.setIcon(navigation_icon("M3 11L12 3L21 11 M5 10V21H10V15H14V21H19V10", palette))
+        self.navigation_rail.setStyleSheet(
+            "QWidget#primaryRail { background: palette(alternate-base); border: 1px solid palette(midlight); border-radius: 8px; }"
+            "QWidget#primaryRail QLabel#railHeading { font-weight: bold; color: palette(window-text); padding: 6px 5px 2px; }"
+            "QWidget#primaryRail QListWidget { background: palette(alternate-base); color: palette(text); border: 0; outline: 0; }"
+            "QWidget#primaryRail QListWidget::item { padding: 5px 8px; border-radius: 5px; }"
+            "QWidget#primaryRail QListWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
+            "QWidget#primaryRail QListWidget::item:hover:!selected { background: palette(base); }"
+            "QWidget#primaryRail QPushButton { text-align: left; padding: 7px 8px; border-radius: 5px; }"
+            "QPushButton#packageHomeNavigation { background: palette(base); font-weight: bold; border: 1px solid palette(midlight); }"
+            "QPushButton#packageHomeNavigation:checked { background: palette(highlight); color: palette(highlighted-text); }")
         decorate_navigation(self.navigation)
 
     @Slot()
     def system_theme_changed(self):
         if self.theme_choice.currentData() == "system":
             self.home_panel.apply_appearance(refresh_theme_palette("system"))
-            decorate_navigation(self.navigation)
+            self.apply_rail_theme()
 
     def clear_details(self):
         self.desktop.tracker.reset()
@@ -1831,7 +1841,7 @@ class MainWindow(QMainWindow):
     def set_view(self, mode):
         self.home_button.setChecked(False)
         self.project_profiles.set_home_mode(False)
-        if self.project_profiles.parentWidget() is self.home_panel:
+        if self.project_profiles.parentWidget() is self.navigation_rail:
             self.profile_layout.insertWidget(self.profile_layout.indexOf(self.dashboard_panel), self.project_profiles)
         self.home_pending = False
         self.home_check_pending = False

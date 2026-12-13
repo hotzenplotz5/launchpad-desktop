@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.273
+
+- Desktop-Redesign: kompakte Projektnavigation in der linken Seitenleiste, Master-Detail-Arbeitsbereich für Projektpakete. Statt Aktionsbuttons in jeder Tabellenzeile zeigt die Auswahl ihren Paketstatus, Ziel, Version, Quelle und passende Aktionen im rechten Inspektor. Paketketten und Aktivität bleiben direkt erreichbar. Helles/dunkles Farbschema mit gemeinsamem Navigationsstil. Vorhandene Worker, Status- und Schreibowner unverändert.
+
 ## 0.1.272
 
 - Quilt-Plattformkorrektur: gemeinsame Quilt-Module in Android-APK-Staging übernehmen; explizite Hinweise auf Kontextkonflikte, nicht aktive geänderte Patchdateien und den flachen UI-Umfang. Offscreen- und APK-Staging-Regressionen ergänzt.

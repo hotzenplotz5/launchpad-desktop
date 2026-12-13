@@ -551,5 +551,15 @@
 <message><source>Unified Diff einfügen</source><translation>Paste unified diff</translation></message>
 <message><source>Änderungen noch nicht geprüft.</source><translation>Changes not reviewed yet.</translation></message>
 <message><source>Flache Patchnamen; verschachtelte oder nicht unterstützte Einträge bleiben unverändert.</source><translation>Flat patch filenames; nested or unsupported entries remain unchanged.</translation></message>
+<message><source>Projektzentrale</source><translation>Project workspace</translation></message>
+<message><source>Ressourcen</source><translation>Resources</translation></message>
+<message><source>Ausgewähltes Paket</source><translation>Selected package</translation></message>
+<message><source>Paket öffnen</source><translation>Open package</translation></message>
+<message><source>Status und Buildverlauf</source><translation>Status and build history</translation></message>
+<message><source>GitHub-Repository öffnen</source><translation>Open GitHub repository</translation></message>
+<message><source>Paket auswählen</source><translation>Select package</translation></message>
+<message><source>Wähle ein Paket aus der Liste, um dessen Status und Aktionen zu sehen.</source><translation>Select a package to view its status and actions.</translation></message>
+<message><source>Quellcommit</source><translation>Source commit</translation></message>
+<message><source>Letzte Prüfung</source><translation>Last check</translation></message>
 </context>
 </TS>

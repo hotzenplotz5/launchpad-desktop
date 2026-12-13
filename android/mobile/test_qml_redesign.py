@@ -190,6 +190,12 @@ def scenario():
             return DetailPage("Test archives", ("PPA", "Name"),
                               (DetailRow(("test-ppa", "Test archive")),) + tuple(
                                   DetailRow((f"archive-{i}", "Other archive")) for i in range(49)), 0, False)
+        if request.view == "current_activity":
+            assert request.archives == ("example/test-ppa", "other/daily")
+            current = DashboardMetrics("PPAs 1–2 von 2", (2, 1, 0, 1, 3), metrics.observed_at, current=True)
+            return DetailPage("Current builds", ("Package", "Build-Status"),
+                              (DetailRow(("sample", "Needs building")),), 0, False,
+                              "Current observation", dashboard_metrics=current)
         if request.view == "dashboard":
             assert request.value == "example/test-ppa"
             return DetailPage("Test builds", ("Package", "Build-Status"),
@@ -950,6 +956,20 @@ def scenario():
             assert not remote.rows[0]["packageCanSetup"]
             assert not remote.rows[0]["packageCanUpdate"]
             assert remote.rows[1]["packageState"] == "unchecked"
+            remote.clear()
+            assert workspace.addProject("Cross-owner", "example/source", "", "example/test-ppa\nother/daily")
+            root.setProperty("page", 4)
+            wait(lambda: item("activityProjectBuilds") is not None and item("activityProjectBuilds").isVisible())
+            assert QMetaObject.invokeMethod(item("activityProjectBuilds"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.currentActivity and remote.loaded and not remote.busy)
+            assert requests[-1].archives == ("example/test-ppa", "other/daily")
+            assert root.property("remoteReturnPage") == 4
+            assert item("currentActivityIntro").isVisible()
+            assert [v["value"] for v in remote.dashboardMetrics] == ["2", "1", "0", "1", "3"]
+            assert remote.applyFilter("", "Needs building")
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].filter_state == "Needs building"
+            assert requests[-1].archives == ("example/test-ppa", "other/daily")
             root.close()
         finally:
             second_release.set()

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.255
+
+- Android-Aktivität: direkte Übersicht aktueller Builds über alle ausdrücklich hinterlegten Projekt-PPAs, auch bei verschiedenen Eigentümern. Für andere PPAs steht derselbe Einstieg aus der geladenen Archivliste zur Verfügung. Bestehende Versionsgruppierung blendet überholte Bauversuche aus; Teilbeobachtungen werden nicht als vollständige Zähler dargestellt. Statusfilter, Builddetails und Fehlerprotokolle nutzen vorhandene Navigation. Historische Ansicht bleibt getrennt.
+
 ## 0.1.254
 
 - Android: fertig geprüfte Pakete, ihre bekannten Builddetails und Fehlerprotokolle während einer Sammelprüfung öffnen. Ausstehende Prüfungen werden abgebrochen, neue Abfragen bleiben sequenziell. Zurück zeigt die bereits geladene Paketliste mit bisherigen Beobachtungen ohne erneuten Inventurabruf; erneute Prüfung vor neuen Paketaktionen.

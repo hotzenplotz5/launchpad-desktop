@@ -244,7 +244,7 @@ def display_state(header, value, german):
 
 
 def filter_states(view):
-    if view in ("builds", "multi_dashboard"):
+    if view in ("builds", "multi_dashboard", "current_activity"):
         return ["", *BUILD_STATES]
     if view == "binaries":
         return [s for s in PUBLICATION_STATES if s != "Entfernung vorgemerkt"] + [""]
@@ -252,7 +252,7 @@ def filter_states(view):
 
 
 def filtered_request(request, name, state):
-    multi = request.kind == "account" and request.view == "multi_dashboard"
+    multi = request.kind == "account" and request.view in ("multi_dashboard", "current_activity")
     if (not multi and request.kind != "ppa") or state not in filter_states(request.view):
         raise ValueError("Unsupported filter")
     return replace(request, offset=0, package_name="" if multi else name.strip(), filter_state=state)
@@ -499,6 +499,9 @@ def read_page(request, cancelled, cache=None):
             return launchpad_teams(value, offset, cancelled, authenticated=True)
         if view == "multi_dashboard":
             return multi_dashboard(value, request.archives, offset, cancelled, request.filter_state or "")
+        if view == "current_activity":
+            return multi_dashboard(value, request.archives, offset, cancelled, request.filter_state or "",
+                                   current=True, qualified=True)
         if view == "archives":
             archives = list_public_archives(value, cancelled)
             return DetailPage(value + " · PPAs", ("PPA", "Name"),
@@ -608,7 +611,7 @@ def child_requests(request, row):
                 "import_create": Request("project", row.project_name, "import_create")}
     if row.repository_link:
         return {v: Request("repository", row.repository_link, v) for v in ("import_details", "repository_recipes", "delete_preview")}
-    if view in ("builds", "dashboard", "multi_dashboard", "recipe_builds", "source_builds", "build_details", "repair_followup"):
+    if view in ("builds", "dashboard", "multi_dashboard", "current_activity", "recipe_builds", "source_builds", "build_details", "repair_followup"):
         actions = {}
         if row.log_url:
             details = row.reviewed if isinstance(row, BuildRow) and isinstance(row.reviewed, BuildDetails) else None
@@ -2107,7 +2110,41 @@ class RemoteViews(QObject):
 
     @Property(bool, notify=changed)
     def multiDashboard(self):
-        return bool(self._request and self._request.kind == "account" and self._request.view == "multi_dashboard")
+        return bool(self._request and self._request.kind == "account" and
+                    self._request.view in ("multi_dashboard", "current_activity"))
+
+    @Property(bool, notify=changed)
+    def currentActivity(self):
+        return bool(self._request and self._request.view == "current_activity")
+
+    @Property(str, notify=changed)
+    def dashboardScope(self):
+        metrics = self._page.dashboard_metrics if isinstance(self._page, DetailPage) else None
+        return metrics.ppa if metrics is not None else ""
+
+    @Slot(result=bool)
+    def openProjectBuildActivity(self):
+        if not self.workspace.account or self.commandBusy:
+            return False
+        selected = tuple(dict.fromkeys(r["value"] for r in self.workspace.resources if r["kind"] == "ppa"))
+        if not selected:
+            return False
+        self._history.clear()
+        self._submit(Request("account", self.workspace.account, "current_activity",
+                             lp_account=self.workspace.account, archives=selected, repository_scope=""))
+        return True
+
+    @Slot(int, result=bool)
+    def openLoadedBuildActivity(self, revision):
+        available = self.archiveChoices
+        if self.busy or self.commandBusy or revision != self._revision or not available:
+            return False
+        r = self._request
+        selected = tuple(r.value + "/" + name for name in available)
+        self._history.append(r)
+        self._submit(Request("account", r.value, "current_activity", lp_account=r.lp_account,
+                             archives=selected, repository_scope=""))
+        return True
 
     @Property("QStringList", notify=changed)
     def archiveChoices(self):

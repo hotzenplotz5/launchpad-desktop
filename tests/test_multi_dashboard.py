@@ -55,6 +55,19 @@ class MultiDashboardTests(TestCase):
         a.getBuildRecords.assert_called_once_with()
         b.getBuildRecords.assert_called_once_with()
 
+    def test_current_project_activity_keeps_same_named_ppas_of_different_owners(self):
+        archive = self.archive("daily")
+        other = self.archive("other")
+        self.lookup.side_effect = lambda lp, owner, name: {"first": archive, "second": other}[owner]
+        page = multi_dashboard("actor", ("first/daily", "second/daily", "first/daily"),
+                               0, self.cancel, current=True, qualified=True)
+        self.assertEqual([r.cells[-1] for r in page.rows], ["first/daily", "second/daily"])
+        self.assertEqual(page.dashboard_metrics.values, (2, 0, 2, 0, 0))
+        self.assertEqual([call.args[1:] for call in self.lookup.call_args_list],
+                         [("first", "daily"), ("second", "daily")])
+        with self.assertRaises(ValueError):
+            multi_dashboard("actor", ("daily",), 0, self.cancel, current=True, qualified=True)
+
     def test_bounded_groups_and_rows(self):
         names = tuple(str(i) for i in range(7))
         for name in names:

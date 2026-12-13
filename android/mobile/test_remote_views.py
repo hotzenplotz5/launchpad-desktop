@@ -227,6 +227,21 @@ class PublicReadTests(unittest.TestCase):
         request = Request("github", "octocat/Hello-World", "runs", ids=(11,))
         self.assertEqual(child_requests(request, DetailRow(("run",), action_id=22)), {})
 
+    def test_current_activity_uses_current_projection_and_exact_qualified_archives(self):
+        event = Event()
+        request = Request("account", "alice", "current_activity", 50, archives=("alice/daily", "team/daily"))
+        filtered = filtered_request(request, "ignored", "Failed to build")
+        self.assertEqual((filtered.archives, filtered.offset, filtered.package_name),
+                         (request.archives, 0, ""))
+        with patch("remote_views.multi_dashboard") as adapter:
+            read_page(filtered, event)
+            adapter.assert_called_once_with("alice", request.archives, 0, event, "Failed to build",
+                                            current=True, qualified=True)
+        children = child_requests(request, DetailRow(("p",), build_link="build/1",
+                                                    build_kind="binary", log_url="https://launchpad.net/log"))
+        self.assertEqual(children["build_details"].value, "build/1")
+        self.assertEqual(children["log"].log_url, "https://launchpad.net/log")
+
     def test_multi_dashboard_preserves_explicit_selection_and_filter(self):
         event = Event()
         request = Request("account", "alice", "multi_dashboard", 50, archives=("first", "second"))

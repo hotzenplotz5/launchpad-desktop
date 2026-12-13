@@ -1408,3 +1408,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.254: RemoteViews permits existing read navigation for completed rows in the active package batch. Leaving a running batch for a child page retains one exact request and display page for Back, cancels remaining reads through the existing worker, and rejects late results by revision/context. Returning restores observations only; _submit clears reviewed write DTOs. Identity/workspace clear discards the snapshot. No parallel worker or automatic mutation.
+
+
+0.1.255: Android current_activity reuses multi_dashboard(current=True) with explicitly selected qualified owner/PPA identities from the existing project or loaded archive list. The shared adapter verifies archive identity via _lookup/_public and preserves the qualified archive label per row, retaining existing bounded groups and current_build_snapshot as the sole version/state projection. Existing historical dashboard stays distinct; filter after version grouping; unknown aggregate on incomplete observations. No extra monitoring worker, API or write owner.

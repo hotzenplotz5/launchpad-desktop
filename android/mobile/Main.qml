@@ -237,11 +237,11 @@ ApplicationWindow {
     }
     function metricCaption(key) {
         const labels = {
-            total: tr("Total", "Gesamt"),
+            total: remote.currentActivity ? tr("Current builds", "Aktuelle Builds") : tr("Total", "Gesamt"),
             pending: tr("Waiting / running", "Wartend / laufend"),
             failed: tr("Errors / dependencies", "Fehler / Abhängigkeiten"),
             succeeded: tr("Successful", "Erfolgreich"),
-            superseded: tr("Superseded", "Überholt")
+            superseded: remote.currentActivity ? tr("Older attempts", "Ältere Versuche") : tr("Superseded", "Überholt")
         }
         return labels[key] || key
     }
@@ -1338,8 +1338,27 @@ ApplicationWindow {
                         textFormat: Text.PlainText
                     }
                     ActionButton {
-                        objectName: "activityOpenBuilds"
+                        objectName: "activityProjectBuilds"
+                        visible: !!workspace.selectedProject.ppas
+                        enabled: !!workspace.account && !remote.commandBusy
                         primaryAction: true
+                        text: root.tr("Current project builds", "Aktuelle Projekt-Builds")
+                        onClicked: {
+                            if (remote.openProjectBuildActivity()) {
+                                root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 4; root.page = 2
+                            }
+                        }
+                    }
+                    Secondary {
+                        visible: !!workspace.selectedProject.ppas
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: workspace.selectedName + " · " + workspace.resources.filter(r => r.kind === "ppa").length + " PPAs"
+                        textFormat: Text.PlainText
+                    }
+                    ActionButton {
+                        objectName: "activityOpenBuilds"
+                        primaryAction: !workspace.selectedProject.ppas
                         enabled: !!workspace.account && (!workspace.ownerContext.team || !!workspace.ownerContext.launchpad) && !remote.commandBusy
                         text: root.tr("Open build status / PPAs", "Buildstatus / PPAs öffnen")
                         onClicked: {
@@ -1351,7 +1370,7 @@ ApplicationWindow {
                     Secondary {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        text: root.tr("Select a PPA to view running, failed and successful builds; multiple loaded PPAs can be grouped.", "Wähle ein PPA für laufende, fehlgeschlagene und erfolgreiche Builds. Mehrere geladene PPAs können zusammen angezeigt werden.")
+                        text: root.tr("View current builds across the project's PPAs, or open other PPAs and their build history.", "Aktuelle Builds der Projekt-PPAs ansehen oder andere PPAs und ihre Bauhistorie öffnen.")
                     }
                     Panel {
                         objectName: "activityMonitorPanel"
@@ -2320,6 +2339,14 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }
+                    Secondary {
+                        objectName: "currentActivityIntro"
+                        visible: remote.currentActivity
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.tr("See the latest observed build attempts. Older failures are hidden when a newer build is known. Unknown totals mean the available build records are incomplete.",
+                                      "Hier siehst du die zuletzt ermittelten Bauversuche. Ältere Fehler werden bei einem nachgewiesenen neueren Bau ausgeblendet. Sind die Daten unvollständig, bleiben die Gesamtzahlen offen.")
+                    }
                     GridLayout {
                         objectName: "dashboardCounters"
                         visible: remote.dashboardMetrics.length > 0
@@ -2341,7 +2368,8 @@ ApplicationWindow {
                     }
                     Secondary {
                         visible: remote.dashboardMetrics.length > 0
-                        text: (remote.multiDashboard ? root.tr("Selected PPA group only · ", "Nur diese PPA-Gruppe · ") :
+                        text: (remote.currentActivity ? remote.dashboardScope + " · " :
+                               remote.multiDashboard ? root.tr("Selected PPA group only · ", "Nur diese PPA-Gruppe · ") :
                                root.tr("Launchpad binary build counters · ", "Launchpad-Binär-Buildzähler · ")) + remote.dashboardObservedAt
                     }
                     GridLayout {
@@ -2581,9 +2609,21 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
+                        objectName: "activityLoadedBuilds"
+                        visible: remote.archiveChoices.length > 0
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.tr("Current builds in loaded PPAs", "Aktuelle Builds der geladenen PPAs")
+                        onClicked: {
+                            if (remote.openLoadedBuildActivity(remote.revision)) {
+                                root.remoteSearch = ""
+                                Qt.callLater(root.resetScroll)
+                            }
+                        }
+                    }
+                    ActionButton {
                         visible: remote.archiveChoices.length > 1
                         enabled: !remote.busy && !remote.commandBusy
-                        text: root.tr("Multi-PPA dashboard", "PPA-übergreifendes Dashboard")
+                        text: root.tr("Multi-PPA history dashboard", "PPA-übergreifende Bauhistorie")
                         onClicked: archiveSelection.open()
                     }
                     ActionButton {
@@ -2602,7 +2642,7 @@ ApplicationWindow {
                         contentItem: ColumnLayout {
                             spacing: 6
                             Secondary {
-                                text: root.tr("Server filter", "Serverfilter") + ": " +
+                                text: (remote.currentActivity ? root.tr("Build status", "Baustatus") : root.tr("Server filter", "Serverfilter")) + ": " +
                                       (remote.multiDashboard ? "" : (remote.filterName || root.tr("All packages", "Alle Pakete")) + " · ") +
                                       (remote.filterState ? remote.displayState("Status", remote.filterState, root.german) : root.tr("All states", "Alle Zustände"))
                                 textFormat: Text.PlainText
@@ -3754,7 +3794,9 @@ ApplicationWindow {
             filterStateBox.currentIndex = remote.filterStates.indexOf(remote.filterState)
         }
         contentItem: ColumnLayout {
-            Secondary { text: root.tr("The server filters before pagination.", "Der Server filtert vor dem Blättern.") }
+            Secondary { text: remote.currentActivity
+                ? root.tr("Filter current builds after comparing versions.", "Aktuelle Builds nach dem Versionsvergleich filtern.")
+                : root.tr("The server filters before pagination.", "Der Server filtert vor dem Blättern.") }
             TextField {
                 id: filterNameField
                 visible: !remote.multiDashboard

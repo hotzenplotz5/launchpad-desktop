@@ -1,5 +1,8 @@
 """Bounded, explicit multi-PPA build overview using existing read adapters."""
 from datetime import datetime, timezone
+import re
+
+from .project_profiles import LP
 
 from .dashboard_metrics import COUNTERS, DashboardMetrics
 from .launchpad import BUILD_HEADERS, PAGE_SIZE, Cancelled, DetailPage, binary_build_row, public_session
@@ -14,8 +17,12 @@ def _reason(exc):
     return "HTTP " + str(status) if str(status).isdigit() else type(exc).__name__
 
 
-def multi_dashboard(account, names, offset, cancelled, state="", *, current=False):
+def multi_dashboard(account, names, offset, cancelled, state="", *, current=False, qualified=False):
     names = tuple(dict.fromkeys(names))
+    # Explicit project PPA identities may span owners. Preserve the full
+    # identity in each row; never merge same-named archives across owners.
+    if qualified and any(not re.fullmatch(LP + "/" + LP, name) for name in names):
+        raise ValueError("Invalid qualified PPA selection")
     if not names or offset < 0 or offset % PAGE_SIZE:
         raise ValueError("Invalid PPA selection or offset")
     start = offset // PAGE_SIZE * ARCHIVES_PER_PAGE
@@ -31,7 +38,8 @@ def multi_dashboard(account, names, offset, cancelled, state="", *, current=Fals
         counters = {}
         errors = []
         try:
-            archive = _public(_lookup(lp, account, name))
+            owner, archive_name = name.split("/", 1) if qualified else (account, name)
+            archive = _public(_lookup(lp, owner, archive_name))
         except Cancelled:
             raise
         except Exception as exc:

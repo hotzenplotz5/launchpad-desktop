@@ -206,3 +206,92 @@ def automatic_chain_tick(account, raw, attempted, cancelled, cache, repairs=()):
         ChainStep(s.index, "unconfirmed", evidence=str(result)) if s.index == step.index else s
         for s in rows))
     return ChainTick(updated, "dispatched", str(result), (*attempted, key), step.index)
+
+
+def chain_failure_choices(account, raw, index, cancelled, cache, repairs=()):
+    """Resolve the selected failure from fresh exact target evidence."""
+    readback, observed = inspect_chain(account, raw, cancelled, cache, repairs)
+    step = next((s for s in readback.steps if s.index == index), None)
+    if step is None or step.state != "failed":
+        raise RecipeChanged("Kein aktueller Buildfehler für dieses Planziel bestätigt.")
+    target = observed[index][1]
+    if target is None:
+        raise RecipeChanged("Planziel geändert.")
+    from .build_management import FAILED_BUILD_STATES
+    build, warning = _read_build_receipt(cache, _owner(target.recipe), target)
+    if build and not warning and build[0] == "accepted" and build[1]:
+        current = observe_requested_build(replace(target, build_receipt=build), cancelled)
+        if current.requested_build_state in FAILED_BUILD_STATES:
+            return ((build[1], "recipe", "", target.recipe, current.requested_build_state),)
+    choices = tuple((f.link, f.kind, f.log_url, target.recipe, f.state)
+                    for f in target.failed_builds if f.link and f.state in FAILED_BUILD_STATES
+                    and ((f.kind == "recipe" and target.state == "failed")
+                         or (f.kind == "binary" and target.binary_build_state == "failed")))
+    if not choices:
+        raise RecipeChanged("Kein exakter fehlgeschlagener Build belegt; Paketstatus erneut prüfen.")
+    return choices
+
+
+@dataclass(frozen=True)
+class ChainRepairProposal:
+    raw: str
+    replacement: str
+    changes: tuple[tuple[int, str, str, str, str], ...]
+
+
+def _repair_replaces_step(receipt, step, target):
+    """Match both the old plan and the new confirmed repair, not just names."""
+    p = receipt.repair
+    if p.component or not _repair_target_matches(receipt, target):
+        return False
+    if (step["github"].casefold(), step["repository"], step["recipe"], step["archive"], step["series"]) != (
+            target.github.casefold(), target.repository, target.recipe, target.archive, target.series):
+        return False
+    if p.recipe_update:
+        old_branch, old_sha = p.recipe_update.previous_branch, p.recipe_update.previous_head
+        # The old recipe text is available for branch-switch provenance.
+        old = replace(target, branch=old_branch, github_sha=old_sha,
+                      text=p.recipe_update.previous_text)
+    else:
+        old_branch, old_sha = p.branch, p.base_sha
+        old = replace(target, github_sha=old_sha)
+    from .preflight import _chain_identity
+    return (step["branch"] == old_branch and step["sha"] == old_sha
+            and step["identity"] == _chain_identity(old))
+
+
+def propose_chain_repair(raw, index, cancelled, repairs):
+    """Rebase only proven published repairs, then refresh the bounded graph."""
+    from .preflight import inspect_targets, project_dependency_graph, package_chain_draft
+    plan, steps = _chain_steps(raw)
+    if not 0 <= index < len(steps):
+        raise RecipeChanged("Planziel fehlt.")
+    observed, changed = {}, {}
+    package_chain_page(raw, cancelled, observations_out=observed, changed_out=changed)
+    targets, changes = [], []
+    for i, step in enumerate(steps):
+        if cancelled.is_set():
+            raise Cancelled()
+        state, target = observed[i]
+        if state == "changed":
+            target = changed.get(i)
+            if (target is None or target.state != "package_current"
+                    or target.published_sha != target.github_sha
+                    or target.binary_publication_state != "observed"
+                    or not any(phase == "published" and _repair_replaces_step(receipt, step, target)
+                               for receipt, phase, _ in repairs)):
+                raise RecipeChanged("Geänderter Planstand ohne passende bestätigte Reparaturveröffentlichung: " + step["name"])
+            changes.append((i, step["branch"], step["sha"], target.branch, target.github_sha))
+        if target is None:
+            raise RecipeChanged("Planziel nicht bestätigt: " + step["name"])
+        targets.append(target)
+    if not any(i == index for i, *_ in changes):
+        raise RecipeChanged("Für dieses Ziel liegt kein neuer bestätigter Reparaturstand vor.")
+    reports, skipped = inspect_targets(targets, cancelled)
+    if skipped or len(reports) != len(targets) or not all(r.control_verified for r in reports):
+        raise RecipeChanged("Paketmetadaten nach Reparatur nicht vollständig bestätigt; Vorabprüfung öffnen.")
+    if any(r.target.identity != t.identity for r, t in zip(reports, targets)):
+        raise RecipeChanged("Quellstand während Vorabprüfung geändert.")
+    graph = project_dependency_graph(reports)
+    replacement = package_chain_draft(reports, graph, plan.get("skipped", 0), plan.get("scope", ""))
+    return ChainRepairProposal(raw, replacement, tuple(changes))

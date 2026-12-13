@@ -4895,6 +4895,60 @@ class MainWindow(QMainWindow):
         self.monitor_job_chain()
         self.background_chain_turn = True
 
+    def request_chain_repair(self, raw, index, *, adopt=False):
+        from .ui_job_center import chain_key
+        from .chain_execution import load_execution, save_execution
+        account = self.active_account
+        if (not account or self.write_in_progress() or index < 0
+                or raw != self.settings.value(chain_key(account), "", type=str)):
+            return
+        self.stop_job_chain_auto()
+        value = load_execution(self.settings, account, raw)
+        value["phase"] = "paused"
+        save_execution(self.settings, account, value)
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        self.enqueue_detail("job_chain_repair_plan" if adopt else "job_chain_failure",
+                            (raw, index, self.chain_repairs()), build_state=actor)
+        self.refresh_job_center()
+
+    def accept_chain_repair_plan(self, proposal):
+        from .ui_job_center import chain_key
+        from .preflight import _chain_steps
+        from .chain_execution import load_execution, save_execution
+        account = self.active_account
+        if (not account or self.write_in_progress()
+                or proposal.raw != self.settings.value(chain_key(account), "", type=str)):
+            return
+        _, old_steps = _chain_steps(proposal.raw)
+        _, new_steps = _chain_steps(proposal.replacement)
+        lines = [tr("Die bestätigte Reparatur in den Paketkettenplan übernehmen? "
+                    "Die Abhängigkeiten wurden erneut geprüft. Die Automatik bleibt pausiert.")]
+        for index, old_branch, old_sha, branch, sha in proposal.changes:
+            lines.append(old_steps[index]["name"] + "\n" + old_branch + " · " + old_sha +
+                         "\n→ " + branch + " · " + sha + "\n" +
+                         old_steps[index]["archive"] + " · " + old_steps[index]["series"])
+        lines.append(tr("Aktualisierte Reihenfolge:"))
+        for step in sorted(new_steps, key=lambda x: x["layer"] or 99):
+            lines.append(str(step["layer"] or "—") + " · " + step["name"] + " · " +
+                         tr("Offene Abhängigkeiten: ") + str(step["unresolved"]))
+        if QMessageBox.question(self.job_center or self, tr("Reparatur in Paketkette übernehmen"),
+                                "\n\n".join(lines), QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        if (self.active_account != account or self.write_in_progress()
+                or proposal.raw != self.settings.value(chain_key(account), "", type=str)):
+            return
+        self.stop_job_chain_auto()
+        self.settings.setValue(chain_key(account), proposal.replacement)
+        value = load_execution(self.settings, account, proposal.replacement)
+        value["phase"] = "paused"
+        value["message"] = tr("Reparaturstand übernommen. Paketkette prüfen oder automatisch fortsetzen.")
+        save_execution(self.settings, account, value)
+        self.job_chain_observation = None
+        self.status.setText(value["message"])
+        self.refresh_job_center()
+        self.check_job_chain(proposal.replacement)
+
     def execute_job_chain_step(self, raw, index):
         from .ui_job_center import chain_key
         from .chain_execution import load_execution, remember_dispatch
@@ -5642,7 +5696,8 @@ class MainWindow(QMainWindow):
                 self.status.setText(str(data))
                 self.refresh_job_center()
                 return
-            if self.job is not None and self.job.mode in ("job_chain_check", "job_chain_execute"):
+            if self.job is not None and self.job.mode in ("job_chain_check", "job_chain_execute",
+                                                          "job_chain_failure", "job_chain_repair_plan"):
                 from .chain_execution import remember_dispatch
                 self.job_chain_observation = None
                 if self.job.mode == "job_chain_execute" and self.job.account == self.active_account:
@@ -5871,6 +5926,28 @@ class MainWindow(QMainWindow):
         if kind == "codex_account":
             self.codex.receive(data)
             self.status.setText(data[3])
+            return
+        if kind in ("job_chain_failure", "job_chain_repair_plan"):
+            from .ui_job_center import chain_key
+            if (self.job is None or self.job.account != self.active_account
+                    or self.job.ppa[0] != self.settings.value(chain_key(self.active_account), "", type=str)):
+                return
+            if kind == "job_chain_repair_plan":
+                self.accept_chain_repair_plan(data)
+            elif data:
+                choices = tuple(data)
+                choice = choices[0]
+                if len(choices) > 1:
+                    labels = [str(i + 1) + ". " + row[1] + " · " + row[4] + " · " + row[0]
+                              for i, row in enumerate(choices)]
+                    label, ok = QInputDialog.getItem(self.job_center or self, tr("Buildfehler"),
+                                                    tr("Fehlgeschlagenen Build auswählen"), labels, 0, False)
+                    if not ok:
+                        return
+                    choice = choices[labels.index(label)]
+                if (self.job is not None and self.job.account == self.active_account
+                        and self.job.ppa[0] == self.settings.value(chain_key(self.active_account), "", type=str)):
+                    self.repair_build(*choice[:4])
             return
         if kind == "job_chain_tick":
             from time import monotonic

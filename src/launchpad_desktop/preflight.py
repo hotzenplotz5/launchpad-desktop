@@ -1021,7 +1021,7 @@ def _chain_steps(raw):
     return plan, steps
 
 
-def package_chain_page(raw, cancelled=None, *, german=True, observations_out=None):
+def package_chain_page(raw, cancelled=None, *, german=True, observations_out=None, changed_out=None):
     """Open saved intent offline; explicitly recheck through the existing read owner.
 
     No remote mutation, even when every predecessor is published.
@@ -1066,6 +1066,8 @@ def package_chain_page(raw, cancelled=None, *, german=True, observations_out=Non
                     state[i] = "unknown"
                 elif _chain_identity(candidates[0]) != step["identity"]:
                     state[i] = "changed"
+                    if changed_out is not None:
+                        changed_out[i] = candidates[0]
                 else:
                     t = candidates[0]
                     checked[i] = t

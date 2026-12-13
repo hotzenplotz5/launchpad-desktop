@@ -456,6 +456,23 @@ class StartupNavigationTests(unittest.TestCase):
             self.assertIsNone(w.job_chain_auto)
             enqueue.assert_not_called()
 
+    def test_chain_repair_request_pauses_session_and_uses_exact_plan(self):
+        from launchpad_desktop.chain_execution import load_execution
+        from launchpad_desktop.ui_job_center import chain_key
+        w = self.window
+        raw = '{"schema": 1, "scope": "test", "steps": []}'
+        self.settings.setValue(chain_key("example"), raw)
+        w.job_chain_auto = ("example", "", raw)
+        with patch.object(w, "enqueue_detail") as enqueue:
+            w.request_chain_repair(raw+" ", 0, adopt=True)
+            enqueue.assert_not_called()
+            w.request_chain_repair(raw, 0, adopt=True)
+            self.assertIsNone(w.job_chain_auto)
+            self.assertEqual(load_execution(self.settings, "example", raw)["phase"], "paused")
+            self.assertEqual(enqueue.call_args.args, ("job_chain_repair_plan", (raw, 0, ())))
+            w.request_chain_repair(raw, 0)
+            self.assertEqual(enqueue.call_args.args, ("job_chain_failure", (raw, 0, ())))
+
     def test_job_center_does_not_show_other_account_setup_or_chain(self):
         from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
         from launchpad_desktop.ui_job_center import job_rows, chain_key

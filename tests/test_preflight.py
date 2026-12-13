@@ -146,6 +146,71 @@ class PreflightTests(TestCase):
             self.assertEqual(automatic_chain_tick("owner", raw, (), Event(), Mock()).phase, "paused")
             advance.assert_not_called()
 
+    def test_chain_repair_requires_exact_old_identity_and_published_new_identity(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph, package_chain_draft, _chain_steps
+        from launchpad_desktop.chain_execution import propose_chain_repair
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt
+        from launchpad_desktop.launchpad import RecipeChanged
+        base = "https://api.launchpad.net/devel/~owner/+recipe/"
+        provider = replace(self.target, recipe=base+"provider", name="provider")
+        consumer = replace(self.target, recipe=base+"consumer", name="consumer", github="owner/consumer")
+        reports = (PreflightReport(provider, (), "provider", "1", ("libdemo-dev",), (), True),
+                   PreflightReport(consumer, (), "consumer", "1", ("consumer",), ("libdemo-dev",), True))
+        raw = package_chain_draft(reports, project_dependency_graph(reports), 0, "Demo")
+        fixed = replace(provider, github_sha="b"*40, imported_sha="b"*40,
+                        published_sha="b"*40, state="package_current", binary_publication_state="observed")
+        repair = PackagingRepair(provider.github, provider.branch, provider.github_sha, provider.github_sha,
+            "", "", "", "id", lp_repository=provider.repository, recipe=provider.recipe, recipe_owner="owner",
+            recipe_text=provider.text, import_link=provider.import_link, archive=provider.archive, series=provider.series)
+        receipt = RepairReceipt(repair, fixed.github_sha)
+        targets = {provider.recipe: fixed, consumer.recipe: consumer}
+        def read(owner, github, repository, recipe, cancelled):
+            return (targets[recipe],)
+        fixed_reports = (replace(reports[0], target=fixed), reports[1])
+        with patch("launchpad_desktop.package_refresh.review_recipe", side_effect=read), \
+                patch("launchpad_desktop.preflight.inspect_targets", return_value=(fixed_reports, 0)) as preflight:
+            with self.assertRaises(RecipeChanged):
+                propose_chain_repair(raw, 0, Event(), ((receipt, "waiting", ""),))
+            preflight.assert_not_called()
+            wrong = RepairReceipt(replace(repair, base_sha="c"*40), fixed.github_sha)
+            with self.assertRaises(RecipeChanged):
+                propose_chain_repair(raw, 0, Event(), ((wrong, "published", ""),))
+            preflight.assert_not_called()
+            targets[provider.recipe] = replace(fixed, binary_publication_state="waiting")
+            with self.assertRaises(RecipeChanged):
+                propose_chain_repair(raw, 0, Event(), ((receipt, "published", ""),))
+            preflight.assert_not_called()
+            targets[provider.recipe] = fixed
+            proposal = propose_chain_repair(raw, 0, Event(), ((receipt, "published", ""),))
+            self.assertEqual(proposal.changes, ((0, "main", "a"*40, "main", "b"*40),))
+            _, steps = _chain_steps(proposal.replacement)
+            self.assertEqual(steps[0]["sha"], "b"*40)
+            self.assertEqual(steps[1]["sha"], consumer.github_sha)
+            self.assertEqual(steps[1]["needs"], [0])
+            preflight.assert_called_once()
+            self.assertEqual(preflight.call_args.args[0], [fixed, consumer])
+
+    def test_chain_failure_choices_use_confirmed_failed_target_only(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph, package_chain_draft
+        from launchpad_desktop.chain_execution import chain_failure_choices
+        from launchpad_desktop.launchpad import RecipeChanged
+        target = replace(self.target, recipe="https://api.launchpad.net/devel/~owner/+recipe/demo")
+        reports = (PreflightReport(target, (), "demo", "1", (), (), True),)
+        raw = package_chain_draft(reports, project_dependency_graph(reports), 0, "Demo")
+        cache = Mock()
+        cache.load_refresh_import.return_value = None
+        cache.load_refresh_build.return_value = None
+        cache.list_package_setups.return_value = ()
+        failure = Mock(link="https://api.launchpad.net/devel/~owner/+recipe/demo/+build/42",
+                       kind="recipe", log_url="", state="Failed to build")
+        with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(target,)):
+            with self.assertRaises(RecipeChanged):
+                chain_failure_choices("owner", raw, 0, Event(), cache)
+        failed = replace(target, state="failed", failed_builds=(failure,))
+        with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(failed,)):
+            self.assertEqual(chain_failure_choices("owner", raw, 0, Event(), cache),
+                             ((failure.link, "recipe", "", target.recipe, failure.state),))
+
     def test_pinned_metadata_and_missing_patch(self):
         with patch("launchpad_desktop.preflight.PinnedTree", return_value=self.tree()):
             report = inspect_target(self.target, Event(), getter=self.get)

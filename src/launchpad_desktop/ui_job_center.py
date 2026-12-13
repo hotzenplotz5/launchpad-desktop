@@ -91,7 +91,7 @@ def job_rows(window):
         current = {s.index: s for s in fresh.steps} if fresh else {}
         if not page.rows:
             rows.append(JobRow("chain", ("chain", account, raw, -1), tr("Paketkettenplan"), "",
-                               tr("Nicht bestätigt"), page.summary, (raw, -1, ""), phase))
+                               tr("Nicht bestätigt"), page.summary, (raw, -1, "", "unknown"), phase))
         for index, row in zip(order, page.rows):
             observed = current.get(index)
             previous = saved.get(index, {})
@@ -113,7 +113,7 @@ def job_rows(window):
                 detail += "\n" + str(execution["message"])
             action = observed.action if observed and phase == "active" and not automatic else ""
             rows.append(JobRow("chain", ("chain", account, raw, index), row.cells[0], row.cells[1],
-                               status, detail, (raw, index, action), phase))
+                               status, detail, (raw, index, action, state), phase))
     project = window.project_profiles.selected
     if project and window.home_panel.project is not None and window.home_panel.project.id == project.id:
         for github, name, archive, series, state, target, evidence, _ in project_package_rows(
@@ -183,12 +183,20 @@ class JobCenter(QDialog):
         self.auto = QPushButton(tr("Automatisch abarbeiten"))
         self.auto.setObjectName("automaticChainAction")
         self.auto.clicked.connect(self.auto_selected)
+        self.repair = QPushButton(tr("Buildfehler reparieren"))
+        self.repair.setObjectName("chainRepairAction")
+        self.repair.clicked.connect(self.repair_selected)
+        self.adopt = QPushButton(tr("Reparaturstand übernehmen"))
+        self.adopt.setObjectName("chainAdoptRepairAction")
+        self.adopt.clicked.connect(self.adopt_selected)
         self.primary.clicked.connect(self.open_selected)
         self.secondary.clicked.connect(self.toggle_selected)
         actions.addWidget(self.primary)
         actions.addWidget(self.secondary)
         actions.addWidget(self.execute)
         actions.addWidget(self.auto)
+        actions.addWidget(self.repair)
+        actions.addWidget(self.adopt)
         actions.addStretch()
         close = QPushButton(tr("Schließen"))
         close.clicked.connect(self.close)
@@ -241,6 +249,8 @@ class JobCenter(QDialog):
         self.secondary.setVisible(False)
         self.execute.setVisible(False)
         self.auto.setVisible(False)
+        self.repair.setVisible(False)
+        self.adopt.setVisible(False)
         if row is None:
             return
         if row.kind == "setup":
@@ -264,6 +274,9 @@ class JobCenter(QDialog):
             self.auto.setVisible(row.payload[1] >= 0 and row.phase != "complete")
             self.auto.setText(tr("Automatik anhalten") if automatic else tr("Automatisch abarbeiten"))
             self.auto.setEnabled(bool(self.window.authenticated))
+            state = row.payload[3]
+            self.repair.setVisible(state == "failed")
+            self.adopt.setVisible(state in ("failed", "changed", "repair"))
         elif row.kind == "project":
             self.primary.setText(tr("Rezept-Builds öffnen"))
 
@@ -322,3 +335,13 @@ class JobCenter(QDialog):
         if row and row.kind == "chain" and row.payload[1] >= 0:
             self.window.start_job_chain_auto(row.payload[0])
             self.reload()
+
+    def repair_selected(self):
+        row = self.current_selected()
+        if row and row.kind == "chain" and row.payload[3] == "failed":
+            self.window.request_chain_repair(row.payload[0], row.payload[1])
+
+    def adopt_selected(self):
+        row = self.current_selected()
+        if row and row.kind == "chain" and row.payload[3] in ("failed", "changed", "repair"):
+            self.window.request_chain_repair(row.payload[0], row.payload[1], adopt=True)

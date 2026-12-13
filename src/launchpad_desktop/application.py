@@ -489,6 +489,13 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "codex_account":
             from .chatgpt_auth import account_action as chatgpt_account_action
             data = chatgpt_account_action(*target, cancelled)
+        elif mode in ("job_chain_failure", "job_chain_repair_plan"):
+            from .chain_execution import chain_failure_choices, propose_chain_repair
+            from .package_refresh import package_github_reads
+            raw, index, repairs = target
+            with package_github_reads(build_state):
+                data = (chain_failure_choices(account, raw, index, cancelled, cache, repairs)
+                        if mode == "job_chain_failure" else propose_chain_repair(raw, index, cancelled, repairs))
         elif mode == "job_chain_check":
             from .chain_execution import inspect_chain
             from .package_refresh import package_github_reads
@@ -535,7 +542,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 publish("warning", "Kopierstatus lokal nicht gespeichert: " + error_summary(exc))
         if not cancelled.is_set():
             kind = {"codex_account": "codex_account", "repair_followup": "repair_followup", "repair_followup_write": "repair_followup_written",
-                    "repair_cycle": "repair_cycle", "job_chain_check": "job_chain_check", "job_chain_execute": "job_chain_executed", "job_chain_tick": "job_chain_tick", "project_failure_groups": "project_failure_groups", "project_preflight": "project_preflight", "project_advice": "project_advice",
+                    "repair_cycle": "repair_cycle", "job_chain_check": "job_chain_check", "job_chain_execute": "job_chain_executed", "job_chain_tick": "job_chain_tick", "job_chain_failure": "job_chain_failure",
+                    "job_chain_repair_plan": "job_chain_repair_plan", "project_failure_groups": "project_failure_groups", "project_preflight": "project_preflight", "project_advice": "project_advice",
                     "github_packaging_repair": "packaging_repair_committed", "packaging_analysis": "packaging_analysis", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
                     "copy_choices": "copy_choices", "copy_batch_choices": "copy_batch_choices",
                     "copy_batch": "copy_batch_finished", "build_choices": "build_choices",

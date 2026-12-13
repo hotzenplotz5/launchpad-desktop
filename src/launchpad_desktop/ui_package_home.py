@@ -221,17 +221,34 @@ class PackageHome(QWidget):
         heading.addWidget(self.project_add)
         self.project_policy = QPushButton(tr("Soll-Konfiguration"))
         self.project_policy.clicked.connect(self.edit_project_policy)
-        heading.addWidget(self.project_policy)
         self.project_refresh = QPushButton(tr("Paketstände prüfen"))
         self.project_refresh.clicked.connect(self.window.refresh_selected_project)
+        self.project_refresh.setObjectName("overviewPrimary")
         heading.addWidget(self.project_refresh)
         self.project_log_button = QPushButton(tr("Prüfprotokoll"))
         self.project_log_button.setCheckable(True)
-        heading.addWidget(self.project_log_button)
         self.project_update = QPushButton(tr("Pakete aktualisieren"))
         self.project_update.clicked.connect(self.window.open_project_package_batch)
-        heading.addWidget(self.project_update)
         column.addLayout(heading)
+        self.project_overview_bar = QHBoxLayout()
+        self.project_overview_values = {}
+        for key, label in (("current", "Aktuell"), ("available", "Updates"), ("failed", "Probleme"), ("pending", "Läuft"), ("unknown", "Ungeprüft")):
+            card = QFrame()
+            card.setObjectName("overviewCard")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(12, 6, 12, 6)
+            value = QLabel("—")
+            font = value.font()
+            font.setPointSize(19)
+            font.setBold(True)
+            value.setFont(font)
+            card_layout.addWidget(value)
+            card_layout.addWidget(QLabel(tr(label)))
+            self.project_overview_values[key] = value
+            self.project_overview_bar.addWidget(card, 1)
+        self.project_overview_widget = QWidget()
+        self.project_overview_widget.setLayout(self.project_overview_bar)
+        column.addWidget(self.project_overview_widget)
         self.project_note = QLabel()
         self.project_note.setWordWrap(True)
         self.project_note.setTextFormat(Qt.TextFormat.PlainText)
@@ -277,7 +294,8 @@ class PackageHome(QWidget):
         self.project_monitor_note = QLabel()
         self.project_monitor_note.setWordWrap(True)
         monitor_row.addWidget(self.project_monitor_note, 1)
-        packages_layout.addLayout(monitor_row)
+        self.project_monitor_panel = QWidget()
+        self.project_monitor_panel.setLayout(monitor_row)
         self.policy_summary = QLabel()
         self.policy_summary.setTextFormat(Qt.TextFormat.PlainText)
         self.policy_summary.setWordWrap(True)
@@ -390,12 +408,58 @@ class PackageHome(QWidget):
         self.jobs_tab = QWidget()
         jobs_layout = QVBoxLayout(self.jobs_tab)
         jobs_layout.setContentsMargins(0, 8, 0, 0)
-        center = QPushButton(tr("Auftragszentrum öffnen"))
-        center.clicked.connect(lambda: self.window.open_job_center())
-        jobs_layout.addWidget(center)
-        jobs_layout.addWidget(self.setup_job_panel)
-        jobs_layout.addStretch()
-        self.package_heading = QLabel(tr("Was ist zu tun?"))
+        self.activity_layout = jobs_layout
+        self.activity_center = None
+        self.setup_job_panel.hide()
+        self.setup_tab.layout().insertWidget(2, self.setup_job_panel)
+        self.chain_tab = QWidget()
+        self.chain_tab.setObjectName("projectChainTab")
+        self.chain_layout = QVBoxLayout(self.chain_tab)
+        self.chain_layout.setContentsMargins(0, 8, 0, 0)
+        self.chain_center = None
+        self.chain_preview_raw = ""
+        self.chain_preview_identity = None
+        self.chain_targets = ()
+        self.chain_heading = QLabel(tr("Build-Reihenfolge planen"))
+        font = self.chain_heading.font()
+        font.setPointSize(15)
+        font.setBold(True)
+        self.chain_heading.setFont(font)
+        self.chain_layout.addWidget(self.chain_heading)
+        plan_bar = QHBoxLayout()
+        self.chain_scope = QComboBox()
+        self.chain_scope.setObjectName("projectChainScope")
+        self.chain_scope.currentIndexChanged.connect(self.update_chain_scope)
+        plan_bar.addWidget(self.chain_scope, 1)
+        self.chain_plan_button = QPushButton(tr("Paketkette planen"))
+        self.chain_plan_button.setObjectName("projectChainPlan")
+        self.chain_plan_button.clicked.connect(self.plan_project_chain)
+        plan_bar.addWidget(self.chain_plan_button)
+        self.chain_layout.addLayout(plan_bar)
+        self.chain_hint = QLabel()
+        self.chain_hint.setWordWrap(True)
+        self.chain_hint.setTextFormat(Qt.TextFormat.PlainText)
+        self.chain_layout.addWidget(self.chain_hint)
+        self.chain_preview = QWidget()
+        self.chain_preview_layout = QVBoxLayout(self.chain_preview)
+        self.chain_preview_layout.setContentsMargins(0, 0, 0, 0)
+        self.chain_graph = None
+        self.chain_preview_note = QLabel()
+        self.chain_preview_note.setWordWrap(True)
+        self.chain_preview_layout.addWidget(self.chain_preview_note)
+        preview_actions = QHBoxLayout()
+        self.chain_save = QPushButton(tr("Plan übernehmen"))
+        self.chain_save.setObjectName("saveInlineChainPlan")
+        self.chain_save.clicked.connect(self.accept_project_chain)
+        preview_actions.addWidget(self.chain_save)
+        discard = QPushButton(tr("Vorschlag verwerfen"))
+        discard.clicked.connect(self.clear_chain_preview)
+        preview_actions.addWidget(discard)
+        preview_actions.addStretch()
+        self.chain_preview_layout.addLayout(preview_actions)
+        self.chain_layout.addWidget(self.chain_preview, 1)
+        self.chain_preview.hide()
+        self.package_heading = QLabel(tr("Paketübersicht"))
         font = self.package_heading.font()
         font.setPointSize(15)
         font.setBold(True)
@@ -426,7 +490,6 @@ class PackageHome(QWidget):
         self.project_task_search.setPlaceholderText(tr("Projektpakete suchen"))
         # Existing category selector remains the sole filter state; task buttons
         # only select its existing values, without triggering provider reads.
-        self.project_task_filter.hide()
         self.project_task_buttons = {}
         task_buttons = QGridLayout()
         for index, (key, label) in enumerate((
@@ -439,12 +502,24 @@ class PackageHome(QWidget):
             button.clicked.connect(lambda _, k=key: self.select_project_task(k))
             self.project_task_buttons[key] = (button, label)
             task_buttons.addWidget(button, index // 4, index % 4)
-        task_layout.addLayout(task_buttons)
+        # One filter row instead of seven duplicated action-like buttons.
+        for button, _ in self.project_task_buttons.values():
+            button.hide()
+        filters.addWidget(self.project_task_filter)
         filters.addWidget(self.project_ppa_filter)
         filters.addWidget(self.project_series_filter)
         filters.addWidget(self.project_task_search, 1)
         task_layout.addLayout(filters)
-        self.project_tools_toggle = QPushButton(tr("Weitere Projektwerkzeuge"))
+        action_bar = QHBoxLayout()
+        action_bar.addWidget(self.project_update)
+        chain_shortcut = QPushButton(tr("Paketkette planen"))
+        chain_shortcut.setProperty("primaryAction", True)
+        chain_shortcut.setObjectName("openProjectChain")
+        chain_shortcut.clicked.connect(lambda: self.project_tabs.setCurrentWidget(self.chain_tab))
+        action_bar.addWidget(chain_shortcut)
+        action_bar.addStretch()
+        task_layout.addLayout(action_bar)
+        self.project_tools_toggle = QPushButton(tr("Technische Werkzeuge"))
         self.project_tools_toggle.setObjectName("projectToolsToggle")
         self.project_tools_toggle.setCheckable(True)
         task_layout.addWidget(self.project_tools_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
@@ -463,8 +538,13 @@ class PackageHome(QWidget):
         self.project_preflight_button.setObjectName("projectPreflight")
         self.project_preflight_button.clicked.connect(self.check_project_preflight)
         tools_layout.addWidget(self.project_preflight_button)
+        tools_layout.addWidget(self.project_policy)
+        tools_layout.addWidget(self.project_log_button)
         tools_layout.addStretch()
         task_layout.addWidget(self.project_tools)
+        task_layout.addWidget(self.project_monitor_panel)
+        self.project_monitor_panel.hide()
+        self.project_tools_toggle.toggled.connect(self.project_monitor_panel.setVisible)
         self.project_tools.hide()
         self.project_tools_toggle.toggled.connect(self.project_tools.setVisible)
         self.project_task_feedback = QLabel()
@@ -486,8 +566,10 @@ class PackageHome(QWidget):
             control.currentIndexChanged.connect(lambda _: self.render_project_packages())
         self.project_task_search.textChanged.connect(lambda _: self.render_project_packages())
         self.project_tabs.addTab(self.packages_tab, tr("Pakete"))
+        self.project_tabs.addTab(self.chain_tab, tr("Paketketten"))
+        self.project_tabs.addTab(self.jobs_tab, tr("Aktivität"))
         self.project_tabs.addTab(self.setup_tab, tr("Paket einrichten"))
-        self.project_tabs.addTab(self.jobs_tab, tr("Aufträge"))
+        self.project_tabs.currentChanged.connect(self.project_tab_changed)
         column.addWidget(self.project_tabs, 1)
         self.set_setup_jobs(())
         outer.addWidget(self.workspace, 1)
@@ -516,10 +598,12 @@ class PackageHome(QWidget):
             self.project_log.clear()
             self.project_phase_text = ""
             self.picker.hide()
+            self.clear_chain_preview()
             self.project_tabs.setCurrentIndex(0)
             self.project_tools_toggle.setChecked(False)
         self.project_title.setText(project.name if project else tr("Projekt auswählen"))
         self.project_add.setVisible(project is not None)
+        self.project_overview_widget.setVisible(project is not None)
         self.project_refresh.setVisible(bool(project and project.repositories))
         has_sources = bool(project and any(not ref.endswith("/*") for ref in project.repositories))
         self.project_log_button.setVisible(has_sources)
@@ -532,7 +616,7 @@ class PackageHome(QWidget):
         self.project_table.setVisible(has_sources)
         self.project_tasks.setVisible(has_sources)
         self.project_tabs.setVisible(bool(project) and self.picker.isHidden())
-        self.project_tabs.setTabEnabled(1, has_sources)
+        self.project_tabs.setTabEnabled(self.project_tabs.indexOf(self.setup_tab), has_sources)
         self.setup_panel.setVisible(has_sources)
         self.setup_job_panel.setVisible(bool(project))
         self.render_setup_choices()
@@ -548,8 +632,7 @@ class PackageHome(QWidget):
         item = self.setup_job_list.currentItem()
         previous = item.data(Qt.ItemDataRole.UserRole) if item else None
         self.setup_jobs = tuple(jobs)
-        active_count = sum(job.progress.state not in ("complete", "cancelled") for job in self.setup_jobs)
-        self.project_tabs.setTabText(2, tr("Aufträge") + (f" ({active_count})" if active_count else ""))
+        self.project_tabs.setTabText(self.project_tabs.indexOf(self.jobs_tab), tr("Aktivität"))
         self.setup_job_list.clear()
         labels = {"waiting": "Wartet", "error": "Fehler", "unconfirmed": "Unbestätigt",
                   "conflict": "Konflikt", "complete": "Einrichtung bestätigt", "cancelled": "Angehalten"}
@@ -909,7 +992,14 @@ class PackageHome(QWidget):
         github_only = {rule.repository.casefold() for rule, state, _ in audit
                        if rule.mode == "github_only" and state == "ok"}
         counts = project_task_counts(entries, github_only)
-        self.project_task_summary.setText(tr("Aufgabe auswählen. Die Liste zeigt nur bereits beobachtete Paketstände."))
+        for key, value in self.project_overview_values.items():
+            value.setText(str(counts[key]))
+            color = status_color({"current": "package_current", "available": "available", "failed": "failed",
+                                  "pending": "building", "unknown": "unknown"}[key], getattr(self, "dark", False))
+            if color:
+                value.setStyleSheet("color:" + color)
+        self.project_task_summary.setText(tr("Letzter bekannter Stand · ein Paketziel kann zugleich ein Update und ein Problem haben."))
+        self.update_chain_targets(entries)
         selected = self.project_task_filter.currentData() or ""
         for key, (button, label) in self.project_task_buttons.items():
             button.setText(tr(label) + " (" + str(counts[key] if key else len(entries)) + ")")
@@ -1045,6 +1135,120 @@ class PackageHome(QWidget):
             self.render_project_packages()
         else:
             self.project_task_filter.setCurrentIndex(index)
+
+    def project_tab_changed(self, *_):
+        # MainWindow creates the shared job owners after the home widget.
+        if not hasattr(self.window, "setup_jobs_known"):
+            return
+        tab = self.project_tabs.currentWidget()
+        if tab is self.chain_tab or tab is self.jobs_tab:
+            self.ensure_job_views()
+            (self.chain_center if tab is self.chain_tab else self.activity_center).reload()
+            if tab is self.jobs_tab and not self.window.setup_jobs_known:
+                self.window.load_job_center()
+
+    def ensure_job_views(self):
+        from .ui_job_center import JobCenter
+        if self.chain_center is None:
+            self.chain_center = JobCenter(self.window, parent=self.chain_tab, embedded=True, chain_only=True)
+            self.chain_layout.addWidget(self.chain_center, 1)
+            self.chain_center.setVisible(not self.chain_preview_raw)
+        if self.activity_center is None:
+            self.activity_center = JobCenter(self.window, parent=self.jobs_tab, embedded=True)
+            self.activity_layout.addWidget(self.activity_center, 1)
+
+    def update_chain_targets(self, entries):
+        from .preflight import target_candidates
+        from .package_overview import project_archive_label
+        self.chain_targets = target_candidates(entries)
+        selected = self.chain_scope.currentData()
+        self.chain_scope.blockSignals(True)
+        self.chain_scope.clear()
+        self.chain_scope.addItem(tr("Alle Paketziele des Projekts"), None)
+        for archive, series in sorted({(t.archive, t.series) for t in self.chain_targets}):
+            self.chain_scope.addItem(project_archive_label(archive) + " · " + series.rsplit("/", 1)[-1],
+                                     (archive, series))
+        self.chain_scope.setCurrentIndex(max(0, self.chain_scope.findData(selected)))
+        self.chain_scope.blockSignals(False)
+        self.update_chain_scope()
+
+    def selected_chain_targets(self):
+        selected = self.chain_scope.currentData()
+        return tuple(t for t in self.chain_targets if selected is None or (t.archive, t.series) == tuple(selected))
+
+    def update_chain_scope(self, *_):
+        targets = self.selected_chain_targets()
+        self.chain_plan_button.setEnabled(bool(targets))
+        self.chain_hint.setText((str(len(targets)) + " " + tr("Paketziele mit bekanntem Quellstand.") +
+            (" " + tr("Die ersten 8 werden untersucht; wähle bei Bedarf eine PPA und Ubuntu-Version.") if len(targets) > 8 else ""))
+            if targets else tr("Noch keine Paketziele mit bekanntem Quellstand. Zuerst oben Paketstände prüfen."))
+
+    def clear_chain_preview(self):
+        self.chain_preview_raw = ""
+        self.chain_preview_identity = None
+        if self.chain_graph is not None:
+            self.chain_preview_layout.removeWidget(self.chain_graph)
+            self.chain_graph.deleteLater()
+            self.chain_graph = None
+        self.chain_preview.hide()
+        if self.chain_center is not None:
+            self.chain_center.show()
+
+    def plan_project_chain(self):
+        targets = self.selected_chain_targets()
+        if not targets or self.window.write_in_progress():
+            return
+        self.clear_chain_preview()
+        self.chain_hint.setText(tr("Abhängigkeiten und Build-Reihenfolge werden ermittelt …"))
+        self.chain_plan_button.setEnabled(False)
+        connection = self.window.github_connection
+        actor = connection.owner() if connection.state.state == "connected" else ""
+        self.window.enqueue_detail("project_preflight", targets, source_name=("chain", self.project_identity), build_state=actor)
+
+    def show_inline_chain_preview(self, data):
+        from .preflight import project_dependency_graph, package_chain_draft
+        from .ui_dependency_graph import DependencyGraphWidget
+        reports, skipped = data
+        self.clear_chain_preview()
+        self.update_chain_scope()
+        if not reports or not self.project or not self.window.active_account:
+            self.chain_hint.setText(tr("Keine Paketziele für einen Plan bestätigt."))
+            return
+        graph = project_dependency_graph(reports)
+        self.chain_preview_raw = package_chain_draft(reports, graph, skipped, self.project.name)
+        self.chain_preview_identity = (self.window.active_account, self.project_identity)
+        self.chain_graph = DependencyGraphWidget(reports, graph, self.chain_preview)
+        self.chain_preview_layout.insertWidget(1, self.chain_graph, 1)
+        self.chain_graph.navigate.connect(self.open_chain_graph_target)
+        from .ui_job_center import chain_key
+        existing = self.window.settings.value(chain_key(self.window.active_account), "", type=str)
+        self.chain_save.setText(tr("Gespeicherten Plan ersetzen") if existing else tr("Plan übernehmen"))
+        self.chain_preview_note.setText(str(len(reports)) + " " + tr("Paketziele") + " · " + str(len(graph.layers)) +
+            " " + tr("Build-Stufen") + " · " + str(len(graph.unresolved)) + " " + tr("offene Abhängigkeiten")
+            + (" · " + str(skipped) + " " + tr("nicht geprüfte Ziele") if skipped else "")
+            + ("\n" + tr("Ein gespeicherter Plan wird bei Übernahme ersetzt.") if existing else ""))
+        self.ensure_job_views()
+        self.chain_center.hide()
+        self.chain_preview.show()
+
+    def open_chain_graph_target(self, action, target):
+        if self.chain_preview_identity != (self.window.active_account, self.project_identity):
+            return
+        if action == "package":
+            self.window.show_project_package_chain(target.github, target)
+        elif action == "recipe":
+            self.window.request_detail("recipe_details", target.recipe, 0)
+        elif action == "builds":
+            self.window.request_detail("recipe_builds", target.recipe, 0)
+
+    def accept_project_chain(self):
+        if (not self.chain_preview_raw or self.chain_preview_identity != (self.window.active_account, self.project_identity)
+                or self.window.write_in_progress()):
+            return
+        raw = self.chain_preview_raw
+        self.clear_chain_preview()
+        self.window.save_job_chain(raw, self.window.active_account)
+        self.window.check_job_chain(raw)
 
     def check_project_preflight(self):
         if not self.project_preflight_targets or self.window.write_in_progress():
@@ -1378,7 +1582,7 @@ class PackageHome(QWidget):
             f"QPushButton:disabled {{ color: {disabled}; }}"
             f"QPushButton:hover:enabled {{ border-color: {c(r.Link)}; }}"
             f"QPushButton:checked {{ border: 2px solid {c(r.Link)}; font-weight: bold; }}"
-            "QPushButton#overviewPrimary { background: #1264cf; color: #ffffff; border-radius: 7px; padding: 9px 16px; }"
+            "QPushButton#overviewPrimary:enabled, QPushButton[primaryAction=true]:enabled { background: #1264cf; color: #ffffff; border-radius: 7px; padding: 9px 16px; }"
         )
         for key, label in self.values.items():
             label.setStyleSheet("color:" + (status_color(key, dark) or ink))

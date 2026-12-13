@@ -1,5 +1,6 @@
 """Native presentation of the existing advisory dependency graph; no I/O."""
 from math import hypot
+from types import SimpleNamespace
 
 from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QBrush, QFontMetrics, QPainter, QPainterPath, QPalette, QPen, QPolygonF
@@ -12,16 +13,20 @@ from .package_overview import project_archive_label
 
 class DependencyGraphWidget(QWidget):
     navigate = Signal(str, object)
+    indexSelected = Signal(int)
     card_width = 264
     card_height = 106
 
-    def __init__(self, reports, graph, parent=None):
+    def __init__(self, reports, graph, parent=None, *, saved_plan=False):
         super().__init__(parent)
         self.reports = tuple(reports)
+        self.saved_plan = saved_plan
         self.nodes = {}
+        self.status_labels = {}
         self.setObjectName("projectDependencyGraphVisual")
         layout = QVBoxLayout(self)
-        legend = QLabel(tr("Anbieter → Verbraucher · vorgeschlagene Reihenfolge, keine APT-Auflösung. Knoten auswählen, um das Paket zu öffnen."))
+        legend = QLabel(tr("Pfeile zeigen die gespeicherten Abhängigkeiten. Paket auswählen, um den nächsten Schritt zu sehen.") if saved_plan else
+                        tr("Anbieter → Verbraucher · vorgeschlagene Reihenfolge, keine APT-Auflösung. Knoten auswählen, um das Paket zu öffnen."))
         legend.setWordWrap(True)
         layout.addWidget(legend)
         self.scene = QGraphicsScene(self)
@@ -29,7 +34,7 @@ class DependencyGraphWidget(QWidget):
         self.view.setObjectName("dependencyGraphCanvas")
         self.view.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.view.setAccessibleName(tr("Paketabhängigkeiten"))
-        self.view.setMinimumHeight(210)
+        self.view.setMinimumHeight(250 if saved_plan else 210)
         layout.addWidget(self.view, 1)
         self.selection = QLabel(tr("Kein Paket ausgewählt"))
         self.selection.setTextFormat(Qt.TextFormat.PlainText)
@@ -37,14 +42,15 @@ class DependencyGraphWidget(QWidget):
         layout.addWidget(self.selection)
         actions = QHBoxLayout()
         self.buttons = {}
-        for key, label in (("package", "Paketstatus"), ("recipe", "Rezept bearbeiten"), ("builds", "Build-Historie")):
+        for key, label in (() if saved_plan else (("package", "Paketstatus"), ("recipe", "Rezept bearbeiten"), ("builds", "Build-Historie"))):
             button = QPushButton(tr(label))
             button.setObjectName("dependencyGraph_" + key)
             button.clicked.connect(lambda _, action=key: self._navigate(action))
             actions.addWidget(button)
             self.buttons[key] = button
         actions.addStretch()
-        layout.addLayout(actions)
+        if not saved_plan:
+            layout.addLayout(actions)
         self._draw(graph)
         self.scene.selectionChanged.connect(self._selection_changed)
         self._selection_changed()
@@ -110,7 +116,8 @@ class DependencyGraphWidget(QWidget):
                 self._label(scope, 9, 52, foreground, parent=card, limit=self.card_width - 18)
                 detail = (tr("Zyklus") if i in graph.cycles else tr("Von Zyklus abhängig") if i in graph.blocked
                           else tr("Offene Abhängigkeiten") if i in unresolved else tr("Direkte Beziehungen beobachtet"))
-                self._label(detail, 9, 76, foreground, parent=card, limit=self.card_width - 18)
+                self.status_labels[i] = self._label(detail, 9, 76, foreground, parent=card,
+                                                    bold=self.saved_plan, limit=self.card_width - 18)
         # Draw edges below cards; the textual evidence tab retains every label.
         for provider, consumer, dependency in graph.edges:
             x1, y1 = positions[provider]
@@ -148,10 +155,59 @@ class DependencyGraphWidget(QWidget):
 
     def _selection_changed(self):
         target = self.selected_target()
-        self.selection.setText(target.github + " · " + target.name + " · " + target.archive + " · " + target.series
+        self.selection.setText((target.name + " · " + project_archive_label(target.archive) + " · " +
+                                target.series.rsplit("/", 1)[-1] if self.saved_plan else
+                                target.github + " · " + target.name + " · " + target.archive + " · " + target.series)
                                if target else tr("Kein Paket ausgewählt"))
         for key, button in self.buttons.items():
             button.setEnabled(bool(target and (key == "package" or target.recipe)))
+        items = self.scene.selectedItems()
+        if len(items) == 1 and isinstance(items[0].data(0), int):
+            self.indexSelected.emit(items[0].data(0))
+
+    def select_index(self, index):
+        card = self.nodes.get(index)
+        if card is None or card.isSelected():
+            return
+        blocked = self.scene.blockSignals(True)
+        self.scene.clearSelection()
+        card.setSelected(True)
+        self.scene.blockSignals(blocked)
+        self._selection_changed()
+
+    def update_statuses(self, statuses):
+        """Show observed status; do not infer missing provider results."""
+        from .ui_appearance import status_color
+        from PySide6.QtGui import QColor
+        dark = self.palette().color(QPalette.ColorRole.Base).lightness() < 128
+        for index, (label, state) in statuses.items():
+            item = self.status_labels.get(index)
+            if item is None:
+                continue
+            category = {"published": "package_current", "failed": "failed", "changed": "failed",
+                        "ready": "available", "build_receipt": "building", "import_receipt": "building",
+                        "dependency_wait": "building", "repair": "building"}.get(state, "")
+            color = status_color(category, dark)
+            item.setBrush(QBrush(QColor(color) if color else self.palette().color(QPalette.ColorRole.Text)))
+            item.setText(QFontMetrics(item.font()).elidedText(label, Qt.TextElideMode.ElideRight,
+                                                            self.card_width - 18))
+            card = self.nodes[index]
+            card.setToolTip(card.toolTip().split("\nStatus:")[0] + "\nStatus: " + label)
+
+    @classmethod
+    def from_saved_plan(cls, steps, parent=None):
+        """Presentation projection of persisted identities, never a reviewed DTO."""
+        from .preflight import DependencyGraph
+        reports = tuple(SimpleNamespace(source=s["name"], target=SimpleNamespace(
+            name=s["name"], github=s["github"], archive=s["archive"], series=s["series"], recipe=s["recipe"]))
+                        for s in steps)
+        layers = tuple(tuple(i for i, s in enumerate(steps) if s["layer"] == layer)
+                       for layer in sorted({s["layer"] for s in steps if s["layer"]}))
+        edges = tuple((provider, i, tr("Gespeicherte Abhängigkeit"))
+                      for i, s in enumerate(steps) for provider in s["needs"])
+        unresolved = tuple((i, "", "") for i, s in enumerate(steps) if s["unresolved"])
+        graph = DependencyGraph(edges, unresolved, layers, (), ())
+        return cls(reports, graph, parent, saved_plan=True)
 
     def _navigate(self, action):
         target = self.selected_target()

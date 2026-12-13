@@ -360,6 +360,55 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(evidence, "recipe evidence")
         self.assertEqual(evidence2, "existing source evidence")
 
+    def test_project_chain_is_direct_visible_tab_and_saves_inline(self):
+        from dataclasses import replace
+        from launchpad_desktop.project_profiles import profile
+        from launchpad_desktop.package_refresh import RefreshTarget
+        from launchpad_desktop.preflight import PreflightReport, _chain_steps
+        from launchpad_desktop.ui_job_center import chain_key
+        w = self.window
+        panel = w.home_panel
+        project = profile("Core", ("owner/provider", "owner/consumer"))
+        w.view_mode = "home"
+        w.content_stack.setCurrentWidget(panel)
+        panel.show_project(project, ("scope", project.id, project.repositories))
+        self.assertEqual([panel.project_tabs.tabText(i) for i in range(panel.project_tabs.count())],
+                         ["Pakete", "Paketketten", "Aktivität", "Paket einrichten"])
+        base = "https://api.launchpad.net/devel/~owner/+recipe/"
+        provider = RefreshTarget("owner/provider", "repo", base+"provider", "provider", "", "import",
+            "main", "a"*40, "a"*40, "archive", "noble", "build_available",
+            recipe_check="base_target_confirmed")
+        consumer = replace(provider, github="owner/consumer", recipe=base+"consumer", name="consumer")
+        reports = (PreflightReport(provider, (), "provider", "1", ("libdemo-dev",), (), True),
+                   PreflightReport(consumer, (), "consumer", "1", ("consumer",), ("libdemo-dev",), True))
+        panel.update_chain_targets(tuple((t.github, t.name, t.archive, t.series,
+                                          "available", t, "", t.recipe) for t in (provider, consumer)))
+        with patch.object(w, "enqueue_detail") as enqueue:
+            panel.project_tabs.setCurrentWidget(panel.chain_tab)
+            self.assertIsNotNone(panel.chain_center)
+            self.assertFalse(panel.chain_center.isWindow())
+            self.assertTrue(panel.chain_plan_button.isEnabled())
+            panel.chain_plan_button.click()
+            self.assertEqual(enqueue.call_args.args, ("project_preflight", (provider, consumer)))
+            self.assertEqual(enqueue.call_args.kwargs["source_name"], ("chain", panel.project_identity))
+            panel.show_inline_chain_preview((reports, 0))
+            self.assertIsNotNone(panel.chain_graph)
+            self.assertFalse(panel.chain_preview.isHidden())
+            self.assertEqual(panel.chain_graph.reports, reports)
+            panel.chain_save.click()
+            raw = self.settings.value(chain_key("example"), "", type=str)
+            _, steps = _chain_steps(raw)
+            self.assertEqual(steps[1]["needs"], [0])
+            self.assertIs(panel.project_tabs.currentWidget(), panel.chain_tab)
+            self.assertIsNone(w.job_center)
+            self.assertEqual(panel.chain_center.table.rowCount(), 2)
+            self.assertIsNotNone(panel.chain_center.graph)
+            self.assertGreater(panel.chain_center.graph.nodes[1].x(), panel.chain_center.graph.nodes[0].x())
+            panel.chain_center.graph.select_index(1)
+            self.assertEqual(panel.chain_center.selected().payload[1], 1)
+            self.assertEqual(enqueue.call_args.args, ("job_chain_check", (raw, ())))
+            self.assertTrue(panel.chain_preview.isHidden())
+
     def test_job_center_combines_existing_journals_without_dispatch(self):
         from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt
         from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress

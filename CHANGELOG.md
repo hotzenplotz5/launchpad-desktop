@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.267
+
+- Desktop-Bedienkorrektur: Projektübersicht mit Statuszahlen, kompakter Filterzeile und direkt sichtbaren Registern Pakete, Paketketten, Aktivität und Paket einrichten. Paketkettenplanung mit PPA-/Ubuntu-Auswahl, visueller Vorschau und expliziter Übernahme direkt im Projekt, ohne Vorabprüfungsdialog. Gespeicherte Build-Reihenfolge als interaktiver Abhängigkeitsgraph mit realen Statusbelegen, Fortschritt, direkter Automatik-/Reparatursteuerung und optionaler Liste. Aktivität nutzt vorhandenes Auftragszentrum eingebettet; technische Details standardmäßig geschlossen. Kein neuer Backend-Owner.
+
 ## 0.1.266
 
 - Android: bestehender Aktivitätsbereich als Auftragszentrum mit gespeicherten Paketketten, Einrichtungsaufträgen, Build-Aktivität und Reparaturjournal. Gemeinsame Kettenprüfung, manuelle Schritte, sitzungsgebundene automatische Ausführung, Fehleranalyse und bestätigte Reparaturübernahme. Vorhandener Setup-Takt und Command-Worker teilen die begrenzten Auftragsprüfungen; Reparaturbelege nach Neustart lesend verfolgen; vorhandene Quellkorrekturen und Rezeptzweigwechsel über bestehenden Owner übernehmen, bestätigte Reparatur in begrenztem gemeinsamen RepairCycle automatisch fortsetzen. Keine neue Android-Background-Schreibautorität.

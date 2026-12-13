@@ -4744,6 +4744,15 @@ class MainWindow(QMainWindow):
 
     def open_job_center(self):
         from .ui_job_center import JobCenter
+        if self.project_profiles.selected is not None and not self.write_in_progress():
+            if self.view_mode != "home":
+                self.open_home()
+            if self.home_panel.project is not None:
+                self.home_panel.close_project_picker()
+                self.home_panel.ensure_job_views()
+                self.home_panel.project_tabs.setCurrentWidget(self.home_panel.jobs_tab)
+                self.refresh_job_center()
+                return
         if self.job_center is None:
             self.job_center = JobCenter(self)
         self.job_center.reload()
@@ -4757,6 +4766,11 @@ class MainWindow(QMainWindow):
         center = getattr(self, "job_center", None)
         if center is not None and center.isVisible():
             center.reload()
+        panel = getattr(self, "home_panel", None)
+        if panel is not None and self.view_mode == "home":
+            for tab, embedded in ((panel.chain_tab, panel.chain_center), (panel.jobs_tab, panel.activity_center)):
+                if embedded is not None and panel.project_tabs.currentWidget() is tab:
+                    embedded.reload()
 
     def load_job_center(self):
         self.refresh_job_center()
@@ -4771,7 +4785,12 @@ class MainWindow(QMainWindow):
             self.settings.setValue(chain_key(account), raw)
             self.settings.sync()
             self.job_chain_observation = None
-            self.open_job_center()
+            if self.view_mode == "home" and self.home_panel.project is not None:
+                self.home_panel.ensure_job_views()
+                self.home_panel.project_tabs.setCurrentWidget(self.home_panel.chain_tab)
+                self.refresh_job_center()
+            else:
+                self.open_job_center()
 
     def chain_repairs(self):
         from .repair_tracking import load_tracking
@@ -5683,6 +5702,12 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
+            if (self.job is not None and self.job.mode == "project_preflight"
+                    and self.job.source_name == ("chain", self.home_panel.project_identity)):
+                self.home_panel.update_chain_scope()
+                self.home_panel.chain_hint.setText(str(data))
+                self.status.setText(str(data))
+                return
             if self.job is not None and self.job.mode == "job_chain_tick":
                 from .chain_execution import load_execution, save_execution
                 raw = self.job.ppa[0]
@@ -5993,9 +6018,11 @@ class MainWindow(QMainWindow):
                 self.refresh_job_center()
             return
         if kind == "project_preflight":
-            if (self.view_mode == "home" and self.job is not None
-                    and self.job.source_name == self.home_panel.project_identity):
-                self.home_panel.show_project_preflight(data)
+            if self.view_mode == "home" and self.job is not None and self.job.account == self.active_account:
+                if self.job.source_name == ("chain", self.home_panel.project_identity):
+                    self.home_panel.show_inline_chain_preview(data)
+                elif self.job.source_name == self.home_panel.project_identity:
+                    self.home_panel.show_project_preflight(data)
             return
         if kind == "project_advice":
             if (self.view_mode == "home" and self.job is not None
@@ -6409,6 +6436,11 @@ class MainWindow(QMainWindow):
 
     @Slot(int)
     def on_finished(self, generation):
+        if (self.job is not None and self.job.mode == "project_preflight"
+                and self.job.source_name == ("chain", self.home_panel.project_identity)):
+            if self.job.cancelled.is_set():
+                self.home_panel.chain_hint.setText(tr("Planung abgebrochen."))
+            self.home_panel.chain_plan_button.setEnabled(bool(self.home_panel.selected_chain_targets()))
         if self.job is not None and self.view_mode == "home" and not self.job.cancelled.is_set():
             mode = self.job.mode
             githubs = ()

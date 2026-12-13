@@ -5,7 +5,7 @@ import json
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton,
                                QPlainTextEdit, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QHeaderView)
+                               QVBoxLayout, QHeaderView, QWidget, QProgressBar)
 
 from .i18n import tr
 from .package_overview import archive_policy_name, project_package_rows
@@ -134,13 +134,20 @@ def job_rows(window):
 
 
 class JobCenter(QDialog):
-    def __init__(self, window):
-        super().__init__(window)
+    def __init__(self, window, *, parent=None, embedded=False, chain_only=False):
+        super().__init__(parent or window)
         self.window = window
+        self.embedded = embedded
+        self.chain_only = chain_only
+        if embedded:
+            self.setWindowFlags(Qt.WindowType.Widget)
         self.setObjectName("jobCenter")
         self.setWindowTitle(tr("Auftragszentrum"))
-        self.resize(1000, 620)
+        if not embedded:
+            self.resize(1000, 620)
         layout = QVBoxLayout(self)
+        if embedded:
+            layout.setContentsMargins(0, 0, 0, 0)
         self.summary = QLabel()
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.summary.setWordWrap(True)
@@ -156,25 +163,54 @@ class JobCenter(QDialog):
         for kind, label in self.kinds.items():
             self.filter.addItem(label, kind)
         bar.addWidget(self.filter)
-        load = QPushButton(tr("Lokale Aufträge laden"))
+        load = QPushButton(tr("Aufträge aktualisieren"))
         load.clicked.connect(window.load_job_center)
         bar.addWidget(load)
         bar.addStretch()
         layout.addLayout(bar)
+        if chain_only:
+            self.filter.setCurrentIndex(self.filter.findData("chain"))
+            self.filter.hide()
+            load.hide()
         self.table = QTableWidget(0, 4)
-        self.table.setObjectName("jobCenterTable")
-        self.table.setHorizontalHeaderLabels([tr("Typ"), tr("Paket / Quelle"), tr("Ziel"), tr("Stand")])
+        self.table.setObjectName("chainExecutionTable" if chain_only else "jobCenterTable")
+        self.table.setHorizontalHeaderLabels([tr("Paket / Reihenfolge"), tr("Ziel"), tr("Abhängig von"), tr("Status")] if chain_only
+            else [tr("Typ"), tr("Paket / Quelle"), tr("Ziel"), tr("Stand")])
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.verticalHeader().hide()
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
+        if chain_only:
+            self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.table.setAlternatingRowColors(True)
+        self.graph = None
+        self.graph_raw = ""
+        if chain_only:
+            self.progress = QProgressBar()
+            self.progress.setFormat(tr("%v / %m veröffentlicht"))
+            self.progress.setTextVisible(True)
+            layout.addWidget(self.progress)
+            self.graph_panel = QWidget()
+            self.graph_layout = QVBoxLayout(self.graph_panel)
+            self.graph_layout.setContentsMargins(0, 0, 0, 0)
+            layout.addWidget(self.graph_panel, 1)
+            self.table_toggle = QPushButton(tr("Listenansicht"))
+            self.table_toggle.setCheckable(True)
+            self.table_toggle.toggled.connect(self.switch_chain_view)
+            layout.addWidget(self.table_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.table, 1)
+        self.detail_toggle = QPushButton(tr("Technische Details anzeigen"))
+        self.detail_toggle.setCheckable(True)
+        layout.addWidget(self.detail_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
         self.detail = QPlainTextEdit()
         self.detail.setReadOnly(True)
         self.detail.setMaximumHeight(155)
         layout.addWidget(self.detail)
+        self.detail.hide()
+        self.detail_toggle.toggled.connect(self.detail.setVisible)
         actions = QHBoxLayout()
         self.primary = QPushButton(tr("Status prüfen"))
         self.secondary = QPushButton(tr("Anhalten"))
@@ -191,17 +227,32 @@ class JobCenter(QDialog):
         self.adopt.clicked.connect(self.adopt_selected)
         self.primary.clicked.connect(self.open_selected)
         self.secondary.clicked.connect(self.toggle_selected)
-        actions.addWidget(self.primary)
-        actions.addWidget(self.secondary)
-        actions.addWidget(self.execute)
-        actions.addWidget(self.auto)
-        actions.addWidget(self.repair)
-        actions.addWidget(self.adopt)
-        actions.addStretch()
-        close = QPushButton(tr("Schließen"))
-        close.clicked.connect(self.close)
-        actions.addWidget(close)
-        layout.addLayout(actions)
+        if chain_only:
+            self.auto.setProperty("primaryAction", True)
+            actions.addWidget(self.auto)
+            actions.addWidget(self.primary)
+            actions.addWidget(self.repair)
+            actions.addWidget(self.adopt)
+            actions.addStretch()
+            layout.addLayout(actions)
+            manual = QHBoxLayout()
+            manual.addWidget(self.secondary)
+            manual.addWidget(self.execute)
+            manual.addStretch()
+            layout.addLayout(manual)
+        else:
+            actions.addWidget(self.primary)
+            actions.addWidget(self.secondary)
+            actions.addWidget(self.execute)
+            actions.addWidget(self.auto)
+            actions.addWidget(self.repair)
+            actions.addWidget(self.adopt)
+            actions.addStretch()
+            if not embedded:
+                close = QPushButton(tr("Schließen"))
+                close.clicked.connect(self.close)
+                actions.addWidget(close)
+            layout.addLayout(actions)
         self.rows = []
         self.table.itemSelectionChanged.connect(self.update_selection)
         self.filter.currentIndexChanged.connect(self.reload)
@@ -221,14 +272,61 @@ class JobCenter(QDialog):
         if not self.window.repair_tracking_context():
             notes.append(tr("Reparaturen: Launchpad und GitHub verbinden."))
         self.coverage.setText(" ".join(notes))
-        kind = self.filter.currentData()
+        kind = "chain" if self.chain_only else self.filter.currentData()
         self.rows = [row for row in rows if not kind or row.kind == kind]
+        if self.chain_only:
+            raw = self.window.settings.value(chain_key(account), "", type=str) if account != "—" else ""
+            try:
+                plan, steps = _chain_steps(raw)
+            except (ValueError, TypeError, KeyError):
+                plan, steps = {}, []
+            execution = load_execution(self.window.settings, account, raw)
+            published = sum(row.payload[3] == "published" for row in self.rows)
+            phase = execution["phase"]
+            automatic = bool(raw and self.window.job_chain_auto_active(raw))
+            label = tr("Automatik läuft") if automatic else tr({
+                "draft": "Bereit zur Prüfung", "active": "Manueller Plan",
+                "paused": "Pausiert", "complete": "Abgeschlossen"}.get(phase, phase))
+            self.summary.setText((str(plan.get("scope", "")) + " · " + label + " · " +
+                str(published) + "/" + str(len(steps)) + " " + tr("zuletzt bestätigt veröffentlicht")) if steps
+                else tr("Noch keine Paketkette geplant."))
+            self.coverage.setText((str(execution.get("message", "")) or
+                tr("Neue Builds erst nach bestätigter Veröffentlichung der Vorgänger.")) if steps
+                else tr("Wähle oben PPA und Ubuntu-Version und plane die Build-Reihenfolge."))
+            if plan.get("skipped"):
+                self.coverage.setText(self.coverage.text() + " · " + str(plan["skipped"]) + " " + tr("nicht geprüfte Ziele"))
+            self.progress.setVisible(bool(steps))
+            self.progress.setRange(0, max(1, len(steps)))
+            self.progress.setValue(published)
+            self.progress.setFormat(tr("%v / %m zuletzt bestätigt veröffentlicht"))
+            if raw != self.graph_raw:
+                if self.graph is not None:
+                    self.graph_layout.removeWidget(self.graph)
+                    self.graph.deleteLater()
+                    self.graph = None
+                if steps:
+                    from .ui_dependency_graph import DependencyGraphWidget
+                    self.graph = DependencyGraphWidget.from_saved_plan(steps, self.graph_panel)
+                    self.graph.indexSelected.connect(self.select_chain_node)
+                    self.graph_layout.addWidget(self.graph)
+                self.graph_raw = raw
+            if self.graph is not None:
+                self.graph.update_statuses({r.payload[1]: (r.status, r.payload[3]) for r in self.rows})
+            self.switch_chain_view()
         self.table.blockSignals(True)
         self.table.setRowCount(len(self.rows))
         selected = -1
         for index, row in enumerate(self.rows):
-            for col, value in enumerate((self.kinds[row.kind], row.name, row.target, row.status)):
-                self.table.setItem(index, col, QTableWidgetItem(value))
+            if self.chain_only:
+                step_index = row.payload[1]
+                waiting = ", ".join(steps[p]["name"] for p in steps[step_index]["needs"]) if 0 <= step_index < len(steps) else ""
+                values = (row.name, row.target, waiting or "—", row.status)
+            else:
+                values = (self.kinds[row.kind], row.name, row.target, row.status)
+            for col, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                item.setToolTip(row.detail)
+                self.table.setItem(index, col, item)
             if row.key == previous_key:
                 selected = index
         self.table.clearSelection()
@@ -237,14 +335,33 @@ class JobCenter(QDialog):
         self.table.blockSignals(False)
         self.update_selection()
 
+    def switch_chain_view(self, *_):
+        if self.chain_only:
+            self.graph_panel.setVisible(self.graph is not None and not self.table_toggle.isChecked())
+            self.table.setVisible(self.graph is None and bool(self.rows) or self.table_toggle.isChecked())
+            self.table_toggle.setVisible(self.graph is not None)
+
+    def select_chain_node(self, index):
+        row = next((i for i, r in enumerate(self.rows) if r.kind == "chain" and r.payload[1] == index), -1)
+        if row >= 0 and self.table.currentRow() != row:
+            self.table.selectRow(row)
+
     def selected(self):
         index = self.table.currentRow()
         return self.rows[index] if 0 <= index < len(self.rows) else None
 
     def update_selection(self):
         row = self.selected()
+        if self.chain_only and self.graph is not None and row is not None:
+            self.graph.select_index(row.payload[1])
         self.detail.setPlainText(row.detail if row else tr("Keine Einträge in dieser Auswahl."))
         self.primary.setEnabled(row is not None)
+        self.primary.setVisible(row is not None or not self.chain_only)
+        self.detail_toggle.setVisible(row is not None)
+        if row is None:
+            self.detail.hide()
+        else:
+            self.detail.setVisible(self.detail_toggle.isChecked())
         self.primary.setText(tr("Status prüfen"))
         self.secondary.setVisible(False)
         self.execute.setVisible(False)
@@ -264,7 +381,7 @@ class JobCenter(QDialog):
             self.secondary.setText(tr("Verfolgung pausieren") if row.phase == "waiting" else
                                    tr("Statusverfolgung fortsetzen"))
         elif row.kind == "chain":
-            self.primary.setText(tr("Paketkettenplan prüfen"))
+            self.primary.setText(tr("Paketstände prüfen") if self.chain_only else tr("Paketkettenplan prüfen"))
             self.secondary.setVisible(row.payload[1] >= 0)
             self.secondary.setText(tr("Plan pausieren") if row.phase == "active" else
                                    tr("Plan fortsetzen") if row.phase == "paused" else tr("Ausführungsplan aktivieren"))
@@ -308,7 +425,8 @@ class JobCenter(QDialog):
             identity, target = row.payload
             if w.home_panel.project_identity == identity:
                 w.request_detail("recipe_builds", target.recipe, 0)
-                self.hide()
+                if not self.embedded:
+                    self.hide()
 
     def toggle_selected(self):
         row = self.current_selected()

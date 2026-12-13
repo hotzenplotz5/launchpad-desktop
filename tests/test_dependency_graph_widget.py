@@ -68,3 +68,23 @@ class DependencyGraphWidgetTests(TestCase):
         self.assertEqual(graph.blocked, (2,))
         self.assertEqual(widget.nodes[0].x(), widget.nodes[1].x())
         self.assertGreater(widget.nodes[2].x(), widget.nodes[1].x())
+
+
+    def test_saved_chain_graph_displays_real_order_and_observations(self):
+        from launchpad_desktop.ui_dependency_graph import DependencyGraphWidget
+        steps = (dict(name="lib", github="owner/lib", recipe="r1", archive="archive",
+                      series="noble", layer=1, needs=[], unresolved=0),
+                 dict(name="app", github="owner/app", recipe="r2", archive="archive",
+                      series="noble", layer=2, needs=[0], unresolved=1))
+        graph = DependencyGraphWidget.from_saved_plan(steps)
+        self.addCleanup(graph.close)
+        self.assertGreater(graph.nodes[1].x(), graph.nodes[0].x())
+        self.assertEqual(graph.buttons, {})
+        graph.update_statuses({0: ("Veröffentlicht", "published"), 1: ("Wartet", "dependency_wait")})
+        self.assertEqual(graph.status_labels[0].text(), "Veröffentlicht")
+        self.assertEqual(graph.status_labels[1].text(), "Wartet")
+        chosen = []
+        graph.indexSelected.connect(chosen.append)
+        graph.select_index(1)
+        self.assertEqual(chosen, [1])
+        self.assertEqual(graph.selected_target().name, "app")

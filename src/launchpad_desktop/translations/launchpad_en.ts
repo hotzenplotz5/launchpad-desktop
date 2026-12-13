@@ -537,5 +537,13 @@
 <message><source>Laufende Builds</source><translation>Running builds</translation></message>
 <message><source>Aktuelle Pakete</source><translation>Current packages</translation></message>
 <message><source>Aufgabe auswählen. Die Liste zeigt nur bereits beobachtete Paketstände.</source><translation>Choose a task. The list shows only observed package states.</translation></message>
+<message><source>Quilt-Patches</source><translation>Quilt patches</translation></message>
+<message><source>Patch-Reihenfolge in der ausgewählten series-Datei</source><translation>Patch order in the selected series file</translation></message>
+<message><source>Nach oben</source><translation>Move up</translation></message>
+<message><source>Nach unten</source><translation>Move down</translation></message>
+<message><source>Aktivieren / deaktivieren</source><translation>Enable / disable</translation></message>
+<message><source>Patch bearbeiten</source><translation>Edit patch</translation></message>
+<message><source>Vorhandenen Patch hinzufügen</source><translation>Add existing patch</translation></message>
+<message><source>Patch-Datei</source><translation>Patch file</translation></message>
 </context>
 </TS>

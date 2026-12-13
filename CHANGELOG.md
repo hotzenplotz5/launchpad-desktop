@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.270
+
+- WF.4: direkt sichtbare Quilt-Patchliste im nativen Debian-Editor für vorhandene series-Dateien. Reihenfolge ändern, Einträge aktivieren/deaktivieren, vorhandene Patchdateien hinzufügen und direkt bearbeiten; Kommentare und Optionen bleiben erhalten. Gemeinsamer Review/Commit/Import/Build unverändert. Neue Patchdateien und exakte Upstream-Konfliktprüfung folgen separat.
+
 ## 0.1.269
 
 - WF.4: nativer Debian-Texteditor direkt aus der Desktop-Paketübersicht für ein bestätigtes einfaches Basisrezept. Mehrdatei-Bearbeitung mit Dateiliste, exakten Git-Preimages und Modi, Diff und vorhandener gemeinsamer Draft-Validierung; bestehender Commit-/RepairCycle-Owner für Commit und optionalen Import/Build. Begrenzter Umfang bestehender regulärer UTF-8-LF-Dateien, keine Dateilöschung, kein neuer Schreibtransport. Korrektur des Stale-Log-Fehlerpfads aus 0.1.268.

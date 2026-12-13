@@ -34,7 +34,7 @@ def load_execution(settings, account, raw):
     try:
         value = json.loads(settings.value(execution_key(account), "", type=str))
         if (value.get("plan") != default["plan"] or value.get("phase") not in
-                ("draft", "active", "paused") or not isinstance(value.get("steps"), list)
+                ("draft", "active", "paused", "complete") or not isinstance(value.get("steps"), list)
                 or not isinstance(value.get("checked_at"), str)):
             return default
         if any(not isinstance(s, dict) or type(s.get("index")) is not int
@@ -127,8 +127,10 @@ def inspect_chain(account, raw, cancelled, cache, repairs=()):
                 state, evidence = "repair", "Passender Reparaturauftrag · " + repair
             elif build and build[0] in ("accepted", "unconfirmed"):
                 current = observe_requested_build(replace(target, build_receipt=build), cancelled)
-                state, evidence = "build_receipt", " · ".join(filter(None, (build[0], build[1],
-                    current.requested_build_state or build[2], current.requested_build_note)))
+                from .build_management import FAILED_BUILD_STATES
+                remote_state = current.requested_build_state or build[2]
+                state = "failed" if remote_state in FAILED_BUILD_STATES else "build_receipt"
+                evidence = " · ".join(filter(None, (build[0], build[1], remote_state, current.requested_build_note)))
             elif setup:
                 state, evidence = "setup", setup
             elif imp and target.imported_sha != target.github_sha:
@@ -145,7 +147,8 @@ def inspect_chain(account, raw, cancelled, cache, repairs=()):
                     state, action = "ready", target.state
                     evidence = "Einzelschritt kann ausdrücklich bestätigt werden."
             else:
-                state, evidence = "checked", target.state
+                state, evidence = ("failed" if target.state == "failed" or target.binary_build_state == "failed"
+                                   else "checked"), target.state
         result.append(ChainStep(i, state, action, evidence))
     return ChainReadback(page, tuple(result)), observed
 
@@ -158,3 +161,48 @@ def execute_chain_step(account, raw, index, action, cancelled, cache, repairs=()
     target = observed[index][1]
     return advance_refresh(account, target, cancelled, cache=cache,
                            owner=_owner(target.recipe), repair_phase=action)
+
+
+@dataclass(frozen=True)
+class ChainTick:
+    readback: ChainReadback
+    phase: str
+    message: str
+    attempted: tuple = ()
+    dispatched: int = -1
+
+
+def automatic_chain_tick(account, raw, attempted, cancelled, cache, repairs=()):
+    """A single confirmed session pass; at most one existing writer call.
+
+    No action is selected from persisted observations. Direct dependencies
+    must be freshly published; unresolved external dependencies are disclosed
+    by the existing preflight and are not an APT-resolution guarantee.
+    """
+    readback, observed = inspect_chain(account, raw, cancelled, cache, repairs)
+    rows = readback.steps
+    if not rows or any(s.state in ("changed", "failed") for s in rows):
+        return ChainTick(readback, "paused", "Paketkette angehalten: Ziel geändert oder Build fehlgeschlagen.", attempted)
+    if all(s.state == "published" for s in rows):
+        return ChainTick(readback, "complete", "Alle geplanten Paketstände sind veröffentlicht.", attempted)
+    # Unknown observations cannot prove readiness, but unrelated confirmed
+    # targets need not wait for them. The dependency check in inspect_chain
+    # still requires exact publication of every direct predecessor.
+    _, plan = _chain_steps(raw)
+    ready = sorted((s for s in rows if s.state == "ready"),
+                   key=lambda s: (plan[s.index]["layer"], s.index))
+    if not ready:
+        return ChainTick(readback, "waiting", "Paketkette wartet auf bestätigten Paketstand.", attempted)
+    step = ready[0]
+    key = (step.index, step.action)
+    if key in attempted:
+        return ChainTick(readback, "paused", "Einzelschritt bereits versucht; Status manuell prüfen.", attempted)
+    # The existing writer persists the unconfirmed receipt before POST and
+    # revalidates the target itself. Never loop or replay a POST in this pass.
+    target = observed[step.index][1]
+    result = advance_refresh(account, target, cancelled, cache=cache,
+                             owner=_owner(target.recipe), repair_phase=step.action)
+    updated = ChainReadback(readback.page, tuple(
+        ChainStep(s.index, "unconfirmed", evidence=str(result)) if s.index == step.index else s
+        for s in rows))
+    return ChainTick(updated, "dispatched", str(result), (*attempted, key), step.index)

@@ -883,10 +883,15 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.job_center_button)
         self.job_center = None
         self.job_chain_observation = None
+        self.job_chain_auto = None
+        self.job_chain_attempted = ()
+        self.job_chain_next = 0.0
+        self.job_chain_backoff = 60
+        self.background_chain_turn = True
         self.repair_cycle_active = False
         self.repair_tracking_cursor = 0
         self.repair_tracking_timer = QTimer(self)
-        self.repair_tracking_timer.timeout.connect(self.monitor_repair_tracking)
+        self.repair_tracking_timer.timeout.connect(self.monitor_background_jobs)
         self.repair_tracking_timer.start(60000)
         apply_help({**vars(self), **locals()}, MAIN_HELP)
         self.setCentralWidget(central)
@@ -973,6 +978,9 @@ class MainWindow(QMainWindow):
         return (self.active_account, github, context.launchpad, verified)
 
     def home_identity_changed(self, *, probe=False):
+        session = getattr(self, "job_chain_auto", None)
+        if session is not None and session != self.job_chain_session_context(session[2]):
+            self.stop_job_chain_auto()
         scope = self.home_preview_scope() if self.active_account else None
         if scope != self.home_panel.scope:
             self.home_panel.begin(scope)
@@ -1529,6 +1537,7 @@ class MainWindow(QMainWindow):
             self.auth_label.setText(tr("Launchpad: Anmeldung wird geprüft …"))
             self.auth_mark.set_state("pending")
         if account != self.active_account:
+            self.stop_job_chain_auto()
             self.setup_jobs_account = None
             self.setup_jobs_known = False
             self.setup_jobs_active = False
@@ -2081,7 +2090,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -4758,6 +4767,7 @@ class MainWindow(QMainWindow):
     def save_job_chain(self, raw, account):
         from .ui_job_center import chain_key
         if account and account == self.active_account:
+            self.stop_job_chain_auto()
             self.settings.setValue(chain_key(account), raw)
             self.settings.sync()
             self.job_chain_observation = None
@@ -4786,8 +4796,104 @@ class MainWindow(QMainWindow):
             return
         value = load_execution(self.settings, account, raw)
         value["phase"] = "paused" if value["phase"] == "active" else "active"
+        if value["phase"] == "paused":
+            self.stop_job_chain_auto()
         save_execution(self.settings, account, value)
         self.refresh_job_center()
+
+    def job_chain_session_context(self, raw):
+        from .ui_job_center import chain_key
+        account = self.active_account
+        if (not account or not self.authenticated or self.cache is None
+                or raw != self.settings.value(chain_key(account), "", type=str)):
+            return None
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        return (account, actor, raw)
+
+    def stop_job_chain_auto(self):
+        self.job_chain_auto = None
+        self.job_chain_attempted = ()
+        self.job_chain_next = 0.0
+        self.job_chain_backoff = 60
+
+    def job_chain_auto_active(self, raw):
+        session = self.job_chain_session_context(raw)
+        return bool(session and self.job_chain_auto == session)
+
+    def start_job_chain_auto(self, raw):
+        from .chain_execution import load_execution, save_execution
+        from .preflight import _chain_steps
+        if self.job_chain_auto_active(raw):
+            self.stop_job_chain_auto()
+            value = load_execution(self.settings, self.active_account, raw)
+            value["phase"] = "paused"
+            save_execution(self.settings, self.active_account, value)
+            self.refresh_job_center()
+            return
+        context = self.job_chain_session_context(raw)
+        if not context or self.write_in_progress():
+            return
+        try:
+            plan, steps = _chain_steps(raw)
+        except (ValueError, TypeError, KeyError):
+            return
+        order = sorted(steps, key=lambda step: step["layer"] or 99)
+        details = tr("Diese konkrete Paketkette automatisch abarbeiten? Pro Durchlauf höchstens ein Import oder Build; abhängige Pakete erst nach bestätigter Veröffentlichung. Offene Abhängigkeiten sind keine APT-Garantie. Nach Neustart ist eine neue Bestätigung erforderlich.") + "\n\n"
+        details += "\n\n".join(
+            str(s["layer"] or "—") + " · " + s["github"] + " · " + s["branch"] +
+            "\n" + s["sha"] + "\n" + s["recipe"] + "\n" + s["archive"] + " · " + s["series"] +
+            " · " + tr("Offene Abhängigkeiten: ") + str(s["unresolved"])
+            for s in order)
+        if plan.get("skipped"):
+            details += "\n\n" + tr("Nicht geprüfte Ziele: ") + str(plan["skipped"])
+        if QMessageBox.question(self.job_center or self, tr("Paketkette automatisch starten"), details,
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        if context != self.job_chain_session_context(raw) or self.write_in_progress():
+            return
+        value = load_execution(self.settings, context[0], raw)
+        value["phase"] = "active"
+        save_execution(self.settings, context[0], value)
+        self.stop_job_chain_auto()
+        self.job_chain_auto = context
+        self.job_chain_observation = None
+        self.refresh_job_center()
+        self.monitor_job_chain()
+
+    def monitor_job_chain(self):
+        from time import monotonic
+        from .chain_execution import load_execution
+        session = self.job_chain_auto
+        if session is None:
+            return False
+        account, actor, raw = session
+        if (session != self.job_chain_session_context(raw)
+                or load_execution(self.settings, account, raw)["phase"] != "active"):
+            self.stop_job_chain_auto()
+            self.refresh_job_center()
+            return False
+        if (self.closing or self.job is not None or self.pending is not None
+                or self.pending_account is not None or self.repair_cycle_active
+                or QApplication.activeModalWidget() is not None or monotonic() < self.job_chain_next):
+            return False
+        self.job_chain_next = monotonic() + self.job_chain_backoff
+        self.enqueue_detail("job_chain_tick", (raw, self.job_chain_attempted, self.chain_repairs()),
+                            build_state=actor)
+        return True
+
+    def monitor_background_jobs(self):
+        # Share the existing bounded monitor cadence; alternate when both
+        # queues have work. An idle repair queue does not delay a chain.
+        if self.background_chain_turn and self.monitor_job_chain():
+            self.background_chain_turn = False
+            return
+        self.monitor_repair_tracking()
+        if self.job is not None or self.pending is not None:
+            self.background_chain_turn = True
+            return
+        self.monitor_job_chain()
+        self.background_chain_turn = True
 
     def execute_job_chain_step(self, raw, index):
         from .ui_job_center import chain_key
@@ -4798,6 +4904,8 @@ class MainWindow(QMainWindow):
                 or self.job is not None or self.pending is not None or self.pending_account is not None
                 or raw != self.settings.value(chain_key(account), "", type=str)
                 or load_execution(self.settings, account, raw)["phase"] != "active"):
+            return
+        if self.job_chain_auto_active(raw):
             return
         checked = self.job_chain_observation
         if not checked or checked[:2] != (account, raw):
@@ -5374,6 +5482,8 @@ class MainWindow(QMainWindow):
             return
         if kind == "auth_status":
             self.authenticated = bool(data)
+            if not self.authenticated:
+                self.stop_job_chain_auto()
             if hasattr(self, "setup_timer"):
                 self.setup_jobs_known = False
                 QTimer.singleShot(0, self.poll_setup_jobs)
@@ -5384,6 +5494,7 @@ class MainWindow(QMainWindow):
             return
         if kind == "auth_error":
             self.authenticated = False
+            self.stop_job_chain_auto()
             self.auth_label.setText("Launchpad: Anmeldung nicht bestätigt")
             self.auth_mark.set_state("invalid")
             if self.job is not None and self.job.mode in ("login", "logout"):
@@ -5439,6 +5550,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Repository erstellt", self.status.text())
             return
         if kind in ("github_connected", "github_disconnected"):
+            self.stop_job_chain_auto()
             if kind == "github_connected":
                 self.github_connection.connected(data)
                 self.status.setText("GitHub verbunden: " + data)
@@ -5517,6 +5629,19 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode == "job_chain_tick":
+                from .chain_execution import load_execution, save_execution
+                raw = self.job.ppa[0]
+                if self.job.account == self.active_account:
+                    value = load_execution(self.settings, self.active_account, raw)
+                    value["phase"] = "paused"
+                    value["message"] = str(data)
+                    save_execution(self.settings, self.active_account, value)
+                self.stop_job_chain_auto()
+                self.job_chain_observation = None
+                self.status.setText(str(data))
+                self.refresh_job_center()
+                return
             if self.job is not None and self.job.mode in ("job_chain_check", "job_chain_execute"):
                 from .chain_execution import remember_dispatch
                 self.job_chain_observation = None
@@ -5746,6 +5871,33 @@ class MainWindow(QMainWindow):
         if kind == "codex_account":
             self.codex.receive(data)
             self.status.setText(data[3])
+            return
+        if kind == "job_chain_tick":
+            from time import monotonic
+            from .chain_execution import remember_readback, load_execution, save_execution
+            if self.job is not None and self.job.mode == "job_chain_tick" and self.job.account == self.active_account:
+                raw = self.job.ppa[0]
+                from .ui_job_center import chain_key
+                if raw == self.settings.value(chain_key(self.active_account), "", type=str):
+                    active = self.job_chain_auto_active(raw)
+                    remember_readback(self.settings, self.active_account, raw, data.readback)
+                    value = load_execution(self.settings, self.active_account, raw)
+                    value["message"] = data.message
+                    if not active:
+                        # A user may pause while a previously confirmed step
+                        # is in flight. Record its result without restarting.
+                        value["phase"] = "paused"
+                    elif data.phase in ("paused", "complete"):
+                        value["phase"] = data.phase
+                        self.stop_job_chain_auto()
+                    else:
+                        self.job_chain_attempted = data.attempted
+                        self.job_chain_backoff = min(480, self.job_chain_backoff * 2) if data.phase == "waiting" else 60
+                        self.job_chain_next = monotonic() + self.job_chain_backoff
+                    save_execution(self.settings, self.active_account, value)
+                    self.job_chain_observation = None
+                    self.status.setText(data.message)
+                    self.refresh_job_center()
             return
         if kind in ("job_chain_check", "job_chain_executed"):
             from .ui_job_center import chain_key

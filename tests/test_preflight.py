@@ -94,6 +94,58 @@ class PreflightTests(TestCase):
                 execute_chain_step("owner", raw, 0, "build_available", Event(), cache)
             advance.assert_not_called()
 
+    def test_automatic_chain_waits_for_publication_and_dispatches_only_one_phase(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph, package_chain_draft
+        from launchpad_desktop.chain_execution import automatic_chain_tick
+        base = "https://api.launchpad.net/devel/~owner/+recipe/"
+        provider = replace(self.target, recipe=base+"provider", name="provider")
+        consumer = replace(self.target, recipe=base+"consumer", name="consumer", github="owner/consumer")
+        reports = (PreflightReport(provider, (), "provider", "1", ("libdemo-dev",), (), True),
+                   PreflightReport(consumer, (), "consumer", "1", ("consumer",), ("libdemo-dev",), True))
+        raw = package_chain_draft(reports, project_dependency_graph(reports), 0, "Demo")
+        cache = Mock()
+        cache.load_refresh_import.return_value = None
+        cache.load_refresh_build.return_value = None
+        cache.list_package_setups.return_value = ()
+        targets = {provider.recipe: provider, consumer.recipe: consumer}
+        def read(owner, github, repository, recipe, cancelled):
+            return (targets[recipe],)
+        with patch("launchpad_desktop.package_refresh.review_recipe", side_effect=read), \
+                patch("launchpad_desktop.chain_execution.advance_refresh", return_value="accepted") as advance:
+            result = automatic_chain_tick("owner", raw, (), Event(), cache)
+            self.assertEqual((result.phase, result.dispatched), ("dispatched", 0))
+            self.assertEqual(result.attempted, ((0, "build_available"),))
+            advance.assert_called_once()
+            advance.reset_mock()
+            repeated = automatic_chain_tick("owner", raw, result.attempted, Event(), cache)
+            self.assertEqual(repeated.phase, "paused")
+            advance.assert_not_called()
+            targets[provider.recipe] = replace(provider, state="package_current",
+                published_sha=provider.github_sha, binary_publication_state="waiting")
+            waiting = automatic_chain_tick("owner", raw, result.attempted, Event(), cache)
+            self.assertEqual(waiting.phase, "waiting")
+            advance.assert_not_called()
+            targets[provider.recipe] = replace(targets[provider.recipe], binary_publication_state="observed")
+            second = automatic_chain_tick("owner", raw, result.attempted, Event(), cache)
+            self.assertEqual((second.phase, second.dispatched), ("dispatched", 1))
+            advance.assert_called_once()
+            advance.reset_mock()
+            targets[consumer.recipe] = replace(consumer, state="package_current",
+                published_sha=consumer.github_sha, binary_publication_state="observed")
+            self.assertEqual(automatic_chain_tick("owner", raw, second.attempted, Event(), cache).phase, "complete")
+            advance.assert_not_called()
+
+    def test_automatic_chain_does_not_dispatch_when_plan_changed(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph, package_chain_draft
+        from launchpad_desktop.chain_execution import automatic_chain_tick
+        target = replace(self.target, recipe="https://api.launchpad.net/devel/~owner/+recipe/demo")
+        reports = (PreflightReport(target, (), "demo", "1", (), (), True),)
+        raw = package_chain_draft(reports, project_dependency_graph(reports), 0, "Demo")
+        with patch("launchpad_desktop.package_refresh.review_recipe", return_value=(replace(target, github_sha="b"*40),)), \
+                patch("launchpad_desktop.chain_execution.advance_refresh") as advance:
+            self.assertEqual(automatic_chain_tick("owner", raw, (), Event(), Mock()).phase, "paused")
+            advance.assert_not_called()
+
     def test_pinned_metadata_and_missing_patch(self):
         with patch("launchpad_desktop.preflight.PinnedTree", return_value=self.tree()):
             report = inspect_target(self.target, Event(), getter=self.get)

@@ -438,6 +438,24 @@ class StartupNavigationTests(unittest.TestCase):
             self.assertEqual(load_execution(self.settings, "example", raw+" ")["phase"], "draft")
             enqueue.assert_not_called()
 
+    def test_automatic_chain_requires_live_session_not_persisted_active_phase(self):
+        from launchpad_desktop.chain_execution import load_execution, save_execution
+        from launchpad_desktop.ui_job_center import chain_key
+        w = self.window
+        raw = '{"schema": 1, "scope": "test", "steps": []}'
+        self.settings.setValue(chain_key("example"), raw)
+        value = load_execution(self.settings, "example", raw)
+        value["phase"] = "active"
+        save_execution(self.settings, "example", value)
+        with patch.object(w, "enqueue_detail") as enqueue:
+            self.assertFalse(w.monitor_job_chain())
+            enqueue.assert_not_called()
+            w.job_chain_auto = ("example", "", raw)
+            with patch.object(w, "job_chain_session_context", return_value=("other", "", raw)):
+                self.assertFalse(w.monitor_job_chain())
+            self.assertIsNone(w.job_chain_auto)
+            enqueue.assert_not_called()
+
     def test_job_center_does_not_show_other_account_setup_or_chain(self):
         from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
         from launchpad_desktop.ui_job_center import job_rows, chain_key

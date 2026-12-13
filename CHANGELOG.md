@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.264
+
+- Desktop-Auftragszentrum: ausdrücklich bestätigte automatische Paketkettenausführung mit exakten Rezept-/SHA-/PPA-/Serien-Zielen. Bestehender Hintergrundtakt und Worker prüfen Veröffentlichung der Vorgänger und lösen höchstens einen konkreten Import- oder Buildschritt pro Durchlauf aus. Bereits belegte Aufträge werden beobachtet; geänderte Ziele, fehlgeschlagene Builds und ungewisse Schreibfehler halten die Automatik an. Letzte Beobachtungen bleiben gespeichert; nach Neustart keine automatische Schreibfreigabe. Manuelle Einzelschritte weiterhin verfügbar.
+
 ## 0.1.263
 
 - Desktop-Paketketten: lokalen Ausführungsplan aktivieren, pausieren und fortsetzen; letzte Prüfergebnisse und unbestätigte Einzelschritte über Neustart erhalten. Exakte Import-, Build-, Einrichtungs- und Reparaturbelege zuordnen. Nach frischer Prüfung einen konkreten Import- oder Buildschritt ausdrücklich bestätigen; bestehender Schreibowner und Belege verhindern Wiederholung ungewisser Aufträge. Keine automatische Ausführung beim Neustart oder Aktivieren.

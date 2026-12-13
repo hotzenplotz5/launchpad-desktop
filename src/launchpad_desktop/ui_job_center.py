@@ -74,12 +74,14 @@ def job_rows(window):
         page = fresh.page if fresh else package_chain_page(raw)
         execution = load_execution(window.settings, account, raw)
         phase = execution["phase"]
-        labels = {"draft": "Vorschlag", "active": "Aktiver Plan", "paused": "Plan pausiert"}
+        automatic = window.job_chain_auto_active(raw)
+        labels = {"draft": "Vorschlag", "active": "Aktiver Plan", "paused": "Plan pausiert", "complete": "Kette abgeschlossen"}
         states = {"published": "Veröffentlicht", "ready": "Einzelschritt bereit",
                   "dependency_wait": "Wartet auf Vorgänger", "repair": "Reparaturbeleg",
                   "build_receipt": "Buildbeleg", "import_receipt": "Importbeleg", "setup": "Einrichtungsbeleg",
                   "unknown": "Nicht bestätigt", "changed": "Plan geändert",
-                  "checked": "Geprüft", "saved": "Ungeprüft", "unconfirmed": "Auftrag erneut prüfen"}
+                  "checked": "Geprüft", "saved": "Ungeprüft", "unconfirmed": "Auftrag erneut prüfen",
+                  "failed": "Fehlgeschlagen"}
         try:
             _, steps = _chain_steps(raw)
         except (ValueError, TypeError, KeyError):
@@ -103,7 +105,13 @@ def job_rows(window):
                 detail += "\n" + str(evidence)
             if execution["checked_at"]:
                 detail += "\n" + tr("Letzte Prüfung: ") + execution["checked_at"]
-            action = observed.action if observed and phase == "active" else ""
+            if automatic:
+                detail = tr("Automatische Ausführung aktiv") + "\n" + detail
+            elif phase == "active":
+                detail = tr("Manueller Plan · keine automatische Ausführung") + "\n" + detail
+            if execution.get("message"):
+                detail += "\n" + str(execution["message"])
+            action = observed.action if observed and phase == "active" and not automatic else ""
             rows.append(JobRow("chain", ("chain", account, raw, index), row.cells[0], row.cells[1],
                                status, detail, (raw, index, action), phase))
     project = window.project_profiles.selected
@@ -172,11 +180,15 @@ class JobCenter(QDialog):
         self.secondary = QPushButton(tr("Anhalten"))
         self.execute = QPushButton(tr("Einzelschritt ausführen"))
         self.execute.clicked.connect(self.execute_selected)
+        self.auto = QPushButton(tr("Automatisch abarbeiten"))
+        self.auto.setObjectName("automaticChainAction")
+        self.auto.clicked.connect(self.auto_selected)
         self.primary.clicked.connect(self.open_selected)
         self.secondary.clicked.connect(self.toggle_selected)
         actions.addWidget(self.primary)
         actions.addWidget(self.secondary)
         actions.addWidget(self.execute)
+        actions.addWidget(self.auto)
         actions.addStretch()
         close = QPushButton(tr("Schließen"))
         close.clicked.connect(self.close)
@@ -228,6 +240,7 @@ class JobCenter(QDialog):
         self.primary.setText(tr("Status prüfen"))
         self.secondary.setVisible(False)
         self.execute.setVisible(False)
+        self.auto.setVisible(False)
         if row is None:
             return
         if row.kind == "setup":
@@ -247,6 +260,10 @@ class JobCenter(QDialog):
                                    tr("Plan fortsetzen") if row.phase == "paused" else tr("Ausführungsplan aktivieren"))
             self.execute.setVisible(bool(row.payload[2]))
             self.execute.setEnabled(bool(self.window.authenticated))
+            automatic = self.window.job_chain_auto_active(row.payload[0])
+            self.auto.setVisible(row.payload[1] >= 0 and row.phase != "complete")
+            self.auto.setText(tr("Automatik anhalten") if automatic else tr("Automatisch abarbeiten"))
+            self.auto.setEnabled(bool(self.window.authenticated))
         elif row.kind == "project":
             self.primary.setText(tr("Rezept-Builds öffnen"))
 
@@ -299,3 +316,9 @@ class JobCenter(QDialog):
         row = self.current_selected()
         if row and row.kind == "chain" and row.payload[2]:
             self.window.execute_job_chain_step(row.payload[0], row.payload[1])
+
+    def auto_selected(self):
+        row = self.current_selected()
+        if row and row.kind == "chain" and row.payload[1] >= 0:
+            self.window.start_job_chain_auto(row.payload[0])
+            self.reload()

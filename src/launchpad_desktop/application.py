@@ -495,6 +495,12 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             raw, repairs = target
             with package_github_reads(build_state):
                 data, _ = inspect_chain(account, raw, cancelled, cache, repairs)
+        elif mode == "job_chain_tick":
+            from .chain_execution import automatic_chain_tick
+            from .package_refresh import package_github_reads
+            raw, attempted, repairs = target
+            with package_github_reads(build_state):
+                data = automatic_chain_tick(account, raw, attempted, cancelled, cache, repairs)
         elif mode == "job_chain_execute":
             from .chain_execution import execute_chain_step
             from .package_refresh import package_github_reads
@@ -529,7 +535,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 publish("warning", "Kopierstatus lokal nicht gespeichert: " + error_summary(exc))
         if not cancelled.is_set():
             kind = {"codex_account": "codex_account", "repair_followup": "repair_followup", "repair_followup_write": "repair_followup_written",
-                    "repair_cycle": "repair_cycle", "job_chain_check": "job_chain_check", "job_chain_execute": "job_chain_executed", "project_failure_groups": "project_failure_groups", "project_preflight": "project_preflight", "project_advice": "project_advice",
+                    "repair_cycle": "repair_cycle", "job_chain_check": "job_chain_check", "job_chain_execute": "job_chain_executed", "job_chain_tick": "job_chain_tick", "project_failure_groups": "project_failure_groups", "project_preflight": "project_preflight", "project_advice": "project_advice",
                     "github_packaging_repair": "packaging_repair_committed", "packaging_analysis": "packaging_analysis", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
                     "copy_choices": "copy_choices", "copy_batch_choices": "copy_batch_choices",
                     "copy_batch": "copy_batch_finished", "build_choices": "build_choices",

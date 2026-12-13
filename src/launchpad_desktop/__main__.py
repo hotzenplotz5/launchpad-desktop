@@ -4515,44 +4515,113 @@ class MainWindow(QMainWindow):
             self.status.setText("Rezepte werden geladen …")
         self.update_page_buttons()
 
-    def confirm_packaging_repair(self, parent, repair, automatic):
-        """Keep even large multi-file patches scrollable, with fixed actions."""
+    def confirm_packaging_repair(self, parent, repair, automatic, *, existing_source=False,
+                                 evidence="", missing_files=""):
+        """Review the concrete effects before entering the existing repair owner."""
+        from .package_overview import archive_policy_name
         dialog = QDialog(parent)
         dialog.setObjectName("confirmPackagingRepair")
+        german = resolved_language(self.settings.value("appearance/language", "system", type=str),
+                                   QLocale.system().name()) != "en"
+        def wording(de, en):
+            return de if german else en
+
         recipe_update = getattr(repair, "recipe_update", None)
-        dialog.setWindowTitle("Rezeptaktualisierung bestätigen" if recipe_update else tr("GitHub-Commit bestätigen"))
+        existing_source = existing_source or recipe_update is not None
+        dialog.setWindowTitle(wording("Reparatur bestätigen", "Confirm repair"))
         layout = QVBoxLayout(dialog)
-        summary = QLabel()
-        summary.setTextFormat(Qt.TextFormat.PlainText)
-        summary.setWordWrap(True)
-        summary.setText(repair.repository + "\n" + repair.branch + "\nHEAD: " + repair.head)
-        layout.addWidget(summary)
+
+        def label(name, value, *, heading=False):
+            widget = QLabel(value)
+            widget.setObjectName(name)
+            widget.setTextFormat(Qt.TextFormat.PlainText)
+            widget.setWordWrap(True)
+            if heading:
+                font = widget.font()
+                font.setBold(True)
+                font.setPointSize(font.pointSize() + 2)
+                widget.setFont(font)
+            layout.addWidget(widget)
+            return widget
+
+        label("repairConfirmationHeading",
+              wording("Vorhandene Korrektur verwenden", "Use existing fix") if existing_source else
+              wording("Vorbereitete Korrektur übernehmen", "Apply prepared fix"), heading=True)
+        if missing_files:
+            label("repairConfirmationProblem",
+                  wording("Beim Paketbau fehlen Dateien: ", "Files missing during package build: ") +
+                  ", ".join(missing_files.splitlines()[:3]))
+
+        target_lines = [wording("GitHub-Repository: ", "GitHub repository: ") + repair.repository]
+        if recipe_update:
+            target_lines.append(wording("Rezeptzweig: ", "Recipe branch: ") +
+                                recipe_update.previous_branch + " → " + repair.branch)
+        else:
+            target_lines.append(wording("Zweig: ", "Branch: ") + repair.branch)
         if automatic:
-            target = QLabel()
-            target.setTextFormat(Qt.TextFormat.PlainText)
-            target.setWordWrap(True)
-            target.setText("Launchpad: " + repair.archive + "\n" + repair.series +
-                           "\nRezept: " + repair.recipe)
-            layout.addWidget(target)
-        notice = QLabel("Rezeptänderung und alle betroffenen Ubuntu-Serien prüfen. Kein GitHub-Commit. "
-                        "Der explizite Neubau betrifft nur die ausgewählte Serie." if recipe_update else
-                        tr("Vollständige Dateiänderungen prüfen. Ein erfolgreicher Paketbau ist noch nicht nachgewiesen."))
-        notice.setWordWrap(True)
-        layout.addWidget(notice)
+            target_lines.extend((
+                "PPA: " + (archive_policy_name(repair.archive) or repair.archive),
+                wording("Ubuntu-Ziel: ", "Ubuntu target: ") + repair.series.rstrip("/").rsplit("/", 1)[-1],
+                wording("Rezept: ", "Recipe: ") + repair.recipe_owner.rstrip("/").rsplit("/", 1)[-1] +
+                "/" + repair.recipe.rstrip("/").rsplit("/", 1)[-1],
+            ))
+        label("repairConfirmationTarget", "\n".join(target_lines))
+        if recipe_update:
+            affected = ", ".join(series.rstrip("/").rsplit("/", 1)[-1] for series in recipe_update.series)
+            effects = wording(
+                "Die App stellt das Launchpad-Rezept auf den Zweig mit der vorhandenen Korrektur um.\n"
+                "Betroffene Rezeptserien: ", 
+                "The app switches the Launchpad recipe to the branch containing the existing fix.\n"
+                "Affected recipe series: ") + affected + "\n" + wording(
+                "Ein neuer Paketbau wird bei Bedarf nur für das ausgewählte Ubuntu-Ziel angefordert. "
+                "Automatische Builds können weiterhin alle konfigurierten Serien betreffen.\n"
+                "Kein zusätzlicher GitHub-Commit erforderlich.",
+                "A new build is requested if needed only for the selected Ubuntu target. "
+                "Automatic builds may still affect all configured series.\n"
+                "No additional GitHub commit is required.")
+        elif existing_source:
+            effects = wording(
+                "Die Korrektur ist bereits im verwendeten Zweig vorhanden. Die App prüft den Quellstand, "
+                "importiert ihn und fordert bei Bedarf einen neuen Paketbau an.\n"
+                "Kein GitHub-Commit und keine Änderung des Rezeptzweigs.",
+                "The fix already exists on the current branch. The app checks and imports that source "
+                "and requests a build if needed.\nNo GitHub commit or recipe branch change.")
+        else:
+            effects = wording(
+                "Die App übernimmt die geprüften Dateiänderungen als neuen GitHub-Commit.",
+                "The app applies the reviewed file changes as a new GitHub commit.")
+            effects += "\n" + (wording(
+                "Danach prüft sie den Import und fordert bei Bedarf einen Paketbau für das angezeigte Ziel an.",
+                "It then checks the import and requests a build for the displayed target if needed.") if automatic else
+                wording("Import und Paketbau werden mit dieser Bestätigung nicht beauftragt.",
+                        "This confirmation does not request an import or package build."))
+        label("repairConfirmationEffects", effects)
+        label("repairConfirmationNotice", wording(
+            "Der erfolgreiche Paketbau und die Veröffentlichung müssen erst bestätigt werden.",
+            "Build success and publication still need to be verified."))
+
+        toggle = QPushButton(wording("Technische Details / Änderungsvorschlag",
+                                     "Technical details / proposed changes"))
+        toggle.setObjectName("repairConfirmationDetails")
+        toggle.setCheckable(True)
+        layout.addWidget(toggle)
+        technical = label("repairConfirmationTechnicalContext", "\n".join(filter(None, (
+            repair.repository, repair.branch, "HEAD: " + repair.head,
+            repair.archive if automatic else "", repair.series if automatic else "",
+            repair.recipe if automatic else "",
+        ))))
         report = QPlainTextEdit()
         report.setObjectName("repairConfirmationDiff")
         report.setReadOnly(True)
         report.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        report.setPlainText(repair.diff)
+        report.setPlainText(repair.diff or evidence)
         layout.addWidget(report, 1)
-        if recipe_update:
-            action_text = "Rezept aktualisieren und neu bauen"
-        elif automatic:
-            action_text = tr("Committen und Paketbau starten")
-        elif repair.draft is not None:
-            action_text = tr("Änderungen committen")
-        else:
-            action_text = tr("Nur debian/control committen")
+        technical.hide()
+        report.hide()
+
+        action_text = wording("Reparatur durchführen", "Apply repair") if automatic or existing_source else (
+            wording("Änderungen committen", "Commit changes") if repair.draft is not None else
+            wording("Nur debian/control committen", "Commit debian/control only"))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         buttons.setObjectName("repairConfirmationButtons")
         submit = buttons.addButton(action_text, QDialogButtonBox.ButtonRole.AcceptRole)
@@ -4564,8 +4633,16 @@ class MainWindow(QMainWindow):
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         available = parent.screen().availableGeometry()
-        dialog.resize(min(960, max(320, available.width() - 80)),
-                      min(700, max(280, available.height() - 80)))
+        def resize_review(expanded):
+            width, height = (960, 700) if expanded else (700, 460)
+            dialog.resize(min(width, max(320, available.width() - 80)),
+                          min(height, max(280, available.height() - 80)))
+        def disclose(checked):
+            technical.setVisible(checked)
+            report.setVisible(checked)
+            resize_review(checked)
+        toggle.toggled.connect(disclose)
+        resize_review(False)
         cancel.setFocus()
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         dialog.setObjectName("")
@@ -5446,8 +5523,9 @@ class MainWindow(QMainWindow):
                 layout.addWidget(copy_ai)
                 technical_widgets.append(copy_ai)
             reviewed = next((row.reviewed for row in data.rows if isinstance(row, PackagingRepairRow) and row.reviewed), None)
-            existing = next((row.reviewed for row in data.rows
-                             if isinstance(row, RepairExistingSourceRow) and row.reviewed), None)
+            existing_row = next((row for row in data.rows
+                                 if isinstance(row, RepairExistingSourceRow) and row.reviewed), None)
+            existing = existing_row.reviewed if existing_row else None
             superseded = next((row for row in data.rows if isinstance(row, RepairSupersededRow)), None)
             if superseded:
                 message = ("Ein neuerer Paketbau war erfolgreich. Du musst diesen alten Fehler nicht erneut reparieren. "
@@ -5495,11 +5573,13 @@ class MainWindow(QMainWindow):
                 repair_attempt = (self.job.ppa[6] if self.job is not None
                                   and self.job.mode == "packaging_analysis"
                                   and len(self.job.ppa) > 6 else 1)
-                apply = QPushButton(("Bisherigen Zweig reparieren …" if german else "Repair previous branch …")
-                                    if existing is not None and existing.recipe_update else
+                apply = QPushButton(("Alternative: bisherigen Zweig reparieren …" if german else
+                                     "Alternative: repair previous branch …")
+                                    if existing is not None else
                                     ("Korrektur prüfen und übernehmen …" if german else "Review and apply repair …"))
                 apply.setMinimumHeight(36)
-                apply.setStyleSheet("QPushButton:enabled { background-color: #2163b5; color: white; font-weight: bold; }")
+                if existing is None:
+                    apply.setStyleSheet("QPushButton:enabled { background-color: #2163b5; color: white; font-weight: bold; }")
                 apply.setObjectName("commitPackagingRepair")
                 actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
                 lp_account = self.active_account
@@ -5514,7 +5594,7 @@ class MainWindow(QMainWindow):
                                      all((reviewed.lp_repository, reviewed.recipe, reviewed.recipe_owner,
                                           reviewed.recipe_text, reviewed.import_link, reviewed.archive, reviewed.series)))
                     attempt = repair_attempt
-                    if self.confirm_packaging_repair(dialog, reviewed, automatic):
+                    if self.confirm_packaging_repair(dialog, reviewed, automatic, missing_files=missing):
                         if (self.write_in_progress() or self.github_connection.owner() != actor
                                 or self.github_connection.state.state != "connected"
                                 or self.active_account != lp_account
@@ -5528,8 +5608,10 @@ class MainWindow(QMainWindow):
                 layout.insertWidget(2 if missing else 1, apply)
             if existing is not None:
                 update = existing.recipe_update
-                use_existing = QPushButton(("Rezept aktualisieren und neu bauen …" if german else "Update recipe and rebuild …")
-                                           if update else ("Aktuellen Quellstand neu bauen …" if german else "Build current source …"))
+                use_existing = QPushButton(("Empfohlen: Rezept aktualisieren und neu bauen …" if german else
+                                            "Recommended: update recipe and rebuild …")
+                                           if update else ("Empfohlen: vorhandene Korrektur verwenden …" if german else
+                                                           "Recommended: use existing fix …"))
                 use_existing.setObjectName("buildExistingRepairSource")
                 use_existing.setMinimumHeight(36)
                 use_existing.setStyleSheet("QPushButton:enabled { background-color: #2163b5; color: white; font-weight: bold; }")
@@ -5543,13 +5625,9 @@ class MainWindow(QMainWindow):
                             or self.github_connection.state.state != "connected"
                             or self.github_connection.owner() != actor or self.write_in_progress()):
                         return
-                    question = (existing.repository + " · " + existing.branch + "\n" + existing.head
-                                + "\n" + existing.archive + "\n" + existing.series + "\nRezept: " + existing.recipe
-                                + "\n\nVorhandenen Quellstand prüfen, importieren und bei Bedarf bauen? Kein GitHub-Commit.")
-                    accepted = (self.confirm_packaging_repair(dialog, existing, True) if update else
-                                QMessageBox.question(dialog, tr("Paketbau bestätigen"), question,
-                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                                    QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes)
+                    accepted = self.confirm_packaging_repair(
+                        dialog, existing, True, existing_source=True,
+                        evidence=existing_row.cells[1], missing_files=missing)
                     if (accepted and self.authenticated and self.active_account == lp_account
                             and self.github_connection.state.state == "connected"
                             and self.github_connection.owner() == actor and not self.write_in_progress()):

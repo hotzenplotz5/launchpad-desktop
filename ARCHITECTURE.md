@@ -1423,3 +1423,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.259: RepairFollowupPage carries the exact observed RefreshTarget for a pure repair_progress presentation. The existing followup phase remains publication authority; accepted request, build, and publication are distinct. Desktop automatic and manual status dialogs share the progress projection and disclosure of technical evidence; terminal publication queues the existing targeted project readback. No new mutation, worker, polling or storage owner.
+
+0.1.260: Desktop confirm_packaging_repair is the shared review for new commits, existing same-branch fixes and explicit recipe branch updates. A bilingual plain-text summary projects the immutable reviewed DTO and optional observed missing-file evidence; exact PPA, recipe, selected series and recipe-wide series remain visible. Full raw evidence is disclosed on demand, with the original fixed cancel/accept actions. Existing source takes visual priority over a competing patch. No additional read, mutation, confirmation gate, worker or state owner; all existing context revalidation and RepairCycle semantics remain unchanged.

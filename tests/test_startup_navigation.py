@@ -287,8 +287,12 @@ class StartupNavigationTests(unittest.TestCase):
                 editor = dialog.findChild(QPlainTextEdit, "repairConfirmationDiff")
                 buttons = dialog.findChild(QDialogButtonBox, "repairConfirmationButtons")
                 submit = dialog.findChild(QPushButton, "acceptPackagingRepair")
+                toggle = dialog.findChild(QPushButton, "repairConfirmationDetails")
+                collapsed = not editor.isVisible() and not toggle.isChecked()
+                toggle.click()
+                self.app.processEvents()
                 editor.verticalScrollBar().setValue(editor.verticalScrollBar().maximum())
-                observed.append((editor.toPlainText(), editor.isReadOnly(),
+                observed.append((editor.toPlainText(), editor.isReadOnly(), collapsed, editor.isVisible(),
                     editor.verticalScrollBar().maximum(), editor.horizontalScrollBar().maximum(),
                     buttons.isVisible(), submit.isVisible(), dialog.height(),
                     dialog.screen().availableGeometry().height(),
@@ -304,12 +308,57 @@ class StartupNavigationTests(unittest.TestCase):
         QTimer.singleShot(0, lambda: inspect(True))
         self.assertTrue(self.window.confirm_packaging_repair(self.window, repair, True))
         self.assertEqual(len(observed), 2)
-        for text, readonly, vertical, horizontal, visible, submit_visible, height, screen, default in observed:
+        for text, readonly, collapsed, expanded, vertical, horizontal, visible, submit_visible, height, screen, default in observed:
             self.assertEqual(text, diff)
-            self.assertTrue(readonly and visible and submit_visible and default)
+            self.assertTrue(readonly and collapsed and expanded and visible and submit_visible and default)
             self.assertGreater(vertical, 0)
             self.assertGreater(horizontal, 0)
             self.assertLessEqual(height, screen)
+
+    def test_repair_confirmation_explains_recipe_scope_and_existing_source_without_commit(self):
+        from dataclasses import replace
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QDialog, QLabel, QPlainTextEdit, QPushButton
+        from launchpad_desktop.package_refresh import PackagingRepair, RecipeBranchUpdate
+        self.settings.setValue("appearance/language", "de")
+        update = RecipeBranchUpdate("old", "a"*40, "old recipe", ("noble", "resolute"),
+                                    True, "version", "tree")
+        repair = PackagingRepair("owner/demo", "main", "a"*40, "b"*40, "", "", "recipe evidence", "id",
+                                 "repo", "recipe", "owner", "text", "import",
+                                 "https://api.launchpad.net/devel/~owner/+archive/ubuntu/ppa",
+                                 "resolute", recipe_update=update)
+        observed = []
+        def inspect():
+            dialog = self.window.findChild(QDialog, "confirmPackagingRepair")
+            try:
+                labels = [dialog.findChild(QLabel, name).text() for name in (
+                    "repairConfirmationHeading", "repairConfirmationTarget",
+                    "repairConfirmationEffects", "repairConfirmationNotice")]
+                report = dialog.findChild(QPlainTextEdit, "repairConfirmationDiff")
+                hidden = not report.isVisible()
+                dialog.findChild(QPushButton, "repairConfirmationDetails").click()
+                observed.append((labels, hidden, report.isVisible(), report.toPlainText()))
+            finally:
+                dialog.reject()
+        QTimer.singleShot(0, inspect)
+        self.assertFalse(self.window.confirm_packaging_repair(self.window, repair, True))
+        QTimer.singleShot(0, inspect)
+        self.assertFalse(self.window.confirm_packaging_repair(
+            self.window, replace(repair, recipe_update=None, diff=""), True,
+            existing_source=True, evidence="existing source evidence"))
+        self.assertEqual(len(observed), 2)
+        (labels, hidden, expanded, evidence), (same, hidden2, expanded2, evidence2) = observed
+        self.assertIn("old → main", labels[1])
+        self.assertIn("owner/ppa", labels[1])
+        self.assertIn("resolute", labels[1])
+        self.assertIn("noble, resolute", labels[2])
+        self.assertIn("nur für das ausgewählte Ubuntu-Ziel", labels[2])
+        self.assertIn("Kein zusätzlicher GitHub-Commit", labels[2])
+        self.assertIn("Kein GitHub-Commit", same[2])
+        self.assertNotIn("old → main", same[1])
+        self.assertTrue(hidden and expanded and hidden2 and expanded2)
+        self.assertEqual(evidence, "recipe evidence")
+        self.assertEqual(evidence2, "existing source evidence")
 
     def test_repair_followup_checks_and_requests_only_after_confirmation(self):
         from PySide6.QtWidgets import QDialog, QPushButton, QMessageBox

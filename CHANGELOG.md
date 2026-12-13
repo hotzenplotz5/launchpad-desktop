@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.260
+
+- Desktop-Reparatur: verständliche Bestätigung für vorhandene Korrekturen, Rezeptzweigwechsel und neue GitHub-Commits. Ziel-PPA, Rezept, ausgewählte Ubuntu-Serie und alle durch Rezeptänderungen betroffenen Serien bleiben sichtbar. Technische Belege einschließlich vollständiger Diffs sind aufklappbar. Vorhandener Fix ist als Empfehlung hervorgehoben, Reparatur des bisherigen Zweigs als Alternative. Bestehende Schreib- und Fortschrittslogik unverändert.
+
 ## 0.1.259
 
 - Desktop-Reparaturfortschritt: verständliche Schritte von Rezept und Import über angenommenen Bauauftrag bis zur bestätigten Veröffentlichung. Wartende Builder und unbestätigte Aufträge werden ausdrücklich unterschieden. Technische Belege standardmäßig eingeklappt. Nach bestätigter Veröffentlichung gezielte Aktualisierung der betroffenen GitHub-Quelle in der aktiven Projektübersicht.

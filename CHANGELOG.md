@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.259
+
+- Desktop-Reparaturfortschritt: verständliche Schritte von Rezept und Import über angenommenen Bauauftrag bis zur bestätigten Veröffentlichung. Wartende Builder und unbestätigte Aufträge werden ausdrücklich unterschieden. Technische Belege standardmäßig eingeklappt. Nach bestätigter Veröffentlichung gezielte Aktualisierung der betroffenen GitHub-Quelle in der aktiven Projektübersicht.
+
 ## 0.1.258
 
 - Desktop-Reparatur: klare Hauptaktion „Korrektur vorbereiten“, kompakter Problemdialog, verständlicher Ausgang der Analyse und technische Belege aufklappbar. Vorhandene Korrekturen, vorbereitete Änderungen und nicht bestätigte Lösungen werden unterschieden. Auch klassische geprüfte Korrekturen können bei vollständig belegtem Ziel nach expliziter kombinierter Bestätigung den bestehenden Import-/Build-Zyklus nutzen.

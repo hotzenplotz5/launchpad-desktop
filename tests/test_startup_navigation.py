@@ -328,6 +328,13 @@ class StartupNavigationTests(unittest.TestCase):
         before = set(window.findChildren(QDialog))
         window.show_repair_followup(receipt, page)
         dialog, = set(window.findChildren(QDialog)) - before
+        from PySide6.QtWidgets import QPlainTextEdit, QLabel
+        report = dialog.findChild(QPlainTextEdit, "repairProgressTechnicalReport")
+        self.assertFalse(report.isVisible())
+        self.assertTrue(dialog.findChild(QLabel, "repairProgressSteps").isVisible())
+        dialog.findChild(QPushButton, "repairProgressDetails").click()
+        self.assertTrue(report.isVisible())
+        self.assertIn("Exact target", report.toPlainText())
         with patch.object(window, "enqueue_detail") as enqueue, \
              patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No) as confirm:
             dialog.findChild(QPushButton, "advanceRepairBuild").click()

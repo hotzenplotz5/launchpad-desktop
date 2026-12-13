@@ -52,6 +52,31 @@ class RepairFollowupTests(unittest.TestCase):
                            replace(t, binary_build_state="building"), replace(t, imported_sha="b"*40)):
             self.assertIn("Not yet confirmed", result(incomplete))
 
+    def test_repair_progress_never_equates_accepted_build_with_publication(self):
+        from launchpad_desktop.package_refresh import repair_progress
+        t = replace(self.target, imported_sha=self.receipt.commit, state="building",
+                    build_receipt=("accepted", "recipebuild", "Needs building", "date"),
+                    requested_build_state="Needs building", published_sha="b"*40,
+                    binary_build_state="built", binary_publication_state="observed")
+        rows, summary = repair_progress(self.receipt, self.page(t))
+        self.assertIn("freien Buildserver", summary)
+        self.assertEqual([state for state, _ in rows], ["done", "done", "done", "active", "pending"])
+        t = replace(t, state="package_current", published_sha=self.receipt.commit,
+                    binary_publication_state="waiting")
+        rows, summary = repair_progress(self.receipt, self.page(t))
+        self.assertEqual(rows[-1][0], "active")
+        self.assertNotIn("Reparatur erfolgreich", summary)
+        t = replace(t, binary_publication_state="observed")
+        rows, summary = repair_progress(self.receipt, self.page(t))
+        self.assertEqual(rows[-1][0], "done")
+        self.assertIn("Reparatur erfolgreich", summary)
+        uncertain = replace(self.target, build_receipt=("unconfirmed", "", "", "date"))
+        rows, summary = repair_progress(self.receipt, self.page(uncertain))
+        self.assertIn("unknown", [state for state, _ in rows])
+        self.assertIn("ohne ihn erneut zu senden", summary)
+        rows, summary = repair_progress(self.receipt, self.page(replace(t, github_sha="d"*40)))
+        self.assertNotIn("Reparatur erfolgreich", summary)
+
     def test_explicit_followup_reuses_refresh_and_existing_receipt(self):
         from launchpad_desktop.package_refresh import RepairFollowupRow, advance_repair_followup
         row = next(r for r in self.page(self.target).rows if isinstance(r, RepairFollowupRow))

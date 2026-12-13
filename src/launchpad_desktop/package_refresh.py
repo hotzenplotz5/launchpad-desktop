@@ -3016,6 +3016,7 @@ class RepairFollowupRow(DetailRow):
 class RepairFollowupPage(DetailPage):
     phase: str = "waiting"
     new_failures: tuple[FailedBuild, ...] = ()
+    observed_target: RefreshTarget | None = None
 
 
 def _repair_target_matches(receipt, target):
@@ -3094,10 +3095,10 @@ def repair_followup_page(receipt, cancelled, cache=None):
     rows = [DetailRow(("Confirmed source commit", receipt.commit, receipt.link))]
     def add(label, value, link=""):
         rows.append(DetailRow((label, str(value), link)))
-    def page(phase="waiting", failures=()):
+    def page(phase="waiting", failures=(), target=None):
         return RepairFollowupPage("Repair follow-up", ("Check", "Evidence", "Link"), tuple(rows), 0, False,
                           "Current observations for the confirmed repair commit; no build is requested by this read.",
-                          phase=phase, new_failures=failures)
+                          phase=phase, new_failures=failures, observed_target=target)
     if not all((p.lp_repository, p.recipe, p.recipe_owner, p.recipe_text, p.import_link, p.archive, p.series)):
         add("Launchpad target", "Exact failed target not available; use the existing package view.")
         return page("stopped")
@@ -3178,7 +3179,7 @@ def repair_followup_page(receipt, cancelled, cache=None):
             raise
         except Exception:
             pass
-    return page("published" if verified else "failed" if failures else "waiting", failures)
+    return page("published" if verified else "failed" if failures else "waiting", failures, t)
 
 
 def advance_repair_followup(account, row, cancelled, cache=None, *, automatic=False):
@@ -3220,6 +3221,68 @@ class RepairCycleStep:
     page: RepairFollowupPage | None
     phase: str
     message: str
+
+
+def repair_progress(receipt, page=None, cycle=None, *, german=True):
+    """Display-only projection of the exact repair observation, never write authority."""
+    def tr(de, en):
+        return de if german else en
+
+    phase = getattr(page, "phase", "waiting")
+    t = getattr(page, "observed_target", None)
+    if t is not None and not _repair_target_matches(receipt, t):
+        t = None
+    published = phase == "published" and t is not None
+    # The existing page owner is the sole authority for publication success.
+    imported = bool(t and t.imported_sha == receipt.commit)
+    recipe_done = bool(cycle and cycle.recipe_updated) or bool(t and receipt.repair.recipe_update)
+    accepted = bool(t and t.build_receipt and t.build_receipt[0] == "accepted")
+    uncertain = bool(t and t.build_receipt and t.build_receipt[0] == "unconfirmed")
+    exact_source = bool(t and t.published_sha == receipt.commit)
+    built = bool(exact_source and t.binary_build_state == "built")
+    requested_state = t.requested_build_state or t.build_receipt[2] if accepted else ""
+    steps = [("done", tr("Korrektur gefunden und Quellstand bestätigt", "Fix found and source revision confirmed"))]
+    if receipt.repair.recipe_update:
+        steps.append(("done" if recipe_done else "active",
+                      tr("Launchpad-Rezept aktualisieren", "Update Launchpad recipe")))
+    steps.append(("done" if imported else "active" if (not receipt.repair.recipe_update or recipe_done) else "pending",
+                  tr("Korrigierten Quellcode importieren", "Import corrected source")))
+    steps.append(("done" if accepted else "unknown" if uncertain else "active" if imported and not built else "pending",
+                  tr("Neuen Paketbau anfordern", "Request a new package build")))
+    steps.append(("done" if built else "failed" if phase == "failed" else "active" if accepted or exact_source else "pending",
+                  tr("Paketbau erfolgreich", "Package build succeeds")))
+    steps.append(("done" if published else "active" if built else "pending",
+                  tr("Veröffentlichung bestätigt", "Publication confirmed")))
+    if published:
+        message = tr("Reparatur erfolgreich. Die korrigierten Pakete sind veröffentlicht.",
+                     "Repair successful. The corrected packages are published.")
+    elif phase == "failed":
+        message = tr("Der neue Paketbau ist fehlgeschlagen. Die nächste Korrektur kann vorbereitet werden.",
+                     "The new build failed. Prepare the next repair.")
+    elif phase == "stopped":
+        message = tr("Der aktuelle Stand konnte nicht eindeutig bestätigt werden. Status erneut prüfen.",
+                     "The current status could not be confirmed. Check status again.")
+    elif uncertain:
+        message = tr("Bauauftrag noch nicht bestätigt. Die App prüft den Status, ohne ihn erneut zu senden.",
+                     "Build request not confirmed yet. The app checks status without resending it.")
+    elif built:
+        message = tr("Paketbau erfolgreich. Die App prüft die Veröffentlichung.",
+                     "Build successful. The app checks publication.")
+    elif accepted and requested_state == "Needs building":
+        message = tr("Der Bauauftrag wurde angenommen. Launchpad wartet auf einen freien Buildserver.",
+                     "Build request accepted. Launchpad is waiting for a free builder.")
+    elif accepted or exact_source:
+        message = tr("Launchpad bearbeitet den Paketbau. Die App prüft den Fortschritt.",
+                     "Launchpad is processing the build. The app checks progress.")
+    elif imported:
+        message = tr("Quellcode importiert. Die App prüft den nächsten Paketbau.",
+                     "Source imported. The app checks the next build.")
+    elif receipt.repair.recipe_update and not recipe_done:
+        message = tr("Die App aktualisiert das Launchpad-Rezept.", "The app updates the Launchpad recipe.")
+    else:
+        message = tr("Die App prüft die Übernahme des korrigierten Quellcodes.",
+                     "The app checks the import of corrected source.")
+    return tuple(steps), message
 
 
 def apply_recipe_branch_update(account, receipt, cancelled):

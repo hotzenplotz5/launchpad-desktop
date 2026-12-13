@@ -1420,3 +1420,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.258: desktop log and packaging analysis dialogs prioritize the existing repair preparation and typed outcome actions, with raw evidence behind disclosure. Classic reviewed repairs can use the existing combined confirmation and bounded RepairCycle when the full target is available; no change to remote writer, receipts, revalidation or publication success criteria. No additional provider or state owner.
+
+
+0.1.259: RepairFollowupPage carries the exact observed RefreshTarget for a pure repair_progress presentation. The existing followup phase remains publication authority; accepted request, build, and publication are distinct. Desktop automatic and manual status dialogs share the progress projection and disclosure of technical evidence; terminal publication queues the existing targeted project readback. No new mutation, worker, polling or storage owner.

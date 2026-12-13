@@ -4572,6 +4572,64 @@ class MainWindow(QMainWindow):
         dialog.deleteLater()
         return accepted
 
+    def repair_progress_widgets(self, layout, receipt):
+        """One compact presentation for automatic and manual repair status."""
+        from .package_refresh import repair_progress
+        german = resolved_language(self.settings.value("appearance/language", "system", type=str),
+                                   QLocale.system().name()) != "en"
+        target = QLabel(" · ".join(filter(None, (receipt.repair.repository,
+                    receipt.repair.archive.rstrip("/").rsplit("/", 1)[-1],
+                    "Ubuntu " + receipt.repair.series.rstrip("/").rsplit("/", 1)[-1]))))
+        target.setTextFormat(Qt.TextFormat.PlainText)
+        target.setWordWrap(True)
+        layout.addWidget(target)
+        message = QLabel()
+        message.setObjectName("repairProgressMessage")
+        message.setWordWrap(True)
+        message.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        font = message.font()
+        font.setBold(True)
+        font.setPointSize(font.pointSize() + 2)
+        message.setFont(font)
+        layout.addWidget(message)
+        steps = QLabel()
+        steps.setObjectName("repairProgressSteps")
+        steps.setTextFormat(Qt.TextFormat.PlainText)
+        steps.setWordWrap(True)
+        layout.addWidget(steps)
+        def update(page=None, cycle=None):
+            rows, summary = repair_progress(receipt, page, cycle, german=german)
+            markers = {"done": "✓", "active": "◉", "pending": "○", "unknown": "?", "failed": "✗"}
+            steps.setText("\n\n".join(markers[state] + "  " + label for state, label in rows))
+            message.setText(summary)
+        update()
+        return update, message
+
+    @staticmethod
+    def repair_details_widget(layout, dialog, text):
+        toggle = QPushButton(tr("Technische Details / Originalbelege"))
+        toggle.setObjectName("repairProgressDetails")
+        toggle.setCheckable(True)
+        layout.addWidget(toggle)
+        report = QPlainTextEdit()
+        report.setObjectName("repairProgressTechnicalReport")
+        report.setReadOnly(True)
+        report.setPlainText(text)
+        layout.addWidget(report, 1)
+        report.hide()
+        def disclose(checked):
+            report.setVisible(checked)
+            if checked:
+                dialog.resize(850, 620)
+        toggle.toggled.connect(disclose)
+        return report
+
+    def queue_repair_project_readback(self, receipt):
+        project = self.project_profiles.selected
+        if self.view_mode == "home" and project and receipt.repair.repository in project.repositories:
+            self.project_correction_readback = (self.home_panel.project_identity,
+                                                (receipt.repair.repository,), False)
+
     def start_repair_cycle(self, receipt):
         """One existing repair-status dialog, with cancellable bounded observation."""
         from .package_refresh import RepairCycle, MAX_REPAIR_ATTEMPTS
@@ -4582,15 +4640,12 @@ class MainWindow(QMainWindow):
         dialog = QDialog(self)
         self.repair_cycle_dialog = dialog
         dialog.setWindowTitle(tr("Reparatur · Paketstatus"))
-        dialog.resize(850, 560)
+        dialog.resize(650, 420)
         layout = QVBoxLayout(dialog)
-        report = QPlainTextEdit()
-        report.setReadOnly(True)
-        report.setPlainText(receipt.link + "\n\nQuellstand bestätigt. " +
-            ("Rezeptänderung, Import und Paketbau werden geprüft." if receipt.repair.recipe_update else
-             "Import und Paketbau werden geprüft."))
-        layout.addWidget(report)
+        update_progress, progress_message = self.repair_progress_widgets(layout, receipt)
+        report = self.repair_details_widget(layout, dialog, receipt.link)
         info = QLabel("Reparaturversuch " + str(receipt.repair.attempt) + "/" + str(MAX_REPAIR_ATTEMPTS))
+        info.setWordWrap(True)
         layout.addWidget(info)
         stop = QPushButton("Automatische Fortsetzung anhalten")
         stop.setObjectName("stopRepairCycle")
@@ -4641,7 +4696,9 @@ class MainWindow(QMainWindow):
             if not state["active"]:
                 return
             if error:
-                finish(error)
+                report.appendPlainText(error)
+                progress_message.setText(tr("Reparaturstatus konnte nicht geprüft werden. Technische Details ansehen und Status erneut prüfen."))
+                finish(tr("Automatische Fortsetzung angehalten."))
                 return
             if result.cycle.receipt != receipt:
                 return
@@ -4650,11 +4707,17 @@ class MainWindow(QMainWindow):
                 state["page"] = result.page
                 report.setPlainText(receipt.link + "\n\n" + result.message + "\n\n" +
                     "\n\n".join("\n".join(cell for cell in row.cells if cell) for row in result.page.rows))
-            info.setText(result.message)
+            update_progress(state["page"], result.cycle)
+            if result.phase == "stopped":
+                progress_message.setText(tr("Automatische Fortsetzung beendet. Prüfe den aktuellen Paketstatus."))
+            info.setText(tr("Die App prüft den Fortschritt automatisch.") if result.phase == "waiting" else "")
             if result.phase == "waiting":
                 timer.start(min(60, 10 * (1 + result.cycle.checks // 3)) * 1000)
                 return
-            finish(result.message)
+            finish()
+            if result.phase == "published":
+                self.queue_repair_project_readback(receipt)
+                info.setText(tr("Keine weitere Aktion erforderlich."))
             if result.phase == "failed" and result.page and receipt.repair.attempt < MAX_REPAIR_ATTEMPTS:
                 for failed in result.page.new_failures:
                     choices.addItem(failed.state + " · " + failed.architecture, failed)
@@ -4664,10 +4727,10 @@ class MainWindow(QMainWindow):
                 if choices.count() == 1:
                     state["retry_pending"] = True
                     stop.setEnabled(True)
-                    info.setText(result.message + " Neue Fehleranalyse wird gestartet.")
+                    info.setText(tr("Neue Fehleranalyse wird gestartet."))
                     retry_timer.start(1000)
             elif result.phase == "failed":
-                info.setText(result.message + " Reparaturlimit erreicht.")
+                info.setText(tr("Reparaturlimit erreicht. Status und Fehlerprotokoll prüfen."))
         def retry_failure():
             failed = choices.currentData()
             if failed and context_matches() and not self.write_in_progress():
@@ -4719,14 +4782,15 @@ class MainWindow(QMainWindow):
         from .package_refresh import RepairFollowupRow
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Reparatur · Paketstatus"))
-        dialog.resize(850, 560)
+        dialog.resize(650, 420)
         layout = QVBoxLayout(dialog)
-        report = QPlainTextEdit()
-        report.setReadOnly(True)
-        report.setPlainText(receipt.link + "\n\n" + (message or (
+        update_progress, progress_message = self.repair_progress_widgets(layout, receipt)
+        update_progress(page)
+        report = self.repair_details_widget(layout, dialog, receipt.link + "\n\n" + (message or (
             page.summary + "\n\n" + "\n\n".join("\n".join(cell for cell in row.cells if cell)
                                                 for row in page.rows) if page else "")))
-        layout.addWidget(report)
+        if getattr(page, "phase", "") == "published":
+            self.queue_repair_project_readback(receipt)
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
         lp_account = self.active_account
         def same_context():

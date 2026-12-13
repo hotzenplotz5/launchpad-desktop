@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.272
+
+- Quilt-Plattformkorrektur: gemeinsame Quilt-Module in Android-APK-Staging übernehmen; explizite Hinweise auf Kontextkonflikte, nicht aktive geänderte Patchdateien und den flachen UI-Umfang. Offscreen- und APK-Staging-Regressionen ergänzt.
+
 ## 0.1.271
 
 - WF.4: neue reguläre .patch/.diff-Dateien aus eingefügtem Unified Diff in einer vorhandenen series-Datei anlegen. Gemeinsamer geprüfter Mehrdatei-Commit mit frischem Nachweis der fehlenden Datei. Begrenzte exakte Quilt-Anwendungsprüfung auf dem bestätigten Rezept-Quellstand einschließlich lokaler Änderungen; Konflikt/fehlende Evidenz als Hinweis, kein zusätzlicher Commit-Gate und kein Buildversprechen.

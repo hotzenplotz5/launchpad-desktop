@@ -1,0 +1,52 @@
+"""Offscreen regression for visible Quilt actions in the existing editor."""
+import os
+from types import SimpleNamespace
+from unittest import TestCase, skipIf
+
+try:
+    from PySide6.QtWidgets import QApplication, QWidget
+except ImportError:
+    QApplication = None
+
+
+@skipIf(QApplication is None, "PySide6 unavailable")
+class QuiltEditorUiTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_series_actions_are_local_and_feed_the_original_review(self):
+        from launchpad_desktop.packaging_draft import DraftFile
+        from launchpad_desktop.ui_debian_editor import DebianEditor
+        parent = QWidget()
+        parent.authenticated = False
+        parent.review_debian_editor = lambda editor: None
+        parent.commit_debian_editor = lambda editor: None
+        target = SimpleNamespace(github="owner/repo", branch="main",
+                                 github_sha="a"*40, archive="ppa", series="noble")
+        series = "debian/patches/series"
+        files = tuple(DraftFile(path, text, text, "100644") for path, text in
+                      ((series, "a.patch\nb.patch\n"),
+                       ("debian/patches/a.patch", "a\n"),
+                       ("debian/patches/b.patch", "b\n")))
+        editor = DebianEditor(parent, SimpleNamespace(target=target, files=files, omitted=()), ())
+        try:
+            self.assertTrue(editor.quilt_button.isEnabled())
+            editor.refresh_series()
+            self.assertEqual(editor.patch_list.count(), 2)
+            editor.patch_list.setCurrentRow(1)
+            editor.modify_series("up")
+            self.assertEqual(editor.changes(), ((series, "b.patch\na.patch\n"),))
+            editor.modify_series("toggle")
+            self.assertIn("# launchpad-app-disabled: b.patch", editor.edits[series])
+            self.assertTrue(editor.review.isEnabled())
+            self.assertFalse(editor.commit.isEnabled())
+            editor.busy(True)
+            self.assertFalse(editor.quilt_button.isEnabled())
+            self.assertFalse(editor.new_patch.isEnabled())
+            editor.busy(False)
+        finally:
+            editor.finished_write = True
+            editor.close()
+            parent.close()

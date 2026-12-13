@@ -550,5 +550,6 @@
 <message><source>Ungültiger oder bereits vorhandener Patch-Dateiname.</source><translation>Invalid or already existing patch filename.</translation></message>
 <message><source>Unified Diff einfügen</source><translation>Paste unified diff</translation></message>
 <message><source>Änderungen noch nicht geprüft.</source><translation>Changes not reviewed yet.</translation></message>
+<message><source>Flache Patchnamen; verschachtelte oder nicht unterstützte Einträge bleiben unverändert.</source><translation>Flat patch filenames; nested or unsupported entries remain unchanged.</translation></message>
 </context>
 </TS>

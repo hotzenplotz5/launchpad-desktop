@@ -26,3 +26,10 @@ class DeploymentOrderTests(unittest.TestCase):
     def test_missing_or_changed_upstream_anchor_is_explicit(self):
         with self.assertRaises(RuntimeError):
             patch_qt_load_order("unexpected upstream implementation")
+
+    def test_mobile_stages_quilt_dependencies(self):
+        script = (Path(__file__).resolve().parents[1] / "build_apk.sh").read_text(encoding="utf-8")
+        line = next(line for line in script.splitlines() if line.strip().startswith("mobile)"))
+        modules = line.split('modules="', 1)[1].split('"', 1)[0].split()
+        for name in ("packaging_draft", "source_patches", "quilt_series", "quilt_review"):
+            self.assertIn(name, modules)

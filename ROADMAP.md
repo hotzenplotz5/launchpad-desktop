@@ -2569,3 +2569,7 @@ Maintainer-Test 0.1.264: Paketketten waren hinter Weitere Projektwerkzeuge → B
 
 ### LPD.WF.4 – 0.1.271 (IN_PROGRESS)
 Quilt-Neuanlage regulärer flacher .patch/.diff-Dateien zu vorhandener geladener series-Datei über bestehenden Mehrdatei-Draft- und Commit-Owner; neue Pfade nur bei frischem Fehlen im gepinnten Baum, Modus 100644, keine allgemeine Dateianlage. Gemeinsame source_patches-Engine prüft tatsächliche series-Dateien und gepinnte Quellpreimages inklusive lokaler Änderungen (bis vier series, je 24 Patches und 32 Quelldateien). Exakte Anwendung, Kontextabweichung und nicht prüfbarer Umfang als advisory Evidenz im Review, kein zusätzlicher Commit-Gate und keine Behauptung dpkg-source-/Build-Erfolg. Regressionen ergänzt; lokale Ausführung, CI, Windows-Runtime und Live-Abnahme offen. Erstinitialisierung ohne series-Datei, verschachtelte Patchdateien im UI und Android-Parität offen. Nächster fachlicher Abschnitt nach Abnahme: DEB-Inspektion.
+
+
+### LPD.WF.4 – 0.1.272 (IN_PROGRESS)
+Abschließende Querschnittsprüfung des Quilt-Slices: Android build_apk.sh kopiert die neuen gemeinsamen Quilt-Module explizit mit (packaging_draft importiert quilt_series), bestehende Android-UI bleibt unverändert. Desktop weist auf flache Patchnamen hin; exakte Replay-Evidenz unterscheidet Kontextkonflikt und nicht aktive geänderte Dateien. Offscreen-UI- und Staging-Regression ergänzt. Keine neue CI-Sperre. CI und reale Windows-/Linux-/Live-Abnahme offen; 0.1.272 gemeinsame Version. WF.4 bleibt IN_PROGRESS; DEB-Inspektion nächster fachlicher Abschnitt.

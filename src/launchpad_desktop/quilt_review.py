@@ -74,7 +74,13 @@ def _check_series(pinned, changes, name, cancelled):
         _entry(pinned, changes, target, entries, source=True)
     # Exact replay only; absence of fuzz/offset support is not a build failure.
     apply_quilt_plan(entries, plan, cancelled)
-    return name + ": " + str(len(plan)) + " aktive Patches exakt anwendbar (kein Buildnachweis)."
+    result = name + ": " + str(len(plan)) + " aktive Patches exakt anwendbar (kein Buildnachweis)."
+    unused = sorted(path[len(_PREFIX):] for path in changes
+                    if path.startswith(_PREFIX) and path[len(_PREFIX):] not in names
+                    and path != _PREFIX + "series" and not path.endswith(".series"))
+    if unused:
+        result += " Nicht aktive geänderte Dateien (nicht replay-geprüft): " + ", ".join(unused)
+    return result
 
 
 def review_quilt(pinned, changes, cancelled):
@@ -96,7 +102,12 @@ def review_quilt(pinned, changes, cancelled):
             except (Cancelled, RecipeChanged):
                 raise
             except SourcePatchUnsupported as exc:
-                evidence.append(name + ": exakte Anwendung nicht bestätigt – " + str(exc))
+                detail = str(exc)
+                conflict = ("Exact hunk context differs" in detail
+                            or "Hunk outside exact source range" in detail
+                            or "patch addition already exists" in detail)
+                prefix = "Kontextkonflikt (exakte Anwendung nicht bestätigt)" if conflict else "exakte Anwendung nicht bestätigt"
+                evidence.append(name + ": " + prefix + " – " + detail)
             except (PackageSetupValidation, UnicodeError, ValueError) as exc:
                 evidence.append(name + ": nicht vollständig prüfbar – " + str(exc))
             except Exception as exc:

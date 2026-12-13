@@ -1449,3 +1449,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.271: explicit new flat .patch/.diff creation from supplied unified diff requires a loaded existing series reference and a fresh missing preimage; existing DraftFile(before=None, mode=100644), Git tree commit and readback remain the sole write path. Bounded advisory exact replay uses source_patches, pinned regular source text and projected edits, with each observed series independently identified. Unsupported formats, read limits and exact context mismatches are evidence, not a new gate or a dpkg-source/build result. No new worker, remote writer, local checkout or AI dependency.
+
+
+0.1.272: Android's explicit shared-module staging includes quilt_series and quilt_review because packaging_draft now imports the former. Existing mobile UI and mutation owners remain unchanged. Desktop advisory replay distinguishes exact context conflict and edited inactive files, with explicit flat-series UI scope; no new gate.

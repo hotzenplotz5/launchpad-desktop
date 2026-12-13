@@ -9,7 +9,8 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QPushBut
 
 from .i18n import tr
 from .package_overview import archive_policy_name, project_package_rows
-from .preflight import package_chain_page
+from .preflight import package_chain_page, _chain_steps
+from .chain_execution import load_execution
 from .repair_tracking import load_tracking, tracking_key
 
 
@@ -69,13 +70,42 @@ def job_rows(window):
     raw = window.settings.value(chain_key(account), "", type=str)
     if raw:
         checked = getattr(window, "job_chain_observation", None)
-        page = checked[2] if checked and checked[:2] == (account, raw) else package_chain_page(raw)
+        fresh = checked[2] if checked and checked[:2] == (account, raw) else None
+        page = fresh.page if fresh else package_chain_page(raw)
+        execution = load_execution(window.settings, account, raw)
+        phase = execution["phase"]
+        labels = {"draft": "Vorschlag", "active": "Aktiver Plan", "paused": "Plan pausiert"}
+        states = {"published": "Veröffentlicht", "ready": "Einzelschritt bereit",
+                  "dependency_wait": "Wartet auf Vorgänger", "repair": "Reparaturbeleg",
+                  "build_receipt": "Buildbeleg", "import_receipt": "Importbeleg", "setup": "Einrichtungsbeleg",
+                  "unknown": "Nicht bestätigt", "changed": "Plan geändert",
+                  "checked": "Geprüft", "saved": "Ungeprüft", "unconfirmed": "Auftrag erneut prüfen"}
+        try:
+            _, steps = _chain_steps(raw)
+        except (ValueError, TypeError, KeyError):
+            steps = []
+        order = sorted(range(len(steps)), key=lambda i: (steps[i]["layer"] or 99, i))
+        saved = {s["index"]: s for s in execution["steps"]}
+        current = {s.index: s for s in fresh.steps} if fresh else {}
         if not page.rows:
             rows.append(JobRow("chain", ("chain", account, raw, -1), tr("Paketkettenplan"), "",
-                               tr("Nicht bestätigt"), page.summary, raw))
-        for index, row in enumerate(page.rows):
+                               tr("Nicht bestätigt"), page.summary, (raw, -1, ""), phase))
+        for index, row in zip(order, page.rows):
+            observed = current.get(index)
+            previous = saved.get(index, {})
+            state = observed.state if observed else previous.get("state", "saved")
+            status = tr(states.get(state, "Nicht bestätigt"))
+            if not observed and previous:
+                status = tr("Zuletzt: ") + status
+            detail = tr(labels[phase]) + " · " + page.summary + "\n\n" + row.cells[3]
+            evidence = observed.evidence if observed else previous.get("evidence", "")
+            if evidence:
+                detail += "\n" + str(evidence)
+            if execution["checked_at"]:
+                detail += "\n" + tr("Letzte Prüfung: ") + execution["checked_at"]
+            action = observed.action if observed and phase == "active" else ""
             rows.append(JobRow("chain", ("chain", account, raw, index), row.cells[0], row.cells[1],
-                               row.cells[2], page.summary + "\n\n" + row.cells[3], raw))
+                               status, detail, (raw, index, action), phase))
     project = window.project_profiles.selected
     if project and window.home_panel.project is not None and window.home_panel.project.id == project.id:
         for github, name, archive, series, state, target, evidence, _ in project_package_rows(
@@ -140,10 +170,13 @@ class JobCenter(QDialog):
         actions = QHBoxLayout()
         self.primary = QPushButton(tr("Status prüfen"))
         self.secondary = QPushButton(tr("Anhalten"))
+        self.execute = QPushButton(tr("Einzelschritt ausführen"))
+        self.execute.clicked.connect(self.execute_selected)
         self.primary.clicked.connect(self.open_selected)
         self.secondary.clicked.connect(self.toggle_selected)
         actions.addWidget(self.primary)
         actions.addWidget(self.secondary)
+        actions.addWidget(self.execute)
         actions.addStretch()
         close = QPushButton(tr("Schließen"))
         close.clicked.connect(self.close)
@@ -194,6 +227,7 @@ class JobCenter(QDialog):
         self.primary.setEnabled(row is not None)
         self.primary.setText(tr("Status prüfen"))
         self.secondary.setVisible(False)
+        self.execute.setVisible(False)
         if row is None:
             return
         if row.kind == "setup":
@@ -208,6 +242,11 @@ class JobCenter(QDialog):
                                    tr("Statusverfolgung fortsetzen"))
         elif row.kind == "chain":
             self.primary.setText(tr("Paketkettenplan prüfen"))
+            self.secondary.setVisible(row.payload[1] >= 0)
+            self.secondary.setText(tr("Plan pausieren") if row.phase == "active" else
+                                   tr("Plan fortsetzen") if row.phase == "paused" else tr("Ausführungsplan aktivieren"))
+            self.execute.setVisible(bool(row.payload[2]))
+            self.execute.setEnabled(bool(self.window.authenticated))
         elif row.kind == "project":
             self.primary.setText(tr("Rezept-Builds öffnen"))
 
@@ -234,7 +273,7 @@ class JobCenter(QDialog):
         if row.kind == "setup" and row.phase not in ("complete", "cancelled") and w.authenticated:
             w.setup_job_action("advance", row.payload.progress.job_id)
         elif row.kind == "chain":
-            w.check_job_chain(row.payload)
+            w.check_job_chain(row.payload[0])
         elif row.kind == "project":
             identity, target = row.payload
             if w.home_panel.project_identity == identity:
@@ -252,4 +291,11 @@ class JobCenter(QDialog):
         elif row.kind == "repair":
             context, receipt = row.payload
             w.toggle_tracked_repair(context, receipt, row.phase)
+        elif row.kind == "chain" and row.payload[1] >= 0:
+            w.toggle_job_chain(row.payload[0])
         self.reload()
+
+    def execute_selected(self):
+        row = self.current_selected()
+        if row and row.kind == "chain" and row.payload[2]:
+            self.window.execute_job_chain_step(row.payload[0], row.payload[1])

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.263
+
+- Desktop-Paketketten: lokalen Ausführungsplan aktivieren, pausieren und fortsetzen; letzte Prüfergebnisse und unbestätigte Einzelschritte über Neustart erhalten. Exakte Import-, Build-, Einrichtungs- und Reparaturbelege zuordnen. Nach frischer Prüfung einen konkreten Import- oder Buildschritt ausdrücklich bestätigen; bestehender Schreibowner und Belege verhindern Wiederholung ungewisser Aufträge. Keine automatische Ausführung beim Neustart oder Aktivieren.
+
 ## 0.1.262
 
 - Desktop-Auftragszentrum: modeless Übersicht vorhandener kontobezogener Einrichtungsaufträge, Reparaturbelege, gespeicherter Paketketten und beobachteter laufender/fehlgeschlagener Projektziele. Filter, konkrete Statusbelege und vorhandene Fortsetzungs-/Pausenaktionen; keine neue Ausführungswarteschlange. Desktop-Vorabprüfung kann einen lokalen Paketkettenvorschlag speichern/ersetzen und über den bestehenden lesenden Kettencheck erneut prüfen. Keine automatische Mutation aus dem Plan.

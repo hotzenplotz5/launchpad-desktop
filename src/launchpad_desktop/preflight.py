@@ -1021,7 +1021,7 @@ def _chain_steps(raw):
     return plan, steps
 
 
-def package_chain_page(raw, cancelled=None, *, german=True):
+def package_chain_page(raw, cancelled=None, *, german=True, observations_out=None):
     """Open saved intent offline; explicitly recheck through the existing read owner.
 
     No remote mutation, even when every predecessor is published.
@@ -1080,6 +1080,8 @@ def package_chain_page(raw, cancelled=None, *, german=True):
                 _check(cancelled)
                 state[i] = "unknown"
         _check(cancelled)
+    if observations_out is not None:
+        observations_out.update({i: (state.get(i, "saved"), checked.get(i)) for i in range(len(steps))})
     rows = []
     for i in sorted(range(len(steps)), key=lambda i: (steps[i]["layer"] or 99, i)):
         s = steps[i]

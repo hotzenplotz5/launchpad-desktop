@@ -415,7 +415,28 @@ class StartupNavigationTests(unittest.TestCase):
             w.check_job_chain("old plan")
             enqueue.assert_not_called()
             w.check_job_chain(raw)
-            self.assertEqual(enqueue.call_args.args, ("job_chain_check", raw))
+            self.assertEqual(enqueue.call_args.args, ("job_chain_check", (raw, ())))
+
+    def test_chain_execution_persistence_is_plan_scoped_and_never_resumes_write(self):
+        from launchpad_desktop.chain_execution import (load_execution, remember_readback,
+                                                        remember_dispatch, ChainReadback, ChainStep)
+        from launchpad_desktop.ui_job_center import chain_key
+        w = self.window
+        raw = '{"schema": 1, "scope": "test", "steps": []}'
+        self.settings.setValue(chain_key("example"), raw)
+        with patch.object(w, "enqueue_detail") as enqueue:
+            w.toggle_job_chain(raw)
+            self.assertEqual(load_execution(self.settings, "example", raw)["phase"], "active")
+            remember_readback(self.settings, "example", raw, ChainReadback(None, (ChainStep(0, "ready", "build_available"),)))
+            self.assertEqual(load_execution(self.settings, "example", raw)["steps"][0]["action"], "")
+            remember_dispatch(self.settings, "example", raw, 0, "uncertain")
+            w.toggle_job_chain(raw)
+            value = load_execution(self.settings, "example", raw)
+            self.assertEqual(value["phase"], "paused")
+            self.assertEqual(value["steps"][0]["state"], "unconfirmed")
+            self.assertEqual(load_execution(self.settings, "other", raw)["phase"], "draft")
+            self.assertEqual(load_execution(self.settings, "example", raw+" ")["phase"], "draft")
+            enqueue.assert_not_called()
 
     def test_job_center_does_not_show_other_account_setup_or_chain(self):
         from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress

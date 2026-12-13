@@ -2081,7 +2081,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repair_followup_write", "repair_cycle", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -4763,13 +4763,66 @@ class MainWindow(QMainWindow):
             self.job_chain_observation = None
             self.open_job_center()
 
+    def chain_repairs(self):
+        from .repair_tracking import load_tracking
+        context = self.repair_tracking_context()
+        return tuple(load_tracking(self.settings, context[0])) if context else ()
+
     def check_job_chain(self, raw):
         from .ui_job_center import chain_key
         if (not self.active_account or self.write_in_progress()
                 or raw != self.settings.value(chain_key(self.active_account), "", type=str)):
             return
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
-        self.enqueue_detail("job_chain_check", raw, build_state=actor)
+        self.job_chain_observation = None
+        self.enqueue_detail("job_chain_check", (raw, self.chain_repairs()), build_state=actor)
+
+    def toggle_job_chain(self, raw):
+        from .ui_job_center import chain_key
+        from .chain_execution import load_execution, save_execution
+        account = self.active_account
+        if (not account or self.write_in_progress()
+                or raw != self.settings.value(chain_key(account), "", type=str)):
+            return
+        value = load_execution(self.settings, account, raw)
+        value["phase"] = "paused" if value["phase"] == "active" else "active"
+        save_execution(self.settings, account, value)
+        self.refresh_job_center()
+
+    def execute_job_chain_step(self, raw, index):
+        from .ui_job_center import chain_key
+        from .chain_execution import load_execution, remember_dispatch
+        from .preflight import _chain_steps
+        account = self.active_account
+        if (not account or not self.authenticated or self.write_in_progress()
+                or self.job is not None or self.pending is not None or self.pending_account is not None
+                or raw != self.settings.value(chain_key(account), "", type=str)
+                or load_execution(self.settings, account, raw)["phase"] != "active"):
+            return
+        checked = self.job_chain_observation
+        if not checked or checked[:2] != (account, raw):
+            return
+        step = next((s for s in checked[2].steps if s.index == index and s.state == "ready"), None)
+        if step is None:
+            return
+        _, steps = _chain_steps(raw)
+        target = steps[index]
+        action = tr("Git-Import anfordern") if step.action == "import_available" else tr("Paketbau anfordern")
+        details = action + "\n\n" + target["github"] + " · " + target["branch"] + "\n" + target["sha"] + "\n" + target["archive"] + " · " + target["series"]
+        if QMessageBox.question(self.job_center or self, tr("Einzelschritt bestätigen"), details,
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        if (account != self.active_account or not self.authenticated or self.write_in_progress()
+                or self.job is not None or self.pending is not None or self.pending_account is not None
+                or raw != self.settings.value(chain_key(account), "", type=str)
+                or load_execution(self.settings, account, raw)["phase"] != "active"):
+            return
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        remember_dispatch(self.settings, account, raw, index, "Einzelschritt bestätigt; Remote-Status noch prüfen.")
+        self.job_chain_observation = None
+        self.enqueue_detail("job_chain_execute", (raw, index, step.action, self.chain_repairs()), build_state=actor)
+        self.refresh_job_center()
 
     def open_tracked_repair(self, context, receipt):
         from .repair_tracking import tracking_key
@@ -5464,6 +5517,14 @@ class MainWindow(QMainWindow):
                 self.project_profiles.inventory_changed.emit(choices, data.has_next, "")
             return
         if kind == "source_error":
+            if self.job is not None and self.job.mode in ("job_chain_check", "job_chain_execute"):
+                from .chain_execution import remember_dispatch
+                self.job_chain_observation = None
+                if self.job.mode == "job_chain_execute" and self.job.account == self.active_account:
+                    remember_dispatch(self.settings, self.active_account, self.job.ppa[0], self.job.ppa[1], str(data))
+                self.status.setText(str(data))
+                self.refresh_job_center()
+                return
             if self.job is not None and self.job.mode == "repair_cycle":
                 receiver = getattr(self, "repair_cycle_receiver", None)
                 if receiver:
@@ -5686,13 +5747,21 @@ class MainWindow(QMainWindow):
             self.codex.receive(data)
             self.status.setText(data[3])
             return
-        if kind == "job_chain_check":
+        if kind in ("job_chain_check", "job_chain_executed"):
             from .ui_job_center import chain_key
+            from .chain_execution import remember_readback, remember_dispatch
             if (self.job is not None and self.job.account == self.active_account
-                    and self.job.ppa == self.settings.value(chain_key(self.active_account), "", type=str)):
-                self.job_chain_observation = (self.active_account, self.job.ppa, data)
+                    and self.job.ppa[0] == self.settings.value(chain_key(self.active_account), "", type=str)):
+                raw = self.job.ppa[0]
+                if kind == "job_chain_check":
+                    self.job_chain_observation = (self.active_account, raw, data)
+                    remember_readback(self.settings, self.active_account, raw, data)
+                    self.status.setText(tr("Paketkettenplan geprüft."))
+                else:
+                    remember_dispatch(self.settings, self.active_account, raw, self.job.ppa[1], str(data))
+                    self.job_chain_observation = None
+                    self.status.setText(str(data))
                 self.refresh_job_center()
-                self.status.setText(tr("Paketkettenplan geprüft."))
             return
         if kind == "project_preflight":
             if (self.view_mode == "home" and self.job is not None

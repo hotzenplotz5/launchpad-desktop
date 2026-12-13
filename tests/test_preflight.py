@@ -62,6 +62,38 @@ class PreflightTests(TestCase):
             page = package_chain_page(raw, Event())
             self.assertEqual(page.rows[0].cells[2], "Plan geändert")
 
+    def test_chain_step_fresh_review_and_existing_receipts(self):
+        from launchpad_desktop.preflight import PreflightReport, project_dependency_graph, package_chain_draft
+        from launchpad_desktop.chain_execution import inspect_chain, execute_chain_step
+        from launchpad_desktop.launchpad import RecipeChanged
+        base = "https://api.launchpad.net/devel/~owner/+recipe/"
+        provider = replace(self.target, recipe=base+"provider", name="provider")
+        consumer = replace(self.target, recipe=base+"consumer", name="consumer", github="owner/consumer")
+        reports = (PreflightReport(provider, (), "provider", "1", ("libdemo-dev",), (), True),
+                   PreflightReport(consumer, (), "consumer", "1", ("consumer",), ("libdemo-dev",), True))
+        raw = package_chain_draft(reports, project_dependency_graph(reports), 0, "Demo")
+        cache = Mock()
+        cache.load_refresh_import.return_value = None
+        cache.load_refresh_build.return_value = None
+        cache.list_package_setups.return_value = ()
+        def read(owner, github, repository, recipe, cancelled):
+            return (provider if recipe == provider.recipe else consumer,)
+        with patch("launchpad_desktop.package_refresh.review_recipe", side_effect=read), \
+                patch("launchpad_desktop.chain_execution.advance_refresh") as advance:
+            result, _ = inspect_chain("owner", raw, Event(), cache)
+            self.assertEqual([s.state for s in result.steps], ["ready", "dependency_wait"])
+            with self.assertRaises(RecipeChanged):
+                execute_chain_step("owner", raw, 1, "build_available", Event(), cache)
+            advance.assert_not_called()
+            execute_chain_step("owner", raw, 0, "build_available", Event(), cache)
+            advance.assert_called_once()
+            self.assertEqual(advance.call_args.kwargs["repair_phase"], "build_available")
+            advance.reset_mock()
+            cache.load_refresh_build.return_value = dict(outcome="unconfirmed", link="", state="", checked_at="now")
+            with self.assertRaises(RecipeChanged):
+                execute_chain_step("owner", raw, 0, "build_available", Event(), cache)
+            advance.assert_not_called()
+
     def test_pinned_metadata_and_missing_patch(self):
         with patch("launchpad_desktop.preflight.PinnedTree", return_value=self.tree()):
             report = inspect_target(self.target, Event(), getter=self.get)

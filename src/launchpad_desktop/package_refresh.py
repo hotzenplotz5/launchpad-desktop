@@ -2966,6 +2966,12 @@ def advance_refresh(account, before, cancelled, cache=None, owner=None, *, repai
     if fresh.state != "build_available" or fresh.github_sha != fresh.imported_sha:
         return message("Kein veralteter Recipe-Build eindeutig bestätigt. Paketstatus erneut prüfen.")
     _check(cancelled)
+    if repair_phase:
+        existing, warning = _read_build_receipt(cache, owner, fresh)
+        if warning:
+            raise ValueError(warning + "; kein Build gesendet.")
+        if existing and existing[0] in ("accepted", "unconfirmed"):
+            return message("Build bereits angefordert oder unbestätigt; Status erneut prüfen.")
     request = (fresh.recipe, fresh.archive.rstrip("/").rsplit("/", 1)[-1],
                fresh.series.rstrip("/").rsplit("/", 1)[-1])
     def remember_build(outcome, link="", state=""):

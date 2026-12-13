@@ -45,7 +45,8 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                recipe_review_observations, recipe_review_upload_rejections, recipe_review_upload_cleared,
                                                review_upload_rejection, merge_package_observations,
                                                package_read_error, package_source_states, package_problem_builds, package_single_problem, PackagingRepairRow,
-                                               RepairReceipt, RepairFollowupRow, repair_receipt, repair_followup_page,
+                                               RepairReceipt, RepairFollowupRow, RepairExistingSourceRow, RepairCycle,
+                                               repair_receipt, repair_followup_page, advance_repair_cycle, apply_recipe_branch_update,
                                                advance_repair_followup, package_github_reads, package_status_card)
 from launchpad_desktop.preflight import (run_preflight, project_dependency_graph, preflight_findings,
                                         package_chain_draft, package_chain_page)
@@ -54,6 +55,11 @@ from launchpad_desktop.package_overview import (project_package_rows, project_fa
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
                          assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
+from launchpad_desktop.preflight import _chain_steps
+from launchpad_desktop.chain_execution import (inspect_chain, execute_chain_step, automatic_chain_tick,
+    chain_failure_choices, propose_chain_repair, load_execution, save_execution, remember_readback, remember_dispatch)
+from launchpad_desktop.repair_tracking import (tracking_scope, tracking_key, load_tracking, record_tracking,
+                                               observation_signature)
 from mobile_text import exact_text, title_text, summary_text, row_text, command_text, choice_text, error_text, account_error_text
 
 
@@ -283,7 +289,7 @@ class CreateRow(DetailRow):
 
 
 def command_actor(command, row, lp_actor, github_actor):
-    if command in ("package_refresh", "advance_repair_followup"):
+    if command in ("package_refresh", "advance_repair_followup", "use_existing_repair"):
         return lp_actor
     if command == "assistant_repository":
         return github_actor
@@ -298,6 +304,10 @@ def command_options(request, row, lp_actor="", github_actor=""):
     if isinstance(row, RepairFollowupRow):
         return ["advance_repair_followup"] if (request.view == "repair_followup" and row.receipt == request.repair_receipt
                 and row.reviewed and lp_actor and lp_actor == request.lp_account) else []
+    if isinstance(row, RepairExistingSourceRow):
+        return ["use_existing_repair"] if (request.view == "packaging_analysis" and row.reviewed
+                and github_actor and github_actor == request.github_account
+                and lp_actor and lp_actor == request.lp_account) else []
     if isinstance(row, PackagingRepairRow):
         return ["commit_packaging_repair"] if request.view == "packaging_analysis" and row.reviewed and github_actor and github_actor == request.github_account else []
     if isinstance(row, RefreshRow):
@@ -328,11 +338,22 @@ def command_options(request, row, lp_actor="", github_actor=""):
 
 
 def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=None):
-    if command not in command_options(request, row, actor, actor):
+    gh_actor = request.github_account if command == "use_existing_repair" else actor
+    if command not in command_options(request, row, actor, gh_actor):
         raise ValueError("Invalid reviewed command")
     if command == "commit_packaging_repair":
         from launchpad_desktop.git_discovery import commit_packaging_repair
         return repair_receipt(row.reviewed, commit_packaging_repair(actor, row.reviewed, cancelled))
+    if command == "use_existing_repair":
+        receipt = RepairReceipt(replace(row.reviewed, auto_followup=True), row.reviewed.head)
+        with package_github_reads(request.github_account):
+            if receipt.repair.recipe_update:
+                apply_recipe_branch_update(actor, receipt, cancelled)
+            page = repair_followup_page(receipt, cancelled, cache=cache)
+            if page.phase == "stopped":
+                from launchpad_desktop.launchpad import RecipeChanged
+                raise RecipeChanged("Reparaturziel nicht mehr bestätigt.")
+        return receipt
     if command == "advance_repair_followup":
         with package_github_reads(request.github_account):
             return advance_repair_followup(actor, row, cancelled, cache=cache)
@@ -770,7 +791,8 @@ class CommandJob(QThread):
                                      self.ref, self.inputs, self.cancelled, self.cache)
             if isinstance(result, RepairReceipt):
                 self.repair_receipt = result
-                result = "GitHub commit confirmed: " + result.link
+                result = ("Existing source confirmed: " if self.command == "use_existing_repair" else
+                          "GitHub commit confirmed: ") + result.link
             if not self.cancelled.is_set():
                 self.completed.emit(self, result, True)
         except Cancelled:
@@ -846,15 +868,50 @@ class RemoteViews(QObject):
             auth.identityChanged.connect(self._sync_memberships)
         workspace.changed.connect(self._sync_memberships)
         self._sync_memberships()
+        self._chain_auto = None
+        self._chain_attempted = ()
+        self._chain_next = 0.0
+        self._chain_backoff = 60
+        self._chain_readback = None
+        self._chain_proposal = None
+        self._chain_failures = None
+        self._repair_cursor = 0
+        self._repair_next = 0.0
+        self._repair_auto = None
+        self._repair_auto_next = 0.0
+        self._repair_auto_backoff = 10
+        self._repair_auto_deadline = 0.0
+        self._chain_monitor_turn = 0
         self._setup_jobs_known = False
         self._setup_poll_error = ""
         self._setup_jobs_active = False
         self._setup_account = ""
         self._setup_timer = QTimer(self)
         self._setup_timer.setInterval(30000)
-        self._setup_timer.timeout.connect(self.pollSetupJobs)
+        self._setup_timer.timeout.connect(self.pollWorkflowJobs)
         if cache is not None and auth is not None:
             self._setup_timer.start()
+
+    @Slot()
+    def pollWorkflowJobs(self):
+        if self._job or self._pending or self.commandBusy:
+            return
+        # Fairly share the existing 30s setup timer. Each chain/repair read has
+        # its own bounded due time; no Android background service can write.
+        for offset in range(4):
+            turn = (self._chain_monitor_turn + offset) % 4
+            if turn == 0:
+                started = self._poll_chain()
+            elif turn == 1:
+                started = self._poll_repair_cycle()
+            elif turn == 2:
+                started = self._poll_repair()
+            else:
+                self.pollSetupJobs()
+                started = self.commandBusy
+            if started:
+                self._chain_monitor_turn = (turn + 1) % 4
+                return
 
     @Slot()
     def pollSetupJobs(self):
@@ -1883,6 +1940,7 @@ class RemoteViews(QObject):
             return False
         raw = package_chain_draft(reports, graph, skipped,
                                   self._request.repository_profile_name or self._request.package_owner or self._request.value)
+        self._stop_chain()
         self.workspace.settings.setValue(self._chain_key(), raw)
         self.workspace.settings.sync()
         request = self._chain_request(raw)
@@ -1899,6 +1957,470 @@ class RemoteViews(QObject):
         self._history.clear()
         self._submit(request, initial_page=package_chain_page(raw, german=request.chain_german))
         return True
+
+    def _chain_context(self):
+        account = self.workspace.account
+        raw = self.workspace.settings.value(self._chain_key(), "", type=str) if account else ""
+        return (account, self._actors()[1], raw)
+
+    def _repair_scope(self):
+        account, actor = self.workspace.account, self._actors()[1]
+        return tracking_scope(account, actor) if account and actor and self._actors()[0] == account else None
+
+    def _chain_repairs(self):
+        scope = self._repair_scope()
+        return tuple(load_tracking(self.workspace.settings, scope)) if scope else ()
+
+    def _stop_chain(self):
+        self._chain_auto = None
+        self._chain_attempted = ()
+        self._chain_next = 0.0
+        self._chain_backoff = 60
+
+    def _chain_idle(self):
+        return not (self._job or self._pending or self.commandBusy)
+
+    @Property(bool, notify=changed)
+    def chainAutomatic(self):
+        return self._chain_auto is not None and self._chain_auto == self._chain_context()
+
+    @Property(str, notify=changed)
+    def chainPhase(self):
+        account, _, raw = self._chain_context()
+        return load_execution(self.workspace.settings, account, raw)["phase"] if account and raw else "draft"
+
+    @Property("QVariantList", notify=changed)
+    def chainItems(self):
+        account, actor, raw = self._chain_context()
+        if not self.isPackageChain or self._request.chain_plan != raw:
+            return []
+        try:
+            _, steps = _chain_steps(raw)
+        except (ValueError, TypeError, KeyError):
+            return []
+        execution = load_execution(self.workspace.settings, account, raw)
+        saved = {s["index"]: s for s in execution["steps"]}
+        current = {}
+        if self._chain_readback and self._chain_readback[0] == (account, actor, raw):
+            current = {s.index: s for s in self._chain_readback[1].steps}
+        result = []
+        for i in sorted(range(len(steps)), key=lambda i: (steps[i]["layer"] or 99, i)):
+            step = steps[i]
+            last = saved.get(i, {})
+            fresh = current.get(i)
+            state = fresh.state if fresh else last.get("state", "saved")
+            result.append(dict(index=i, name=step["name"], github=step["github"], branch=step["branch"],
+                sha=step["sha"], recipe=step["recipe"], target=step["archive"] + " · " + step["series"], layer=step["layer"],
+                state=state, evidence=fresh.evidence if fresh else str(last.get("evidence", "")),
+                stale=fresh is None, checkedAt=execution["checked_at"],
+                action=fresh.action if fresh and execution["phase"] == "active" and not self.chainAutomatic else "",
+                unresolved=step["unresolved"]))
+        return result
+
+    @Property(str, notify=changed)
+    def chainMessage(self):
+        account, _, raw = self._chain_context()
+        return str(load_execution(self.workspace.settings, account, raw).get("message", "")) if account and raw else ""
+
+    @Property(bool, notify=changed)
+    def chainAuthorized(self):
+        return bool(self.workspace.account and self._actors()[0] == self.workspace.account and self.cache is not None)
+
+    @Property("QVariantList", notify=changed)
+    def repairJobs(self):
+        return [dict(key=json.dumps(tracking_key(receipt)), name=receipt.repair.repository,
+                     target=receipt.repair.archive + " · " + receipt.repair.series,
+                     commit=receipt.commit, phase=phase)
+                for receipt, phase, _ in reversed(self._chain_repairs())]
+
+    @Slot(str, result=bool)
+    def openTrackedRepair(self, key):
+        if not self._chain_idle():
+            return False
+        for receipt, _, _ in self._chain_repairs():
+            if json.dumps(tracking_key(receipt)) == key:
+                account, actor, _ = self._chain_context()
+                self._history.clear()
+                self._submit(Request("build", receipt.repair.recipe, "repair_followup",
+                                     lp_account=account, github_account=actor, repair_receipt=receipt))
+                return True
+        return False
+
+    @Slot(str, result=bool)
+    def toggleTrackedRepair(self, key):
+        scope = self._repair_scope()
+        if not scope:
+            return False
+        for receipt, phase, _ in self._chain_repairs():
+            if json.dumps(tracking_key(receipt)) == key and phase in ("waiting", "paused", "stopped"):
+                if phase == "waiting" and self._repair_auto and tracking_key(self._repair_auto[1].receipt) == tracking_key(receipt):
+                    self._stop_repair_cycle()
+                record_tracking(self.workspace.settings, scope, receipt, "paused" if phase == "waiting" else "waiting")
+                self.changed.emit()
+                return True
+        return False
+
+    def _observe_repair(self, receipt, page):
+        scope = self._repair_scope()
+        if scope is None or not hasattr(page, "phase"):
+            return
+        phase = page.phase
+        if phase == "waiting" and any(tracking_key(old) == tracking_key(receipt) and old_phase == "paused"
+                                     for old, old_phase, _ in self._chain_repairs()):
+            phase = "paused"
+        record_tracking(self.workspace.settings, scope, receipt, phase,
+                        observation_signature(receipt, page), create=True)
+
+    def _poll_repair(self):
+        if monotonic() < self._repair_next or not self._chain_idle():
+            return False
+        live_key = tracking_key(self._repair_auto[1].receipt) if self._repair_auto else None
+        records = [receipt for receipt, phase, _ in self._chain_repairs()
+                   if phase == "waiting" and tracking_key(receipt) != live_key]
+        if not records:
+            return False
+        receipt = records[self._repair_cursor % len(records)]
+        self._repair_cursor += 1
+        self._repair_next = monotonic() + 60
+        context = self._chain_context()
+        request = Request("build", receipt.repair.recipe, "repair_followup", lp_account=context[0],
+                          github_account=context[1], repair_receipt=receipt)
+        self._start_chain_job(request, "repair_read", context,
+                             lambda req, stop: read_page(req, stop, cache=self.cache))
+        return True
+
+    @Property(bool, notify=changed)
+    def isRepairFollowup(self):
+        return bool(self._request and self._request.view == "repair_followup" and self._request.repair_receipt)
+
+    @Property(bool, notify=changed)
+    def repairAutomatic(self):
+        return bool(self._repair_auto and self._repair_auto[0] == self._chain_context()[:2]
+                    and self._repair_scope())
+
+    def _stop_repair_cycle(self):
+        self._repair_auto = None
+        self._repair_auto_next = self._repair_auto_deadline = 0.0
+        self._repair_auto_backoff = 10
+
+    @Slot(int, result=str)
+    def repairAutomaticText(self, revision):
+        if (revision != self._revision or not self.isRepairFollowup or not self._chain_idle()
+                or not self.chainAuthorized or not self._repair_scope() or self.repairAutomatic
+                or self._request.lp_account != self.workspace.account or self._request.github_account != self._actors()[1]
+                or getattr(self._page, "phase", "") != "waiting"
+                or getattr(self._page, "observed_target", None) is None):
+            return ""
+        p = self._request.repair_receipt.repair
+        return p.repository + " · " + p.branch + "\n" + self._request.repair_receipt.commit + "\n" + p.recipe + "\n" + p.archive + " · " + p.series
+
+    @Slot(int, str, result=bool)
+    def startRepairAutomatic(self, revision, reviewed):
+        if not reviewed or reviewed != self.repairAutomaticText(revision):
+            return False
+        receipt = self._request.repair_receipt
+        # The existing followup page confirms the current recipe identity;
+        # do not replay a branch update that has already been observed.
+        receipt = RepairReceipt(replace(receipt.repair, auto_followup=True), receipt.commit)
+        cycle = RepairCycle(receipt, recipe_updated=bool(receipt.repair.recipe_update))
+        scope = self._repair_scope()
+        record_tracking(self.workspace.settings, scope, receipt, "waiting", create=True)
+        self._repair_auto = (self._chain_context()[:2], cycle)
+        self._repair_auto_deadline = monotonic() + 1200
+        self._repair_auto_next = 0.0
+        self._repair_auto_backoff = 10
+        self._poll_repair_cycle()
+        self.changed.emit()
+        return True
+
+    @Slot(result=bool)
+    def pauseRepairAutomatic(self):
+        if not self.repairAutomatic:
+            return False
+        receipt = self._repair_auto[1].receipt
+        self._stop_repair_cycle()
+        record_tracking(self.workspace.settings, self._repair_scope(), receipt, "paused")
+        self.changed.emit()
+        return True
+
+    def _poll_repair_cycle(self):
+        if self._repair_auto is None:
+            return False
+        if not self.repairAutomatic or not self.chainAuthorized:
+            self._stop_repair_cycle()
+            return False
+        if monotonic() >= self._repair_auto_deadline:
+            self._stop_repair_cycle()
+            self.changed.emit()
+            return False
+        if monotonic() < self._repair_auto_next or not self._chain_idle():
+            return False
+        context = self._chain_context()
+        cycle = self._repair_auto[1]
+        request = Request("build", cycle.receipt.repair.recipe, "repair_followup",
+                          lp_account=context[0], github_account=context[1], repair_receipt=cycle.receipt)
+        def reader(req, stop):
+            with package_github_reads(context[1]):
+                return advance_repair_cycle(context[0], cycle, stop, cache=self.cache)
+        self._repair_auto_next = monotonic() + self._repair_auto_backoff
+        self._start_chain_job(request, "repair_cycle", context, reader)
+        return True
+
+    def _start_chain_job(self, request, mode, context, reader, index=-1):
+        job = ReadJob(request, reader, self)
+        job.workflow_mode = mode
+        job.workflow_context = context
+        job.workflow_index = index
+        self._command = job
+        job.completed.connect(self._chain_received)
+        job.finished.connect(self._command_finished)
+        job.start()
+        self.changed.emit()
+
+    def _run_chain_read(self, mode, index=-1, action=""):
+        if not self._chain_idle():
+            return False
+        context = self._chain_context()
+        account, actor, raw = context
+        if not account or not raw:
+            return False
+        repairs, attempted = self._chain_repairs(), self._chain_attempted
+        request = self._chain_request(raw)
+        def reader(req, stop):
+            with package_github_reads(actor):
+                if mode == "check":
+                    return inspect_chain(account, raw, stop, self.cache, repairs)[0]
+                if mode == "tick":
+                    return automatic_chain_tick(account, raw, attempted, stop, self.cache, repairs)
+                if mode == "step":
+                    return execute_chain_step(account, raw, index, action, stop, self.cache, repairs)
+                if mode == "failure":
+                    return chain_failure_choices(account, raw, index, stop, self.cache, repairs)
+                if mode == "adopt":
+                    return propose_chain_repair(raw, index, stop, repairs)
+                raise ValueError("Invalid chain operation")
+        self._start_chain_job(request, mode, context, reader, index)
+        return True
+
+    @Slot(result=bool)
+    def checkChain(self):
+        if not self.isPackageChain or not self._chain_idle():
+            return False
+        if not self._request.chain_plan:
+            return False
+        self._chain_readback = None
+        return self._run_chain_read("check")
+
+    @Slot(result=bool)
+    def toggleChain(self):
+        if not self.isPackageChain or not self._chain_idle():
+            return False
+        account, _, raw = self._chain_context()
+        if not self.chainItems:
+            return False
+        value = load_execution(self.workspace.settings, account, raw)
+        value["phase"] = "paused" if value["phase"] == "active" else "active"
+        self._stop_chain()
+        save_execution(self.workspace.settings, account, value)
+        self.changed.emit()
+        return True
+
+    @Slot(str, int, int, result=str)
+    def chainActionText(self, mode, index, revision):
+        if revision != self._revision or not self.isPackageChain or not self._chain_idle() or not self.chainAuthorized:
+            return ""
+        items = self.chainItems
+        if mode == "auto" and items and not self.chainAutomatic:
+            return "\n\n".join(str(s["layer"] or "—") + " · " + s["github"] + " · " + s["branch"] +
+                "\n" + s["sha"] + "\n" + s["recipe"] + "\n" + s["target"] +
+                "\nOffene Abhängigkeiten / unresolved dependencies: " + str(s["unresolved"]) for s in items)
+        if mode == "step":
+            item = next((s for s in items if s["index"] == index and s["action"] in ACTIONABLE), None)
+            if item:
+                return item["action"] + "\n" + item["github"] + " · " + item["branch"] + "\n" + item["sha"] + "\n" + item["recipe"] + "\n" + item["target"]
+        return ""
+
+    @Slot(str, int, int, str, result=bool)
+    def runChainAction(self, mode, index, revision, reviewed_text):
+        if not reviewed_text or reviewed_text != self.chainActionText(mode, index, revision):
+            return False
+        context = self._chain_context()
+        account, _, raw = context
+        value = load_execution(self.workspace.settings, account, raw)
+        if mode == "auto":
+            self._stop_chain()
+            value["phase"] = "active"
+            value["message"] = ""
+            save_execution(self.workspace.settings, account, value)
+            self._chain_auto = context
+            self._chain_readback = None
+            self._poll_chain()
+            self.changed.emit()
+            return True
+        item = next((s for s in self.chainItems if s["index"] == index and s["action"] in ACTIONABLE), None)
+        if item is None:
+            return False
+        remember_dispatch(self.workspace.settings, account, raw, index, "Einzelschritt bestätigt; Remote-Status noch prüfen.")
+        self._chain_readback = None
+        return self._run_chain_read("step", index, item["action"])
+
+    @Slot(result=bool)
+    def pauseChainAutomatic(self):
+        if not self.chainAutomatic:
+            return False
+        account, _, raw = self._chain_context()
+        self._stop_chain()
+        value = load_execution(self.workspace.settings, account, raw)
+        value["phase"] = "paused"
+        save_execution(self.workspace.settings, account, value)
+        self.changed.emit()
+        return True
+
+    def _poll_chain(self):
+        if self._chain_auto is None:
+            return False
+        if not self.chainAutomatic or not self.chainAuthorized or self.chainPhase != "active":
+            self._stop_chain()
+            return False
+        if monotonic() < self._chain_next or not self._chain_idle():
+            return False
+        self._chain_next = monotonic() + self._chain_backoff
+        return self._run_chain_read("tick")
+
+    @Slot(str, int, int, result=bool)
+    def requestChainRepair(self, mode, index, revision):
+        if (mode not in ("failure", "adopt") or revision != self._revision or not self.isPackageChain
+                or not self._chain_idle() or not any(s["index"] == index for s in self.chainItems)):
+            return False
+        account, _, raw = self._chain_context()
+        self._stop_chain()
+        value = load_execution(self.workspace.settings, account, raw)
+        value["phase"] = "paused"
+        save_execution(self.workspace.settings, account, value)
+        self._chain_failures = self._chain_proposal = None
+        return self._run_chain_read(mode, index)
+
+    @Property("QVariantList", notify=changed)
+    def chainFailures(self):
+        if not self.isPackageChain or not self._chain_failures or self._chain_failures[0] != self._chain_context():
+            return []
+        return [dict(index=i, kind=f[1], state=f[4], link=f[0]) for i, f in enumerate(self._chain_failures[1])]
+
+    @Slot(int, int, result=bool)
+    def openChainFailure(self, index, revision):
+        if revision != self._revision or not self._chain_idle() or not any(f["index"] == index for f in self.chainFailures):
+            return False
+        link, kind, log, recipe, _ = self._chain_failures[1][index]
+        account, actor, _ = self._chain_context()
+        self._history.append(self._request)
+        self._chain_failures = None
+        self._submit(Request("build", link, "packaging_analysis", log_url=log, build_kind=kind,
+                             analysis_build=link, analysis_recipe=recipe, lp_account=account, github_account=actor))
+        return True
+
+    @Property(str, notify=changed)
+    def chainProposalText(self):
+        if not self.isPackageChain or not self._chain_proposal or self._chain_proposal[0] != self._chain_context():
+            return ""
+        proposal = self._chain_proposal[1]
+        _, old = _chain_steps(proposal.raw)
+        _, new = _chain_steps(proposal.replacement)
+        lines = [old[i]["name"] + "\n" + b + " · " + s + "\n→ " + nb + " · " + ns
+                 for i, b, s, nb, ns in proposal.changes]
+        lines += ["\n" + str(s["layer"] or "—") + " · " + s["name"] + " · " + str(s["unresolved"])
+                  for s in sorted(new, key=lambda x: x["layer"] or 99)]
+        return "\n\n".join(lines)
+
+    @Slot(int, str, result=bool)
+    def acceptChainRepair(self, revision, reviewed_text):
+        if revision != self._revision or not reviewed_text or reviewed_text != self.chainProposalText or not self._chain_idle():
+            return False
+        account, _, _ = self._chain_context()
+        proposal = self._chain_proposal[1]
+        self._stop_chain()
+        self._chain_proposal = self._chain_readback = None
+        self.workspace.settings.setValue(self._chain_key(), proposal.replacement)
+        value = load_execution(self.workspace.settings, account, proposal.replacement)
+        value["phase"] = "paused"
+        save_execution(self.workspace.settings, account, value)
+        request = self._chain_request(proposal.replacement)
+        self._submit(request, initial_page=package_chain_page(proposal.replacement, german=request.chain_german))
+        return True
+
+    @Slot(object, object, str)
+    def _chain_received(self, job, data, error):
+        if job is not self._command or job.cancelled.is_set() or job.workflow_context != self._chain_context():
+            return
+        account, _, raw = job.workflow_context
+        mode = job.workflow_mode
+        if mode == "repair_cycle":
+            receipt = job.request.repair_receipt
+            active = self.repairAutomatic and tracking_key(self._repair_auto[1].receipt) == tracking_key(receipt)
+            if error:
+                if active:
+                    self._stop_repair_cycle()
+                record_tracking(self.workspace.settings, self._repair_scope(), receipt, "stopped")
+                self._command_message = error
+            elif data is not None:
+                if data.page is not None:
+                    self._observe_repair(receipt, data.page)
+                    if self.isRepairFollowup and tracking_key(self._request.repair_receipt) == tracking_key(receipt):
+                        # RepairFollowupRows must refer to the current view's exact receipt.
+                        shown = self._request.repair_receipt
+                        self._page = replace(data.page, rows=tuple(replace(r, receipt=shown)
+                                             if isinstance(r, RepairFollowupRow) else r for r in data.page.rows))
+                self._command_message = data.message
+                if active and data.phase == "waiting":
+                    self._repair_auto = (job.workflow_context[:2], data.cycle)
+                    self._repair_auto_backoff = min(60, self._repair_auto_backoff * 2)
+                    self._repair_auto_next = monotonic() + self._repair_auto_backoff
+                elif active:
+                    self._stop_repair_cycle()
+            self._revision += 1
+            self.changed.emit()
+            return
+        if mode == "repair_read":
+            if error:
+                self._repair_next = monotonic() + 480
+            elif data is not None:
+                self._observe_repair(job.request.repair_receipt, data)
+                if self._request == job.request:
+                    self._page = data
+                    self._revision += 1
+            self.changed.emit()
+            return
+        value = load_execution(self.workspace.settings, account, raw)
+        if error:
+            self._chain_readback = None
+            value["message"] = error
+            if mode == "tick":
+                self._stop_chain()
+                value["phase"] = "paused"
+            save_execution(self.workspace.settings, account, value)
+        elif mode == "check":
+            self._chain_readback = (job.workflow_context, data)
+            remember_readback(self.workspace.settings, account, raw, data)
+        elif mode == "tick":
+            remember_readback(self.workspace.settings, account, raw, data.readback)
+            value = load_execution(self.workspace.settings, account, raw)
+            value["message"] = data.message
+            if not self.chainAutomatic or data.phase in ("paused", "complete"):
+                value["phase"] = data.phase if self.chainAutomatic else "paused"
+                self._stop_chain()
+            else:
+                self._chain_attempted = data.attempted
+                self._chain_backoff = min(480, self._chain_backoff * 2) if data.phase == "waiting" else 60
+                self._chain_next = monotonic() + self._chain_backoff
+            self._chain_readback = None
+            save_execution(self.workspace.settings, account, value)
+        elif mode == "step":
+            remember_dispatch(self.workspace.settings, account, raw, job.workflow_index, str(data))
+        elif mode == "failure":
+            self._chain_failures = (job.workflow_context, data)
+        elif mode == "adopt":
+            self._chain_proposal = (job.workflow_context, data)
+        self._revision += 1
+        self.changed.emit()
 
     @Slot()
     def cancelPreflight(self):
@@ -2483,6 +3005,13 @@ class RemoteViews(QObject):
         row = self._command_row(index, action)
         if row is None or action not in command_options(self._request, row, *self._actors()):
             return ""
+        if isinstance(row, RepairExistingSourceRow):
+            p = row.reviewed
+            text = row.cells[1] + "\n\n" + p.recipe + "\n" + p.archive + " · " + p.series
+            if p.recipe_update:
+                text += "\n" + p.recipe_update.previous_branch + " → " + p.branch + "\n" + "\n".join(p.recipe_update.series)
+                text += "\n\n" + p.recipe_update.previous_text + "\n→\n" + p.recipe_text
+            return text
         if isinstance(row, (PackagingRepairRow, RepairFollowupRow)):
             return row.cells[1]
         if isinstance(row, RefreshRow):
@@ -2571,6 +3100,15 @@ class RemoteViews(QObject):
             self.cancelRead()
             self._package_reviews.pop(self._package_key(row), None)
         self._command_message = ""
+        if action == "advance_repair_followup" and self.repairAutomatic:
+            return False
+        if action == "use_existing_repair":
+            scope = self._repair_scope()
+            if scope:
+                # The exact source is already reviewed. Preserve intent before
+                # a possible recipe update, without restoring write authority.
+                record_tracking(self.workspace.settings, scope,
+                                RepairReceipt(row.reviewed, row.reviewed.head), "waiting", create=True)
         self._command = CommandJob(self._request, row, action, actor, ref, inputs, self, self.cache)
         self._command.completed.connect(self._command_received)
         self._command.finished.connect(self._command_finished)
@@ -2585,19 +3123,27 @@ class RemoteViews(QObject):
         # Do not expose private command results after an identity switch.
         lp_actor, github_actor = self._actors()
         actor = command_actor(job.command, job.row, lp_actor, github_actor)
-        self._command_message = message if actor == job.actor else ""
-        if self._request == job.request and actor == job.actor:
+        same_actor = (actor == job.actor and (job.command != "use_existing_repair"
+                      or github_actor == job.request.github_account))
+        same_repair_scope = (job.request.lp_account == self.workspace.account == lp_actor
+                             and job.request.github_account == github_actor)
+        if (success and same_actor and same_repair_scope and getattr(job, "repair_receipt", None)):
+            scope = self._repair_scope()
+            if scope:
+                record_tracking(self.workspace.settings, scope, job.repair_receipt, "waiting", create=True)
+        self._command_message = message if same_actor else ""
+        if self._request == job.request and same_actor:
             if job.command.startswith("assistant_setup_"):
                 self._setup_jobs_known = False
                 if job.command == "assistant_setup_confirm" and success:
                     self._submit(Request("account", job.actor, "setup_jobs", lp_account=job.actor))
                 elif not self.busy:
                     self._submit(self._request, preserve=True)
-            elif job.command == "commit_packaging_repair":
+            elif job.command in ("commit_packaging_repair", "use_existing_repair"):
                 # Consume the reviewed target after any attempt; a new explicit
                 # analysis is required, never automatic re-submit.
                 self._page = replace(self._page, rows=tuple(row for row in self._page.rows
-                                     if not isinstance(row, PackagingRepairRow)))
+                                     if not isinstance(row, (PackagingRepairRow, RepairExistingSourceRow))))
                 self._revision += 1
                 if success and getattr(job, "repair_receipt", None):
                     self._history.append(self._request)
@@ -2658,11 +3204,19 @@ class RemoteViews(QObject):
     def clear(self):
         self._reset_export()
         self._command_message = ""
+        if hasattr(self, "_chain_auto"):
+            if self._chain_auto is not None and (self._chain_auto != self._chain_context() or not self.chainAuthorized):
+                self._stop_chain()
+            if self._repair_auto is not None and not self.repairAutomatic:
+                self._stop_repair_cycle()
+            self._chain_readback = self._chain_proposal = self._chain_failures = None
         if hasattr(self, "_setup_jobs_known"):
             self._setup_jobs_known = False
             self._setup_poll_error = ""
             command = self._command
-            if isinstance(command, ReadJob) or (isinstance(command, CommandJob) and command.command.startswith("assistant_setup_")):
+            if (isinstance(command, ReadJob) and (not hasattr(command, "workflow_mode")
+                    or command.workflow_context != self._chain_context() or not self.chainAuthorized)
+                    or isinstance(command, CommandJob) and command.command.startswith("assistant_setup_")):
                 command.cancelled.set()
         self._request = self._pending = self._page = None
         self._preflight = self._preflight_context = None
@@ -3043,6 +3597,8 @@ class RemoteViews(QObject):
             if page is not None:
                 self._page = page
                 request = job.request
+                if request.view == "repair_followup" and request.repair_receipt:
+                    self._observe_repair(request.repair_receipt, page)
                 if (request.view == "setup_options" and request.resume_setup and request.plan
                         and isinstance(page, DetailPage) and page.rows
                         and all(setup_job_data(row) for row in page.rows)):
@@ -3074,7 +3630,9 @@ class RemoteViews(QObject):
 
     @Slot()
     def refresh(self):
-        if self._request and not self.busy:
+        if self.isPackageChain and self._request.chain_plan:
+            self.checkChain()
+        elif self._request and not self.busy:
             self._submit(self._request, preserve=True)
 
     @Slot(int)
@@ -3089,6 +3647,8 @@ class RemoteViews(QObject):
 
     def shutdown(self):
         self._setup_timer.stop()
+        self._stop_chain()
+        self._stop_repair_cycle()
         for job in tuple(self._membership_running):
             job.cancelled.set()
         for job in tuple(self._membership_running):

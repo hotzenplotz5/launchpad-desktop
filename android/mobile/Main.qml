@@ -372,6 +372,30 @@ ApplicationWindow {
             teams.push({owner: configured, provider: "launchpad"})
         return teams
     }
+    function chainState(state) {
+        const labels = {
+            draft: tr("Draft", "Vorschlag"), active: tr("Active", "Aktiv"), paused: tr("Paused", "Pausiert"),
+            complete: tr("Complete", "Abgeschlossen"), published: tr("Published", "Veröffentlicht"),
+            ready: tr("Step ready", "Einzelschritt bereit"), dependency_wait: tr("Waiting for predecessor", "Wartet auf Vorgänger"),
+            waiting: tr("Tracking", "Wird verfolgt"), repair: tr("Repair receipt", "Reparaturbeleg"),
+            build_receipt: tr("Build receipt", "Buildbeleg"), import_receipt: tr("Import receipt", "Importbeleg"),
+            setup: tr("Setup receipt", "Einrichtungsbeleg"), failed: tr("Failed", "Fehlgeschlagen"),
+            changed: tr("Plan changed", "Plan geändert"), saved: tr("Unchecked", "Ungeprüft"),
+            checked: tr("Checked", "Geprüft"), unknown: tr("Unconfirmed", "Nicht bestätigt"),
+            unconfirmed: tr("Check request", "Auftrag erneut prüfen"), stopped: tr("Check target", "Ziel erneut prüfen")
+        }
+        return labels[state] || state
+    }
+    function confirmChainAction(mode, index) {
+        const reviewed = mode === "adopt" ? remote.chainProposalText
+            : mode === "repair" ? remote.repairAutomaticText(remote.revision) : remote.chainActionText(mode, index, remote.revision)
+        if (!reviewed) return
+        chainConfirm.mode = mode
+        chainConfirm.stepIndex = index
+        chainConfirm.openedRevision = remote.revision
+        chainConfirm.reviewed = reviewed
+        chainConfirm.open()
+    }
     function navigateMain(key) {
         if (key === "packages") {
             if (workspace.selectedProject.id) openProjectPackages(workspace.selectedProject.id)
@@ -606,6 +630,7 @@ ApplicationWindow {
             team_archives: tr("PPAs", "PPAs"), team_recipes: tr("Recipes", "Rezepte"),
             package_refresh: tr("Refresh package", "Paket aktualisieren"),
             commit_packaging_repair: tr("Commit reviewed repair", "Geprüften Vorschlag committen"),
+            use_existing_repair: tr("Use verified existing fix", "Vorhandene Korrektur übernehmen"),
             advance_repair_followup: tr("Request import / package build", "Import / Paketbau anfordern"),
             team_package_status: tr("Check package status", "Paketstatus prüfen"),
             inspect_project: tr("Inspect project chain", "Projektkette prüfen"),
@@ -1261,7 +1286,7 @@ ApplicationWindow {
             ScrollBar.vertical: ScrollBar {}
             // The model is the number of visible rows, not their data.
             // Status-only updates therefore keep the same ListView delegates.
-            readonly property var visibleRows: root.page === 2 && !remote.isLog
+            readonly property var visibleRows: root.page === 2 && !remote.isLog && !remote.isPackageChain
                 ? root.filteredRemoteRows() : []
             model: visibleRows.length
             readonly property var emptyRow: ({index: -1, revision: -1, heading: "", headingIsLabel: false,
@@ -1412,7 +1437,7 @@ ApplicationWindow {
                         objectName: "activityChainPlan"
                         visible: !!workspace.account
                         enabled: !remote.commandBusy
-                        text: root.tr("Resume saved package plan", "Gespeicherten Paketplan fortsetzen")
+                        text: root.tr("Package chain / job center", "Paketkette / Auftragszentrum")
                         onClicked: {
                             if (remote.openChainPlan()) {
                                 root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 4; root.page = 2
@@ -1427,6 +1452,40 @@ ApplicationWindow {
                         onClicked: {
                             if (remote.openAccount("setup_jobs")) {
                                 root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 4; root.page = 2
+                            }
+                        }
+                    }
+                    SectionTitle {
+                        objectName: "activityRepairsTitle"
+                        visible: remote.repairJobs.length > 0
+                        text: root.tr("Tracked repairs", "Verfolgte Reparaturen")
+                    }
+                    Repeater {
+                        model: root.page === 4 ? remote.repairJobs : []
+                        delegate: Panel {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            contentItem: ColumnLayout {
+                                Secondary {
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    text: modelData.name + " · " + modelData.target + "\n" +
+                                        modelData.commit.slice(0, 12) + " · " + root.chainState(modelData.phase)
+                                }
+                                ActionButton {
+                                    text: root.tr("Open repair status", "Reparaturstatus öffnen")
+                                    enabled: !remote.commandBusy && !remote.busy
+                                    onClicked: {
+                                        if (remote.openTrackedRepair(modelData.key)) {
+                                            root.remoteSearch = ""; root.packageFilter = "all"; root.remoteReturnPage = 4; root.page = 2
+                                        }
+                                    }
+                                }
+                                ActionButton {
+                                    visible: ["waiting", "paused", "stopped"].includes(modelData.phase)
+                                    text: modelData.phase === "waiting" ? root.tr("Pause tracking", "Verfolgung pausieren") : root.tr("Resume tracking", "Verfolgung fortsetzen")
+                                    onClicked: remote.toggleTrackedRepair(modelData.key)
+                                }
                             }
                         }
                     }
@@ -2356,7 +2415,114 @@ ApplicationWindow {
                         enabled: !remote.busy && !remote.commandBusy
                         primaryAction: true
                         text: root.tr("Check package status", "Paketstände prüfen")
-                        onClicked: remote.refresh()
+                        onClicked: remote.checkChain()
+                    }
+                    ActionButton {
+                        objectName: "mobileRepairAutomatic"
+                        visible: remote.isRepairFollowup && (remote.repairAutomatic || remote.repairAutomaticText(remote.revision) !== "")
+                        text: remote.repairAutomatic ? root.tr("Pause automatic repair", "Automatische Reparatur pausieren")
+                              : root.tr("Continue repair automatically", "Reparatur automatisch fortsetzen")
+                        enabled: remote.repairAutomatic || (!remote.busy && !remote.commandBusy)
+                        onClicked: {
+                            if (remote.repairAutomatic) remote.pauseRepairAutomatic()
+                            else root.confirmChainAction("repair", -1)
+                        }
+                    }
+                    ColumnLayout {
+                        objectName: "mobileChainControls"
+                        visible: remote.isPackageChain && remote.chainItems.length > 0
+                        Layout.fillWidth: true
+                        Secondary {
+                            Layout.fillWidth: true
+                            text: remote.chainAutomatic ? root.tr("Automatic execution running · current app session", "Automatik läuft · aktuelle App-Sitzung")
+                                : root.tr("Plan: ", "Plan: ") + root.chainState(remote.chainPhase)
+                            textFormat: Text.PlainText
+                        }
+                        Secondary {
+                            Layout.fillWidth: true
+                            visible: remote.chainMessage !== ""
+                            text: remote.chainMessage
+                            textFormat: Text.PlainText
+                        }
+                        ActionButton {
+                            objectName: "mobileToggleChain"
+                            text: remote.chainPhase === "active" ? root.tr("Pause plan", "Plan pausieren") : root.tr("Activate manual plan", "Manuellen Plan aktivieren")
+                            enabled: !remote.busy && !remote.commandBusy
+                            onClicked: remote.toggleChain()
+                        }
+                        ActionButton {
+                            objectName: "mobileAutoChain"
+                            visible: remote.chainPhase !== "complete"
+                            text: remote.chainAutomatic ? root.tr("Pause automation", "Automatik anhalten") : root.tr("Run chain automatically", "Paketkette automatisch abarbeiten")
+                            enabled: remote.chainAutomatic || (remote.chainAuthorized && !remote.busy && !remote.commandBusy)
+                            onClicked: {
+                                if (remote.chainAutomatic) remote.pauseChainAutomatic()
+                                else root.confirmChainAction("auto", -1)
+                            }
+                        }
+                        Repeater {
+                            model: remote.isPackageChain ? remote.chainItems : []
+                            delegate: Panel {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                contentItem: ColumnLayout {
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: (modelData.layer || "—") + ". " + modelData.name
+                                        color: root.ink; font.bold: true; wrapMode: Text.WrapAnywhere
+                                        textFormat: Text.PlainText
+                                    }
+                                    Secondary {
+                                        Layout.fillWidth: true
+                                        text: modelData.target + "\n" + modelData.branch + " · " + modelData.sha.slice(0, 12)
+                                        textFormat: Text.PlainText
+                                    }
+                                    Secondary {
+                                        Layout.fillWidth: true
+                                        text: (modelData.stale ? root.tr("Last known: ", "Zuletzt: ") : "") + root.chainState(modelData.state) +
+                                              (modelData.checkedAt ? "\n" + modelData.checkedAt : "") +
+                                              (modelData.evidence ? "\n" + modelData.evidence : "") +
+                                              (modelData.unresolved ? "\n" + root.tr("Unresolved dependencies: ", "Offene Abhängigkeiten: ") + modelData.unresolved : "")
+                                        textFormat: Text.PlainText
+                                    }
+                                    ActionButton {
+                                        objectName: "mobileChainStep_" + modelData.index
+                                        visible: modelData.action !== ""
+                                        text: modelData.action === "import_available" ? root.tr("Request import", "Import anfordern") : root.tr("Request build", "Build anfordern")
+                                        enabled: remote.chainAuthorized && !remote.busy && !remote.commandBusy
+                                        onClicked: root.confirmChainAction("step", modelData.index)
+                                    }
+                                    ActionButton {
+                                        visible: modelData.state === "failed"
+                                        text: root.tr("Analyze build failure", "Buildfehler reparieren")
+                                        enabled: !remote.busy && !remote.commandBusy
+                                        onClicked: remote.requestChainRepair("failure", modelData.index, remote.revision)
+                                    }
+                                    ActionButton {
+                                        visible: ["failed", "changed", "repair"].includes(modelData.state)
+                                        text: root.tr("Check repaired source", "Reparaturstand prüfen")
+                                        enabled: !remote.busy && !remote.commandBusy
+                                        onClicked: remote.requestChainRepair("adopt", modelData.index, remote.revision)
+                                    }
+                                }
+                            }
+                        }
+                        Repeater {
+                            model: remote.chainFailures
+                            delegate: ActionButton {
+                                required property var modelData
+                                text: root.tr("Analyze", "Analysieren") + " · " + modelData.kind + " · " + modelData.state
+                                enabled: !remote.busy && !remote.commandBusy
+                                onClicked: if (remote.openChainFailure(modelData.index, remote.revision)) root.resetScroll()
+                            }
+                        }
+                        ActionButton {
+                            objectName: "mobileAdoptChainRepair"
+                            visible: remote.chainProposalText !== ""
+                            text: root.tr("Adopt verified repair", "Bestätigte Reparatur übernehmen")
+                            enabled: !remote.busy && !remote.commandBusy
+                            onClicked: root.confirmChainAction("adopt", -1)
+                        }
                     }
                     Secondary {
                         objectName: "currentActivityIntro"
@@ -3727,6 +3893,55 @@ ApplicationWindow {
         }
     }
 
+    Dialog {
+        id: chainConfirm
+        objectName: "mobileChainConfirmation"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 500)
+        title: root.tr("Confirm package chain action", "Paketkettenaktion bestätigen")
+        property string mode: ""
+        property int stepIndex: -1
+        property int openedRevision: -1
+        property string reviewed: ""
+        standardButtons: Dialog.Cancel
+        contentItem: ColumnLayout {
+            Secondary {
+                Layout.fillWidth: true
+                text: chainConfirm.mode === "auto"
+                    ? root.tr("One import or build per pass. Wait for publication. Unresolved dependencies are not an APT guarantee. No automatic restart after app exit.",
+                        "Höchstens ein Import oder Build pro Durchlauf. Veröffentlichung abwarten. Offene Abhängigkeiten sind keine APT-Garantie. Kein automatischer Neustart nach App-Ende.")
+                    : chainConfirm.mode === "adopt" ? root.tr("Adopt the updated plan; automation remains paused.", "Aktualisierten Plan übernehmen; Automatik bleibt pausiert.")
+                    : chainConfirm.mode === "repair" ? root.tr("Automatically request import and build for this exact repair and observe publication. No automatic restart after app exit.", "Import und Paketbau für diese konkrete Reparatur automatisch anfordern und Veröffentlichung beobachten. Kein automatischer Neustart nach App-Ende.")
+                    : root.tr("Confirm this exact single step.", "Diesen konkreten Einzelschritt bestätigen.")
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(chainReview.implicitHeight + 20, root.height * 0.48)
+                contentWidth: availableWidth
+                clip: true
+                TextArea {
+                    id: chainReview
+                    readOnly: true
+                    wrapMode: TextEdit.WrapAnywhere
+                    textFormat: TextEdit.PlainText
+                    text: chainConfirm.reviewed
+                }
+            }
+            ActionButton {
+                text: root.tr("Confirm", "Bestätigen")
+                primaryAction: true
+                enabled: !remote.busy && !remote.commandBusy
+                onClicked: {
+                    const ok = chainConfirm.mode === "adopt"
+                        ? remote.acceptChainRepair(chainConfirm.openedRevision, chainConfirm.reviewed)
+                        : chainConfirm.mode === "repair" ? remote.startRepairAutomatic(chainConfirm.openedRevision, chainConfirm.reviewed)
+                        : remote.runChainAction(chainConfirm.mode, chainConfirm.stepIndex, chainConfirm.openedRevision, chainConfirm.reviewed)
+                    if (ok) chainConfirm.close()
+                }
+            }
+        }
+    }
     Dialog {
         id: archiveSelection
         title: root.tr("Select PPAs", "PPAs auswählen")

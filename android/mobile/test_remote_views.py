@@ -52,6 +52,89 @@ class RepairFollowupCommandTests(unittest.TestCase):
             write.assert_called_once_with("alice", row, event, cache=None)
 
 
+class ExistingRepairSourceTests(unittest.TestCase):
+    def test_existing_fix_reuses_recipe_update_owner_and_never_commits(self):
+        from launchpad_desktop.package_refresh import PackagingRepair, RepairExistingSourceRow, RecipeBranchUpdate
+        from remote_views import command_options, execute_command
+        from dataclasses import replace
+        from unittest.mock import Mock
+        p = PackagingRepair("team/demo", "main", "a"*40, "b"*40, "", "", "", "id",
+                            "repo", "recipe", "team", "new recipe", "import", "ppa", "noble")
+        update = RecipeBranchUpdate("stable", "a"*40, "old recipe", ("noble",), True, "1", "tree")
+        request = Request("build", "build/1", "packaging_analysis", lp_account="alice", github_account="actor")
+        with patch("remote_views.repair_followup_page", return_value=Mock(phase="waiting")) as read, \
+                patch("remote_views.apply_recipe_branch_update") as write, \
+                patch("launchpad_desktop.git_discovery.commit_packaging_repair") as commit:
+            cancel = Event()
+            row = RepairExistingSourceRow(("Existing fix", "evidence", ""), reviewed=p)
+            self.assertEqual(command_options(request, row, "alice", "actor"), ["use_existing_repair"])
+            self.assertEqual(command_options(request, row, "alice", "other"), [])
+            receipt = execute_command(request, row, "use_existing_repair", "alice", "", "", cancel)
+            self.assertEqual(receipt.commit, p.head)
+            write.assert_not_called()
+            self.assertTrue(read.called)
+            row = replace(row, reviewed=replace(p, recipe_update=update))
+            receipt = execute_command(request, row, "use_existing_repair", "alice", "", "", cancel)
+            write.assert_called_once_with("alice", receipt, cancel)
+            commit.assert_not_called()
+
+
+class MobileChainWorkflowTests(unittest.TestCase):
+    def test_persisted_active_plan_does_not_restore_auto_execution(self):
+        from remote_views import RemoteViews
+        from launchpad_desktop.chain_execution import load_execution, save_execution
+        from unittest.mock import Mock
+        import json
+        settings = Mock()
+        stored = {}
+        settings.value.side_effect = lambda key, default="", **kw: stored.get(key, default)
+        settings.setValue.side_effect = lambda key, value: stored.__setitem__(key, value)
+        workspace = Mock(account="alice", settings=settings)
+        with patch.object(RemoteViews, "_sync_memberships"):
+            remote = RemoteViews(workspace)
+        raw = json.dumps({"schema": 1, "steps": []})
+        settings.setValue(remote._chain_key(), raw)
+        value = load_execution(settings, "alice", raw)
+        value["phase"] = "active"
+        save_execution(settings, "alice", value)
+        with patch.object(remote, "_run_chain_read") as read:
+            self.assertFalse(remote._poll_chain())
+            read.assert_not_called()
+            remote._chain_auto = ("alice", "old-actor", raw)
+            self.assertFalse(remote._poll_chain())
+            self.assertIsNone(remote._chain_auto)
+            read.assert_not_called()
+
+    def test_chain_confirmation_is_revision_and_target_bound(self):
+        from remote_views import RemoteViews
+        from unittest.mock import Mock
+        import json
+        settings = Mock()
+        stored = {}
+        settings.value.side_effect = lambda key, default="", **kw: stored.get(key, default)
+        settings.setValue.side_effect = lambda key, value: stored.__setitem__(key, value)
+        workspace = Mock(account="alice", settings=settings, language="de")
+        with patch.object(RemoteViews, "_sync_memberships"):
+            remote = RemoteViews(workspace, cache=Mock())
+        raw = json.dumps({"schema": 1, "steps": [{"name": "demo", "github": "owner/demo",
+            "repository": "repo", "recipe": "recipe", "archive": "ppa", "series": "noble",
+            "sha": "a"*40, "branch": "main", "identity": "b"*64, "layer": 1, "needs": [], "unresolved": 0}]})
+        settings.setValue(remote._chain_key(), raw)
+        with patch.object(remote, "_actors", return_value=("alice", "actor")), \
+                patch.object(remote, "_poll_chain", return_value=False) as poll:
+            remote._request = remote._chain_request(raw)
+            revision = remote._revision
+            text = remote.chainActionText("auto", -1, revision)
+            self.assertIn("a"*40, text)
+            self.assertFalse(remote.runChainAction("auto", -1, revision+1, text))
+            self.assertFalse(remote.runChainAction("auto", -1, revision, "changed"))
+            poll.assert_not_called()
+            self.assertTrue(remote.runChainAction("auto", -1, revision, text))
+            self.assertTrue(remote.chainAutomatic)
+            self.assertTrue(remote.pauseChainAutomatic())
+            self.assertFalse(remote.chainAutomatic)
+
+
 class PublicReadTests(unittest.TestCase):
     def test_team_and_organization_navigation_uses_exact_owner(self):
         cancel = Event()

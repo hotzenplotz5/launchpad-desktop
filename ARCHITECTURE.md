@@ -1402,3 +1402,6 @@ Der bestehende Preflight-Worker wertet bereits geladene Binärpublikationen je k
 
 
 Android CI reliability: reuse the existing setup-java Gradle dependency cache across both Android ABIs with a key derived from checked-in toolchain inputs. In the isolated pinned p4a checkout, only the Gradle assembly is retried once after a detected Maven Central HTTP 429; other failures propagate unchanged. No mirror, signing or permission changes, no runtime dependency or new CI gate.
+
+
+0.1.253: the existing sequential repository comparison batch shares complete plain account recipe inventories through a scoped ContextVar, reset before each yielded result. Partial inventories are not reused. The existing per-source import verification, target validation, bounded discovery and mutation readback remain unchanged. Debug timing records only ordinal, elapsed milliseconds and state; no repository/account names or tokens. No new persistence or provider.

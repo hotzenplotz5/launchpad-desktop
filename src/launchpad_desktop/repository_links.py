@@ -11,6 +11,17 @@ from .project_overview import github_source_name
 
 
 _package_progress = ContextVar("package_read_progress", default=None)
+_recipe_inventory_scope = ContextVar("recipe_inventory_scope", default=None)
+
+
+@contextmanager
+def recipe_inventory_scope(state):
+    """Reuse complete plain recipe metadata only inside one read batch."""
+    token = _recipe_inventory_scope.set(state)
+    try:
+        yield
+    finally:
+        _recipe_inventory_scope.reset(token)
 
 
 @contextmanager
@@ -118,11 +129,6 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False, *, 
     deadline = monotonic() + _RECIPE_LOOKUP_SECONDS
     report_package_progress("Launchpad-Verbindung öffnen")
     lp = public_session()
-    report_package_progress("Launchpad-Konto lesen: " + account)
-    person = lp.people[account]
-    report_package_progress("Rezeptliste des Kontos öffnen")
-    recipes = person.recipes
-    candidates, seen = [], set()
     errors = []
     complete = True
 
@@ -131,36 +137,50 @@ def account_recipe_matches(account, github, cancelled, full_inventory=False, *, 
         status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
         errors.append("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__)
 
-    for offset in range(0, _RECIPE_INDEX_LIMIT, PAGE_SIZE):
-        _check(cancelled)
-        if monotonic() >= deadline:
-            complete = False
-            break
-        report_package_progress(f"Rezeptliste lesen · ab Eintrag {offset + 1}")
-        batch = recipes[offset:offset + PAGE_SIZE + 1]
-        for recipe in batch[:PAGE_SIZE]:
-            _check(cancelled)
-            try:
-                if recipe.owner_link != person.self_link:
-                    continue
-                base = _text(recipe.base_git_repository_link)
-                link = _api_link(recipe.self_link)
-                if not base or link in seen:
-                    continue
-                seen.add(link)
-                row = DetailRow((_text(recipe.name), _text(recipe.owner_link), "Basisrepository",
-                                 _text(recipe.daily_build_archive_link), "Ja" if recipe.build_daily else "Nein",
-                                 _text(recipe.deb_version_template)), recipe_link=link,
-                                repository_link=base, archive_link=_text(recipe.daily_build_archive_link))
-                candidates.append(row)
-            except Cancelled:
-                raise
-            except Exception as exc:
-                error(exc)
-        if len(batch) <= PAGE_SIZE:
-            break
+    scope = _recipe_inventory_scope.get()
+    snapshot = scope.get(key) if scope is not None else None
+    if snapshot is not None:
+        candidates = snapshot
+        report_package_progress("Rezeptbestand dieser Sammelprüfung wiederverwenden")
     else:
-        complete = False
+        report_package_progress("Launchpad-Konto lesen: " + account)
+        person = lp.people[account]
+        report_package_progress("Rezeptliste des Kontos öffnen")
+        recipes = person.recipes
+        candidates, seen = [], set()
+        for offset in range(0, _RECIPE_INDEX_LIMIT, PAGE_SIZE):
+            _check(cancelled)
+            if monotonic() >= deadline:
+                complete = False
+                break
+            report_package_progress(f"Rezeptliste lesen · ab Eintrag {offset + 1}")
+            batch = recipes[offset:offset + PAGE_SIZE + 1]
+            for recipe in batch[:PAGE_SIZE]:
+                _check(cancelled)
+                try:
+                    if recipe.owner_link != person.self_link:
+                        continue
+                    base = _text(recipe.base_git_repository_link)
+                    link = _api_link(recipe.self_link)
+                    if not base or link in seen:
+                        continue
+                    seen.add(link)
+                    row = DetailRow((_text(recipe.name), _text(recipe.owner_link), "Basisrepository",
+                                     _text(recipe.daily_build_archive_link), "Ja" if recipe.build_daily else "Nein",
+                                     _text(recipe.deb_version_template)), recipe_link=link,
+                                    repository_link=base, archive_link=_text(recipe.daily_build_archive_link))
+                    candidates.append(row)
+                except Cancelled:
+                    raise
+                except Exception as exc:
+                    error(exc)
+            if len(batch) <= PAGE_SIZE:
+                break
+        else:
+            complete = False
+        if scope is not None and complete and not errors:
+            _check(cancelled)
+            scope[key] = tuple(candidates)
 
     matches, bases = {}, {}
 

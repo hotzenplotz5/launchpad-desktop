@@ -169,6 +169,55 @@ class RepositoryLinksTests(TestCase):
         self.assertEqual(self.lp.load.call_count, 2)
 
 
+    def test_batch_reuses_complete_inventory_without_reusing_import_verification(self):
+        from launchpad_desktop.repository_links import recipe_inventory_scope
+        _recipe_index.clear()
+        self.addCleanup(_recipe_index.clear)
+        self.recipe.owner_link = BASE + "~owner"
+        self.recipe.name = "source-daily"
+        other = NS(**{**vars(self.recipe), "name": "other-daily", "self_link": BASE+"recipe-other",
+                      "base_git_repository_link": BASE+"other"})
+        other_repo = NS(self_link=other.base_git_repository_link, code_import_link=BASE+"other-import")
+        other_entry = NS(git_repository_link=other_repo.self_link, url="https://github.com/owner/other")
+        # A real list subclass counts page requests without faking slicing.
+        class CountedList(list):
+            reads = 0
+            def __getitem__(self, item):
+                self.reads += 1
+                return super().__getitem__(item)
+        inventory = CountedList([self.recipe, other])
+        self.lp.people = {"owner": NS(self_link=self.recipe.owner_link, recipes=inventory)}
+        self.lp.load.side_effect = {self.repo.self_link: self.repo, self.repo.code_import_link: self.entry,
+                                    other_repo.self_link: other_repo, other_repo.code_import_link: other_entry}.__getitem__
+        state = {}
+        with recipe_inventory_scope(state):
+            self.assertTrue(account_recipe_matches("owner", "owner/source", self.cancel)[1])
+        with recipe_inventory_scope(state):
+            rows, complete, _ = account_recipe_matches("owner", "owner/other", self.cancel)
+            self.assertTrue(complete)
+            self.assertEqual(rows[0].recipe_link, other.self_link)
+        self.assertEqual(inventory.reads, 1)
+        self.assertEqual(self.lp.load.call_count, 4)
+        _recipe_index.clear()
+        with recipe_inventory_scope({}):
+            account_recipe_matches("owner", "owner/source", self.cancel)
+        self.assertEqual(inventory.reads, 2)
+
+    def test_partial_inventory_is_not_reused(self):
+        from launchpad_desktop.repository_links import recipe_inventory_scope
+        _recipe_index.clear()
+        self.addCleanup(_recipe_index.clear)
+        self.recipe.owner_link = BASE + "~owner"
+        self.lp.people = {"owner": NS(self_link=self.recipe.owner_link, recipes=[self.recipe, self.recipe])}
+        state = {}
+        with recipe_inventory_scope(state), patch("launchpad_desktop.repository_links._RECIPE_INDEX_LIMIT", 1), patch("launchpad_desktop.repository_links.PAGE_SIZE", 1):
+            self.assertFalse(account_recipe_matches("owner", "owner/source", self.cancel)[1])
+        self.assertEqual(state, {})
+        with recipe_inventory_scope(state):
+            self.assertTrue(account_recipe_matches("owner", "owner/source", self.cancel)[1])
+        self.assertIn("owner", state)
+
+
     def test_setup_invalidates_only_affected_account(self):
         from launchpad_desktop.repository_links import invalidate_recipe_matches
         _recipe_index.clear()

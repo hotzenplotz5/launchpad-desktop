@@ -22,6 +22,11 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.253
+
+- Paket-Sammelprüfung: vollständigen Rezeptbestand eines Kontos innerhalb derselben Prüfung einmal lesen und wiederverwenden. Unvollständige Inventuren werden nicht wiederverwendet; Import-, Quell- und Zielprüfung bleiben unverändert.
+- Laufzeit pro geprüftem Paket als Debug-Diagnose erfassen, ohne Konto- oder Repositorynamen. Neue CI-Cache-/Retry-Konfiguration aus dem vorherigen Infrastrukturcommit wird regulär erprobt.
+
 ## 0.1.252
 
 - Android-Build: fehlende Host-Werkzeuge autopoint/gettext für die native XZ-Kompressionsbibliothek ergänzt. Benutzerführung und Paketprüfung aus 0.1.251 unverändert.

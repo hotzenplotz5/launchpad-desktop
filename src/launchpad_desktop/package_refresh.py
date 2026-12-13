@@ -6,6 +6,8 @@ from base64 import b64decode
 from threading import Lock
 from contextvars import ContextVar
 from contextlib import contextmanager
+from time import monotonic
+import logging
 import re
 import sqlite3
 from urllib.parse import quote
@@ -15,7 +17,7 @@ from .launchpad import PAGE_SIZE, Cancelled, DetailPage, DetailRow, RecipeChange
 from .operations import request_recipe_build
 from .project_overview import github_source_name, _sha
 from .recipe_admin import read_import, request_import
-from .repository_links import repository_recipes, account_recipe_matches, HEADERS, report_package_progress
+from .repository_links import repository_recipes, account_recipe_matches, HEADERS, report_package_progress, recipe_inventory_scope
 from .publication_chain import PublishedSourceEvidence, published_source_evidence
 from .build_management import FailedBuild, ACTIVE_BUILD_STATES, FAILED_BUILD_STATES, failed_build_reference, read_build
 
@@ -2685,11 +2687,13 @@ def iter_repository_comparisons(selections, cancelled, reader):
     if len(selections) > PAGE_SIZE:
         raise ValueError("Repository comparison exceeds one page")
     session_state = {}
-    for selection in selections:
+    inventory_state = {}
+    for index, selection in enumerate(selections, 1):
         _check(cancelled)
         github = selection[1]
+        started = monotonic()
         try:
-            with public_read_scope(session_state, cancelled):
+            with public_read_scope(session_state, cancelled), recipe_inventory_scope(inventory_state):
                 result = reader(selection)
             if result.github != github:
                 raise ValueError("Unexpected repository comparison identity")
@@ -2702,6 +2706,8 @@ def iter_repository_comparisons(selections, cancelled, reader):
                               "Paketvergleich fehlgeschlagen: " + error)
             result = RepositoryComparison(github, page, "unknown")
         _check(cancelled)
+        logging.getLogger(__name__).debug("Package comparison %d/%d: %.0f ms; %s",
+                                         index, len(selections), (monotonic() - started) * 1000, result.state)
         yield result
 
 

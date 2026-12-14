@@ -73,6 +73,8 @@ def desktop_workspace_style():
         QTabBar::tab:selected { border-bottom-color: palette(highlight); font-weight: bold; }
         QSplitter::handle { background: palette(window); }
         QLabel#inspectorTitle { font-size: 17pt; font-weight: bold; }
+        QLabel#packageCardHeading { font-size: 12pt; font-weight: bold; }
+        QTableWidget#quiltPatchList { selection-background-color: palette(highlight); selection-color: palette(highlighted-text); }
         QLabel#inspectorEyebrow { font-weight: bold; color: palette(placeholder-text); }
         QFrame#overviewCard, QFrame#quiltInlinePanel { background: palette(base);
             border: 1px solid palette(midlight); border-radius: 7px; }

@@ -3,7 +3,8 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFontDatabase, QPalette, QSyntaxHighlighter, QTextCharFormat
 from PySide6.QtWidgets import (QDialog, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit,
                                QPushButton, QCheckBox, QHBoxLayout, QVBoxLayout, QSplitter,
-                               QMessageBox, QInputDialog, QComboBox, QFrame, QGridLayout, QScrollArea, QWidget)
+                               QMessageBox, QInputDialog, QComboBox, QFrame, QGridLayout, QScrollArea,
+                               QTableWidget, QTableWidgetItem, QHeaderView)
 import re
 from difflib import unified_diff
 
@@ -108,33 +109,48 @@ class DebianEditor(QDialog):
         scope = QLabel(tr("Flache Patchnamen; verschachtelte oder nicht unterstützte Einträge bleiben unverändert."))
         scope.setWordWrap(True)
         quilt_layout.addWidget(scope)
-        self.patch_list = QListWidget()
+        self.patch_list = QTableWidget(0, 4)
         self.patch_list.setObjectName("quiltPatchList")
+        self.patch_list.setHorizontalHeaderLabels(["#", "Patch", tr("Beschreibung"), tr("Series-Zustand")])
+        self.patch_list.verticalHeader().hide()
+        self.patch_list.setShowGrid(False)
+        self.patch_list.setAlternatingRowColors(True)
+        self.patch_list.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.patch_list.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.patch_list.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.patch_list.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.patch_list.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.patch_list.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.patch_list.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         quilt_layout.addWidget(self.patch_list, 1)
-        controls = QHBoxLayout()
+        controls = QGridLayout()
         self.patch_actions = []
-        for label, action in ((tr("Nach oben"), "up"), (tr("Nach unten"), "down"),
-                              (tr("Aktivieren / deaktivieren"), "toggle")):
+        for column, (label, tip, action) in enumerate((
+                ("↑ " + tr("Hoch"), tr("Nach oben"), "up"),
+                ("↓ " + tr("Runter"), tr("Nach unten"), "down"),
+                (tr("Aktiv / inaktiv"), tr("Aktivieren / deaktivieren"), "toggle"))):
             button = QPushButton(label)
+            button.setToolTip(tip)
             button.clicked.connect(lambda _checked=False, a=action: self.modify_series(a))
-            controls.addWidget(button)
+            controls.addWidget(button, 1, column)
             self.patch_actions.append(button)
-        controls2 = controls
-        self.open_patch = QPushButton(tr("Patch bearbeiten"))
+        self.open_patch = QPushButton(tr("Bearbeiten"))
+        self.open_patch.setToolTip(tr("Patch bearbeiten"))
         self.open_patch.clicked.connect(self.edit_selected_patch)
-        controls2.addWidget(self.open_patch)
-        self.add_patch = QPushButton(tr("Vorhandenen Patch hinzufügen"))
+        controls.addWidget(self.open_patch, 0, 2)
+        self.add_patch = QPushButton(tr("+ Vorhanden"))
+        self.add_patch.setToolTip(tr("Vorhandenen Patch hinzufügen"))
         self.add_patch.clicked.connect(self.add_existing_patch)
-        controls2.addWidget(self.add_patch)
-        self.new_patch = QPushButton(tr("Neuen Patch anlegen"))
+        controls.addWidget(self.add_patch, 0, 1)
+        self.new_patch = QPushButton(tr("+ Patch neu"))
+        self.new_patch.setToolTip(tr("Neuen Patch anlegen"))
         self.new_patch.clicked.connect(self.create_patch)
-        controls2.addWidget(self.new_patch)
-        controls2.addStretch(1)
-        quilt_layout.addLayout(controls2)
+        controls.addWidget(self.new_patch, 0, 0)
+        quilt_layout.addLayout(controls)
         center.addWidget(self.quilt_box)
         self.series_path.currentIndexChanged.connect(self.refresh_series)
-        self.patch_list.itemDoubleClicked.connect(lambda _item: self.edit_selected_patch())
-        self.patch_list.currentItemChanged.connect(lambda *_args: self.update_quilt_actions())
+        self.patch_list.cellDoubleClicked.connect(lambda *_args: self.edit_selected_patch())
+        self.patch_list.currentCellChanged.connect(lambda *_args: self.update_quilt_actions())
         self.quilt_button = QPushButton(tr("Quilt-Patches"))
         self.quilt_button.setObjectName("debianQuiltPatches")
         self.quilt_button.setCheckable(True)
@@ -270,27 +286,56 @@ class DebianEditor(QDialog):
                             if not valid else tr("Änderungen noch nicht geprüft."))
         self.update_actions()
 
+    def selected_patch(self):
+        item = self.patch_list.item(self.patch_list.currentRow(), 0)
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
+
     def refresh_series(self, *_args, selected=None):
         path = self.series_path.currentText()
-        self.patch_list.clear()
-        for index, name, enabled in series_rows(self.edits.get(path, "")):
-            item = QListWidgetItem(("" if enabled else "[–] ") + name)
-            item.setData(Qt.ItemDataRole.UserRole, (index, name, enabled))
-            self.patch_list.addItem(item)
-            if index == selected:
-                self.patch_list.setCurrentItem(item)
-        if self.patch_list.currentItem() is None and self.patch_list.count():
-            self.patch_list.setCurrentRow(0)
+        previous = self.selected_patch()
+        rows = series_rows(self.edits.get(path, ""))
+        blocked = self.patch_list.blockSignals(True)
+        self.patch_list.clearContents()
+        self.patch_list.setRowCount(len(rows))
+        selection = 0
+        for row, (index, name, enabled) in enumerate(rows):
+            patch_path = "debian/patches/" + name
+            loaded = patch_path in self.edits
+            description = ""
+            # Display only an actual DEP-3 Description or mail Subject header;
+            # never infer a conflict or build result from the filename.
+            for line in (self.edits.get(patch_path) or "")[:4096].splitlines()[:32]:
+                if line.startswith(("diff --git ", "--- ", "@@")):
+                    break
+                match = re.match(r"^(?:Description|Subject):\s*(.+)", line, re.IGNORECASE)
+                if match:
+                    description = match.group(1).strip()
+                    break
+            state = tr("Aktiv") if enabled else tr("Deaktiviert")
+            if not loaded:
+                state += " · " + tr("Nicht geladen")
+            for column, value in enumerate((str(row + 1), name, description or "—", state)):
+                item = QTableWidgetItem(value)
+                item.setToolTip(value)
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, (index, name, enabled))
+                self.patch_list.setItem(row, column, item)
+            self.patch_list.setRowHeight(row, 26)
+            if index == selected or (selected is None and previous and previous[1] == name):
+                selection = row
+        if rows:
+            self.patch_list.setCurrentCell(selection, 0)
+        self.patch_list.blockSignals(blocked)
         self.update_quilt_actions()
 
     def update_quilt_actions(self):
-        item = self.patch_list.currentItem()
-        enabled = not self.pending and item is not None
+        selected = self.selected_patch()
+        enabled = not self.pending and selected is not None
         row = self.patch_list.currentRow()
         self.patch_actions[0].setEnabled(enabled and row > 0)
-        self.patch_actions[1].setEnabled(enabled and row + 1 < self.patch_list.count())
+        self.patch_actions[1].setEnabled(enabled and row + 1 < self.patch_list.rowCount())
         self.patch_actions[2].setEnabled(enabled)
-        name = item.data(Qt.ItemDataRole.UserRole)[1] if item else ""
+        name = selected[1] if selected else ""
         self.open_patch.setEnabled(enabled and "debian/patches/" + name in self.edits)
         listed = {entry[1] for entry in series_rows(self.edits.get(self.series_path.currentText(), ""))}
         self.add_patch.setEnabled(not self.pending and bool(self.series_path.currentText())
@@ -313,18 +358,18 @@ class DebianEditor(QDialog):
                 break
 
     def modify_series(self, action):
-        item = self.patch_list.currentItem()
-        if self.pending or item is None:
+        selected = self.selected_patch()
+        if self.pending or selected is None:
             return
-        index = item.data(Qt.ItemDataRole.UserRole)[0]
+        index = selected[0]
         text, index = change_series(self.edits[self.series_path.currentText()], index, action)
         self.set_series_text(text, index)
 
     def edit_selected_patch(self):
-        item = self.patch_list.currentItem()
-        if self.pending or item is None:
+        selected = self.selected_patch()
+        if self.pending or selected is None:
             return
-        path = "debian/patches/" + item.data(Qt.ItemDataRole.UserRole)[1]
+        path = "debian/patches/" + selected[1]
         for row in range(self.files.count()):
             if self.files.item(row).data(Qt.ItemDataRole.UserRole) == path:
                 self.files.setCurrentRow(row)
@@ -426,7 +471,7 @@ class DebianEditor(QDialog):
         self.preview_timer.start()
         self.notice.setText(tr("Änderungen noch nicht geprüft."))
         self.update_actions()
-        if self.quilt_box.isVisible():
+        if self.quilt_button.isChecked() and self.path.startswith("debian/patches/"):
             self.refresh_series()
 
     def update_actions(self):

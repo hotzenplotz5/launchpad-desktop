@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.285
+
+- Quilt-Arbeitsfläche mit echter Patch-Tabelle (Reihenfolge, Dateiname, vorhandene Description-/Subject-Angabe, aktiver/deaktivierter Series-Zustand) und kompakter Aktionsleiste. Auswahl bleibt über lokale Änderungen erhalten; keine unbelegten Patch-Prüfergebnisse.
+
 ## 0.1.284
 
 - Dunkles Windows-Mockup: Debian-Dateinavigation links, Quilt-Verwaltung über nebeneinander angeordnetem Editor und permanent sichtbarer Diff-Vorschau, Prüf-/Ausgabebereich unten und Paketinspektor rechts. Lokale Diff-Vorschau begrenzt und klar vom geprüften Gesamtdiff getrennt. Bestehende Commit- und Build-Owner unverändert.

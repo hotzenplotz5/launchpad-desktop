@@ -1482,3 +1482,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.284: the existing DebianEditor projects the pinned snapshot through a three-column native splitter with Quilt controls above the editor/diff split, read-only review output below, and target facts/actions at right. Bounded debounced local per-file diff is explicitly not the reviewed aggregate draft; only the existing worker result enables commit. Existing exact observed build navigation and context checks remain authoritative. No new provider, worker, or write route.
+
+
+0.1.285: Quilt table is a read-only projection of the existing series_rows and local patch text, with physical-line identity attached to the row. Existing modify_series and draft methods remain the sole mutation owner. The displayed series state is not a replay or build verdict.

@@ -601,5 +601,13 @@
 <message><source>Keine lokalen Änderungen an dieser Datei.</source><translation>No local changes to this file.</translation></message>
 <message><source>Datei zu groß für die lokale Vorschau. Änderungen prüfen, um den vollständigen Diff zu erhalten.</source><translation>File too large for local preview. Review changes for the full diff.</translation></message>
 <message><source>Lokale Dateiänderungen</source><translation>Local file changes</translation></message>
+<message><source>Series-Zustand</source><translation>Series state</translation></message>
+<message><source>Aktiv / inaktiv</source><translation>Enable / disable</translation></message>
+<message><source>+ Vorhanden</source><translation>+ Existing</translation></message>
+<message><source>+ Patch neu</source><translation>+ New patch</translation></message>
+<message><source>Hoch</source><translation>Up</translation></message>
+<message><source>Runter</source><translation>Down</translation></message>
+<message><source>Deaktiviert</source><translation>Disabled</translation></message>
+<message><source>Nicht geladen</source><translation>Not loaded</translation></message>
 </context>
 </TS>

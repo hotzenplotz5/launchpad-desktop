@@ -1494,3 +1494,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.288: Active DebianEditor embeds the existing build details, log and repair-analysis presenters in scrollable output tabs when their exact observed build context matches the pinned editor target. The original presenter callbacks and remote owners remain authoritative. Other contexts retain project tabs; context invalidation and editor close dispose of embedded pages without accepting actions.
+
+
+0.1.289: the right IDE inspector reads the bounded editor control paragraphs and existing packaging_identity contract for source/changelog version. Declared source and binary dependency expressions remain separate and unresolved; current local draft and observed PPA version are explicitly distinguished. The read-only projection is advisory and does not change validation, remote I/O or mutation ownership.

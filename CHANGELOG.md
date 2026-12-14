@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.289
+
+- Rechter IDE-Paketinspektor zeigt deklarierte Debian-Metadaten, Changelog-Version, Binärpakete sowie getrennte Build- und Laufzeitabhängigkeiten aus geladenen Paketdateien. Lokale Änderungen ausdrücklich als unveröffentlichter Entwurf; keine Auflösung von Abhängigkeiten oder Verwechslung mit der PPA-Version.
+
 ## 0.1.288
 
 - Build-Details, Buildlog und Reparaturanalyse werden für das exakt beobachtete Paket-/Buildziel als native Tabs im unteren Debian-/Quilt-Editorbereich angezeigt. Bestehende Aktionen und Kontextprüfung bleiben erhalten; bei Kontextverlust werden die Ausgaben geschlossen.

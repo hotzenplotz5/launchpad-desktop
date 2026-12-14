@@ -212,6 +212,60 @@ class DebianEditorSource:
     omitted: tuple[str, ...] = ()
 
 
+def editor_control_fields(text):
+    """Bounded, advisory Deb822 projection; never resolve or validate dependencies."""
+    if not isinstance(text, str) or not text or len(text) > 65536 or "\x00" in text:
+        return None
+    paragraphs, fields, key = [], {}, None
+    for line in text.splitlines():
+        if line.startswith("#"):
+            continue
+        if not line.strip():
+            if fields:
+                paragraphs.append(fields)
+            fields, key = {}, None
+            continue
+        if line.startswith((" ", "\t")):
+            if key is None:
+                return None
+            fields[key] += "\n" + line.strip()
+            continue
+        match = re.fullmatch(r"([!-9;-~]+):[ \t]*(.*)", line)
+        if not match:
+            return None
+        key = match.group(1).casefold()
+        if key in fields:
+            return None
+        fields[key] = match.group(2).strip()
+    if fields:
+        paragraphs.append(fields)
+    if not paragraphs or not paragraphs[0].get("source"):
+        return None
+    if any(not row.get("package") or "source" in row for row in paragraphs[1:]):
+        return None
+    if len({row["package"] for row in paragraphs[1:]}) != len(paragraphs) - 1:
+        return None
+    return tuple(paragraphs)
+
+
+def editor_package_metadata(files):
+    """Read declared metadata from local editor text, not installed or built packages."""
+    control = files.get("debian/control")
+    changelog = files.get("debian/changelog")
+    paragraphs = editor_control_fields(control)
+    if paragraphs is None:
+        return None
+    source = paragraphs[0]
+    identity_files = {"control": control}
+    if isinstance(changelog, str) and len(changelog) <= 65536:
+        identity_files["changelog"] = changelog
+    issues = []
+    package, version = packaging_identity(identity_files, issues)
+    if not package or package != source["source"]:
+        return None
+    return (source, paragraphs[1:], version if not issues else "")
+
+
 def editor_target_supported(target):
     return bool(target and target.recipe_check == "base_target_confirmed"
                 and target.github_sha and target.branch and target.recipe

@@ -71,6 +71,40 @@ class QuiltEditorUiTests(TestCase):
                 editor.close()
                 parent.close()
 
+    def test_inspector_projects_local_metadata_without_claiming_publication(self):
+        from launchpad_desktop.packaging_draft import DraftFile
+        from launchpad_desktop.ui_debian_editor import DebianEditor
+        parent = QWidget()
+        parent.authenticated = False
+        parent.review_debian_editor = lambda editor: None
+        parent.commit_debian_editor = lambda editor: None
+        target = SimpleNamespace(github="owner/demo", branch="main",
+                                 github_sha="a"*40, archive="ppa", series="noble",
+                                 publication_version_label="0.9-1")
+        control = "Source: demo\nBuild-Depends: make\n\nPackage: demo\nArchitecture: any\nDepends: libc6\n"
+        changelog = "demo (1.0-1) unstable; urgency=medium\n"
+        files = tuple(DraftFile(path, value, value, "100644") for path, value in
+                      (("debian/control", control), ("debian/changelog", changelog)))
+        editor = DebianEditor(parent, SimpleNamespace(target=target, files=files, omitted=()), ())
+        try:
+            self.assertIn("1.0-1", editor.metadata_facts.text())
+            self.assertIn("0.9-1", editor.target_facts.text())
+            self.assertIn("Build-Depends: make", editor.dependency_facts.text())
+            self.assertIn("Depends: libc6", editor.dependency_facts.text())
+            editor.open_file("debian/control")
+            editor.editor.setPlainText(control.replace("make", "gcc"))
+            self.assertIn("Lokaler Entwurf", editor.metadata_origin.text())
+            self.assertIn("Build-Depends: gcc", editor.dependency_facts.text())
+            self.assertIn("0.9-1", editor.target_facts.text())
+            self.assertFalse(editor.commit.isEnabled())
+            editor.editor.setPlainText(control)
+            self.assertEqual(editor.metadata_origin.text(), "Geladener Git-Quellstand")
+            self.assertFalse(editor.changes())
+        finally:
+            editor.finished_write = True
+            editor.close()
+            parent.close()
+
     def test_series_actions_are_local_and_feed_the_original_review(self):
         from launchpad_desktop.packaging_draft import DraftFile
         from launchpad_desktop.ui_debian_editor import DebianEditor

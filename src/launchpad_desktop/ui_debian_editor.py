@@ -10,6 +10,7 @@ from difflib import unified_diff
 
 from .i18n import tr
 from .quilt_series import series_rows, change_series, append_patch, valid_patch_name
+from .packaging_draft import editor_package_metadata
 
 
 class DebianHighlight(QSyntaxHighlighter):
@@ -229,6 +230,26 @@ class DebianEditor(QDialog):
             (tr("Quellcommit"), t.github_sha), (tr("Ziel-PPA"), t.archive),
             ("Ubuntu", t.series), (tr("PPA-Quellversion"), getattr(t, "publication_version_label", "")))))
         facts_layout.addWidget(self.target_facts)
+        self.metadata_heading = QLabel(tr("Debian-Metadaten"))
+        self.metadata_heading.setObjectName("packageCardHeading")
+        facts_layout.addWidget(self.metadata_heading)
+        self.metadata_origin = QLabel()
+        self.metadata_origin.setWordWrap(True)
+        self.metadata_origin.setTextFormat(Qt.TextFormat.PlainText)
+        facts_layout.addWidget(self.metadata_origin)
+        self.metadata_facts = QLabel()
+        self.metadata_facts.setTextFormat(Qt.TextFormat.PlainText)
+        self.metadata_facts.setWordWrap(True)
+        self.metadata_facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        facts_layout.addWidget(self.metadata_facts)
+        self.dependencies_heading = QLabel(tr("Deklarierte Abhängigkeiten"))
+        self.dependencies_heading.setObjectName("packageCardHeading")
+        facts_layout.addWidget(self.dependencies_heading)
+        self.dependency_facts = QLabel()
+        self.dependency_facts.setWordWrap(True)
+        self.dependency_facts.setTextFormat(Qt.TextFormat.PlainText)
+        self.dependency_facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        facts_layout.addWidget(self.dependency_facts)
         self.draft_summary = QLabel()
         self.draft_summary.setWordWrap(True)
         facts_layout.addWidget(self.draft_summary)
@@ -278,6 +299,7 @@ class DebianEditor(QDialog):
         self.editor.textChanged.connect(self.changed)
         self.files.setCurrentRow(0)
         self.refresh_series()
+        self.refresh_metadata()
         self.update_actions()
 
     def matches_observed_build(self, context):
@@ -542,10 +564,48 @@ class DebianEditor(QDialog):
         self.diff_caption.setText(tr("Lokale Diff-Vorschau"))
         self.preview_timer.start()
         self.notice.setText(tr("Änderungen noch nicht geprüft."))
+        if self.path in ("debian/control", "debian/changelog"):
+            self.refresh_metadata()
         self.update_actions()
         if self.quilt_button.isChecked() and self.path.startswith("debian/patches/"):
             self.refresh_series()
         self.file_tree_changed.emit()
+
+    def refresh_metadata(self):
+        changed = any(self.edits.get(path) != self.original.get(path)
+                      for path in ("debian/control", "debian/changelog"))
+        self.metadata_origin.setText(tr("Lokaler Entwurf – nicht veröffentlicht") if changed
+                                     else tr("Geladener Git-Quellstand"))
+        result = editor_package_metadata(self.edits)
+        if result is None:
+            self.metadata_facts.setText(tr("debian/control nicht geladen oder nicht eindeutig lesbar."))
+            self.dependency_facts.setText("—")
+            return
+        source, binaries, version = result
+        lines = [("Source", source["source"]), (tr("Changelog-Version"), version or "—")]
+        for field in ("maintainer", "uploaders", "homepage", "section", "priority", "standards-version"):
+            if source.get(field):
+                lines.append((field.title(), source[field]))
+        for binary in binaries:
+            lines.append(("Package", binary["package"]))
+            for field in ("architecture", "section", "priority"):
+                if binary.get(field):
+                    lines.append((field.title(), binary[field]))
+        self.metadata_facts.setText("\n".join(label + ": " + value for label, value in lines))
+        dependency_lines = []
+        groups = ((source["source"], source, ("build-depends", "build-depends-arch",
+                    "build-depends-indep", "build-conflicts", "build-conflicts-arch",
+                    "build-conflicts-indep")),)
+        groups += tuple((row["package"], row, ("pre-depends", "depends", "recommends",
+                        "suggests", "enhances", "breaks", "conflicts", "provides", "replaces"))
+                        for row in binaries)
+        for name, fields, keys in groups:
+            present = [key.title() + ": " + fields[key] for key in keys if fields.get(key)]
+            if present:
+                dependency_lines.append(name + "\n" + "\n".join(present))
+        self.dependency_facts.setText("\n\n".join(dependency_lines) if dependency_lines else
+                                      tr("Keine Abhängigkeiten in den geladenen Feldern deklariert."))
+        self.dependency_facts.setToolTip(tr("Deklarationen aus debian/control; keine Auflösung oder installierten Abhängigkeiten."))
 
     def update_actions(self):
         self.editor.setReadOnly(self.pending)

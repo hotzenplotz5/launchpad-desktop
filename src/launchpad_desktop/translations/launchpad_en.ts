@@ -609,5 +609,13 @@
 <message><source>Runter</source><translation>Down</translation></message>
 <message><source>Deaktiviert</source><translation>Disabled</translation></message>
 <message><source>Nicht geladen</source><translation>Not loaded</translation></message>
+<message><source>Debian-Metadaten</source><translation>Debian metadata</translation></message>
+<message><source>Deklarierte Abhängigkeiten</source><translation>Declared dependencies</translation></message>
+<message><source>Lokaler Entwurf – nicht veröffentlicht</source><translation>Local draft – not published</translation></message>
+<message><source>Geladener Git-Quellstand</source><translation>Loaded Git source</translation></message>
+<message><source>debian/control nicht geladen oder nicht eindeutig lesbar.</source><translation>debian/control not loaded or not unambiguously readable.</translation></message>
+<message><source>Changelog-Version</source><translation>Changelog version</translation></message>
+<message><source>Keine Abhängigkeiten in den geladenen Feldern deklariert.</source><translation>No dependencies declared in the loaded fields.</translation></message>
+<message><source>Deklarationen aus debian/control; keine Auflösung oder installierten Abhängigkeiten.</source><translation>Declarations from debian/control; not resolved or installed dependencies.</translation></message>
 </context>
 </TS>

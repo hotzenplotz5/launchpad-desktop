@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 from launchpad_desktop.launchpad import RecipeChanged
 from launchpad_desktop.package_refresh import RefreshTarget
 from launchpad_desktop.packaging_draft import (DebianEditorSource, DraftFile,
-    editor_target_supported, prepare_debian_editor, read_debian_editor)
+    editor_target_supported, prepare_debian_editor, read_debian_editor, editor_package_metadata)
 from launchpad_desktop.project_assistant import PackageSetupValidation
 
 
@@ -28,6 +28,26 @@ class DebianEditorTests(TestCase):
         self.meta = {"node_id": "id"}
         self.snapshot = DebianEditorSource(self.target, "id", self.pinned.root,
             tuple(DraftFile(path, value, value, mode) for path, (value, mode) in self.files.items()))
+
+    def test_metadata_keeps_declared_dependency_scope_and_syntax(self):
+        files = {
+            "debian/control": "Source: demo\nMaintainer: Example <x@example.invalid>\n"
+                              "Build-Depends: make,\n gcc (>= 12) | clang [amd64] <!nocheck>\n"
+                              "# comment\n\nPackage: demo\nArchitecture: any\n"
+                              "Depends: \u0024{shlibs:Depends}, libc6\n\nPackage: demo-data\n"
+                              "Architecture: all\nDepends: demo (= \u0024{binary:Version})\n",
+            "debian/changelog": "demo (1:2.0-3) unstable; urgency=medium\n"}
+        source, binaries, version = editor_package_metadata(files)
+        self.assertEqual(version, "1:2.0-3")
+        self.assertEqual(source["build-depends"], "make,\ngcc (>= 12) | clang [amd64] <!nocheck>")
+        self.assertEqual(binaries[0]["depends"], "\u0024{shlibs:Depends}, libc6")
+        self.assertEqual(binaries[1]["depends"], "demo (= \u0024{binary:Version})")
+        self.assertNotIn("depends", source)
+        self.assertEqual(editor_package_metadata({**files, "debian/changelog": "other (1) unstable; urgency=low\n"})[2], "")
+        self.assertEqual(editor_package_metadata({"debian/control": files["debian/control"]})[2], "")
+        self.assertIsNone(editor_package_metadata({}))
+        self.assertIsNone(editor_package_metadata({"debian/control": "Source: demo\nsource: other\n"}))
+        self.assertIsNone(editor_package_metadata({"debian/control": "Source: demo\n\nDepends: foo\n"}))
 
     def test_selected_exact_single_base_recipe_only(self):
         self.assertTrue(editor_target_supported(self.target))

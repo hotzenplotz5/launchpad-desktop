@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.301
+
+- Globaler Zurück-Button und Alt+Links für Ressourcenansichten, Projektregisterkarten und GitHub-Unteransichten; offene Entwürfe bleiben erhalten. GitHub-Seitenwechsel eindeutig beschriftet. CI/visuelle Abnahme offen.
+
 ## 0.1.300
 
 - Kompakte linke Projekt-Navigation: ein einzelnes Projekt belegt nur eine Zeile, Ressourcen folgen direkt und erhalten die verbleibende Höhe. Dateibaum bleibt integriert, lange Listen scrollbar. Windows-Abnahme offen.

@@ -7,7 +7,7 @@ from pathlib import Path
 from threading import Event
 
 from PySide6.QtCore import QLocale, QUrl, QRegularExpression, QObject, QRunnable, QSettings, QStandardPaths, QThreadPool, QTimer, Qt, Signal, Slot
-from PySide6.QtGui import QDesktopServices, QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor, QPalette
+from PySide6.QtGui import QDesktopServices, QSyntaxHighlighter, QTextCharFormat, QColor, QTextCursor, QPalette, QShortcut, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QGridLayout, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
@@ -174,6 +174,11 @@ class MainWindow(QMainWindow):
         self.cache_warning = None
         self.detail_ppa = None
         self.detail_query = None
+        self.navigation_history = []
+        self.navigation_restoring = False
+        self.github_source_history = []
+        self.github_source_observation = None
+        self.github_source_restoring = False
         self.detail_rows = ()
         self.source_rows = ()
         self.copy_results = {}
@@ -255,6 +260,13 @@ class MainWindow(QMainWindow):
         font.setBold(True)
         title.setFont(font)
         heading_row = QHBoxLayout()
+        self.back_button = QPushButton(tr("← Zurück"))
+        self.back_button.setObjectName("workspaceBack")
+        self.back_button.setToolTip(tr("Zur vorherigen Ansicht (Alt+Links)"))
+        self.back_button.clicked.connect(self.navigate_back)
+        heading_row.addWidget(self.back_button)
+        self.back_shortcut = QShortcut(QKeySequence("Alt+Left"), self)
+        self.back_shortcut.activated.connect(self.navigate_back)
         heading_row.addWidget(title, 1)
         self.version_label = QLabel(f"Version {__version__}")
         self.version_label.setTextFormat(Qt.TextFormat.PlainText)
@@ -928,10 +940,54 @@ class MainWindow(QMainWindow):
         else:
             self.open_home()
 
+    def remember_navigation(self):
+        if self.navigation_restoring or not self.active_account:
+            return
+        scope = self.home_preview_scope()
+        if self.view_mode == "home":
+            route = ("home", None, 0)
+        elif self.detail_query and self.detail_query[0] == self.view_mode:
+            route = ("resource", self.detail_query, self.detail_offset)
+        else:
+            return
+        entry = (scope, route)
+        if not self.navigation_history or self.navigation_history[-1] != entry:
+            self.navigation_history.append(entry)
+            del self.navigation_history[:-32]
+
+    @Slot()
+    def navigate_back(self):
+        if self.write_in_progress():
+            return
+        if self.view_mode == "home" and self.home_panel.navigate_back():
+            return
+        scope = self.home_preview_scope() if self.active_account else None
+        while self.navigation_history:
+            recorded_scope, (kind, query, offset) = self.navigation_history.pop()
+            if recorded_scope != scope:
+                continue
+            if (kind == "home" and self.view_mode == "home") or (
+                    kind == "resource" and self.view_mode != "home" and
+                    query == self.detail_query and offset == self.detail_offset):
+                continue
+            self.navigation_restoring = True
+            try:
+                if kind == "home":
+                    self.open_home()
+                else:
+                    mode, target, source_name, build_state = query
+                    self.request_detail(mode, target, offset, source_name, build_state)
+            finally:
+                self.navigation_restoring = False
+            return
+        self.status.setText(tr("Keine vorherige Ansicht."))
+
     @Slot()
     def open_home(self):
         if self.write_in_progress():
             return
+        if self.view_mode != "home":
+            self.remember_navigation()
         self.home_check_pending = False
         self.view_mode = "home"
         self.home_button.setChecked(True)
@@ -1379,7 +1435,38 @@ class MainWindow(QMainWindow):
         self.enqueue_detail("github_pull_write", (data.repository, data.head, data.path, scope[1], action, values),
                             source_name=("github_source_page", scope, key))
 
+    def back_github_source(self):
+        current = self.github_source_observation
+        row, _, _ = self.home_panel.package_navigation_context()
+        if (current is None or row is None or self.view_mode != "home"
+                or current[:2] != (self.debian_editor_context(), self.home_panel.package_row_key(row))
+                or self.home_panel.project_tabs.currentWidget() is not self.home_panel.github_source):
+            return False
+        scope, key = current[:2]
+        while self.github_source_history:
+            previous = self.github_source_history.pop()
+            if previous[:2] != (scope, key):
+                continue
+            self.github_source_restoring = True
+            try:
+                self.show_github_source(previous[2], scope, key)
+            finally:
+                self.github_source_restoring = False
+            return True
+        return False
+
     def show_github_source(self, data, scope, key):
+        previous = self.github_source_observation
+        context = (scope, key)
+        if previous is None or previous[:2] != context:
+            self.github_source_history.clear()
+        elif not self.github_source_restoring:
+            old = previous[2]
+            if (old.repository, old.head, old.kind, old.path, old.offset) != (
+                    data.repository, data.head, data.kind, data.path, data.offset):
+                self.github_source_history.append(previous)
+                del self.github_source_history[:-16]
+        self.github_source_observation = (scope, key, data)
         dialog = QDialog(self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         layout = QVBoxLayout(dialog)
@@ -1400,6 +1487,7 @@ class MainWindow(QMainWindow):
             control.clicked.connect(lambda _: callback())
             nav.addWidget(control)
 
+        button("← Zurück", self.navigate_back)
         button("Repository-Wurzel", lambda: request("tree"))
         button("Übergeordnet", lambda: request("tree", data.path.rpartition("/")[0]),
                bool(data.path) and data.kind in ("tree", "blob"))
@@ -1421,8 +1509,8 @@ class MainWindow(QMainWindow):
         if data.kind in ("history", "commit", "branches", "tags", "pulls", "pull_files",
                          "pull_reviews", "pull_comments", "pull_inline"):
             step = 50 if data.kind == "commit" else PAGE_SIZE
-            button("Zurück", lambda: request(data.kind, data.path, max(0, data.offset-step)), data.offset > 0)
-            button("Weiter", lambda: request(data.kind, data.path, data.offset+step), data.has_next)
+            button("Vorherige Seite", lambda: request(data.kind, data.path, max(0, data.offset-step)), data.offset > 0)
+            button("Nächste Seite", lambda: request(data.kind, data.path, data.offset+step), data.has_next)
         nav.addStretch(1)
         close = QPushButton(tr("Schließen"))
         close.clicked.connect(dialog.reject)
@@ -2051,6 +2139,9 @@ class MainWindow(QMainWindow):
             self.auth_label.setText(tr("Launchpad: Anmeldung wird geprüft …"))
             self.auth_mark.set_state("pending")
         if account != self.active_account:
+            self.navigation_history.clear()
+            self.github_source_history.clear()
+            self.github_source_observation = None
             self.stop_job_chain_auto()
             self.setup_jobs_account = None
             self.setup_jobs_known = False
@@ -2574,8 +2665,10 @@ class MainWindow(QMainWindow):
         if self.active_account is None:
             self.status.setText(tr("Bitte zuerst ein Launchpad-Konto laden."))
             return
-        self.set_view(mode)
         query = (mode, target, source_name, build_state)
+        if self.view_mode == "home" or query != self.detail_query:
+            self.remember_navigation()
+        self.set_view(mode)
         if query != self.detail_query:
             self.clear_details()
             self.git_search.clear()

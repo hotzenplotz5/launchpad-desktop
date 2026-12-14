@@ -1530,3 +1530,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.300: the persistent rail gives its remaining vertical space to the existing resource navigation. WorkspaceProjectTree reports a bounded content-based preferred height instead of an expanding empty viewport; tree expansion/editor projections update layout geometry. The same ProjectProfilesPanel and resource navigation remain authoritative; no new state, provider or worker. Small windows and long trees retain native scrolling. Visual acceptance pending.
+
+
+0.1.301: MainWindow owns a bounded in-memory route history for resource requests and home navigation, scoped by existing account/actor workspace identity. PackageHome tracks still-present project tabs within the current project; Back selects rather than rejects or closes them. GitHub source uses a bounded history of already observed page DTOs in the same project/repository context; restoration does not issue a mutation or a new provider read. The existing worker and context checks remain authoritative, no persistent navigation store or new write owner. Modal dialogs, full editor substate and Android parity remain pending.

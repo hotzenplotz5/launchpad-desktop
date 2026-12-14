@@ -279,6 +279,9 @@ class PackageHome(QWidget):
         self.project_phase_timer.timeout.connect(self.update_project_phase_clock)
         self.project_tabs = QTabWidget()
         self.project_tabs.setDocumentMode(True)
+        self.project_tab_history = []
+        self.last_project_tab = None
+        self.project_tab_restoring = False
         self.editor_page = None
         self.log_page = None
         self.status_page = None
@@ -1252,13 +1255,20 @@ class PackageHome(QWidget):
         dialog.reject()
 
     def attach_read_page(self, slot, dialog, title):
-        self.dismiss_read_page(slot)
-        setattr(self, slot, dialog)
-        dialog.setWindowFlags(Qt.WindowType.Widget)
-        dialog.finished.connect(lambda *_: self.detach_read_page(slot, dialog))
-        self.project_tabs.addTab(dialog, title)
-        self.project_tabs.setCurrentWidget(dialog)
-        dialog.show()
+        replacing = getattr(self, slot) is self.project_tabs.currentWidget() and getattr(self, slot) is not None
+        restoring = self.project_tab_restoring
+        if replacing:
+            self.project_tab_restoring = True
+        try:
+            self.dismiss_read_page(slot)
+            setattr(self, slot, dialog)
+            dialog.setWindowFlags(Qt.WindowType.Widget)
+            dialog.finished.connect(lambda *_: self.detach_read_page(slot, dialog))
+            self.project_tabs.addTab(dialog, title)
+            self.project_tabs.setCurrentWidget(dialog)
+            dialog.show()
+        finally:
+            self.project_tab_restoring = restoring
 
     def attach_build_output(self, slot, dialog, title, context):
         editor = self.editor_page
@@ -1334,6 +1344,7 @@ class PackageHome(QWidget):
         self.project = project
         self.project_identity = identity
         if changed:
+            self.project_tab_history.clear()
             self.close_package_workspace()
             for slot in ("log_page", "status_page", "build_page", "analysis_page", "repair_page", "deb_page", "github_source"):
                 self.dismiss_read_page(slot)
@@ -1358,6 +1369,8 @@ class PackageHome(QWidget):
             self.picker.hide()
             self.clear_chain_preview()
             self.project_tabs.setCurrentIndex(0)
+            self.project_tab_history.clear()
+            self.last_project_tab = self.project_tabs.currentWidget()
             self.project_tools_toggle.setChecked(False)
         self.project_title.setText(project.name if project else tr("Projekt auswählen"))
         self.project_add.setVisible(project is not None)
@@ -1913,7 +1926,47 @@ class PackageHome(QWidget):
         else:
             self.project_task_filter.setCurrentIndex(index)
 
+    def navigate_back(self):
+        if not self.picker.isHidden():
+            self.close_project_picker()
+            return True
+        current = self.project_tabs.currentWidget()
+        if current is self.github_source and self.window.back_github_source():
+            return True
+        editor = self.editor_page
+        if editor is not None and current is editor and editor.output_tabs.currentIndex() > 0:
+            editor.output_tabs.setCurrentIndex(0)
+            return True
+        while self.project_tab_history:
+            identity, previous = self.project_tab_history.pop()
+            if identity != self.project_identity or previous is current:
+                continue
+            # Closed/deleted tabs must never be dereferenced or resurrected.
+            if not any(previous is self.project_tabs.widget(i) for i in range(self.project_tabs.count())):
+                continue
+            self.project_tab_restoring = True
+            try:
+                self.project_tabs.setCurrentWidget(previous)
+            finally:
+                self.project_tab_restoring = False
+            return True
+        if current is not None and current is not self.packages_tab:
+            self.project_tab_restoring = True
+            try:
+                self.project_tabs.setCurrentWidget(self.packages_tab)
+            finally:
+                self.project_tab_restoring = False
+            return True
+        return False
+
     def project_tab_changed(self, *_):
+        current = self.project_tabs.currentWidget()
+        previous = self.last_project_tab
+        self.last_project_tab = current
+        if (not self.project_tab_restoring and previous is not None and previous is not current
+                and any(previous is self.project_tabs.widget(i) for i in range(self.project_tabs.count()))):
+            self.project_tab_history.append((self.project_identity, previous))
+            del self.project_tab_history[:-32]
         self.sync_editor_context()
         # MainWindow creates the shared job owners after the home widget.
         tab = self.project_tabs.currentWidget()

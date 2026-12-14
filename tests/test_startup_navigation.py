@@ -972,3 +972,35 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertIsNone(window.detail_query)
         self.assertEqual(window.view_mode, "builds")
         self.assertEqual(self.started.count(("archives", None, 0)), 2)
+
+
+    def test_global_back_restores_resource_route_without_history_loop(self):
+        window = self.window
+        window.request_detail("recipes", None, 0)
+        window.request_detail("github_repositories", "example", 0)
+        window.request_detail("github_branches", ("example/core",), 0)
+        window.back_button.click()
+        self.assertEqual(window.detail_query[:2], ("github_repositories", "example"))
+        window.navigate_back()
+        self.assertEqual(window.detail_query[:2], ("recipes", None))
+        self.assertFalse(window.navigation_restoring)
+
+    def test_global_back_preserves_open_project_tabs(self):
+        from PySide6.QtWidgets import QDialog
+        from launchpad_desktop.project_profiles import profile
+        window = self.window
+        home = window.home_panel
+        project = profile("Core")
+        window.view_mode = "home"
+        home.show_project(project, ("scope", project.id, project.repositories))
+        first = QDialog(window)
+        second = QDialog(window)
+        home.attach_read_page("status_page", first, "Status")
+        home.attach_read_page("log_page", second, "Log")
+        self.assertIs(home.project_tabs.currentWidget(), second)
+        window.navigate_back()
+        self.assertIs(home.project_tabs.currentWidget(), first)
+        self.assertIs(home.log_page, second)
+        window.navigate_back()
+        self.assertIs(home.project_tabs.currentWidget(), home.packages_tab)
+        self.assertIs(home.status_page, first)

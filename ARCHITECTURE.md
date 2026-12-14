@@ -1521,3 +1521,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.297: the project inspector and overview quick actions open the existing native GitHub source workspace directly for a repository row, including rows without a PPA or recipe. The same package navigation context and GitHub read owner are reused; no synthetic publication or additional remote authority. Repository-only overview labels and actions distinguish missing packaging identity.
+
+
+0.1.298: native PR action dialogs bind the selected repository, workspace account and displayed PR identity. The existing serialized detail worker invokes git_discovery.write_github_pull through the same verified token and _write owner; no new transport or authorization. Creation reads explicit repository/branch identities, comment/review/merge revalidate the selected PR SHAs, merge sends the expected head SHA. Specific resource readback precedes refreshed PR detail; uncertain writes are not replayed. No independent mutation state or additional gate. Desktop slice; live acceptance pending.

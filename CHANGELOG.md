@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.298
+
+- Native Pull Requests erstellen, allgemeine Kommentare und Reviews verfassen sowie Merge/Squash/Rebase aus dem GitHub-Arbeitsbereich. Bestehende GitHub-Identität und Worker, zielbezogener Readback; CI/Live-Abnahme offen.
+
 ## 0.1.297
 
 - Direkter nativer GitHub-Arbeitsbereich aus dem Projektinspektor auch ohne bestätigte PPA-/Rezeptzuordnung. Repository-Übersicht ohne unbelegten Paketbau, gemeinsame Quell-/Historien-/Upstream-/PR-Navigation, bestehende PPA-Einrichtung und Repository-Verwaltung bleiben erreichbar.

@@ -269,6 +269,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "project_assistant_write":
             from .project_assistant import execute_project_step
             data = execute_project_step(account, target, cancelled)
+        elif mode == "github_pull_write":
+            from .git_discovery import write_github_pull
+            data = write_github_pull(*target, cancelled)
         elif mode == "github_source_page":
             from .git_discovery import github_source_page
             data = github_source_page(*target, cancelled)
@@ -579,7 +582,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "save_recipe_config": "recipe_config_saved", "create_recipe": "recipe_created",
                     "import_details": "import_details", "import_path": "import_details",
                     "request_import": "import_requested", "create_import": "import_created",
-                    "github_source_page": "github_source_page",
+                    "github_source_page": "github_source_page", "github_pull_write": "github_pull_written",
                     "github_connect": "github_connected", "github_disconnect": "github_disconnected",
                     "github_description": "github_description_saved", "github_create": "github_repository_created",
                     "github_archive": "github_repository_archived",
@@ -625,12 +628,16 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     message += " · Token-Berechtigungen, Repository-Freigabe oder API-Limit prüfen."
                     if mode in ("github_description", "github_create", "github_archive"):
                         message += " Administration: Read and write erforderlich."
+                    elif mode == "github_pull_write":
+                        message += " Pull requests: Write bzw. Contents: Write (Merge) prüfen."
                     elif mode in ("github_dispatch", "github_run_command"):
                         message += " Actions: Write für dieses Repository prüfen."
                     elif mode.endswith(("_workflows", "_runs", "_jobs")) or mode in ("github_job_log", "github_job_log_export"):
                         message += " Actions: Read für dieses Repository prüfen."
                 elif status == 404:
                     message += " · Repository nicht gefunden oder für diesen Token nicht freigegeben."
+                elif status == 422 and mode == "github_pull_write":
+                    message += " · GitHub hat die PR-Aktion abgelehnt. Branches, PR-Zustand und Repository-Regeln prüfen."
                 elif status == 422:
                     message += (" · GitHub hat die Eingaben abgelehnt. Workflow-Ref und Inputs bzw. Run-Zustand prüfen."
                                 if mode in ("github_dispatch", "github_run_command") else

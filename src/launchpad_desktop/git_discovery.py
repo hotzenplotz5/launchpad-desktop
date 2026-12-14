@@ -724,3 +724,121 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
     if "\x00" in content:
         raise ValueError("Binärdatei – keine Textvorschau.")
     return GitHubSourcePage(repository, head, kind, path, text=content)
+
+
+
+def write_github_pull(repository, snapshot, identity, actor, action, values, cancelled):
+    """One explicit PR mutation through the existing authenticated transport.
+
+    Check the displayed PR identity before writing; never automatically retry.
+    Return the fresh detail only after verifying the specific mutation.
+    """
+    from .packaging_draft import _sha
+    if not actor:
+        raise GitHubLoginRequired()
+    token = _verified_token(actor, cancelled)
+    base = _repo_path(repository)
+    def read(endpoint):
+        return _github_get(endpoint, cancelled, token=token)[0]
+
+    def pull(number):
+        value = read(base + "/pulls/" + str(number))
+        if (value.get("number") != number or
+                ((value.get("base") or {}).get("repo") or {}).get("full_name", "").casefold()
+                != repository.casefold()):
+            raise RecipeChanged("Pull request identity changed")
+        return value
+
+    if action == "create":
+        source, head_ref, base_ref, title, body, draft = values
+        if not title.strip() or not head_ref or not base_ref:
+            raise ValueError("Title, head and base are required")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", source):
+            raise ValueError("Invalid source repository")
+        source_path = _repo_path(source)
+        for name, endpoint, ref in ((source, source_path, head_ref), (repository, base, base_ref)):
+            metadata = read(endpoint)
+            if metadata.get("full_name", "").casefold() != name.casefold():
+                raise RecipeChanged("Repository identity changed")
+            branch = read(endpoint + "/branches/" + quote(ref, safe=""))
+            if branch.get("name") != ref:
+                raise RecipeChanged("Branch identity changed")
+            _sha(branch["commit"]["sha"])
+        if source.casefold() == repository.casefold() and head_ref == base_ref:
+            raise ValueError("Head and base must differ")
+        same = source.casefold() == repository.casefold()
+        payload = {"title": title, "body": body, "base": base_ref,
+                   "head": head_ref if same else source.split("/")[0] + ":" + head_ref,
+                   "draft": bool(draft)}
+        if not same and source.split("/")[0].casefold() == repository.split("/")[0].casefold():
+            payload["head_repo"] = source.split("/")[1]
+        response = _write(base + "/pulls", cancelled, token, "POST", payload)
+        try:
+            number = response["number"]
+            if type(number) is not int or number <= 0:
+                raise ValueError("Invalid PR number")
+            observed = pull(number)
+            if (observed["base"]["ref"] != base_ref or observed["head"]["ref"] != head_ref
+                    or (observed["head"].get("repo") or {}).get("full_name", "").casefold() != source.casefold()
+                    or observed.get("title") != title or bool(observed.get("draft")) != bool(draft)):
+                raise RecipeChanged("Created PR differs from request")
+        except Exception as exc:
+            raise WriteUnconfirmed() from exc
+    else:
+        match = re.fullmatch(r"([1-9][0-9]{0,11})@([0-9a-f]{40}):([0-9a-f]{40})", identity)
+        if not match:
+            raise ValueError("Select a pull request first")
+        number = int(match[1])
+        current = pull(number)
+        if (_sha(current["head"]["sha"]), _sha(current["base"]["sha"])) != (match[2], match[3]):
+            raise RecipeChanged("Pull request head or base changed")
+        endpoint = base + "/pulls/" + str(number)
+        if action == "comment":
+            body, = values
+            if not body.strip():
+                raise ValueError("Comment is empty")
+            response = _write(base + "/issues/" + str(number) + "/comments",
+                              cancelled, token, "POST", {"body": body})
+            try:
+                observed = read(base + "/issues/comments/" + str(int(response["id"])))
+                if (observed.get("body") != body or observed.get("id") != response["id"]
+                        or (observed.get("user") or {}).get("login", "").casefold() != actor.casefold()
+                        or observed.get("issue_url") != "https://api.github.com" + base + "/issues/" + str(number)):
+                    raise RecipeChanged("Comment readback differs")
+            except Exception as exc:
+                raise WriteUnconfirmed() from exc
+        elif action == "review":
+            event, body = values
+            states = {"APPROVE": "APPROVED", "COMMENT": "COMMENTED", "REQUEST_CHANGES": "CHANGES_REQUESTED"}
+            if event not in states or (event != "APPROVE" and not body.strip()):
+                raise ValueError("Invalid review")
+            response = _write(endpoint + "/reviews", cancelled, token, "POST",
+                              {"event": event, "body": body, "commit_id": match[2]})
+            try:
+                observed = read(endpoint + "/reviews/" + str(int(response["id"])))
+                if (observed.get("id") != response["id"] or observed.get("state") != states[event]
+                        or observed.get("commit_id") != match[2]
+                        or (observed.get("user") or {}).get("login", "").casefold() != actor.casefold()
+                        or (observed.get("body") or "") != body):
+                    raise RecipeChanged("Review readback differs")
+            except Exception as exc:
+                raise WriteUnconfirmed() from exc
+        elif action == "merge":
+            method, = values
+            if method not in ("merge", "squash", "rebase"):
+                raise ValueError("Invalid merge method")
+            response = _write(endpoint + "/merge", cancelled, token, "PUT",
+                              {"sha": match[2], "merge_method": method})
+            try:
+                observed = pull(number)
+                if (response.get("merged") is not True or observed.get("merged") is not True
+                        or _sha(observed["merge_commit_sha"]) != _sha(response["sha"])):
+                    raise RecipeChanged("Merge not confirmed")
+            except Exception as exc:
+                raise WriteUnconfirmed() from exc
+        else:
+            raise ValueError("Unknown pull request action")
+    try:
+        return github_source_page(repository, snapshot, "pull_detail", str(number), 0, actor, cancelled)
+    except Exception as exc:
+        raise WriteUnconfirmed() from exc

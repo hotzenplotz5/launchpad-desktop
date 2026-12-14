@@ -1267,6 +1267,93 @@ class MainWindow(QMainWindow):
         self.enqueue_detail("github_source_page", (repository, head, kind, path, offset, scope[1]),
                             source_name=("github_source_page", scope, key))
 
+    def github_pull_command(self, data, scope, key, action):
+        row, _, _ = self.home_panel.package_navigation_context()
+        if (row is None or self.view_mode != "home" or scope != self.debian_editor_context()
+                or self.home_panel.package_row_key(row) != key or row[0] != data.repository
+                or self.write_in_progress()):
+            return
+        if not scope[1]:
+            self.status.setText(tr("Bitte zuerst GitHub verbinden."))
+            return
+        dialog = QDialog(self)
+        labels = {"create": "Pull Request erstellen", "comment": "Kommentar verfassen",
+                  "review": "Review abgeben", "merge": "Pull Request mergen"}
+        dialog.setWindowTitle(tr(labels[action]))
+        dialog.resize(640, 380)
+        layout = QVBoxLayout(dialog)
+        target = QLabel(data.repository + (" · #" + data.path.split("@")[0] if action != "create" else ""))
+        target.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(target)
+        fields = {}
+        def field(name, initial=""):
+            layout.addWidget(QLabel(tr(name)))
+            entry = QLineEdit(initial)
+            layout.addWidget(entry)
+            fields[name] = entry
+        if action == "create":
+            field("Quellrepository (owner/name)", data.repository)
+            field("Quellbranch")
+            field("Zielbranch")
+            field("Titel")
+            draft = QCheckBox(tr("Als Entwurf erstellen"))
+            layout.addWidget(draft)
+        if action in ("create", "comment", "review"):
+            layout.addWidget(QLabel(tr("Beschreibung" if action == "create" else "Kommentar")))
+            editor = QPlainTextEdit()
+            layout.addWidget(editor, 1)
+        if action in ("review", "merge"):
+            choice = QComboBox()
+            options = (("Approve", "APPROVE"), ("Comment", "COMMENT"), ("Request changes", "REQUEST_CHANGES")) if action == "review" else (
+                ("Merge commit", "merge"), ("Squash", "squash"), ("Rebase", "rebase"))
+            for label, value in options:
+                choice.addItem(tr(label), value)
+            layout.addWidget(choice)
+        if action != "create":
+            detail = QLabel(data.path)
+            detail.setTextFormat(Qt.TextFormat.PlainText)
+            detail.setWordWrap(True)
+            layout.addWidget(detail)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        submit = buttons.addButton(tr(labels[action]), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if action == "create":
+            def update():
+                submit.setEnabled(all(entry.text().strip() for entry in fields.values()))
+            for entry in fields.values():
+                entry.textChanged.connect(update)
+            update()
+        elif action == "comment":
+            def update():
+                submit.setEnabled(bool(editor.toPlainText().strip()))
+            editor.textChanged.connect(update)
+            update()
+        elif action == "review":
+            def update():
+                submit.setEnabled(choice.currentData() == "APPROVE" or bool(editor.toPlainText().strip()))
+            editor.textChanged.connect(update)
+            choice.currentIndexChanged.connect(update)
+            update()
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        row, _, _ = self.home_panel.package_navigation_context()
+        if (row is None or scope != self.debian_editor_context()
+                or self.home_panel.package_row_key(row) != key or row[0] != data.repository
+                or self.view_mode != "home" or self.write_in_progress()):
+            return
+        if action == "create":
+            values = (*[entry.text().strip() for entry in fields.values()], editor.toPlainText(), draft.isChecked())
+        elif action == "comment":
+            values = (editor.toPlainText(),)
+        elif action == "review":
+            values = (choice.currentData(), editor.toPlainText())
+        else:
+            values = (choice.currentData(),)
+        self.enqueue_detail("github_pull_write", (data.repository, data.head, data.path, scope[1], action, values),
+                            source_name=("github_source_page", scope, key))
+
     def show_github_source(self, data, scope, key):
         dialog = QDialog(self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -1315,6 +1402,17 @@ class MainWindow(QMainWindow):
         close = QPushButton(tr("Schließen"))
         close.clicked.connect(dialog.reject)
         nav.addWidget(close)
+
+        if data.kind == "pulls" or data.kind.startswith("pull_"):
+            actions = QHBoxLayout()
+            layout.addLayout(actions)
+            commands = (("Pull Request erstellen", "create"),) if data.kind == "pulls" else (
+                ("Kommentar verfassen", "comment"), ("Review abgeben", "review"), ("Pull Request mergen", "merge"))
+            for label, action in commands:
+                control = QPushButton(tr(label))
+                control.clicked.connect(lambda _, action=action: self.github_pull_command(data, scope, key, action))
+                actions.addWidget(control)
+            actions.addStretch(1)
 
         if data.kind in ("blob", "pull_detail"):
             editor = QPlainTextEdit()
@@ -2474,7 +2572,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -6330,7 +6428,7 @@ class MainWindow(QMainWindow):
             self.status.setText(str(data))
             if self.job is not None and self.job.mode == "recipes" and not self.detail_rows:
                 self.detail_title.setText("Rezepte konnten nicht geladen werden · Rezepte aktualisieren")
-            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect", "github_dispatch", "github_run_command", "github_job_log_export"):
+            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect", "github_dispatch", "github_run_command", "github_job_log_export", "github_pull_write"):
                 QMessageBox.warning(self, "GitHub-Vorgang fehlgeschlagen", str(data))
             return
         if kind == "build_details":
@@ -6453,7 +6551,7 @@ class MainWindow(QMainWindow):
             self.show_log("", preview, github_target=target)
             self.status.setText("GitHub-Job-Log geladen.")
             return
-        if kind == "github_source_page":
+        if kind in ("github_source_page", "github_pull_written"):
             context = getattr(self.job, "source_name", None)
             if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
                     and isinstance(context, tuple) and len(context) == 3
@@ -6461,7 +6559,7 @@ class MainWindow(QMainWindow):
                 row, _, _ = self.home_panel.package_navigation_context()
                 if row is not None and self.home_panel.package_row_key(row) == context[2] and row[0] == data.repository:
                     self.show_github_source(data, context[1], context[2])
-                    self.status.setText(tr("GitHub-Quellstand geladen."))
+                    self.status.setText(tr("Pull-Request-Aktion bestätigt.") if kind == "github_pull_written" else tr("GitHub-Quellstand geladen."))
             return
         if kind == "deb_publications":
             context = getattr(self.job, "source_name", None)

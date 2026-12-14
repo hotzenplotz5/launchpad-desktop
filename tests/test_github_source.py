@@ -135,3 +135,63 @@ class GitHubSourceTests(TestCase):
             pr["head"]["sha"] = "d"*40
             with self.assertRaises(RecipeChanged):
                 github_source_page("owner/demo", head, "pull_files", detail.path, 0, "", Event())
+
+
+    def test_pull_writes_use_one_authenticated_request_and_confirm_readback(self):
+        from launchpad_desktop.git_discovery import write_github_pull
+        from launchpad_desktop.launchpad import RecipeChanged, WriteUnconfirmed
+        base = "/repos/owner/demo"
+        head, base_sha = "b"*40, "c"*40
+        identity = "7@" + head + ":" + base_sha
+        pr = {"number": 7, "title": "Fix", "draft": True, "merged": False,
+              "base": {"repo": {"full_name": "owner/demo"}, "ref": "main", "sha": base_sha},
+              "head": {"repo": {"full_name": "owner/demo"}, "ref": "fix", "sha": head}}
+        comment = {"id": 8, "body": "Hello", "user": {"login": "owner"},
+                   "issue_url": "https://api.github.com" + base + "/issues/7"}
+        review = {"id": 9, "body": "", "state": "APPROVED", "commit_id": head, "user": {"login": "owner"}}
+        def get(path, cancelled, params=None, token=None):
+            self.assertEqual(token, "test")
+            if path == base:
+                return {"full_name": "owner/demo"}, False
+            if path.startswith(base + "/branches/"):
+                ref = path.rsplit("/", 1)[1]
+                return {"name": ref, "commit": {"sha": head if ref == "fix" else base_sha}}, False
+            return {base + "/pulls/7": pr, base + "/issues/comments/8": comment,
+                    base + "/pulls/7/reviews/9": review}[path], False
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="test"), \
+             patch("launchpad_desktop.git_discovery._github_token", return_value="test"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=get), \
+             patch("launchpad_desktop.git_discovery._write") as write:
+            event = Event()
+            def invoke(action, values):
+                return write_github_pull("owner/demo", head, identity, "owner", action, values, event)
+            write.return_value = {"number": 7}
+            self.assertEqual(invoke("create", ("owner/demo", "fix", "main", "Fix", "", True)).path, identity)
+            write.assert_called_once_with(base + "/pulls", event, "test", "POST",
+                {"title": "Fix", "body": "", "head": "fix", "base": "main", "draft": True})
+            write.reset_mock()
+            write.return_value = comment
+            self.assertEqual(invoke("comment", ("Hello",)).path, identity)
+            write.assert_called_once_with(base + "/issues/7/comments", event, "test", "POST", {"body": "Hello"})
+            write.reset_mock()
+            write.return_value = review
+            invoke("review", ("APPROVE", ""))
+            write.assert_called_once_with(base + "/pulls/7/reviews", event, "test", "POST",
+                {"event": "APPROVE", "body": "", "commit_id": head})
+            write.reset_mock()
+            pr.update(merged=True, merge_commit_sha="d"*40)
+            write.return_value = {"merged": True, "sha": "d"*40}
+            invoke("merge", ("squash",))
+            write.assert_called_once_with(base + "/pulls/7/merge", event, "test", "PUT",
+                {"sha": head, "merge_method": "squash"})
+            write.reset_mock()
+            pr["head"]["sha"] = "e"*40
+            with self.assertRaises(RecipeChanged):
+                invoke("merge", ("merge",))
+            write.assert_not_called()
+            pr["head"]["sha"] = head
+            write.return_value = {"id": 8}
+            comment["body"] = "Different"
+            with self.assertRaises(WriteUnconfirmed):
+                invoke("comment", ("Hello",))
+            write.assert_called_once()

@@ -713,6 +713,9 @@ class MainWindow(QMainWindow):
         self.actions_attempt = QPushButton(tr("Älterer Versuch"))
         self.actions_attempt.clicked.connect(self.open_actions_attempt)
         secondary_actions.addWidget(self.actions_attempt)
+        self.actions_compare = QPushButton(tr("Runs / Versuche vergleichen"))
+        self.actions_compare.clicked.connect(self.open_actions_comparison)
+        secondary_actions.addWidget(self.actions_compare)
         self.actions_artifacts = QPushButton(tr("Artefakte anzeigen"))
         self.actions_artifacts.clicked.connect(self.open_actions_artifacts)
         row_actions.addWidget(self.actions_artifacts)
@@ -2454,7 +2457,7 @@ class MainWindow(QMainWindow):
         self.package_status_details.hide()
         index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "team_archives": 0, "team_github": 7, "team_repositories": 6, "team_recipes": 2, "team_package_status": 2, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
-        actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs", "artifacts")
+        actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs", "artifacts", "comparison")
         linked = mode in ("repository_recipes", "repository_recipe_project", "repository_refresh")
         if actions:
             index = 7
@@ -2572,11 +2575,13 @@ class MainWindow(QMainWindow):
         self.actions_command.setVisible(actions and action_kind in ("workflows", "runs"))
         self.actions_command.setText(tr("Workflow starten") if action_kind == "workflows" else tr("Run-Aktion"))
         self.actions_attempt.setVisible(actions and action_kind == "runs")
+        self.actions_compare.setVisible(actions and action_kind == "runs")
         self.actions_artifacts.setVisible(actions and action_kind == "runs")
         self.actions_artifact_export.setVisible(actions and action_kind == "artifacts")
         self.actions_back.setVisible(actions)
         self.actions_refresh.setVisible(actions)
-        self.actions_steps.setVisible(actions and action_kind == "jobs")
+        self.actions_steps.setVisible(actions and action_kind in ("jobs", "comparison"))
+        self.actions_steps.setText(tr("Vergleichsdetails") if action_kind == "comparison" else tr("Schritte anzeigen"))
         self.actions_log.setVisible(actions and action_kind == "jobs")
         self.actions_job_rerun.setVisible(actions and action_kind == "jobs")
         self.github_edit.setVisible(mode in ("github_repositories", "github_private_repositories"))
@@ -2623,7 +2628,10 @@ class MainWindow(QMainWindow):
             "repository_recipe_project": (self.repo_recipe_back, self.repo_recipe_refresh),
         }.get(mode, ())
         if actions:
-            primary = (self.actions_back, self.actions_log if action_kind == "jobs" else self.actions_next)
+            primary = (self.actions_back,
+                       self.actions_log if action_kind == "jobs" else
+                       self.actions_steps if action_kind == "comparison" else
+                       self.actions_artifact_export if action_kind == "artifacts" else self.actions_next)
         self.context_actions.configure(primary)
 
     @Slot(int)
@@ -3488,6 +3496,59 @@ class MainWindow(QMainWindow):
             self.request_detail(mode.removesuffix("_runs") + "_jobs", (*target, row.action_id, attempt), 0)
 
     @Slot()
+    def open_actions_comparison(self):
+        if not self.detail_query or not self.detail_query[0].endswith("_runs") or self.write_in_progress():
+            return
+        selected = self.selected_detail()
+        if selected is None or not selected.action_id or not selected.action_attempt:
+            self.status.setText(tr("Bitte einen Run auswählen."))
+            return
+        query = self.detail_query
+        account = self.active_account
+        candidates = tuple(row for row in self.detail_rows if row.action_id and row.action_attempt and len(row.cells) >= 3)
+        labels = [f"Run {row.action_id} · {row.cells[0]} · {row.cells[2][:12]}" for row in candidates]
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Runs / Versuche vergleichen"))
+        layout = QVBoxLayout(dialog)
+        title = QLabel(f"A: Run {selected.action_id} · {selected.cells[0]}")
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        title.setWordWrap(True)
+        layout.addWidget(title)
+        layout.addWidget(QLabel(tr("Versuch A")))
+        first = QComboBox()
+        for attempt in range(1, selected.action_attempt + 1):
+            first.addItem(str(attempt), attempt)
+        first.setCurrentIndex(first.count() - 1)
+        layout.addWidget(first)
+        layout.addWidget(QLabel(tr("Run B (aktuell geladene Seite)")))
+        second = QComboBox()
+        for label in labels:
+            second.addItem(label)
+        second.setCurrentIndex(candidates.index(selected))
+        layout.addWidget(second)
+        layout.addWidget(QLabel(tr("Versuch B")))
+        attempts = QComboBox()
+        layout.addWidget(attempts)
+        def set_attempts(*_):
+            attempts.clear()
+            for attempt in range(1, candidates[second.currentIndex()].action_attempt + 1):
+                attempts.addItem(str(attempt), attempt)
+            attempts.setCurrentIndex(max(0, attempts.count() - (2 if second.currentIndex() == candidates.index(selected) else 1)))
+        second.currentIndexChanged.connect(set_attempts)
+        set_attempts()
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        buttons.addButton(tr("Vergleichen"), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted and self.detail_query == query and self.active_account == account:
+            other = candidates[second.currentIndex()]
+            mode, target = query[:2]
+            self.request_detail(mode.removesuffix("_runs") + "_comparison",
+                (*target, selected.action_id, first.currentData(), selected.cells[2],
+                 other.action_id, attempts.currentData(), other.cells[2]), 0)
+
+    @Slot()
     def open_actions_artifacts(self):
         if not self.detail_query or not self.detail_query[0].endswith("_runs"):
             return
@@ -3524,7 +3585,9 @@ class MainWindow(QMainWindow):
         if not self.detail_query:
             return
         mode, target = self.detail_query[:2]
-        if mode.endswith(("_jobs", "_artifacts")):
+        if mode.endswith("_comparison"):
+            self.request_detail(mode.removesuffix("_comparison") + "_runs", target[:3], 0)
+        elif mode.endswith(("_jobs", "_artifacts")):
             self.request_detail(mode.rsplit("_", 1)[0] + "_runs", target[:-2], 0)
         elif mode.endswith("_runs"):
             self.request_detail(mode.removesuffix("_runs") + "_workflows", target[:-1], 0)
@@ -3618,7 +3681,7 @@ class MainWindow(QMainWindow):
             self.open_github_branches()
         elif mode.startswith("github_") and mode.endswith(("_workflows", "_runs")):
             self.open_actions_selection()
-        elif mode.startswith("github_") and mode.endswith("_jobs"):
+        elif mode.startswith("github_") and mode.endswith(("_jobs", "_comparison")):
             self.show_actions_steps()
         elif mode in ("git_repositories", "personal_repositories"):
             self.open_import_details()

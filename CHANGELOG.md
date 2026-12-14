@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.307
+
+- Vergleich konkreter GitHub-Actions-Runs und früherer Ausführungsversuche: Job-Ergebnisse, Dauer, Delta und Schritte mit eindeutiger Zuordnung und gekennzeichneten Teilansichten.
+
 ## 0.1.306
 
 - Gezielter Neustart ausgewählter GitHub-Actions-Jobs über bestehende Jobliste; exakter Versuch und Job werden vor dem Auftrag erneut geprüft. GitHub-Annahme wird nicht als abgeschlossene Ausführung angezeigt.

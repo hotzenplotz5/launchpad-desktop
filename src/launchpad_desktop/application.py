@@ -276,7 +276,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .git_discovery import github_source_page
             data = github_source_page(*target, cancelled)
         elif mode in ("github_workflows", "github_private_workflows", "github_runs", "github_private_runs",
-                    "github_jobs", "github_private_jobs", "github_artifacts", "github_private_artifacts"):
+                    "github_jobs", "github_private_jobs", "github_artifacts", "github_private_artifacts",
+                    "github_comparison", "github_private_comparison"):
             from .github_actions import actions_page
             data = actions_page(mode.rsplit("_", 1)[1], target, offset, cancelled)
         elif mode in ("github_dispatch", "github_run_command"):
@@ -640,7 +641,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                         message += " Pull requests: Write bzw. Contents: Write (Merge) prüfen."
                     elif mode in ("github_dispatch", "github_run_command", "github_job_rerun"):
                         message += " Actions: Write für dieses Repository prüfen."
-                    elif mode.endswith(("_workflows", "_runs", "_jobs", "_artifacts")) or mode in ("github_job_log", "github_job_log_export", "github_artifact_export"):
+                    elif mode.endswith(("_workflows", "_runs", "_jobs", "_artifacts", "_comparison")) or mode in ("github_job_log", "github_job_log_export", "github_artifact_export"):
                         message += " Actions: Read für dieses Repository prüfen."
                 elif status == 404:
                     message += " · Repository nicht gefunden oder für diesen Token nicht freigegeben."

@@ -2735,3 +2735,7 @@ Aus ausgewähltem Workflow-Run das konkrete ZIP-Artefakt über Dateidialog speic
 
 ### LPD.WF.5.4 – Gezielter Job-Neustart (0.1.306, IN_PROGRESS)
 Aus der bestehenden Jobliste einen konkreten abgeschlossenen Job wiederholen. Vor POST die beobachtete Jobseite des exakten Versuchs und aktuellen Run-Zustand prüfen; bestehende GitHub-Identität, Schreibowner und Worker nutzen. GitHub kann abhängige Jobs mit ausführen; UI weist darauf hin. HTTP-Annahme und beobachteter Run-Zustand getrennt, kein automatisches Wiederholen nach ungewisser Antwort. Contract-Regression ergänzt; CI/Live-Abnahme offen. Job-/Run-Vergleich und mobile Parität folgen.
+
+
+### LPD.WF.5.4 – Run-/Job-Vergleich (0.1.307, IN_PROGRESS)
+Aus ausgewähltem Workflow-Run zwei konkrete Run-/Attempt-Identitäten der geladenen Seite vergleichen, auch frühere Versuche desselben Runs. Run-/Workflow-/Attempt-/Head-Identität vor und nach paginiertem Job-Read prüfen. Status, Ergebnis, tatsächliche Dauer, Delta B−A und Schrittübersicht; Zuordnung nur bei eindeutigem Namen und vollständig gelesenen Seiten. Mehrdeutige Namen und Teilansichten separat, laufende Versuche als Momentaufnahme gekennzeichnet. Bis zu zehn Jobseiten je expliziter Vergleichsseite, keine automatische Vollinventur. Bestehende Navigation, REST- und Worker-Owner. Regression ergänzt; CI/Live/visuelle Abnahme offen. Mobile Funktionsparität und zusammenhängende Abnahme folgen.

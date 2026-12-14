@@ -34,6 +34,8 @@ def _step_lines(job):
 
 def actions_page(kind, target, offset, cancelled):
     account, repository, *ids = target
+    if kind == "comparison":
+        return compare_attempts(target, cancelled)
     if kind == "workflows":
         suffix, key = "/actions/workflows", "workflows"
         headers = ("Workflow", "Datei", "Status", "Geändert")
@@ -205,3 +207,119 @@ def export_artifact(target, artifact, destination, cancelled):
         total = partial.stat().st_size
         os.replace(partial, destination)
     return str(destination), total, actual, bool(expected)
+
+
+def _duration(job):
+    from datetime import datetime
+    if job is None or job.get("status") != "completed":
+        return None
+    try:
+        start = datetime.fromisoformat(job["started_at"].replace("Z", "+00:00"))
+        end = datetime.fromisoformat(job["completed_at"].replace("Z", "+00:00"))
+        seconds = int((end - start).total_seconds())
+        return seconds if seconds >= 0 else None
+    except (KeyError, AttributeError, ValueError, TypeError):
+        return None
+
+
+def compare_attempts(target, cancelled):
+    """Compare two explicit observations, never infer a missing job succeeded."""
+    from .packaging_draft import _sha
+    account, repository, workflow, run_a, attempt_a, head_a, run_b, attempt_b, head_b = target
+    _id(workflow)
+    base = _repo_path(repository)
+    token = _github_token(account) if account else None
+
+    def read(run, attempt, head):
+        endpoint = base + f"/actions/runs/{_id(run)}/attempts/{_id(attempt)}"
+        head = _sha(head)
+        observed, _ = _github_get(endpoint, cancelled, token=token)
+        if (observed.get("id"), observed.get("workflow_id"), observed.get("run_attempt"),
+                observed.get("head_sha")) != (run, workflow, attempt, head):
+            raise ValueError("Unexpected workflow attempt identity")
+        jobs = {}
+        complete = False
+        for offset in range(0, PAGE_SIZE * 10, PAGE_SIZE):
+            _check(cancelled)
+            values, more = _page(repository, account,
+                                 f"/actions/runs/{run}/attempts/{attempt}/jobs",
+                                 "jobs", offset, cancelled)
+            for value in values:
+                identifier = _id(value["id"])
+                if (identifier in jobs or value.get("run_id") != run
+                        or value.get("head_sha") != head):
+                    raise ValueError("Unexpected job identity")
+                jobs[identifier] = value
+            if not more:
+                complete = True
+                break
+        after, _ = _github_get(endpoint, cancelled, token=token)
+        if (after.get("id"), after.get("workflow_id"), after.get("run_attempt"),
+                after.get("head_sha")) != (run, workflow, attempt, head):
+            raise ValueError("Workflow attempt changed during comparison")
+        # A running attempt can change while its jobs are being read.
+        stable = (observed.get("status") == after.get("status") == "completed"
+                  and observed.get("conclusion") == after.get("conclusion")
+                  and observed.get("updated_at") == after.get("updated_at"))
+        return after, tuple(jobs.values()), complete, stable
+
+    left, a, full_a, stable_a = read(run_a, attempt_a, head_a)
+    right, b, full_b, stable_b = read(run_b, attempt_b, head_b)
+
+    def group(jobs):
+        result = {}
+        for job in jobs:
+            name = _text(job.get("name"))
+            result.setdefault(name, []).append(job)
+        return result
+
+    def state(job):
+        if job is None:
+            return "—"
+        return _text(job.get("status")) + " / " + (_text(job.get("conclusion")) or "—")
+
+    def row(name, first, second, relation):
+        x, y = _duration(first), _duration(second)
+        def duration(value):
+            return "—" if value is None else str(value)
+        change = f"{y-x:+d}" if x is not None and y is not None else "—"
+        steps = []
+        for label, job in (("A", first), ("B", second)):
+            if job is not None:
+                steps.extend((label + f" · Job {job['id']} · " + state(job),
+                              *(_step_lines(job) or ("—",)), ""))
+        return DetailRow((name, state(first), state(second), duration(x), duration(y),
+                          change, relation), action_id=(first or second)["id"],
+                         action_steps=tuple(steps))
+
+    aa, bb = group(a), group(b)
+    rows = []
+    for name in sorted(aa.keys() | bb.keys(), key=str.casefold):
+        _check(cancelled)
+        first, second = aa.get(name, []), bb.get(name, [])
+        # A name is only a comparison key, not an immutable job identity.
+        # Do not guess pairings of duplicate names or incomplete inventories.
+        if full_a and full_b and name and len(first) == len(second) == 1:
+            rows.append(row(name, first[0], second[0], "Name eindeutig"))
+        else:
+            relation = ("Teilansicht" if not (full_a and full_b) else
+                        "Mehrdeutiger Name" if not name or len(first) > 1 or len(second) > 1
+                        else "Nur in diesem Versuch beobachtet")
+            for job in first:
+                rows.append(row(name, job, None, relation))
+            for job in second:
+                rows.append(row(name, None, job, relation))
+
+    def label(run, attempt, value):
+        return (f"Run {run} / Versuch {attempt} · {value['head_sha']} · "
+                + _text(value.get("status")) + " / " + (_text(value.get("conclusion")) or "—"))
+    note = "A: " + label(run_a, attempt_a, left) + "\nB: " + label(run_b, attempt_b, right)
+    note += "\nDelta = B − A in Sekunden; Zuordnung nur nach eindeutigem Jobnamen."
+    if not (full_a and full_b):
+        note += " Teilansicht: bis zu 500 Jobs je Versuch; keine Zuordnung."
+    if not (stable_a and stable_b):
+        note += " Laufender oder veränderter Versuch: Momentaufnahme, erneut aktualisierbar."
+    return DetailPage(repository + " · Run-/Job-Vergleich",
+                      ("Job", "A: Status / Ergebnis", "B: Status / Ergebnis",
+                       "A: Sekunden", "B: Sekunden", "Delta s", "Zuordnung"),
+                      tuple(rows), 0, False, note)

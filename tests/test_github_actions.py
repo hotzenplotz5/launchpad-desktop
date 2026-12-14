@@ -127,3 +127,43 @@ class ActionsTests(TestCase):
             with patch("launchpad_desktop.github_actions._github_get", side_effect=[(run, False), (meta, False)]), patch("launchpad_desktop.update_download.fetch_artifact", side_effect=download):
                 result = export_artifact(target, (9, "build", 100, ""), destination, self.cancel)
             self.assertFalse(result[3])
+
+
+    def test_comparison_exact_attempts_durations_and_unmatched_jobs(self):
+        head = "a"*40
+        def run(attempt):
+            return {"id": 8, "workflow_id": 7, "run_attempt": attempt, "head_sha": head,
+                    "status": "completed", "conclusion": "failure", "updated_at": "stable"}
+        def job(identifier, name, end):
+            return {"id": identifier, "run_id": 8, "head_sha": head, "name": name,
+                    "status": "completed", "conclusion": "failure",
+                    "started_at": "2026-01-01T00:00:00Z", "completed_at": end}
+        a = job(10, "build", "2026-01-01T00:00:10Z")
+        b = job(11, "build", "2026-01-01T00:00:25Z")
+        c = job(12, "only A", "2026-01-01T00:00:01Z")
+        with patch("launchpad_desktop.github_actions._github_get", side_effect=[
+                (run(1), False), ({"jobs": [a]}, True), ({"jobs": [c]}, False),
+                (run(1), False), (run(2), False), ({"jobs": [b]}, False), (run(2), False)]) as get:
+            result = actions_page("comparison", (None, "owner/repo", 7, 8, 1, head, 8, 2, head), 0, self.cancel)
+        self.assertEqual(result.rows[0].cells[3:6], ("10", "25", "+15"))
+        self.assertEqual(result.rows[1].cells[2], "—")
+        self.assertIn("Versuch 1", result.summary)
+        self.assertEqual(get.call_args_list[2].args[2], {"per_page": 50, "page": 2})
+        self.assertEqual(get.call_args_list[5].args[0], "/repos/owner/repo/actions/runs/8/attempts/2/jobs")
+
+    def test_comparison_rejects_wrong_attempt_and_does_not_pair_duplicate_names(self):
+        head = "a"*40
+        run = {"id": 8, "workflow_id": 7, "run_attempt": 1, "head_sha": head, "status": "completed"}
+        target = (None, "owner/repo", 7, 8, 1, head, 8, 1, head)
+        with patch("launchpad_desktop.github_actions._github_get", return_value=(dict(run, run_attempt=2), False)) as get:
+            with self.assertRaises(ValueError):
+                actions_page("comparison", target, 0, self.cancel)
+            get.assert_called_once()
+        job = {"id": 1, "run_id": 8, "head_sha": head, "name": "build", "status": "completed"}
+        listing = {"jobs": [job, dict(job, id=2)]}
+        with patch("launchpad_desktop.github_actions._github_get", side_effect=[
+                (run, False), (listing, False), (run, False),
+                (run, False), (listing, False), (run, False)]):
+            result = actions_page("comparison", target, 0, self.cancel)
+        self.assertEqual(len(result.rows), 4)
+        self.assertTrue(all(row.cells[-1] == "Mehrdeutiger Name" for row in result.rows))

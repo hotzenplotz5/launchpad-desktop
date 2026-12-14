@@ -1548,3 +1548,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.306: targeted job retry uses the existing actions_commands write owner. The observed attempt page and current run identity are revalidated before the explicit POST to the selected job; acceptance and readback are distinct and uncertain requests are not repeated. The existing worker serializes the operation. No new authorization mechanism or background mutation.
+
+
+0.1.307: the Actions read owner compares two explicit workflow run attempts by verified run/workflow/attempt/head identity and bounded paginated job observations. Unique job names are presentation-level matching keys only; ambiguous or incomplete inventories are not paired. Run status, per-job duration/delta and step evidence remain separate. Existing resource navigation and detail worker present the comparison; no new persistent cache or write path.

@@ -131,8 +131,24 @@ class DesktopTests(TestCase):
             self.assertFalse(home.package_build_action.isEnabled())
             self.assertFalse(home.package_workspace_nav["deb"].isEnabled())
             self.assertEqual(home.package_build_table.rowCount(), 0)
+            window.write_in_progress.return_value = False
             home.package_quick_actions["refresh"].click()
             window.refresh_project_sources.assert_called_once_with(("alice/plugin",), known=True)
+            # Verify the exact binary observation tuple, not a mock status.
+            from PySide6.QtCore import Qt
+            from launchpad_desktop.package_refresh import RefreshTarget
+            item = home.project_table.item(home.project_table.currentRow(), 0)
+            row = list(home.selected_package_row())
+            row[5] = RefreshTarget("alice/plugin", "repo", "recipe", "plugin", "text", "import",
+                                   "main", "a" * 40, "", "daily", "noble", "building",
+                                   binary_builds=(("amd64", "Needs building", "binary/1"),))
+            item.setData(Qt.ItemDataRole.UserRole + 2, tuple(row))
+            home.update_package_workspace()
+            self.assertEqual(home.package_build_table.rowCount(), 1)
+            self.assertEqual(home.package_build_table.item(0, 1).text(), "amd64")
+            self.assertEqual(home.package_build_table.item(0, 2).text(), "Needs building")
+            home.package_last_build_button.click()
+            window.open_project_observed_build.assert_called_once_with("alice/plugin", row[5], "details")
             home.close_package_workspace()
             home.project_tabs.setCurrentWidget(home.packages_tab)
             self.assertFalse(home.setup_panel.isVisible())

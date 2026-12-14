@@ -1360,6 +1360,11 @@ class MainWindow(QMainWindow):
         if failure is None and target.observed_recipe_build:
             failure = FailedBuild("recipe", target.observed_recipe_build, "", target.observed_recipe_state)
         if failure is None:
+            observed = next(((arch, state, link) for arch, state, link in target.binary_builds if link), None)
+            if observed:
+                arch, state, link = observed
+                failure = FailedBuild("binary", link, "", state, arch)
+        if failure is None:
             return
         context = DashboardBuildContext(self.home_panel.project_identity, github, target.recipe,
                                         target.archive, target.series, failure)

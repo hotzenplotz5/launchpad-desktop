@@ -981,7 +981,7 @@ class PackageHome(QWidget):
         self.package_history_note = QLabel()
         self.package_history_note.setWordWrap(True)
         history_layout.addWidget(self.package_history_note)
-        history_button = QPushButton(tr("Letzten beobachteten Build öffnen"))
+        history_button = QPushButton(tr("Beobachteten Build öffnen"))
         history_button.clicked.connect(lambda: self.workspace_action("last_build"))
         self.package_last_build_button = history_button
         history_layout.addWidget(history_button)
@@ -1020,13 +1020,18 @@ class PackageHome(QWidget):
                   "commit": target.github_sha if target else "", "repo": repo, "recipe": tr(diagnostic)}
         for key, value in values.items():
             self.package_info_labels[key].setText(value or "—")
-        stages = package_stage_summary(target).splitlines() if target else []
-        if target and target.recipe_check == "stale" and stages:
-            stages.pop(0)
+        from PySide6.QtCore import QLocale
+        from .i18n import resolved_language
+        german = resolved_language(self.window.settings.value("appearance/language", "system", type=str),
+                                   QLocale.system().name()) != "en"
+        stages = package_stage_summary(target, german).splitlines() if target else []
+        stale = target and target.recipe_check == "stale"
+        stale_note = stages.pop(0) if stale and stages else ""
         for i, value in enumerate(self.package_stage_labels):
-            value.setText(tr(stages[i]) if i < len(stages) else tr("Nicht bestätigt"))
+            value.setText(stages[i] if i < len(stages) else tr("Nicht bestätigt"))
         observed = self.project_observed_at.get(repo.casefold())
-        self.package_observation.setText((tr("Letzter Prüfversuch (UTC)") + ": " + observed) if observed else tr("Noch nicht geprüft"))
+        observation = (tr("Letzter Prüfversuch (UTC)") + ": " + observed) if observed else tr("Noch nicht geprüft")
+        self.package_observation.setText((stale_note + "\n" if stale_note else "") + observation)
         activity = []
         if target:
             for title, value in (("Quellcommit", target.head_date), ("Letzter Build", target.last_build_date)):
@@ -1039,7 +1044,7 @@ class PackageHome(QWidget):
         if target:
             if target.observed_recipe_build:
                 builds.append((tr("Quellpaketbau"), "—", target.observed_recipe_state))
-            for build_link, architecture, build_state in target.binary_builds:
+            for architecture, build_state, build_link in target.binary_builds:
                 builds.append((tr("Binär-Build"), architecture, build_state))
         self.package_build_table.setRowCount(len(builds))
         for index, build in enumerate(builds):
@@ -1048,7 +1053,7 @@ class PackageHome(QWidget):
         self.package_history_note.setText(tr("Beobachtete Buildversuche des ausgewählten Paketziels; keine vollständige Historie.") if builds else tr("Keine Buildversuche nachgewiesen."))
         can_recipe = bool(target and target.recipe)
         can_patch = editor_target_supported(target)
-        can_observed = bool(target and (target.failed_builds or target.observed_recipe_build))
+        can_observed = bool(target and (target.failed_builds or target.observed_recipe_build or target.binary_builds))
         self.package_last_build_button.setEnabled(can_observed)
         for action, enabled in (("github", bool(repo)), ("patches", can_patch), ("history", can_recipe), ("log", can_observed)):
             self.package_workspace_nav[action].setEnabled(enabled)
@@ -1709,10 +1714,10 @@ class PackageHome(QWidget):
     def project_tab_changed(self, *_):
         self.sync_editor_context()
         # MainWindow creates the shared job owners after the home widget.
-        if not hasattr(self.window, "setup_jobs_known"):
-            return
         tab = self.project_tabs.currentWidget()
         self.project_overview_widget.setVisible(self.project is not None and tab is not self.package_workspace)
+        if not hasattr(self.window, "setup_jobs_known"):
+            return
         if tab is self.chain_tab or tab is self.jobs_tab:
             self.ensure_job_views()
             (self.chain_center if tab is self.chain_tab else self.activity_center).reload()

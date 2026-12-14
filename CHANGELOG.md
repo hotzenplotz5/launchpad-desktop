@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.287
+
+- Gemeinsamer nativer Projekt-/Dateibaum in der linken IDE-Navigation: bestätigtes Repository, Debian-Ordner, Patchdateien, lokale Änderungsmarkierung und nicht geladene Dateien. Dateiwechsel nutzt den vorhandenen Editor; keine zusätzliche Remote-Abfrage. Quilt-Aktionen und Entwürfe bleiben erhalten.
+
 ## 0.1.286
 
 - Windows-Regression: Qt-Navigationsfenster nach jedem Test vollständig freigeben, unveränderte globale Qt-Palette/Stylesheet nicht erneut anwenden und alle Testlaufzeiten ausgeben. Bestehende Tests und CI-Zeitlimit unverändert; Windows-Nachweis ausstehend.

@@ -16,6 +16,61 @@ class QuiltEditorUiTests(TestCase):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_shared_project_tree_opens_exact_files_and_tracks_local_draft(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from PySide6.QtCore import QSettings
+        from launchpad_desktop.project_profiles import profile
+        from launchpad_desktop.ui_project_profiles import ProjectProfilesPanel
+        from launchpad_desktop.packaging_draft import DraftFile
+        from launchpad_desktop.ui_debian_editor import DebianEditor
+        parent = QWidget()
+        parent.authenticated = False
+        parent.review_debian_editor = lambda editor: None
+        parent.commit_debian_editor = lambda editor: None
+        target = SimpleNamespace(github="owner/repo", branch="main",
+                                 github_sha="a"*40, archive="ppa", series="noble")
+        series, patch = "debian/patches/series", "debian/patches/a.patch"
+        snapshot = SimpleNamespace(target=target, omitted=("debian/patches/large.patch",),
+            files=(DraftFile(series, "a.patch\n", "a.patch\n", "100644"),
+                   DraftFile(patch, "old\n", "old\n", "100644")))
+        editor = DebianEditor(parent, snapshot, ())
+        with TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+            panel = ProjectProfilesPanel(settings, lambda *_: None)
+            try:
+                panel.set_account("owner")
+                project = profile("Project", repositories=("owner/repo",))
+                panel.store([project], project)
+                panel.set_home_mode(True)
+                panel.set_workspace_editor(editor)
+                root = panel.project_list.topLevelItem(0)
+                self.assertEqual(root.text(0), "Project")
+                self.assertEqual(root.child(0).text(0), "owner/repo")
+                self.assertEqual(root.child(0).child(0).text(0), "debian")
+                self.assertTrue(editor.file_sidebar.isHidden())
+                self.assertTrue(panel.workspace_items["debian/patches/large.patch"].isDisabled())
+                panel.activate_project_item(panel.workspace_items[patch])
+                self.assertEqual(editor.path, patch)
+                editor.editor.setPlainText("new\n")
+                self.assertEqual(panel.workspace_items[patch].text(0), "a.patch *")
+                self.assertEqual(editor.changes(), ((patch, "new\n"),))
+                editor.open_file(series)
+                self.assertIs(panel.project_list.currentItem(), panel.workspace_items[series])
+                panel.set_workspace_editor(None)
+                self.assertEqual(root.childCount(), 0)
+                self.assertFalse(editor.file_sidebar.isHidden())
+                self.assertEqual(editor.changes(), ((patch, "new\n"),))
+                editor.set_context_valid(False)
+                panel.set_workspace_editor(editor)
+                self.assertEqual(root.childCount(), 0)
+            finally:
+                panel.set_workspace_editor(None)
+                panel.close()
+                editor.finished_write = True
+                editor.close()
+                parent.close()
+
     def test_series_actions_are_local_and_feed_the_original_review(self):
         from launchpad_desktop.packaging_draft import DraftFile
         from launchpad_desktop.ui_debian_editor import DebianEditor

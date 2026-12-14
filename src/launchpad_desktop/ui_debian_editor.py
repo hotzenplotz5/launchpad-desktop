@@ -1,5 +1,5 @@
 """Native editor for a bounded, pinned Debian source snapshot."""
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFontDatabase, QPalette, QSyntaxHighlighter, QTextCharFormat
 from PySide6.QtWidgets import (QDialog, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit,
                                QPushButton, QCheckBox, QHBoxLayout, QVBoxLayout, QSplitter,
@@ -29,6 +29,8 @@ class DebianHighlight(QSyntaxHighlighter):
 
 
 class DebianEditor(QDialog):
+    file_tree_changed = Signal()
+
     def __init__(self, window, snapshot, context):
         super().__init__(window)
         self.window, self.snapshot, self.context = window, snapshot, context
@@ -68,7 +70,7 @@ class DebianEditor(QDialog):
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setObjectName("debianWorkspaceSplit")
         self.workspace_split = splitter
-        sidebar = QFrame()
+        sidebar = self.file_sidebar = QFrame()
         sidebar.setObjectName("overviewCard")
         files_layout = QVBoxLayout(sidebar)
         files_layout.setContentsMargins(6, 6, 6, 6)
@@ -156,7 +158,8 @@ class DebianEditor(QDialog):
         self.quilt_button.setCheckable(True)
         self.quilt_button.setChecked(bool(self.series_path.count()))
         self.quilt_button.toggled.connect(self.show_quilt)
-        files_layout.addWidget(self.quilt_button)
+        # Keep the Quilt toggle reachable when the shared project tree is used.
+        layout.insertWidget(2, self.quilt_button)
         self.quilt_box.setVisible(bool(self.series_path.count()))
         self.diff = QPlainTextEdit()
         self.diff.setObjectName("debianEditorDiff")
@@ -270,6 +273,16 @@ class DebianEditor(QDialog):
         self.files.setCurrentRow(0)
         self.refresh_series()
         self.update_actions()
+
+    def use_shared_tree(self, enabled):
+        self.file_sidebar.setVisible(not enabled)
+
+    def open_file(self, path):
+        for row in range(self.files.count()):
+            if self.files.item(row).data(Qt.ItemDataRole.UserRole) == path:
+                self.files.setCurrentRow(row)
+                return True
+        return False
 
     def show_quilt(self, visible=True):
         self.quilt_box.setVisible(visible)
@@ -431,6 +444,7 @@ class DebianEditor(QDialog):
         self.file_caption.setText(self.path)
         if self.reviewed is None:
             self.update_local_preview()
+        self.file_tree_changed.emit()
 
     def invalidate_review_preview(self):
         self.preview_timer.stop()
@@ -473,6 +487,7 @@ class DebianEditor(QDialog):
         self.update_actions()
         if self.quilt_button.isChecked() and self.path.startswith("debian/patches/"):
             self.refresh_series()
+        self.file_tree_changed.emit()
 
     def update_actions(self):
         self.editor.setReadOnly(self.pending)

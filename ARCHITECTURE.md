@@ -1488,3 +1488,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.286: Qt navigation tests explicitly dispatch DeferredDelete without an application exec loop and verify MainWindow destruction. Theme refresh applies application-wide palette and stylesheet only when changed; existing local appearance and theme-switch contracts remain. Windows CI emits unbuffered unittest output and all test durations, with its existing coverage and timeout unchanged. Runtime improvement requires measurement in the new CI run.
+
+
+0.1.287: ProjectProfilesPanel owns the native project tree; the current context-valid DebianEditor provides its bounded pinned file projection via file_tree_changed. Loaded paths are selected through the existing editor; omitted files are disabled and dirty labels derive only from original/edits. The local editor list remains the existing selection owner and is hidden when the shared tree is attached. Switching view/project or closing the editor removes its projection without altering drafts, commit authority or remote requests.

@@ -1691,9 +1691,9 @@ class MainWindow(QMainWindow):
         self.navigation_rail.setStyleSheet(
             "QWidget#primaryRail { background: palette(alternate-base); border: 1px solid palette(midlight); border-radius: 8px; }"
             "QWidget#primaryRail QLabel#railHeading { font-weight: bold; color: palette(window-text); padding: 6px 5px 2px; }"
-            "QWidget#primaryRail QListWidget { background: palette(alternate-base); color: palette(text); border: 0; outline: 0; }"
-            "QWidget#primaryRail QListWidget::item { padding: 5px 8px; border-radius: 5px; }"
-            "QWidget#primaryRail QListWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
+            "QWidget#primaryRail QListWidget, QWidget#primaryRail QTreeWidget { background: palette(alternate-base); color: palette(text); border: 0; outline: 0; }"
+            "QWidget#primaryRail QListWidget::item, QWidget#primaryRail QTreeWidget::item { padding: 5px 4px; border-radius: 5px; }"
+            "QWidget#primaryRail QListWidget::item:selected, QWidget#primaryRail QTreeWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
             "QWidget#primaryRail QListWidget::item:hover:!selected { background: palette(base); }"
             "QWidget#primaryRail QPushButton { text-align: left; padding: 7px 8px; border-radius: 5px; }"
             "QPushButton#packageHomeNavigation { background: palette(base); font-weight: bold; border: 1px solid palette(midlight); }"
@@ -1918,6 +1918,7 @@ class MainWindow(QMainWindow):
         self.home_check_pending = False
         self.content_stack.setCurrentIndex(0)
         self.view_mode = mode
+        self.home_panel.sync_workspace_tree()
         self.package_status_details.hide()
         index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "team_archives": 0, "team_github": 7, "team_repositories": 6, "team_recipes": 2, "team_package_status": 2, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")

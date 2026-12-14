@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QToolButton,
                                QScrollArea, QComboBox, QDialog, QFormLayout, QLineEdit, QBoxLayout,
-                               QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle, QListWidget, QListWidgetItem, QInputDialog, QMenu)
+                               QPlainTextEdit, QFileDialog, QDialogButtonBox, QMessageBox, QStyle, QListWidget, QListWidgetItem, QInputDialog, QMenu, QTreeWidget, QTreeWidgetItem)
 from .i18n import tr
 from .project_profiles import load_profiles, save_profiles, profile, selected_profile, save_selection, move_profile, resource_entries
 
@@ -65,7 +65,12 @@ class ProjectProfilesPanel(QWidget):
         self.tile_layout.setContentsMargins(0, 0, 0, 0)
         scroll.setWidget(self.tiles)
         layout.addWidget(scroll)
-        self.project_list = QListWidget()
+        self.workspace_editor = None
+        self.workspace_items = {}
+        self.workspace_folders = {}
+        self.project_list = QTreeWidget()
+        self.project_list.setHeaderHidden(True)
+        self.project_list.setUniformRowHeights(False)
         self.project_list.setObjectName("workspaceProjectList")
         self.project_list.setMinimumHeight(72)
         self.project_list.itemClicked.connect(self.activate_project_item)
@@ -117,8 +122,15 @@ class ProjectProfilesPanel(QWidget):
         for control in (self.remove, self.left, self.right):
             control.setVisible(self.selected is not None and not self.home_mode)
 
-    def activate_project_item(self, item):
-        identity = item.data(Qt.ItemDataRole.UserRole)
+    def activate_project_item(self, item, _column=0):
+        if item.parent() is not None:
+            path = item.data(0, Qt.ItemDataRole.UserRole)
+            editor = self.workspace_editor
+            if editor is not None and editor.context_valid and path in editor.edits:
+                editor.open_file(path)
+                editor.editor.setFocus()
+            return
+        identity = item.data(0, Qt.ItemDataRole.UserRole)
         value = next((p for p in self.profiles if p.id == identity), None)
         if value is not None:
             if value == self.selected:
@@ -146,20 +158,21 @@ class ProjectProfilesPanel(QWidget):
             self.discovered_counts[key] = (recipes, ppas)
         if value.id in self.tile_buttons:
             self.tile_buttons[value.id].setText(self.tile_text(value))
-        for index in range(self.project_list.count()):
-            item = self.project_list.item(index)
-            if item.data(Qt.ItemDataRole.UserRole) == value.id:
-                item.setToolTip(self.tile_text(value))
+        for index in range(self.project_list.topLevelItemCount()):
+            item = self.project_list.topLevelItem(index)
+            if item.data(0, Qt.ItemDataRole.UserRole) == value.id:
+                item.setToolTip(0, self.tile_text(value))
 
     def render(self):
         self.tile_buttons.clear()
+        self.set_workspace_editor(None)
         self.project_list.clear()
         for value in self.profiles:
-            item = QListWidgetItem(value.name)
-            item.setData(Qt.ItemDataRole.UserRole, value.id)
-            item.setToolTip(self.tile_text(value))
-            item.setSizeHint(QSize(0, 34))
-            self.project_list.addItem(item)
+            item = QTreeWidgetItem([value.name])
+            item.setData(0, Qt.ItemDataRole.UserRole, value.id)
+            item.setToolTip(0, self.tile_text(value))
+            item.setSizeHint(0, QSize(0, 30))
+            self.project_list.addTopLevelItem(item)
             if value == self.selected:
                 self.project_list.setCurrentItem(item)
         while self.tile_layout.count():
@@ -211,6 +224,78 @@ class ProjectProfilesPanel(QWidget):
             self.resources.setCurrentIndex(index)
         self.update_buttons()
         self.update_visibility()
+
+    def selected_project_node(self):
+        if self.selected is None:
+            return None
+        for index in range(self.project_list.topLevelItemCount()):
+            item = self.project_list.topLevelItem(index)
+            if item.data(0, Qt.ItemDataRole.UserRole) == self.selected.id:
+                return item
+        return None
+
+    def set_workspace_editor(self, editor):
+        root = self.selected_project_node()
+        if root is None or (editor is not None and not editor.context_valid):
+            editor = None
+        if editor is self.workspace_editor:
+            return
+        previous = self.workspace_editor
+        self.workspace_editor = None
+        if previous is not None:
+            previous.file_tree_changed.disconnect(self.refresh_workspace_files)
+            previous.use_shared_tree(False)
+        for index in range(self.project_list.topLevelItemCount()):
+            item = self.project_list.topLevelItem(index)
+            item.takeChildren()
+            item.setExpanded(False)
+        self.workspace_items.clear()
+        self.workspace_folders.clear()
+        if editor is None:
+            if root is not None:
+                self.project_list.setCurrentItem(root)
+            return
+        self.workspace_editor = editor
+        target = editor.snapshot.target
+        repo = QTreeWidgetItem(root, [target.github])
+        repo.setToolTip(0, target.branch + " @ " + target.github_sha)
+        self.workspace_folders[""] = repo
+        root.setExpanded(True)
+        repo.setExpanded(True)
+        editor.file_tree_changed.connect(self.refresh_workspace_files)
+        editor.use_shared_tree(True)
+        self.refresh_workspace_files()
+
+    def refresh_workspace_files(self):
+        editor = self.workspace_editor
+        if editor is None:
+            return
+        style = self.project_list.style()
+        for path in (*editor.edits, *editor.snapshot.omitted):
+            loaded = path in editor.edits
+            item = self.workspace_items.get(path)
+            if item is None:
+                parts = path.split("/")
+                parent = self.workspace_folders[""]
+                for index, part in enumerate(parts[:-1], 1):
+                    prefix = "/".join(parts[:index])
+                    if prefix not in self.workspace_folders:
+                        folder = QTreeWidgetItem(parent, [part])
+                        folder.setIcon(0, style.standardIcon(QStyle.StandardPixmap.SP_DirIcon))
+                        folder.setExpanded(True)
+                        self.workspace_folders[prefix] = folder
+                    parent = self.workspace_folders[prefix]
+                item = QTreeWidgetItem(parent, [parts[-1]])
+                item.setIcon(0, style.standardIcon(QStyle.StandardPixmap.SP_FileIcon))
+                self.workspace_items[path] = item
+            changed = loaded and editor.edits[path] != editor.original[path]
+            item.setText(0, path.rsplit("/", 1)[-1] + (" *" if changed else ""))
+            item.setData(0, Qt.ItemDataRole.UserRole, path if loaded else None)
+            item.setToolTip(0, path if loaded else path + " · " + tr("Nicht geladen"))
+            item.setDisabled(not loaded)
+        selected = self.workspace_items.get(editor.path)
+        if selected is not None:
+            self.project_list.setCurrentItem(selected)
 
     def select(self, value):
         self.selected = value if value in self.profiles else None

@@ -1129,9 +1129,22 @@ class PackageHome(QWidget):
     def attach_repair_status(self, dialog):
         self.attach_read_page("repair_page", dialog, tr("Reparaturstatus"))
 
+    def sync_workspace_tree(self):
+        from .ui_project_profiles import ProjectProfilesPanel
+        panel = getattr(self.window, "project_profiles", None)
+        if not isinstance(panel, ProjectProfilesPanel):
+            return
+        editor = self.editor_page
+        active = (editor is not None and editor.context_valid
+                  and self.window.view_mode == "home"
+                  and self.project_tabs.currentWidget() is editor
+                  and self.project is not None and self.project == panel.selected)
+        panel.set_workspace_editor(editor if active else None)
+
     def sync_editor_context(self):
         if self.editor_page is not None:
             self.editor_page.set_context_valid(self.editor_page.context == self.window.debian_editor_context())
+        self.sync_workspace_tree()
         for page in (self.recipe_page, self.config_page):
             if page is not None:
                 page.sync_context()

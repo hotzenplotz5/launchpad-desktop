@@ -70,7 +70,7 @@ def desktop_workspace_style():
         QLineEdit, QComboBox, QPlainTextEdit { background: palette(base); color: palette(text);
             border: 1px solid palette(midlight); border-radius: 4px; padding: 4px; }
         QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus { border-color: palette(highlight); }
-        QTableWidget, QListWidget { background: palette(base); alternate-background-color: palette(alternate-base);
+        QTableWidget, QListWidget, QTreeWidget { background: palette(base); alternate-background-color: palette(alternate-base);
             border: 1px solid palette(midlight); border-radius: 4px; }
         QHeaderView::section { background: palette(alternate-base); color: palette(text);
             border: 0; border-bottom: 1px solid palette(midlight); padding: 6px; }

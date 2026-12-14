@@ -290,6 +290,8 @@ class PackageHome(QWidget):
         self.package_workspace = None
         self.package_workspace_key = None
         self.build_output_contexts = {}
+        self.deb_page = None
+        self.deb_context = None
         self.packages_tab = QWidget()
         packages_layout = QVBoxLayout(self.packages_tab)
         packages_layout.setContentsMargins(0, 8, 0, 0)
@@ -616,7 +618,7 @@ class PackageHome(QWidget):
             navigation.addWidget(button)
             self.package_workspace_nav[action] = button
         navigation.addStretch(1)
-        self.package_workspace_nav["deb"].setToolTip(tr("DEB-Inspektion ist noch nicht implementiert."))
+        self.package_workspace_nav["deb"].setToolTip(tr("Lokale DEB-Datei öffnen"))
         self.package_navigation.hide()
         column.addWidget(self.package_navigation)
         self.project_tabs.currentChanged.connect(self.project_tab_changed)
@@ -1083,6 +1085,16 @@ class PackageHome(QWidget):
                     rows.append(row)
         return rows[0] if len(rows) == 1 else None
 
+    def package_row_for_key(self, key):
+        if key is None:
+            return None
+        for index in range(self.project_table.rowCount()):
+            item = self.project_table.item(index, 0)
+            row = item.data(Qt.ItemDataRole.UserRole + 2) if item else None
+            if row and self.package_row_key(row) == key:
+                return row
+        return None
+
     def package_navigation_context(self):
         tab = self.project_tabs.currentWidget()
         if self.project is None:
@@ -1090,6 +1102,12 @@ class PackageHome(QWidget):
         if tab is self.package_workspace and tab is not None:
             row = self.workspace_package_row()
             return row, row[5] if row else None, "" if row else None
+        if tab is self.deb_page and tab is not None and self.deb_context is not None:
+            scope, key = self.deb_context
+            if scope == self.window.debian_editor_context():
+                row = self.package_row_for_key(key)
+                if row:
+                    return row, row[5], "deb"
         editor = self.editor_page
         if tab is editor and editor is not None and editor.context_valid:
             target = editor.snapshot.target
@@ -1116,7 +1134,7 @@ class PackageHome(QWidget):
                         or getattr(target, "binary_builds", ())))
         for action, enabled in (("", row is not None), ("source", can_edit),
                                 ("patches", can_patch), ("builds", observed),
-                                ("log", observed), ("deb", False)):
+                                ("log", observed), ("deb", row is not None)):
             button = self.package_workspace_nav[action]
             button.setEnabled(enabled)
             button.setChecked(section == action)
@@ -1128,6 +1146,11 @@ class PackageHome(QWidget):
             return
         if action == "":
             self.show_package_workspace(row)
+        elif action == "deb" and row is not None:
+            if self.deb_page is not None and self.deb_context == (self.window.debian_editor_context(), self.package_row_key(row)):
+                self.project_tabs.setCurrentWidget(self.deb_page)
+            else:
+                self.window.open_deb_inspection()
         elif action in ("source", "patches") and target is not None:
             editor = self.editor_page
             if editor is not None and editor.context_valid and self.project_tabs.currentWidget() is editor:
@@ -1171,6 +1194,8 @@ class PackageHome(QWidget):
             return
         setattr(self, slot, None)
         self.build_output_contexts.pop(slot, None)
+        if slot == "deb_page":
+            self.deb_context = None
         was_current = self.project_tabs.currentWidget() is dialog
         index = self.project_tabs.indexOf(dialog)
         if index >= 0:
@@ -1209,6 +1234,11 @@ class PackageHome(QWidget):
                 self.build_output_contexts[slot] = context
             self.sync_package_navigation()
 
+    def attach_deb_inspection(self, dialog, scope, key):
+        self.attach_read_page("deb_page", dialog, tr("DEB-Inspektion"))
+        self.deb_context = (scope, key)
+        self.sync_package_navigation()
+
     def attach_build_log(self, dialog, context=None):
         self.attach_build_output("log_page", dialog, tr("Build-Log"), context)
 
@@ -1243,6 +1273,8 @@ class PackageHome(QWidget):
         panel.set_workspace_editor(editor if active else None)
 
     def sync_editor_context(self):
+        if self.deb_context is not None and self.deb_context[0] != self.window.debian_editor_context():
+            self.dismiss_read_page("deb_page")
         if self.editor_page is not None:
             self.editor_page.set_context_valid(self.editor_page.context == self.window.debian_editor_context())
         self.sync_workspace_tree()
@@ -1257,7 +1289,7 @@ class PackageHome(QWidget):
         self.project_identity = identity
         if changed:
             self.close_package_workspace()
-            for slot in ("log_page", "status_page", "build_page", "analysis_page", "repair_page"):
+            for slot in ("log_page", "status_page", "build_page", "analysis_page", "repair_page", "deb_page"):
                 self.dismiss_read_page(slot)
             self.project_reviews.clear()
             self.project_observed_at.clear()

@@ -524,6 +524,14 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .codex_repair import project_advice
             kind, original, evidence, config, german = target
             data = (kind, original, project_advice(kind, evidence, config, cancelled, german))
+        elif mode == "deb_inspection":
+            from .deb_inspection import DebInspectionError, inspect_deb
+            try:
+                data = inspect_deb(target, cancelled)
+            except DebInspectionError as exc:
+                if not cancelled.is_set():
+                    publish("source_error", str(exc))
+                return
         elif mode in ("debian_editor_read", "debian_editor_review"):
             from .packaging_draft import read_debian_editor, prepare_debian_editor
             from .package_refresh import package_github_reads
@@ -551,7 +559,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "repair_cycle": "repair_cycle", "job_chain_check": "job_chain_check", "job_chain_execute": "job_chain_executed", "job_chain_tick": "job_chain_tick", "job_chain_failure": "job_chain_failure",
                     "job_chain_repair_plan": "job_chain_repair_plan", "project_failure_groups": "project_failure_groups", "project_preflight": "project_preflight", "project_advice": "project_advice",
                     "github_packaging_repair": "packaging_repair_committed", "packaging_analysis": "packaging_analysis",
-                    "debian_editor_read": "debian_editor_read", "debian_editor_review": "debian_editor_review", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
+                    "deb_inspection": "deb_inspection", "debian_editor_read": "debian_editor_read", "debian_editor_review": "debian_editor_review", "log": "log", "recipe_details": "recipe_details", "recipe_save": "recipe_saved",
                     "copy_choices": "copy_choices", "copy_batch_choices": "copy_batch_choices",
                     "copy_batch": "copy_batch_finished", "build_choices": "build_choices",
                     "copy_package": "copy_result", "check_copy": "copy_result", "monitor_copy": "copy_result",

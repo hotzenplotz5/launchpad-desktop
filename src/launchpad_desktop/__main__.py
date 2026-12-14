@@ -1249,6 +1249,64 @@ class MainWindow(QMainWindow):
         self.home_panel.attach_package_status(dialog)
         dialog.finished.connect(handle_answer)
 
+    def open_deb_inspection(self):
+        if self.view_mode != "home" or self.write_in_progress():
+            return
+        row, _, section = self.home_panel.package_navigation_context()
+        if row is None or section is None:
+            return
+        key = self.home_panel.package_row_key(row)
+        scope = self.debian_editor_context()
+        path, _ = QFileDialog.getOpenFileName(self, tr("Lokale DEB-Datei öffnen"), "", "Debian package (*.deb)")
+        current, _, _ = self.home_panel.package_navigation_context()
+        if (not path or self.view_mode != "home" or self.debian_editor_context() != scope
+                or self.home_panel.package_row_key(current) != key):
+            return
+        self.enqueue_detail("deb_inspection", path, source_name=("deb_inspection", scope, key))
+        self.status.setText(tr("Lokale DEB-Datei wird gelesen …"))
+
+    def show_deb_inspection(self, data, scope, key):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("DEB-Inspektion"))
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        layout = QVBoxLayout(dialog)
+        title = QLabel(data.filename + " · " + str(data.size) + " Bytes")
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        title.setWordWrap(True)
+        title.setObjectName("packageCardHeading")
+        layout.addWidget(title)
+        notice = QLabel(tr("Lokale Datei – Herkunft aus Launchpad/PPA nicht bestätigt. Keine Installation oder Skriptausführung."))
+        notice.setWordWrap(True)
+        notice.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(notice)
+        if not data.complete:
+            partial = QLabel(tr("Dateiliste begrenzt; weitere Archiveinträge wurden nicht gelesen."))
+            partial.setWordWrap(True)
+            layout.addWidget(partial)
+        tabs = QTabWidget()
+        def add_text(name, text):
+            edit = QPlainTextEdit()
+            edit.setReadOnly(True)
+            edit.setPlainText(text)
+            tabs.addTab(edit, tr(name))
+        def listing(entries):
+            return "\n".join(f"{m.mode:04o}  {m.kind:9s}  {m.size:>10}  {m.name}"
+                             + (" -> " + m.link if m.link else "") for m in entries)
+        add_text("Control-Metadaten", data.control)
+        add_text("Paketdateien", listing(data.data_members))
+        add_text("Steuerdateien / Skripte", listing(data.control_members))
+        layout.addWidget(tabs, 1)
+        actions = QHBoxLayout()
+        reopen = QPushButton(tr("Andere DEB-Datei öffnen"))
+        reopen.clicked.connect(self.open_deb_inspection)
+        actions.addWidget(reopen)
+        actions.addStretch(1)
+        close = QPushButton(tr("Schließen"))
+        close.clicked.connect(dialog.reject)
+        actions.addWidget(close)
+        layout.addLayout(actions)
+        self.home_panel.attach_deb_inspection(dialog, scope, key)
+
     def debian_editor_context(self):
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
         return (self.active_account, actor, self.home_panel.project_identity)
@@ -6199,6 +6257,16 @@ class MainWindow(QMainWindow):
             target, preview = data
             self.show_log("", preview, github_target=target)
             self.status.setText("GitHub-Job-Log geladen.")
+            return
+        if kind == "deb_inspection":
+            context = getattr(self.job, "source_name", None)
+            if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
+                    and isinstance(context, tuple) and len(context) == 3
+                    and context[:2] == ("deb_inspection", self.debian_editor_context())):
+                row, _, _ = self.home_panel.package_navigation_context()
+                if self.home_panel.package_row_key(row) == context[2]:
+                    self.show_deb_inspection(data, context[1], context[2])
+                    self.status.setText(tr("Lokale DEB-Datei gelesen."))
             return
         if kind == "debian_editor_read":
             if self.view_mode == "home" and self.job is not None and self.job.source_name == self.debian_editor_context():

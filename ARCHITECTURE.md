@@ -1500,3 +1500,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.290: a shared package section bar projects the currently visible package overview, Debian editor or matching observed build/log page. Navigation derives identity from existing rows or pinned editor context; source/patch switches preserve the same draft, and observed build actions use existing callbacks. No parallel remote or history owner. DEB inspection remains unimplemented.
+
+
+0.1.291: local DEB inspection uses the existing cancellable detail worker to read bounded ar and tar streams. It exposes literal control metadata and file/control-member listings, never extracts or executes package content. The project presenter binds the result to the original package/account scope, and explicitly does not claim published-artifact provenance. Direct Launchpad artifact selection is not implemented in this slice.

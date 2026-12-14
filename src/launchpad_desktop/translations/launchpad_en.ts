@@ -617,5 +617,14 @@
 <message><source>Changelog-Version</source><translation>Changelog version</translation></message>
 <message><source>Keine Abhängigkeiten in den geladenen Feldern deklariert.</source><translation>No dependencies declared in the loaded fields.</translation></message>
 <message><source>Deklarationen aus debian/control; keine Auflösung oder installierten Abhängigkeiten.</source><translation>Declarations from debian/control; not resolved or installed dependencies.</translation></message>
+<message><source>Lokale DEB-Datei öffnen</source><translation>Open local DEB file</translation></message>
+<message><source>Lokale DEB-Datei wird gelesen …</source><translation>Reading local DEB file …</translation></message>
+<message><source>Lokale Datei – Herkunft aus Launchpad/PPA nicht bestätigt. Keine Installation oder Skriptausführung.</source><translation>Local file – Launchpad/PPA provenance not verified. No installation or script execution.</translation></message>
+<message><source>Dateiliste begrenzt; weitere Archiveinträge wurden nicht gelesen.</source><translation>File listing limited; further archive entries were not read.</translation></message>
+<message><source>Control-Metadaten</source><translation>Control metadata</translation></message>
+<message><source>Paketdateien</source><translation>Package files</translation></message>
+<message><source>Steuerdateien / Skripte</source><translation>Control files / scripts</translation></message>
+<message><source>Andere DEB-Datei öffnen</source><translation>Open another DEB file</translation></message>
+<message><source>Lokale DEB-Datei gelesen.</source><translation>Local DEB file read.</translation></message>
 </context>
 </TS>

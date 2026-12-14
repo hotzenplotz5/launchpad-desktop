@@ -653,5 +653,10 @@
 <message><source>Keine Upstream-Beziehung durch GitHub bestätigt.</source><translation>No upstream relationship confirmed by GitHub.</translation></message>
 <message><source>Upstream mit aktuellem Commit vergleichen</source><translation>Compare upstream with current commit</translation></message>
 <message><source>Beziehung</source><translation>Relationship</translation></message>
+<message><source>PR-Übersicht</source><translation>PR overview</translation></message>
+<message><source>Inline-Kommentare</source><translation>Inline comments</translation></message>
+<message><source>Kommentare</source><translation>Comments</translation></message>
+<message><source>Status / Datei</source><translation>Status / file</translation></message>
+<message><source>Geändert</source><translation>Updated</translation></message>
 </context>
 </TS>

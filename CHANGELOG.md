@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.296
+
+- Native Pull-Request-Ansicht im GitHub-Quellbrowser: offene/geschlossene PRs, Details, Draft-/Merge-Zustand, Dateien/Diffs, Reviews, allgemeine und Inline-Kommentare. Paginierte Leseoperationen und PR-Head-/Base-Abgleich; Schreibaktionen folgen separat.
+
 ## 0.1.295
 
 - GitHub-Upstream-Vergleich für Forks: bestätigte parent/source-Beziehungen, tatsächlicher Upstream-Standardbranch, gepinnter Commit-Vergleich mit getrennten Upstream-/Fork-Commitzahlen und verfügbaren Dateidiffs. Rein lesend, keine automatische Synchronisierung oder Patchlöschung.

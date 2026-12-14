@@ -540,6 +540,71 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
             raise RecipeChanged("GitHub-Branch stimmt nicht überein.")
         head = _sha(ref["commit"]["sha"])
     head = _sha(head)
+    if kind == "pulls":
+        state = path or "open"
+        if state not in ("open", "closed", "all"):
+            raise ValueError("Invalid pull request state")
+        values, more = _github_page(base + "/pulls", offset, cancelled,
+                                    {"state": state, "sort": "updated", "direction": "desc"}, token=token)
+        rows = []
+        for value in values:
+            _check(cancelled)
+            number = value["number"]
+            if type(number) is not int or number <= 0:
+                raise ValueError("Invalid pull request number")
+            rows.append((str(number), str(value.get("title") or "")[:1000],
+                         str(value.get("state") or ""), str((value.get("user") or {}).get("login") or ""),
+                         str(value.get("updated_at") or ""), "draft" if value.get("draft") else ""))
+        return GitHubSourcePage(repository, head, kind, state, tuple(rows), offset=offset, has_next=more)
+    if kind in ("pull_detail", "pull_files", "pull_reviews", "pull_comments", "pull_inline"):
+        number, separator, expected = path.partition("@")
+        if not re.fullmatch(r"[1-9][0-9]{0,11}", number):
+            raise ValueError("Invalid pull request number")
+        endpoint = base + "/pulls/" + number
+
+        def read_pull():
+            value, _ = get(endpoint, cancelled)
+            if (value.get("number") != int(number)
+                    or ((value.get("base") or {}).get("repo") or {}).get("full_name", "").casefold()
+                    != repository.casefold()):
+                raise RecipeChanged("Pull request identity changed")
+            return value, _sha(value["head"]["sha"]), _sha(value["base"]["sha"])
+
+        value, pr_head, pr_base = read_pull()
+        identity = number + "@" + pr_head + ":" + pr_base
+        if separator and path != identity:
+            raise RecipeChanged("Pull request head or base changed; reopen the pull request")
+        if kind == "pull_detail":
+            base_ref = value["base"]
+            head_ref = value["head"]
+            source = (head_ref.get("repo") or {}).get("full_name") or "unavailable"
+            mergeable = value.get("mergeable")
+            summary = (
+                f"#{number} · {value.get('title') or ''}\n"
+                f"State: {value.get('state')} · Draft: {bool(value.get('draft'))} · Merged: {bool(value.get('merged'))}\n"
+                f"Mergeable: {mergeable if mergeable is not None else 'unknown'} · {value.get('mergeable_state') or 'unknown'}\n"
+                f"{source}:{head_ref.get('ref')} @ {pr_head}\n"
+                f"→ {repository}:{base_ref.get('ref')} @ {pr_base}\n"
+                f"Files: {value.get('changed_files', '?')} · +{value.get('additions', '?')} / -{value.get('deletions', '?')}\n\n"
+                + str(value.get("body") or "")[:65536])
+            return GitHubSourcePage(repository, head, kind, identity, text=summary)
+        collection = {"pull_files": endpoint + "/files", "pull_reviews": endpoint + "/reviews",
+                      "pull_comments": base + "/issues/" + number + "/comments",
+                      "pull_inline": endpoint + "/comments"}[kind]
+        values, more = _github_page(collection, offset, cancelled, token=token)
+        if kind == "pull_files":
+            rows = tuple((str(item.get("filename") or ""), str(item.get("status") or ""),
+                          str(item.get("patch") or "")[:65536]) for item in values)
+        else:
+            rows = tuple((str((item.get("user") or {}).get("login") or ""),
+                          str(item.get("state") or item.get("path") or ""),
+                          str(item.get("submitted_at") or item.get("created_at") or ""),
+                          str(item.get("body") or "")[:65536],
+                          str(item.get("commit_id") or "")) for item in values)
+        _, after_head, after_base = read_pull()
+        if (pr_head, pr_base) != (after_head, after_base):
+            raise RecipeChanged("Pull request changed during read")
+        return GitHubSourcePage(repository, head, kind, identity, rows, offset=offset, has_next=more)
     if kind in ("branches", "tags"):
         values, more = _github_page(base + "/" + kind, offset, cancelled, token=token)
         rows = tuple((str(value["name"]), _sha(value["commit"]["sha"])) for value in values)

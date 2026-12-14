@@ -1515,3 +1515,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.295: existing source browser/worker projects GitHub's fork parent/source repository metadata. Cross-repository comparisons pin the selected fork snapshot and a freshly resolved upstream default-branch SHA, using the existing compare transport. No sync, merge, or patch-removal authority is added; fork-only and upstream-only counts are directional observations, not proof of patch equivalence.
+
+
+0.1.296: read-only pull requests share the existing project-scoped GitHub source presenter, credentials and cancellable worker. PR detail uses actual head/base SHAs; paginated files, reviews, conversation and inline comments are checked against the selected PR before and after each collection read. Provider mergeability is advisory, never merge authority. No writes in this slice.

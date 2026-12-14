@@ -555,3 +555,7 @@ Offizielle REST-Referenzen https://docs.github.com/en/rest/branches/branches?api
 
 ### 0.1.295 – Fork/Upstream
 Offizielle Referenzen: https://docs.github.com/en/rest/repos/repos#get-a-repository (parent/source bei Forks), https://docs.github.com/en/rest/branches/branches#get-a-branch , https://docs.github.com/en/rest/commits/commits#compare-two-commits (Vergleiche von SHAs auch zwischen Repositories desselben Forknetzwerks). Bestehende REST-Version, öffentliche Reads bzw. berechtigtes Metadata/Contents:read. Upstream-ID und Standardbranch frisch bestätigen; keine automatische Sync-Operation. Contract-Tests, Live-Abnahme offen.
+
+
+### 0.1.296 – Pull Requests, Reviews und Kommentare
+Offizielle REST-Referenzen: https://docs.github.com/en/rest/pulls/pulls?apiVersion=2022-11-28 , https://docs.github.com/en/rest/pulls/reviews?apiVersion=2022-11-28 , https://docs.github.com/en/rest/pulls/comments?apiVersion=2022-11-28 , https://docs.github.com/en/rest/issues/comments?apiVersion=2022-11-28 . GET pulls (state=open/closed/all), pulls/{number}, files, reviews, comments; allgemeine PR-Kommentare über issues/{number}/comments. Pagination, öffentliche oder berechtigte private Reads (Pull requests:read, bei Issue-Kommentaren Issues:read oder Pull requests:read). Mergeable kann null sein; keine pauschale Merge-Erlaubnis. POST/PUT-Operationen und Live-Berechtigungen separat evaluieren. Contract-Tests, Live-Abnahme offen.

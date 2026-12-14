@@ -1294,9 +1294,20 @@ class MainWindow(QMainWindow):
         button("Branches", lambda: request("branches"))
         button("Tags", lambda: request("tags"))
         button("Upstream", lambda: request("upstreams"))
+        button("Pull Requests", lambda: request("pulls"))
         button("Commit-Historie", lambda: request("history"))
         button("Standardbranch neu laden", lambda: request("tree", head=""))
-        if data.kind in ("history", "commit", "branches", "tags"):
+        if data.kind.startswith("pull_"):
+            button("PR-Übersicht", lambda: request("pull_detail", data.path.split("@")[0]))
+            button("Dateien", lambda: request("pull_files", data.path))
+            button("Reviews", lambda: request("pull_reviews", data.path))
+            button("Kommentare", lambda: request("pull_comments", data.path))
+            button("Inline-Kommentare", lambda: request("pull_inline", data.path))
+        if data.kind == "pulls":
+            for label, state in (("Offen", "open"), ("Geschlossen", "closed"), ("Alle", "all")):
+                button(label, lambda state=state: request("pulls", state), data.path != state)
+        if data.kind in ("history", "commit", "branches", "tags", "pulls", "pull_files",
+                         "pull_reviews", "pull_comments", "pull_inline"):
             step = 50 if data.kind == "commit" else PAGE_SIZE
             button("Zurück", lambda: request(data.kind, data.path, max(0, data.offset-step)), data.offset > 0)
             button("Weiter", lambda: request(data.kind, data.path, data.offset+step), data.has_next)
@@ -1305,7 +1316,7 @@ class MainWindow(QMainWindow):
         close.clicked.connect(dialog.reject)
         nav.addWidget(close)
 
-        if data.kind == "blob":
+        if data.kind in ("blob", "pull_detail"):
             editor = QPlainTextEdit()
             editor.setReadOnly(True)
             editor.setPlainText(data.text)
@@ -1318,6 +1329,8 @@ class MainWindow(QMainWindow):
                        else ("Commit", "Datum", "Autor", "Nachricht") if data.kind == "history"
                        else ("Name", "Commit") if data.kind in ("branches", "tags")
                        else ("Beziehung", "Repository", "Branch") if data.kind == "upstreams"
+                       else ("PR", "Titel", "Status", "Autor", "Geändert", "Draft") if data.kind == "pulls"
+                       else ("Autor", "Status / Datei", "Datum") if data.kind in ("pull_reviews", "pull_comments", "pull_inline")
                        else ("Datei", "Status"))
             table.setColumnCount(len(headers))
             table.setHorizontalHeaderLabels([tr(label) for label in headers])
@@ -1338,6 +1351,23 @@ class MainWindow(QMainWindow):
                     else:
                         self.status.setText(tr("Keine reguläre Datei oder Verzeichnis."))
                 table.cellDoubleClicked.connect(activate)
+            elif data.kind == "pulls":
+                table.cellDoubleClicked.connect(lambda index, _: request("pull_detail", data.rows[index][0]))
+            elif data.kind in ("pull_files", "pull_reviews", "pull_comments", "pull_inline"):
+                detail = QPlainTextEdit()
+                detail.setReadOnly(True)
+                layout.addWidget(detail, 1)
+                def show_pr_row(index, *_):
+                    if index < 0:
+                        return
+                    row = data.rows[index]
+                    if data.kind == "pull_files":
+                        detail.setPlainText(row[2] or tr("Kein Textdiff verfügbar."))
+                    else:
+                        detail.setPlainText(("Commit: " + row[4] + "\n\n" if row[4] else "") + row[3])
+                table.currentCellChanged.connect(show_pr_row)
+                if data.rows:
+                    table.setCurrentCell(0, 0)
             elif data.kind == "upstreams":
                 summary = QLabel(tr("Direkter Upstream (parent) und ursprüngliches Repository (source).")
                                  if data.rows else tr("Keine Upstream-Beziehung durch GitHub bestätigt."))

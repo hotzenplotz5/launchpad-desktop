@@ -4900,7 +4900,9 @@ class MainWindow(QMainWindow):
             missing_log = QLabel(tr("Launchpad stellt derzeit keinen Buildlog bereit."))
             missing_log.setWordWrap(True)
             layout.addWidget(missing_log)
-        log.clicked.connect(lambda: dialog.done(4))
+        # In a project workspace the build details are a real parent page.
+        # Keep that page attached while the child log loads.
+        log.clicked.connect(lambda: handle_choice(4) if project_context is not None else dialog.done(4))
         retry.setEnabled(self.authenticated and details.can_retry)
         cancel.setEnabled(self.authenticated and details.can_cancel)
         copy.clicked.connect(lambda: QApplication.clipboard().setText(details.web_link))
@@ -4922,7 +4924,9 @@ class MainWindow(QMainWindow):
                 recipe = project_context.recipe if project_context else (
                     self.detail_query[1] if details.kind == "recipe" and self.detail_query
                     and self.detail_query[0] == "recipe_builds" else "")
-                self.enqueue_detail("log", details.log_url, source_name=project_context or "",
+                origin = project_context or ("build_log_parent", account, self.view_mode,
+                                             self.detail_query, details.link, details.kind)
+                self.enqueue_detail("log", details.log_url, source_name=origin,
                                     build_state=(details.link, details.kind, recipe))
             elif choice in (5, 6, 7) and project_context is not None:
                 self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
@@ -5006,7 +5010,8 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText(row.log_url)
         self.status.setText("Log-Link kopiert.")
 
-    def show_log(self, url, preview, github_target=None, project_context=None, analysis_target=None):
+    def show_log(self, url, preview, github_target=None, project_context=None, analysis_target=None,
+                 return_build=None):
         dialog = QDialog(self)
         if github_target is not None:
             if self.github_log_dialog is not None:
@@ -5246,6 +5251,19 @@ class MainWindow(QMainWindow):
             layout.insertWidget(0, close_log, alignment=Qt.AlignmentFlag.AlignRight)
             self.home_panel.attach_build_log(dialog, project_context)
         else:
+            if return_build is not None:
+                back = QPushButton(tr("← Zurück zu Build-Details"))
+                back.setObjectName("buildLogBack")
+                def back_to_build():
+                    _, account, mode, query, link, kind = return_build
+                    if (self.active_account != account or self.view_mode != mode
+                            or self.detail_query != query or self.write_in_progress()):
+                        self.status.setText(tr("Build-Kontext hat sich geändert."))
+                        return
+                    dialog.close()
+                    self.enqueue_detail("build_details", (link, kind))
+                back.clicked.connect(back_to_build)
+                layout.insertWidget(0, back)
             dialog.show()
 
     def take_pending(self):
@@ -7127,8 +7145,12 @@ class MainWindow(QMainWindow):
             if isinstance(getattr(self.job, "source_name", None), DashboardBuildContext) and context is None:
                 return
             target = getattr(self.job, "build_state", None)
+            origin = getattr(self.job, "source_name", None)
+            return_build = (origin if isinstance(origin, tuple) and len(origin) == 6
+                            and origin[0] == "build_log_parent" else None)
             self.show_log(*data, project_context=context,
-                          analysis_target=target if isinstance(target, tuple) and len(target) == 3 else None)
+                          analysis_target=target if isinstance(target, tuple) and len(target) == 3 else None,
+                          return_build=return_build)
             self.status.setText("Build-Log geladen.")
             return
         if kind in ("home_project_start", "home_project_active"):

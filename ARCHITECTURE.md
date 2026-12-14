@@ -1536,3 +1536,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.302: DebianEditor maintains a bounded in-memory history of existing file paths, Quilt visibility, series choice and still-present output widgets. The shared Back action delegates to that history before changing project tabs. Restoration uses existing editor selection methods, never draft replacement or remote operations. Same-output refresh does not record the transient default tab; invalid contexts clear history. Existing draft and review authority remains unchanged. Modal and Android navigation parity pending.
+
+
+0.1.303: Android's persistent QML shell owns only bounded main-page history and the actual origin of a remote page; RemoteViews remains authoritative for provider request history. Header Back and existing system shortcut share one action, account/project changes clear the shell history. Desktop build-details-to-log navigation retains the embedded parent page and passes a scoped read-only return route for standalone logs; restoration reads fresh build details through the existing worker. No remote write on Back. No general modal history or complete device acceptance claimed.

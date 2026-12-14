@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.303
+
+- Android: gemeinsamer Zurück-Verlauf für Hauptbereiche und API-Ansichten mit tatsächlicher Herkunft. Desktop: Build-Details bleiben beim Öffnen eines Logs erhalten; eigenständige Logs erhalten einen Rückweg zu den Build-Details.
+
 ## 0.1.302
 
 - Zurück-Verlauf innerhalb des Debian-Editors für Dateien, Quilt-/Quellansicht, Serien und Build-/Log-/Analyseausgaben. Lokale Entwürfe bleiben erhalten; globale Navigation verwendet den Editor-Verlauf zuerst.

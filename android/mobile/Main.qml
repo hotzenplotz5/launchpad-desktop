@@ -313,7 +313,35 @@ ApplicationWindow {
         if (page === 3) { accountScroll.updateAnchorActive = false; accountScroll.contentY = 0 }
         else mainScroll.positionViewAtBeginning()
     }
-    onPageChanged: { expandedDetailRows = ({}); if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = 0 }; if (page === 0) remote.refreshTeamPreview(); showRepositoryTools = false; Qt.callLater(root.resetScroll) }
+    property var mainPageHistory: []
+    property int previousMainPage: 0
+    property bool restoringMainPage: false
+    readonly property bool canNavigateBack: page !== 0 || mainPageHistory.length > 0
+    onPageChanged: {
+        const previous = previousMainPage
+        previousMainPage = page
+        if (!restoringMainPage && previous !== page) {
+            if (page === 2) {
+                // Use the actual originating view, not a caller's default.
+                remoteReturnPage = previous
+            } else {
+                // A provider view cleared by a main-tab switch is no longer
+                // restorable. Keep its actual origin, not a stale request.
+                const origin = previous === 2 ? remoteReturnPage : previous
+                if (origin !== page) {
+                    const history = mainPageHistory.slice()
+                    if (!history.length || history[history.length - 1] !== origin)
+                        history.push(origin)
+                    mainPageHistory = history.slice(-32)
+                }
+            }
+        }
+        expandedDetailRows = ({})
+        if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = 0 }
+        if (page === 0) remote.refreshTeamPreview()
+        showRepositoryTools = false
+        Qt.callLater(root.resetScroll)
+    }
     property bool pullArmed: false
     property int page: 0
     property int remoteReturnPage: 1
@@ -570,11 +598,34 @@ ApplicationWindow {
     function backRemote() {
         root.remoteSearch = ""
         if (!remote.back()) {
-            root.packageFilter = "all"; page = remoteReturnPage
+            root.packageFilter = "all"
+            restoringMainPage = true
+            try { page = remoteReturnPage } finally { restoringMainPage = false }
         } else {
             if (!remote.homeTaskInventory) root.packageFilter = "all"
             resetScroll()
         }
+    }
+    function navigateBack() {
+        if (page === 2) {
+            backRemote()
+            return
+        }
+        const history = mainPageHistory.slice()
+        while (history.length && history[history.length - 1] === page) history.pop()
+        const previous = history.length ? history.pop() : 0
+        mainPageHistory = history
+        restoringMainPage = true
+        try { page = previous } finally { restoringMainPage = false }
+    }
+    function resetNavigationContext() {
+        mainPageHistory = []
+        restoringMainPage = true
+        try {
+            if (page === 2) page = 1
+            previousMainPage = page
+            remoteReturnPage = 1
+        } finally { restoringMainPage = false }
     }
     function followResult(index, action, revision) {
         // follow() clears the current page synchronously. A virtualized
@@ -694,12 +745,12 @@ ApplicationWindow {
 
     Connections {
         target: workspace
-        function onChanged() { if (root.page === 2) root.page = 1 }
+        function onChanged() { root.resetNavigationContext() }
     }
 
     Connections {
         target: mobileAuth
-        function onIdentityChanged() { if (root.page === 2) root.page = 1 }
+        function onIdentityChanged() { root.resetNavigationContext() }
     }
 
     // Qt 6.9+ automatically insets ApplicationWindow.contentItem for the
@@ -725,11 +776,12 @@ ApplicationWindow {
                 anchors.topMargin: 6
                 anchors.bottomMargin: 6
                 ToolButton {
-                    visible: root.page === 2
+                    objectName: "mobileBackButton"
+                    visible: root.canNavigateBack
                     text: "‹"
                     font.pixelSize: 30
                     Accessible.name: root.tr("Back", "Zurück")
-                    onClicked: root.backRemote()
+                    onClicked: root.navigateBack()
                 }
                 OverviewGlyph {
                     kind: "package"
@@ -5301,10 +5353,7 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Back"
-        enabled: root.page !== 0
-        onActivated: {
-            if (root.page === 2) root.backRemote()
-            else root.page = 0
-        }
+        enabled: root.canNavigateBack
+        onActivated: root.navigateBack()
     }
 }

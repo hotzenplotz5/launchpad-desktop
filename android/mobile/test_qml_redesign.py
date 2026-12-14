@@ -285,6 +285,16 @@ def scenario():
             assert not root.property("showHomeTeams")
             assert not root.property("showHomeTools")
             assert not item("workspaceSettings").isVisible()
+            # Main navigation and the persistent back button share a history.
+            assert not item("mobileBackButton").isVisible()
+            root.setProperty("page", 3)
+            root.setProperty("page", 4)
+            wait(lambda: item("mobileBackButton").isVisible())
+            assert QMetaObject.invokeMethod(item("mobileBackButton"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert root.property("page") == 3
+            assert QMetaObject.invokeMethod(item("mobileBackButton"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert root.property("page") == 0
+            assert not item("mobileBackButton").isVisible()
             root.setProperty("page", 3)
             wait(lambda: item("workspaceSettings").isVisible())
             assert not item("overviewPage").isVisible()
@@ -546,6 +556,10 @@ def scenario():
                 "repositories", "package_compare_inline", "setup_options", "archives",
                 "archives", "dashboard", "archives",
             ]
+            # Leaving the root of the provider history returns to its real
+            # originating main page, not an unrelated default.
+            assert QMetaObject.invokeMethod(item("mobileBackButton"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert root.property("page") == 4
             # Real dashboard selection routes the detected team to Launchpad;
             # switching back restores the personal scope, not the team login.
             auth._launchpad = "example"

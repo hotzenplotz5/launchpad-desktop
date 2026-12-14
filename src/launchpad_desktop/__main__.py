@@ -210,7 +210,6 @@ class MainWindow(QMainWindow):
             item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, tr(hint))
         self.navigation.setMinimumWidth(175)
         self.navigation.setMaximumWidth(360)
-        self.navigation.setMaximumHeight(330)
         decorate_navigation(self.navigation)
         self.navigation.setCurrentRow(1)
         navigation_rail = QWidget()
@@ -229,8 +228,8 @@ class MainWindow(QMainWindow):
         resources_heading = QLabel(tr("Ressourcen"))
         resources_heading.setObjectName("railHeading")
         rail.addWidget(resources_heading)
-        rail.addWidget(self.navigation)
-        rail.addStretch(1)
+        # Keep resources immediately below projects and give them the free height.
+        rail.addWidget(self.navigation, 1)
         self.navigation_splitter.addWidget(navigation_rail)
         content = QWidget()
         self.content_stack = QStackedWidget()
@@ -793,8 +792,7 @@ class MainWindow(QMainWindow):
         self.project_inventory = None
         self.project_profiles.request_launchpad_choices = self.load_project_launchpad_choices
         self.project_context.currentIndexChanged.connect(self.change_project_context)
-        self.rail_layout.insertWidget(1, self.project_profiles, 1)
-        self.rail_layout.setStretch(self.rail_layout.count() - 1, 0)
+        self.rail_layout.insertWidget(1, self.project_profiles)
         self.project_profiles.set_home_mode(True)
         self.dashboard_panel = DashboardPanel()
         layout.addWidget(self.dashboard_panel)

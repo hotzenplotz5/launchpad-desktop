@@ -1527,3 +1527,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.299: outgoing PR actions select existing observed parent/source relationships and reuse write_github_pull after fresh relationship and destination identity checks. Confirmed upstream detail projects into the original fork context without substituting a foreign repository as the current workspace. Inline single-line comments derive old/new coordinates from complete reported unified diff hunks; the same PR file page and head/base identity are rechecked before the existing write owner sends the exact path/side/line/commit. Specific resource readback precedes refreshed comments. No new transport, worker, permission gate or write owner. Native multi-line review and upstream workspace parity remain open.
+
+
+0.1.300: the persistent rail gives its remaining vertical space to the existing resource navigation. WorkspaceProjectTree reports a bounded content-based preferred height instead of an expanding empty viewport; tree expansion/editor projections update layout geometry. The same ProjectProfilesPanel and resource navigation remain authoritative; no new state, provider or worker. Small windows and long trees retain native scrolling. Visual acceptance pending.

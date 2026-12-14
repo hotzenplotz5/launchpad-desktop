@@ -7,6 +7,31 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
 from .i18n import tr
 from .project_profiles import load_profiles, save_profiles, profile, selected_profile, save_selection, move_profile, resource_entries
 
+class WorkspaceProjectTree(QTreeWidget):
+    """Prefer the height of visible rows, not an empty expanding viewport."""
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        # A long project/file tree scrolls independently; a single project
+        # consumes just one row. Keep the traversal bounded.
+        row_height = max(36, self.fontMetrics().height() + 16,
+                         self.iconSize().height() + 12)
+        height = 0
+        count = 0
+        item = self.topLevelItem(0)
+        while item is not None and count < 10:
+            height += max(row_height, item.sizeHint(0).height())
+            count += 1
+            item = self.itemBelow(item)
+        hint.setHeight(max(row_height, height) + 2 * self.frameWidth() + 6)
+        return hint
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        hint.setHeight(max(36, self.fontMetrics().height() + 16) + 2 * self.frameWidth())
+        return hint
+
+
 class ProjectProfilesPanel(QWidget):
     selection_changed = Signal(object)
     project_opened = Signal(object)
@@ -68,11 +93,13 @@ class ProjectProfilesPanel(QWidget):
         self.workspace_editor = None
         self.workspace_items = {}
         self.workspace_folders = {}
-        self.project_list = QTreeWidget()
+        self.project_list = WorkspaceProjectTree()
+        self.project_list.setRootIsDecorated(False)
+        self.project_list.itemExpanded.connect(self.project_list.updateGeometry)
+        self.project_list.itemCollapsed.connect(self.project_list.updateGeometry)
         self.project_list.setHeaderHidden(True)
         self.project_list.setUniformRowHeights(False)
         self.project_list.setObjectName("workspaceProjectList")
-        self.project_list.setMinimumHeight(72)
         self.project_list.itemClicked.connect(self.activate_project_item)
         self.project_list.itemActivated.connect(self.activate_project_item)
         layout.addWidget(self.project_list, 1)
@@ -224,6 +251,8 @@ class ProjectProfilesPanel(QWidget):
             self.resources.setCurrentIndex(index)
         self.update_buttons()
         self.update_visibility()
+        self.project_list.updateGeometry()
+        self.updateGeometry()
 
     def selected_project_node(self):
         if self.selected is None:
@@ -251,9 +280,12 @@ class ProjectProfilesPanel(QWidget):
             item.setExpanded(False)
         self.workspace_items.clear()
         self.workspace_folders.clear()
+        self.project_list.setRootIsDecorated(editor is not None)
         if editor is None:
             if root is not None:
                 self.project_list.setCurrentItem(root)
+            self.project_list.updateGeometry()
+            self.updateGeometry()
             return
         self.workspace_editor = editor
         target = editor.snapshot.target
@@ -296,6 +328,8 @@ class ProjectProfilesPanel(QWidget):
         selected = self.workspace_items.get(editor.path)
         if selected is not None:
             self.project_list.setCurrentItem(selected)
+        self.project_list.updateGeometry()
+        self.updateGeometry()
 
     def select(self, value):
         self.selected = value if value in self.profiles else None

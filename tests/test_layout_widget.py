@@ -191,3 +191,38 @@ class LayoutWidgetTests(TestCase):
                 self.assertEqual(home.project_table.rowCount(), 1)
             finally:
                 window.close()
+
+
+    def test_sidebar_single_project_does_not_starve_resource_navigation(self):
+        from launchpad_desktop.__main__ import MainWindow
+        from launchpad_desktop.project_profiles import profile
+        with TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+            window = MainWindow(None, settings)
+            try:
+                panel = window.project_profiles
+                project = profile("vdr-suite")
+                panel.profiles = (project,)
+                panel.selected = project
+                panel.render()
+                window.show()
+                window.resize(1160, 1000)
+                self.app.processEvents()
+                tree = panel.project_list
+                nav = window.navigation
+                self.assertLessEqual(tree.height(), tree.sizeHint().height() + 2)
+                self.assertFalse(tree.rootIsDecorated())
+                self.assertEqual(tree.verticalScrollBar().maximum(), 0)
+                self.assertLessEqual(nav.y() - (panel.y() + panel.height()), 100)
+                self.assertEqual(window.rail_layout.stretch(window.rail_layout.indexOf(panel)), 0)
+                self.assertEqual(window.rail_layout.stretch(window.rail_layout.indexOf(nav)), 1)
+                self.assertEqual(nav.verticalScrollBar().maximum(), 0)
+                self.assertLess(nav.visualItemRect(nav.item(nav.count() - 1)).bottom(), nav.viewport().height())
+                panel.profiles = tuple(profile("Project " + str(i)) for i in range(20))
+                panel.selected = panel.profiles[0]
+                panel.render()
+                self.app.processEvents()
+                self.assertGreater(tree.verticalScrollBar().maximum(), 0)
+                self.assertGreater(nav.viewport().height(), 0)
+            finally:
+                window.close()

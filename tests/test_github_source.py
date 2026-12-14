@@ -57,3 +57,40 @@ class GitHubSourceTests(TestCase):
             self.assertEqual(comparison.rows, (("README", "modified", "+new"),))
             self.assertIn("ahead: 3", comparison.text)
             self.assertIn("behind: 2", comparison.text)
+
+    def test_upstream_uses_verified_fork_metadata_and_pinned_shas(self):
+        head, upstream_head = "a"*40, "c"*40
+        base = "/repos/owner/demo"
+        parent = {"full_name": "upstream/demo", "default_branch": "master", "id": 2}
+        source = {"full_name": "original/demo", "default_branch": "main", "id": 3}
+        metadata = {"full_name": "owner/demo", "id": 1, "fork": True,
+                    "parent": parent, "source": source}
+        calls = []
+        def get(path, cancelled, params=None, token=None):
+            calls.append(path)
+            if path == base:
+                return metadata, False
+            if path == "/repos/upstream/demo":
+                return parent, False
+            if path == "/repos/upstream/demo/branches/master":
+                return {"name": "master", "commit": {"sha": upstream_head}}, False
+            self.assertEqual(path, base + "/compare/" + head + "..." + upstream_head)
+            return {"base_commit": {"sha": head}, "status": "diverged",
+                    "ahead_by": 4, "behind_by": 2,
+                    "files": [{"filename": "src/main.c", "status": "modified", "patch": "+new"}]}, False
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=get):
+            refs = github_source_page("owner/demo", head, "upstreams", "", 0, "", Event())
+            self.assertEqual(refs.rows, (("parent", "upstream/demo", "master"),
+                                         ("source", "original/demo", "main")))
+            self.assertEqual(calls, [base])
+            result = github_source_page("owner/demo", head, "upstream_compare", "parent", 0, "", Event())
+            self.assertIn("Upstream-only commits: 4", result.text)
+            self.assertIn("snapshot-only commits: 2", result.text)
+            self.assertEqual(result.path, upstream_head)
+            self.assertEqual(result.rows[0][0], "src/main.c")
+            from launchpad_desktop.launchpad import RecipeChanged
+            with self.assertRaises(RecipeChanged):
+                github_source_page("owner/demo", head, "upstream_compare", "unrelated/repo", 0, "", Event())
+            metadata["fork"] = False
+            result = github_source_page("owner/demo", head, "upstreams", "", 0, "", Event())
+            self.assertFalse(result.rows)

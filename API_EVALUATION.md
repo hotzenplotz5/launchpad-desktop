@@ -551,3 +551,7 @@ Offizielle GitHub-REST-Referenz: https://docs.github.com/en/rest/git/trees?apiVe
 
 ### 0.1.294 – GitHub-Refs und gerichteter Vergleich
 Offizielle REST-Referenzen https://docs.github.com/en/rest/branches/branches?apiVersion=2022-11-28 und https://docs.github.com/en/rest/repos/repos?apiVersion=2022-11-28 (List repository tags), https://docs.github.com/en/rest/commits/commits?apiVersion=2022-11-28 (Compare two commits). GET branches/tags paginiert mit Contents:read, Vergleich base...head an bestätigten SHAs, Files nur gemäß API-Limit und gelieferten Patches. Live-Abnahme offen.
+
+
+### 0.1.295 – Fork/Upstream
+Offizielle Referenzen: https://docs.github.com/en/rest/repos/repos#get-a-repository (parent/source bei Forks), https://docs.github.com/en/rest/branches/branches#get-a-branch , https://docs.github.com/en/rest/commits/commits#compare-two-commits (Vergleiche von SHAs auch zwischen Repositories desselben Forknetzwerks). Bestehende REST-Version, öffentliche Reads bzw. berechtigtes Metadata/Contents:read. Upstream-ID und Standardbranch frisch bestätigen; keine automatische Sync-Operation. Contract-Tests, Live-Abnahme offen.

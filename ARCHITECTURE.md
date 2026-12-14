@@ -1512,3 +1512,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.294: read-only repository branch/tag collections use existing paginated transport. Selected ref SHA is an immutable browser snapshot; same-repository compare uses explicit pinned base/head and reports provider status/counts and available files, not a local merge or complete diff guarantee.
+
+
+0.1.295: existing source browser/worker projects GitHub's fork parent/source repository metadata. Cross-repository comparisons pin the selected fork snapshot and a freshly resolved upstream default-branch SHA, using the existing compare transport. No sync, merge, or patch-removal authority is added; fork-only and upstream-only counts are directional observations, not proof of patch equivalence.

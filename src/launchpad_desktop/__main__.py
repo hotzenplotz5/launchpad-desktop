@@ -1293,6 +1293,7 @@ class MainWindow(QMainWindow):
                bool(data.path) and data.kind in ("tree", "blob"))
         button("Branches", lambda: request("branches"))
         button("Tags", lambda: request("tags"))
+        button("Upstream", lambda: request("upstreams"))
         button("Commit-Historie", lambda: request("history"))
         button("Standardbranch neu laden", lambda: request("tree", head=""))
         if data.kind in ("history", "commit", "branches", "tags"):
@@ -1316,6 +1317,7 @@ class MainWindow(QMainWindow):
             headers = (("Name", "Typ", "Modus", "Größe") if data.kind == "tree"
                        else ("Commit", "Datum", "Autor", "Nachricht") if data.kind == "history"
                        else ("Name", "Commit") if data.kind in ("branches", "tags")
+                       else ("Beziehung", "Repository", "Branch") if data.kind == "upstreams"
                        else ("Datei", "Status"))
             table.setColumnCount(len(headers))
             table.setHorizontalHeaderLabels([tr(label) for label in headers])
@@ -1336,6 +1338,17 @@ class MainWindow(QMainWindow):
                     else:
                         self.status.setText(tr("Keine reguläre Datei oder Verzeichnis."))
                 table.cellDoubleClicked.connect(activate)
+            elif data.kind == "upstreams":
+                summary = QLabel(tr("Direkter Upstream (parent) und ursprüngliches Repository (source).")
+                                 if data.rows else tr("Keine Upstream-Beziehung durch GitHub bestätigt."))
+                summary.setWordWrap(True)
+                layout.addWidget(summary)
+                table.cellDoubleClicked.connect(lambda index, _: request("upstream_compare", data.rows[index][0]))
+                compare = QPushButton(tr("Upstream mit aktuellem Commit vergleichen"))
+                compare.setEnabled(bool(data.rows))
+                compare.clicked.connect(lambda: request("upstream_compare", data.rows[table.currentRow()][0])
+                                        if table.currentRow() >= 0 else None)
+                layout.addWidget(compare)
             elif data.kind in ("branches", "tags"):
                 table.cellDoubleClicked.connect(lambda index, _: request("tree", head=data.rows[index][1]))
                 compare = QPushButton(tr("Mit aktuellem Commit vergleichen"))
@@ -1353,7 +1366,7 @@ class MainWindow(QMainWindow):
                                         if table.currentRow() >= 0 else None)
                 layout.addWidget(compare)
             else:
-                if data.kind == "compare":
+                if data.kind in ("compare", "upstream_compare"):
                     summary = QLabel(data.text)
                     summary.setTextFormat(Qt.TextFormat.PlainText)
                     summary.setWordWrap(True)
@@ -1364,7 +1377,8 @@ class MainWindow(QMainWindow):
                 table.currentCellChanged.connect(lambda index, *_: detail.setPlainText(
                     data.rows[index][2] or tr("Kein Textdiff verfügbar.")) if index >= 0 else None)
                 layout.addWidget(detail, 1)
-                button("Diesen Commit durchsuchen", lambda: request("tree", head=data.path))
+                if data.kind != "upstream_compare":
+                    button("Diesen Commit durchsuchen", lambda: request("tree", head=data.path))
         self.home_panel.attach_github_source(dialog, scope, key)
 
     @staticmethod

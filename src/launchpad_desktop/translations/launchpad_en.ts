@@ -649,5 +649,9 @@
 <message><source>Kein Textdiff verfügbar.</source><translation>No text diff available.</translation></message>
 <message><source>GitHub-Quellstand geladen.</source><translation>GitHub source loaded.</translation></message>
 <message><source>Mit aktuellem Commit vergleichen</source><translation>Compare with current commit</translation></message>
+<message><source>Direkter Upstream (parent) und ursprüngliches Repository (source).</source><translation>Direct upstream (parent) and original repository (source).</translation></message>
+<message><source>Keine Upstream-Beziehung durch GitHub bestätigt.</source><translation>No upstream relationship confirmed by GitHub.</translation></message>
+<message><source>Upstream mit aktuellem Commit vergleichen</source><translation>Compare upstream with current commit</translation></message>
+<message><source>Beziehung</source><translation>Relationship</translation></message>
 </context>
 </TS>

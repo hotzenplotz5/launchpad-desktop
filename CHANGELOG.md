@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.295
+
+- GitHub-Upstream-Vergleich für Forks: bestätigte parent/source-Beziehungen, tatsächlicher Upstream-Standardbranch, gepinnter Commit-Vergleich mit getrennten Upstream-/Fork-Commitzahlen und verfügbaren Dateidiffs. Rein lesend, keine automatische Synchronisierung oder Patchlöschung.
+
 ## 0.1.294
 
 - GitHub-Quellbrowser um paginierte Branch-/Tag-Auswahl und gerichtete Commit-Vergleiche mit Ahead/Behind, Status und verfügbaren Dateidiffs erweitert. Auswahl bleibt unveränderlich am gelieferten SHA; keine Branch- oder Rezeptänderung.

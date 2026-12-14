@@ -544,8 +544,41 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
         values, more = _github_page(base + "/" + kind, offset, cancelled, token=token)
         rows = tuple((str(value["name"]), _sha(value["commit"]["sha"])) for value in values)
         return GitHubSourcePage(repository, head, kind, "", rows, offset=offset, has_next=more)
-    if kind == "compare":
+    if kind in ("upstreams", "upstream_compare"):
+        metadata, _ = get(base, cancelled)
+        if metadata["full_name"].casefold() != repository.casefold():
+            raise RecipeChanged("GitHub-Repository stimmt nicht überein.")
+        upstreams = {}
+        if metadata.get("fork") is True:
+            for relation in ("parent", "source"):
+                upstream = metadata.get(relation) or {}
+                name, branch, identity = (upstream.get("full_name"), upstream.get("default_branch"), upstream.get("id"))
+                if (isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", name)
+                        and name.casefold() != repository.casefold() and isinstance(branch, str)
+                        and branch and isinstance(identity, int) and identity != metadata.get("id")):
+                    upstreams[relation] = (name, branch, identity)
+        if kind == "upstreams":
+            rows = tuple((relation, *values[:2]) for relation, values in upstreams.items())
+            return GitHubSourcePage(repository, head, kind, "", rows,
+                "GitHub fork metadata: parent = direct upstream; source = original repository."
+                if rows else "No upstream relationship confirmed by GitHub.")
+        if path not in upstreams:
+            raise RecipeChanged("Upstream-Beziehung nicht bestätigt.")
+        name, branch, identity = upstreams[path]
+        upstream_base = _repo_path(name)
+        upstream, _ = get(upstream_base, cancelled)
+        if (upstream.get("id") != identity or upstream.get("full_name", "").casefold() != name.casefold()
+                or upstream.get("default_branch") != branch):
+            raise RecipeChanged("Upstream-Repository oder Standardbranch wurde geändert.")
+        ref, _ = get(upstream_base + "/branches/" + quote(branch, safe=""), cancelled)
+        if ref.get("name") != branch:
+            raise RecipeChanged("Upstream-Branch stimmt nicht überein.")
+        selected = _sha(ref["commit"]["sha"])
+        upstream_label = name + " · " + branch + " (" + path + ")"
+    elif kind == "compare":
         selected = _sha(path)
+        upstream_label = ""
+    if kind in ("compare", "upstream_compare"):
         value, _ = _github_get(base + "/compare/" + head + "..." + selected, cancelled,
                                {"per_page": 50, "page": 1}, token=token)
         if (value.get("base_commit") or {}).get("sha") != head:
@@ -555,9 +588,14 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
         status = str(value.get("status") or "")
         if status not in ("ahead", "behind", "diverged", "identical"):
             raise ValueError("Unbekannter GitHub-Vergleichsstatus.")
-        summary = (f"Base: {head}  →  Head: {selected}\n"
+        summary = (f"Base: {repository} · {head}\n"
+                   f"Head: {upstream_label or repository} · {selected}\n"
                    f"{status} · ahead: {value['ahead_by']} · behind: {value['behind_by']}\n"
                    "GitHub compare: up to 300 reported files; available patches only.")
+        if kind == "upstream_compare":
+            summary += ("\nUpstream-only commits: " + str(value["ahead_by"])
+                        + " · selected fork snapshot-only commits: " + str(value["behind_by"])
+                        + "\nCommit divergence does not prove that an individual patch is obsolete.")
         return GitHubSourcePage(repository, head, kind, selected, rows, summary)
     if kind == "history":
         values, more = _github_page(base + "/commits", offset, cancelled,

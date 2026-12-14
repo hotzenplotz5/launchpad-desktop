@@ -2687,3 +2687,7 @@ Die DEB-Navigation bietet bei beobachteter exakter Quellpublikation die Wahl PPA
 
 ### LPD.WF.5.1 – Branches, Tags und Commit-Vergleich (0.1.294, IN_PROGRESS)
 Quellbrowser: paginierte offizielle Branch-/Tag-Listen, Öffnen der jeweils beobachteten Commit-SHAs, gerichteter Vergleich aktueller Snapshot als Base → gewählter Ref/Commit als Head. Status ahead/behind/diverged/identical, API-Zähler und maximal 300 gemeldete Dateien mit verfügbaren Patch-Ausschnitten; kein vollständiger Diff behauptet. Keine Änderung der Rezeptquelle, Branches, Tags oder Entwürfe. Contract-Regression ergänzt; 0.1.293 CI beim Abruf laufend, aktuelle CI und visuelle/Live-Abnahme offen. Nächster Slice WF.5.2 Upstream/Fork-Vergleich anhand bestätigter Eltern-/Quellrepository-Identität.
+
+
+### LPD.WF.5.2 – Upstream-/Fork-Vergleich (0.1.295, IN_PROGRESS)
+GitHub-Quellbrowser listet die direkt durch GET repository gelieferten parent/source-Beziehungen eines Forks. Nutzer wählt bestätigte Beziehung; Upstream-ID/Name/Standardbranch und Branch-Commit frisch gelesen. Vergleich gepinnter Fork-Snapshot als Base gegen Upstream-SHA als Head innerhalb GitHub-Forknetzwerk, getrennte Upstream-only/Fork-only-Commitzahlen und vorhandene Dateipatches. Keine automatische Sync-/Merge-/Rezeptänderung; Commit-Divergenz ist kein Nachweis entbehrlicher Quilt-Patches. Contract-Regression ergänzt. 0.1.294 CI beim Abruf laufend; Live-/Geräteabnahme, gezielte Patch-Übernahmeprüfung und expliziter Sync-Workflow offen. WF.5.3 Pull Requests und Reviews folgen.

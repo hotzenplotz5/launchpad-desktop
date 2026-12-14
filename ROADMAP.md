@@ -2593,3 +2593,7 @@ Die visuelle Abnahme der bisherigen Oberfläche ist laut Maintainer fehlgeschlag
 
 ### LPD.8.0 – Sidebar-Bedienkorrektur (0.1.277, IN_PROGRESS)
 0.1.274 Windows 49181436988 Job 151295022904 FAIL (625 Tests): alter Panel-Parent-Test und fehlender sync_editor_context-Mock; beide Testkontexte bereits in 0.1.275/276 angepasst. Aktives Projekt in der persistenten Sidebar erneut anklicken öffnet Projektzentrale auch aus Ressourcenansicht. Vorhandene lokale Profiloperationen direkt im sichtbaren Verwaltungsmenü, Reihenfolge und Entfernen ohne Remote-Schreibpfad; Entfernen leert lokale aktive Arbeitsfläche. Regression für erneute Auswahl und Menüstatus ergänzt. CI und visuelle Windows-/Linux-Abnahme offen. Redesign bleibt IN_PROGRESS; keine behauptete vollständige Mockup-Parität.
+
+
+### LPD.8.0 – Dashboard-Regression (0.1.278, IN_PROGRESS)
+0.1.277 Linux 49181958309, Android 49181958305 und APK 49183330634 success; Windows 49181958308 (Job 151296733607) FAIL: 624/625 Tests bestanden, verbliebene veraltete Erwartung in test_dashboard_uses_contextual_filters_and_compact_ppa_selection (project_profiles.isHidden()). Test korrigiert auf persistente sichtbare Sidebar mit expliziter Parent-Prüfung; alle übrigen Dashboard-Assertions unverändert. Relevante Navigations-, Kontext-, Layout- und Desktop-Tests auf weitere alte Sichtbarkeits-/Parent-Erwartungen geprüft. Produktivlogik unverändert. Neue CI und visuelle Abnahme ausstehend; LPD.8.0 bleibt IN_PROGRESS.

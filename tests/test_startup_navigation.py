@@ -152,7 +152,9 @@ class StartupNavigationTests(unittest.TestCase):
         window.on_result(window.job.generation, "detail", page)
         self.assertTrue(window.table.isHidden())
         self.assertFalse(window.dashboard_ppa.isHidden())
-        self.assertTrue(window.project_profiles.isHidden())
+        # Project navigation remains in the persistent rail in resource views.
+        self.assertFalse(window.project_profiles.isHidden())
+        self.assertIs(window.project_profiles.parentWidget(), window.navigation_rail)
         self.assertTrue(window.package_action_bar.isHidden())
         self.assertFalse(window.dashboard_filter_bar.isHidden())
         self.assertEqual(window.dashboard_ppa.count(), 2)

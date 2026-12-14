@@ -1291,9 +1291,11 @@ class MainWindow(QMainWindow):
         button("Repository-Wurzel", lambda: request("tree"))
         button("Übergeordnet", lambda: request("tree", data.path.rpartition("/")[0]),
                bool(data.path) and data.kind in ("tree", "blob"))
+        button("Branches", lambda: request("branches"))
+        button("Tags", lambda: request("tags"))
         button("Commit-Historie", lambda: request("history"))
         button("Standardbranch neu laden", lambda: request("tree", head=""))
-        if data.kind in ("history", "commit"):
+        if data.kind in ("history", "commit", "branches", "tags"):
             step = 50 if data.kind == "commit" else PAGE_SIZE
             button("Zurück", lambda: request(data.kind, data.path, max(0, data.offset-step)), data.offset > 0)
             button("Weiter", lambda: request(data.kind, data.path, data.offset+step), data.has_next)
@@ -1313,6 +1315,7 @@ class MainWindow(QMainWindow):
             table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
             headers = (("Name", "Typ", "Modus", "Größe") if data.kind == "tree"
                        else ("Commit", "Datum", "Autor", "Nachricht") if data.kind == "history"
+                       else ("Name", "Commit") if data.kind in ("branches", "tags")
                        else ("Datei", "Status"))
             table.setColumnCount(len(headers))
             table.setHorizontalHeaderLabels([tr(label) for label in headers])
@@ -1333,13 +1336,28 @@ class MainWindow(QMainWindow):
                     else:
                         self.status.setText(tr("Keine reguläre Datei oder Verzeichnis."))
                 table.cellDoubleClicked.connect(activate)
+            elif data.kind in ("branches", "tags"):
+                table.cellDoubleClicked.connect(lambda index, _: request("tree", head=data.rows[index][1]))
+                compare = QPushButton(tr("Mit aktuellem Commit vergleichen"))
+                compare.clicked.connect(lambda: request("compare", data.rows[table.currentRow()][1])
+                                        if table.currentRow() >= 0 else None)
+                layout.addWidget(compare)
             elif data.kind == "history":
                 table.cellDoubleClicked.connect(lambda index, _: request("commit", data.rows[index][0]))
                 snapshot = QPushButton(tr("Ausgewählten Commit durchsuchen"))
                 snapshot.clicked.connect(lambda: request("tree", head=data.rows[table.currentRow()][0])
                                          if table.currentRow() >= 0 else None)
                 layout.addWidget(snapshot)
+                compare = QPushButton(tr("Mit aktuellem Commit vergleichen"))
+                compare.clicked.connect(lambda: request("compare", data.rows[table.currentRow()][0])
+                                        if table.currentRow() >= 0 else None)
+                layout.addWidget(compare)
             else:
+                if data.kind == "compare":
+                    summary = QLabel(data.text)
+                    summary.setTextFormat(Qt.TextFormat.PlainText)
+                    summary.setWordWrap(True)
+                    layout.addWidget(summary)
                 detail = QPlainTextEdit()
                 detail.setReadOnly(True)
                 detail.setPlainText(data.text)

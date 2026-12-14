@@ -1509,3 +1509,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.293: GitHub source browsing uses git_discovery's existing transport/credential owner and PinnedTree for immutable commit/tree resolution. Read-only text previews verify Git blob hashes; commit pages and details use official REST pagination. Project-scoped native page uses the existing cancellable detail worker; no mutation or packaging draft ownership transfer.
+
+
+0.1.294: read-only repository branch/tag collections use existing paginated transport. Selected ref SHA is an immutable browser snapshot; same-repository compare uses explicit pinned base/head and reports provider status/counts and available files, not a local merge or complete diff guarantee.

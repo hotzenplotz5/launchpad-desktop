@@ -36,3 +36,24 @@ class GitHubSourceTests(TestCase):
             fixtures[base + "/git/blobs/" + blob]["content"] = b64encode(b"wrong!!").decode()
             with self.assertRaises(ValueError):
                 github_source_page("owner/demo", head, "blob", "README.md", 0, "", Event())
+
+    def test_paginated_refs_and_directional_compare(self):
+        head, other = "a"*40, "b"*40
+        base = "/repos/owner/demo"
+        def get(path, cancelled, params=None, token=None):
+            if path in (base + "/branches", base + "/tags"):
+                self.assertEqual(params["page"], 1)
+                return [{"name": "other", "commit": {"sha": other}}], True
+            self.assertEqual(path, base + "/compare/" + head + "..." + other)
+            return {"base_commit": {"sha": head}, "status": "diverged",
+                    "ahead_by": 3, "behind_by": 2,
+                    "files": [{"filename": "README", "status": "modified", "patch": "+new"}]}, False
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=get):
+            for kind in ("branches", "tags"):
+                refs = github_source_page("owner/demo", head, kind, "", 0, "", Event())
+                self.assertEqual(refs.rows, (("other", other),))
+                self.assertTrue(refs.has_next)
+            comparison = github_source_page("owner/demo", head, "compare", other, 0, "", Event())
+            self.assertEqual(comparison.rows, (("README", "modified", "+new"),))
+            self.assertIn("ahead: 3", comparison.text)
+            self.assertIn("behind: 2", comparison.text)

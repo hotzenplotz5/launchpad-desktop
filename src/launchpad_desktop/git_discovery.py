@@ -540,6 +540,25 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
             raise RecipeChanged("GitHub-Branch stimmt nicht überein.")
         head = _sha(ref["commit"]["sha"])
     head = _sha(head)
+    if kind in ("branches", "tags"):
+        values, more = _github_page(base + "/" + kind, offset, cancelled, token=token)
+        rows = tuple((str(value["name"]), _sha(value["commit"]["sha"])) for value in values)
+        return GitHubSourcePage(repository, head, kind, "", rows, offset=offset, has_next=more)
+    if kind == "compare":
+        selected = _sha(path)
+        value, _ = _github_get(base + "/compare/" + head + "..." + selected, cancelled,
+                               {"per_page": 50, "page": 1}, token=token)
+        if (value.get("base_commit") or {}).get("sha") != head:
+            raise RecipeChanged("GitHub-Vergleich stimmt nicht mit dem gewählten Basiscommit überein.")
+        rows = tuple((str(item.get("filename") or ""), str(item.get("status") or ""),
+                      str(item.get("patch") or "")[:65536]) for item in value.get("files", ())[:300])
+        status = str(value.get("status") or "")
+        if status not in ("ahead", "behind", "diverged", "identical"):
+            raise ValueError("Unbekannter GitHub-Vergleichsstatus.")
+        summary = (f"Base: {head}  →  Head: {selected}\n"
+                   f"{status} · ahead: {value['ahead_by']} · behind: {value['behind_by']}\n"
+                   "GitHub compare: up to 300 reported files; available patches only.")
+        return GitHubSourcePage(repository, head, kind, selected, rows, summary)
     if kind == "history":
         values, more = _github_page(base + "/commits", offset, cancelled,
                                     {"sha": head}, token=token)

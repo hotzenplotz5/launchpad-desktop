@@ -547,3 +547,7 @@ Launchpad devel binary_package_publishing_history.binaryFileUrls(include_meta=Tr
 
 ### 0.1.293 – GitHub-Quellbrowser
 Offizielle GitHub-REST-Referenz: https://docs.github.com/en/rest/git/trees?apiVersion=2022-11-28 , https://docs.github.com/en/rest/git/blobs?apiVersion=2022-11-28 , https://docs.github.com/en/rest/commits/commits?apiVersion=2022-11-28 . Bestehende API-Version 2022-11-28, öffentliche Reads oder Contents:read für autorisierte private Repositories. Git commits/trees/blobs am gepinnten SHA, GET commits mit sha und Pagination, GET commits/{sha} mit Seiten und tatsächlich gelieferten patch-Feldern. Kein vollständiger Diff bei fehlenden/gekürzten Patches behauptet. Live-Abnahme offen.
+
+
+### 0.1.294 – GitHub-Refs und gerichteter Vergleich
+Offizielle REST-Referenzen https://docs.github.com/en/rest/branches/branches?apiVersion=2022-11-28 und https://docs.github.com/en/rest/repos/repos?apiVersion=2022-11-28 (List repository tags), https://docs.github.com/en/rest/commits/commits?apiVersion=2022-11-28 (Compare two commits). GET branches/tags paginiert mit Contents:read, Vergleich base...head an bestätigten SHAs, Files nur gemäß API-Limit und gelieferten Patches. Live-Abnahme offen.

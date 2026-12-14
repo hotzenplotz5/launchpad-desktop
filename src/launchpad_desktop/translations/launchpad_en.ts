@@ -648,5 +648,6 @@
 <message><source>Keine reguläre Datei oder Verzeichnis.</source><translation>Not a regular file or directory.</translation></message>
 <message><source>Kein Textdiff verfügbar.</source><translation>No text diff available.</translation></message>
 <message><source>GitHub-Quellstand geladen.</source><translation>GitHub source loaded.</translation></message>
+<message><source>Mit aktuellem Commit vergleichen</source><translation>Compare with current commit</translation></message>
 </context>
 </TS>

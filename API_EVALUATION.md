@@ -575,3 +575,7 @@ Offizielle Referenzen: https://docs.github.com/en/rest/checks/runs?apiVersion=20
 
 ### 0.1.305 – Artefaktexport
 https://docs.github.com/en/rest/actions/artifacts?apiVersion=2022-11-28: GET actions/artifacts/{artifact_id} und GET actions/artifacts/{artifact_id}/zip (302, 410 bei abgelaufenem Artefakt). Actions:read; bestehende HTTPS-Weiterleitung ohne Weitergabe des Bearer-Headers. Digest nur bei vorhandener API-Angabe vergleichbar. ZIP-Export, keine Installationsfreigabe. Live-Download NOT_VERIFIED.
+
+
+### 0.1.306 – Job-Neustart
+https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28: POST actions/jobs/{job_id}/rerun, HTTP 201, Actions:write; GitHub kann abhängige Jobs ebenfalls neu ausführen. GET actions/runs/{run_id}/attempts/{attempt_number}/jobs und GET actions/runs/{run_id} für frische Beobachtung; kein Nachweis abgeschlossener Ausführung allein durch HTTP 201. Live-Mutation NOT_VERIFIED.

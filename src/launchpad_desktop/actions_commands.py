@@ -79,3 +79,47 @@ def change_run(target, cancelled):
     except Exception:
         pass
     return message + " Neuer Run-Zustand noch nicht bestätigt. Run-Liste aktualisieren."
+
+
+def rerun_job(target, cancelled):
+    """Repeat an explicitly selected job from the current observed attempt."""
+    from .launchpad import PAGE_SIZE
+    account, repository, workflow, run, attempt, job, offset, name, status, conclusion = target
+    _id(workflow)
+    _id(attempt)
+    _id(job)
+    if type(offset) is not int or offset < 0 or offset % PAGE_SIZE:
+        raise ValueError("Invalid job page")
+    base = _repo_path(repository)
+    path = base + f"/actions/runs/{_id(run)}"
+    token = _verified_token(account, cancelled)
+    listing, _ = _github_get(path + f"/attempts/{attempt}/jobs", cancelled,
+                             {"per_page": PAGE_SIZE, "page": offset // PAGE_SIZE + 1}, token)
+    matches = [item for item in listing.get("jobs", ()) if item.get("id") == job]
+    if len(matches) != 1:
+        raise RecipeChanged("Job no longer present on selected attempt page")
+    current = matches[0]
+    if (current.get("run_id"), current.get("name"), current.get("status"),
+            current.get("conclusion") or "") != (run, name, status, conclusion):
+        raise RecipeChanged("Job identity or status changed")
+    observed, _ = _github_get(path, cancelled, token=token)
+    if (observed.get("id"), observed.get("workflow_id"), observed.get("run_attempt"),
+            observed.get("status")) != (run, workflow, attempt, "completed") or status != "completed":
+        raise RecipeChanged("Run attempt or status changed")
+    try:
+        accepted = _post(base + f"/actions/jobs/{job}/rerun", token, None, (201,), cancelled)
+    except WriteUnconfirmed:
+        try:
+            _github_get(path, cancelled, token=token)
+        except Exception:
+            pass
+        raise
+    message = f"GitHub hat den Job-Neustart angenommen (HTTP {accepted})."
+    try:
+        after, _ = _github_get(path, cancelled, token=token)
+        if after.get("id") == run and after.get("workflow_id") == workflow:
+            return (message + f' Beobachtet: Versuch {after.get("run_attempt")}, '
+                    f'Status {after.get("status")}. Ausführung noch nicht bestätigt.')
+    except Exception:
+        pass
+    return message + " Neuer Run-Zustand noch nicht bestätigt. Run-Liste aktualisieren."

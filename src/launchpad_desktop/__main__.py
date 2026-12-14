@@ -731,6 +731,9 @@ class MainWindow(QMainWindow):
         self.actions_log = QPushButton(tr("Job-Log anzeigen"))
         self.actions_log.clicked.connect(self.open_actions_log)
         row_actions.addWidget(self.actions_log)
+        self.actions_job_rerun = QPushButton(tr("Job wiederholen"))
+        self.actions_job_rerun.clicked.connect(self.open_actions_job_rerun)
+        secondary_actions.addWidget(self.actions_job_rerun)
         self.github_edit = QPushButton(tr("Beschreibung bearbeiten"))
         self.github_edit.clicked.connect(self.edit_github_description)
         secondary_actions.addWidget(self.github_edit)
@@ -2575,6 +2578,7 @@ class MainWindow(QMainWindow):
         self.actions_refresh.setVisible(actions)
         self.actions_steps.setVisible(actions and action_kind == "jobs")
         self.actions_log.setVisible(actions and action_kind == "jobs")
+        self.actions_job_rerun.setVisible(actions and action_kind == "jobs")
         self.github_edit.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.github_archive.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.github_create.setVisible(mode in ("github_repositories", "github_private_repositories"))
@@ -2752,7 +2756,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "github_job_rerun", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -3551,6 +3555,32 @@ class MainWindow(QMainWindow):
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         dialog.exec()
+
+    @Slot()
+    def open_actions_job_rerun(self):
+        if self.write_in_progress() or not self.detail_query or not self.detail_query[0].endswith("_jobs"):
+            return
+        row = self.selected_detail()
+        if row is None or not row.action_id or len(row.cells) < 3:
+            self.status.setText(tr("Bitte einen Job auswählen."))
+            return
+        query = self.detail_query
+        account = self.active_account
+        offset = self.detail_offset
+        actor, repository, workflow, run, attempt = query[1]
+        actor = actor or self.github_connection.owner()
+        if not actor:
+            self.status.setText(tr("Bitte zuerst GitHub verbinden."))
+            return
+        if row.cells[1] != "completed":
+            self.status.setText(tr("Der Job ist noch nicht abgeschlossen."))
+            return
+        text = (f"{repository} · Run {run} · Versuch {attempt} · Job {row.action_id}\\n"
+                + row.cells[0] + "\\n" + tr("GitHub startet den ausgewählten Job und gegebenenfalls abhängige Jobs erneut."))
+        if QMessageBox.question(self, tr("Job wiederholen"), text) == QMessageBox.StandardButton.Yes:
+            if self.detail_query == query and self.active_account == account and not self.write_in_progress():
+                self.enqueue_detail("github_job_rerun", (actor, repository, workflow, run, attempt,
+                                    row.action_id, offset, *row.cells[:3]))
 
     @Slot()
     def open_actions_log(self):
@@ -6658,7 +6688,7 @@ class MainWindow(QMainWindow):
             self.status.setText(str(data))
             if self.job is not None and self.job.mode == "recipes" and not self.detail_rows:
                 self.detail_title.setText("Rezepte konnten nicht geladen werden · Rezepte aktualisieren")
-            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect", "github_dispatch", "github_run_command", "github_job_log_export", "github_artifact_export", "github_pull_write"):
+            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect", "github_dispatch", "github_run_command", "github_job_rerun", "github_job_log_export", "github_artifact_export", "github_pull_write"):
                 QMessageBox.warning(self, "GitHub-Vorgang fehlgeschlagen", str(data))
             return
         if kind == "build_details":

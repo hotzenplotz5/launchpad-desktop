@@ -282,6 +282,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode in ("github_dispatch", "github_run_command"):
             from .actions_commands import dispatch_workflow, change_run
             data = (dispatch_workflow if mode == "github_dispatch" else change_run)(target, cancelled)
+        elif mode == "github_job_rerun":
+            from .actions_commands import rerun_job
+            data = rerun_job(target, cancelled)
         elif mode == "github_job_log":
             from .github_actions import read_job_log
             data = (target, read_job_log(target, cancelled))
@@ -594,6 +597,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "github_artifact_export": "github_artifact_exported",
                     "github_dispatch": "github_action_accepted",
                     "github_run_command": "github_action_accepted",
+                    "github_job_rerun": "github_action_accepted",
                     "project_assistant_inspect": "project_assistant_status",
                     "project_assistant_write": "project_assistant_written",
                     "package_refresh_write": "package_refresh_written",
@@ -634,7 +638,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                         message += " Administration: Read and write erforderlich."
                     elif mode == "github_pull_write":
                         message += " Pull requests: Write bzw. Contents: Write (Merge) prüfen."
-                    elif mode in ("github_dispatch", "github_run_command"):
+                    elif mode in ("github_dispatch", "github_run_command", "github_job_rerun"):
                         message += " Actions: Write für dieses Repository prüfen."
                     elif mode.endswith(("_workflows", "_runs", "_jobs", "_artifacts")) or mode in ("github_job_log", "github_job_log_export", "github_artifact_export"):
                         message += " Actions: Read für dieses Repository prüfen."
@@ -644,7 +648,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     message += " · GitHub hat die PR-Aktion abgelehnt. Branches, PR-Zustand und Repository-Regeln prüfen."
                 elif status == 422:
                     message += (" · GitHub hat die Eingaben abgelehnt. Workflow-Ref und Inputs bzw. Run-Zustand prüfen."
-                                if mode in ("github_dispatch", "github_run_command") else
+                                if mode in ("github_dispatch", "github_run_command", "github_job_rerun") else
                                 " · GitHub hat die Eingaben abgelehnt. Name oder Beschreibung prüfen.")
                 elif status == 410 and mode == "github_artifact_export":
                     message += " · Artefakt nicht mehr verfügbar (abgelaufen oder entfernt)."

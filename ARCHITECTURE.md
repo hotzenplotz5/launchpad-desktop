@@ -1545,3 +1545,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.305: the existing artifact streaming transport accepts a repository path for explicit Actions ZIP exports without changing installer-specific callers or installation policy. Actions export validates the selected run and fresh artifact metadata, streams into a temporary directory on the destination filesystem, compares a supplied SHA-256 and replaces the destination only after verification. Missing provider digest is reported separately from a verified match; no extraction or execution. Existing detail worker owns the transfer and cancellation.
+
+
+0.1.306: targeted job retry uses the existing actions_commands write owner. The observed attempt page and current run identity are revalidated before the explicit POST to the selected job; acceptance and readback are distinct and uncertain requests are not repeated. The existing worker serializes the operation. No new authorization mechanism or background mutation.

@@ -74,3 +74,27 @@ class ActionsCommandTests(TestCase):
     def test_accepted_but_readback_unavailable(self):
         self.get.side_effect = [(self.state(), False), (202, False), TimeoutError()]
         self.assertIn("noch nicht bestätigt", change_run(self.run_target(), self.cancel))
+
+
+    def test_rerun_selected_job_from_current_attempt(self):
+        from launchpad_desktop.actions_commands import rerun_job
+        target = ("owner", "owner/repo", 7, 8, 2, 9, 50, "Build", "completed", "failure")
+        listing = {"jobs": [{"id": 9, "run_id": 8, "name": "Build", "status": "completed", "conclusion": "failure"}]}
+        current = self.state(status="completed", conclusion="failure")
+        self.get.side_effect = [(listing, False), (current, False), (201, False),
+                                (self.state(run_attempt=3, status="queued"), False)]
+        message = rerun_job(target, self.cancel)
+        self.assertIn("Versuch 3", message)
+        self.assertEqual(self.get.call_args_list[0].args[2], {"per_page": 50, "page": 2})
+        self.assertEqual(self.get.call_args_list[2].args[0], "/repos/owner/repo/actions/jobs/9/rerun")
+        self.assertEqual(self.get.call_args_list[2].kwargs["method"], "POST")
+        self.get.reset_mock()
+        self.get.side_effect = [(listing, False), (self.state(run_attempt=3), False)]
+        with self.assertRaises(RecipeChanged):
+            rerun_job(target, self.cancel)
+        self.assertFalse(any(c.kwargs.get("method") == "POST" for c in self.get.call_args_list))
+        self.get.reset_mock()
+        self.get.side_effect = [(listing, False), (current, False), TimeoutError(), (current, False)]
+        with self.assertRaises(WriteUnconfirmed):
+            rerun_job(target, self.cancel)
+        self.assertEqual(sum(c.kwargs.get("method") == "POST" for c in self.get.call_args_list), 1)

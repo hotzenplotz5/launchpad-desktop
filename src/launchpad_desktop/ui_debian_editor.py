@@ -4,7 +4,7 @@ from PySide6.QtGui import QColor, QFontDatabase, QPalette, QSyntaxHighlighter, Q
 from PySide6.QtWidgets import (QDialog, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit,
                                QPushButton, QCheckBox, QHBoxLayout, QVBoxLayout, QSplitter,
                                QMessageBox, QInputDialog, QComboBox, QFrame, QGridLayout, QScrollArea,
-                               QTableWidget, QTableWidgetItem, QHeaderView)
+                               QTableWidget, QTableWidgetItem, QHeaderView, QTabWidget)
 import re
 from difflib import unified_diff
 
@@ -43,6 +43,7 @@ class DebianEditor(QDialog):
         self.finished_write = False
         self.context_valid = True
         self.workspace_closed = None
+        self.output_pages = {}
         self.setWindowTitle(tr("Debian-Paketierung bearbeiten"))
         self.setObjectName("debianEditor")
         self.resize(1000, 680)
@@ -201,7 +202,12 @@ class DebianEditor(QDialog):
         notice_scroll.setWidgetResizable(True)
         notice_scroll.setFrameShape(QFrame.Shape.NoFrame)
         notice_scroll.setWidget(self.notice)
-        output_layout.addWidget(notice_scroll, 1)
+        self.output_tabs = QTabWidget()
+        self.output_tabs.setObjectName("debianOutputTabs")
+        self.output_tabs.setDocumentMode(True)
+        self.output_tabs.setMinimumHeight(90)
+        self.output_tabs.addTab(notice_scroll, tr("Prüfung"))
+        output_layout.addWidget(self.output_tabs, 1)
         center.addWidget(output)
         center.setStretchFactor(1, 3)
         center.setSizes([200, 320, 100])
@@ -274,6 +280,56 @@ class DebianEditor(QDialog):
         self.refresh_series()
         self.update_actions()
 
+    def matches_observed_build(self, context):
+        if not self.context_valid or context is None:
+            return False
+        target = self.snapshot.target
+        if (context.github, context.recipe, context.archive, context.series) != (
+                target.github, getattr(target, "recipe", ""), target.archive, target.series):
+            return False
+        observed = {(build.kind, build.link) for build in getattr(target, "failed_builds", ())}
+        if getattr(target, "observed_recipe_build", ""):
+            observed.add(("recipe", target.observed_recipe_build))
+        observed.update(("binary", link) for _arch, _state, link in getattr(target, "binary_builds", ()) if link)
+        return bool(context.build.link and (context.build.kind, context.build.link) in observed)
+
+    def attach_output_page(self, slot, dialog, title):
+        self.dismiss_output_page(slot)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        dialog.setWindowFlags(Qt.WindowType.Widget)
+        scroll.setWidget(dialog)
+        self.output_pages[slot] = (dialog, scroll)
+        dialog.finished.connect(lambda *_: self.detach_output_page(slot, dialog))
+        self.output_tabs.addTab(scroll, title)
+        self.output_tabs.setCurrentWidget(scroll)
+        dialog.show()
+
+    def detach_output_page(self, slot, dialog):
+        page = self.output_pages.get(slot)
+        if page is None or page[0] is not dialog:
+            return
+        _, scroll = self.output_pages.pop(slot)
+        index = self.output_tabs.indexOf(scroll)
+        if index >= 0:
+            self.output_tabs.removeTab(index)
+        scroll.takeWidget()
+        dialog.setParent(self, Qt.WindowType.Widget)
+        scroll.deleteLater()
+        dialog.deleteLater()
+
+    def dismiss_output_page(self, slot):
+        page = self.output_pages.get(slot)
+        if page is not None:
+            dialog, _ = page
+            self.detach_output_page(slot, dialog)
+            dialog.reject()
+
+    def clear_output_pages(self):
+        for slot in tuple(self.output_pages):
+            self.dismiss_output_page(slot)
+
     def use_shared_tree(self, enabled):
         self.file_sidebar.setVisible(not enabled)
 
@@ -293,6 +349,8 @@ class DebianEditor(QDialog):
         if valid == self.context_valid:
             return
         self.context_valid = valid
+        if not valid:
+            self.clear_output_pages()
         self.reviewed = None
         self.invalidate_review_preview()
         self.notice.setText(tr("Projektkontext geändert. Entwurf erhalten; zum ursprünglichen Projekt zurückkehren oder Editor schließen.")
@@ -531,6 +589,7 @@ class DebianEditor(QDialog):
                 return
         if getattr(self.window, "debian_editor", None) is self:
             self.window.debian_editor = None
+        self.clear_output_pages()
         self.quilt_box.hide()
         event.accept()
         if self.workspace_closed:

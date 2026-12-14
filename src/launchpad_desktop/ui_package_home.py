@@ -1108,17 +1108,27 @@ class PackageHome(QWidget):
         self.project_tabs.setCurrentWidget(dialog)
         dialog.show()
 
-    def attach_build_log(self, dialog):
-        self.attach_read_page("log_page", dialog, tr("Build-Log"))
+    def attach_build_output(self, slot, dialog, title, context):
+        editor = self.editor_page
+        if (editor is not None and context is not None
+                and context.identity == self.project_identity
+                and self.project_tabs.currentWidget() is editor
+                and editor.matches_observed_build(context)):
+            editor.attach_output_page(slot, dialog, title)
+        else:
+            self.attach_read_page(slot, dialog, title)
+
+    def attach_build_log(self, dialog, context=None):
+        self.attach_build_output("log_page", dialog, tr("Build-Log"), context)
 
     def attach_package_status(self, dialog):
         self.attach_read_page("status_page", dialog, tr("Paketstatus"))
 
-    def attach_build_details(self, dialog):
-        self.attach_read_page("build_page", dialog, tr("Build-Details"))
+    def attach_build_details(self, dialog, context=None):
+        self.attach_build_output("build_page", dialog, tr("Build-Details"), context)
 
-    def attach_repair_analysis(self, dialog):
-        self.attach_read_page("analysis_page", dialog, tr("Reparaturanalyse"))
+    def attach_repair_analysis(self, dialog, context=None):
+        self.attach_build_output("analysis_page", dialog, tr("Reparaturanalyse"), context)
 
     def attach_recipe_editor(self, dialog):
         self.attach_read_page("recipe_page", dialog, tr("Rezept bearbeiten"))

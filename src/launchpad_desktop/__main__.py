@@ -4435,7 +4435,7 @@ class MainWindow(QMainWindow):
                 self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
         if project_context is not None:
             dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-            self.home_panel.attach_build_details(dialog)
+            self.home_panel.attach_build_details(dialog, project_context)
             dialog.finished.connect(handle_choice)
         else:
             handle_choice(dialog.exec())
@@ -4751,7 +4751,7 @@ class MainWindow(QMainWindow):
             close_log = QPushButton(tr("Log schließen"))
             close_log.clicked.connect(dialog.close)
             layout.insertWidget(0, close_log, alignment=Qt.AlignmentFlag.AlignRight)
-            self.home_panel.attach_build_log(dialog)
+            self.home_panel.attach_build_log(dialog, project_context)
         else:
             dialog.show()
 
@@ -6569,7 +6569,7 @@ class MainWindow(QMainWindow):
                 close_analysis = QPushButton(tr("Analyse schließen"))
                 close_analysis.clicked.connect(dialog.close)
                 layout.insertWidget(0, close_analysis, alignment=Qt.AlignmentFlag.AlignRight)
-                self.home_panel.attach_repair_analysis(dialog)
+                self.home_panel.attach_repair_analysis(dialog, project_context)
             else:
                 dialog.show()
             self.status.setText(tr("Paketierungsanalyse geladen."))

@@ -1491,3 +1491,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.287: ProjectProfilesPanel owns the native project tree; the current context-valid DebianEditor provides its bounded pinned file projection via file_tree_changed. Loaded paths are selected through the existing editor; omitted files are disabled and dirty labels derive only from original/edits. The local editor list remains the existing selection owner and is hidden when the shared tree is attached. Switching view/project or closing the editor removes its projection without altering drafts, commit authority or remote requests.
+
+
+0.1.288: Active DebianEditor embeds the existing build details, log and repair-analysis presenters in scrollable output tabs when their exact observed build context matches the pinned editor target. The original presenter callbacks and remote owners remain authoritative. Other contexts retain project tabs; context invalidation and editor close dispose of embedded pages without accepting actions.

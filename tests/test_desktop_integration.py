@@ -214,6 +214,30 @@ class DesktopTests(TestCase):
             home.attach_editor(editor)
             self.assertIs(home.project_tabs.currentWidget(), editor)
             self.assertFalse(editor.isWindow())
+            from launchpad_desktop.build_management import FailedBuild
+            from launchpad_desktop.__main__ import DashboardBuildContext
+            observed = FailedBuild("binary", "observed", "log", "Failed to build", "amd64")
+            target.recipe = "recipe"
+            target.failed_builds = (observed,)
+            context = DashboardBuildContext(project.id, target.github, target.recipe,
+                                            target.archive, target.series, observed)
+            self.assertTrue(editor.matches_observed_build(context))
+            self.assertFalse(editor.matches_observed_build(DashboardBuildContext(
+                project.id, "other/repo", target.recipe, target.archive, target.series, observed)))
+            inline_log = QDialog(parent)
+            home.attach_build_log(inline_log, context)
+            self.assertIs(home.project_tabs.currentWidget(), editor)
+            self.assertIs(editor.output_pages["log_page"][0], inline_log)
+            self.assertFalse(inline_log.isWindow())
+            inline_analysis = QDialog(parent)
+            home.attach_repair_analysis(inline_analysis, context)
+            self.assertEqual(editor.output_tabs.count(), 3)
+            inline_analysis.reject()
+            self.assertNotIn("analysis_page", editor.output_pages)
+            editor.set_context_valid(False)
+            self.assertEqual(editor.output_tabs.count(), 1)
+            self.assertFalse(editor.output_pages)
+            editor.set_context_valid(True)
             editor.finished_write = True
             editor.close()
             self.assertIsNone(home.editor_page)

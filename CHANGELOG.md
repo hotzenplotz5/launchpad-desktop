@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.288
+
+- Build-Details, Buildlog und Reparaturanalyse werden für das exakt beobachtete Paket-/Buildziel als native Tabs im unteren Debian-/Quilt-Editorbereich angezeigt. Bestehende Aktionen und Kontextprüfung bleiben erhalten; bei Kontextverlust werden die Ausgaben geschlossen.
+
 ## 0.1.287
 
 - Gemeinsamer nativer Projekt-/Dateibaum in der linken IDE-Navigation: bestätigtes Repository, Debian-Ordner, Patchdateien, lokale Änderungsmarkierung und nicht geladene Dateien. Dateiwechsel nutzt den vorhandenen Editor; keine zusätzliche Remote-Abfrage. Quilt-Aktionen und Entwürfe bleiben erhalten.

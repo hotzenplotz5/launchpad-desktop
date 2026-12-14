@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.292
+
+- Direkte DEB-Inspektion veröffentlichter PPA-Binärdateien: exakte Quellpublikation, Auswahl von Binärpaket/Version/Architektur, vorhandener Download- und SHA256-Nachweis, gemeinsame lokale/remote Archivinspektion ohne Installation. Lokaler Dateizugriff bleibt unabhängig.
+
 ## 0.1.291
 
 - Erste integrierte DEB-Inspektion für lokal ausgewählte Paketdateien: tatsächliche Control-Metadaten, Dateiliste, Modi, Größen und Steuerdateien/Skriptnamen. Lesender bestehender Worker, kein Entpacken auf das Dateisystem und keine Installation/Skriptausführung. Lokale Herkunft nicht als PPA-Publikation ausgegeben.

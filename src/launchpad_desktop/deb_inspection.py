@@ -38,6 +38,7 @@ class DebInspection:
     control_members: tuple[DebMember, ...]
     data_members: tuple[DebMember, ...]
     complete: bool
+    provenance: str = ""
 
 
 def _check(cancelled):
@@ -164,36 +165,51 @@ def inspect_deb(path, cancelled):
         info = os.fstat(file.fileno())
         if not stat.S_ISREG(info.st_mode):
             raise DebInspectionError("Keine reguläre Paketdatei.")
-        control_member, data_member = _members(file, info.st_size, cancelled)
-        control = None
-        controls = []
-        with _tar(file, control_member, 8 * 1024**2, cancelled) as archive:
+        result = _inspect_stream(file, info.st_size, path.name, cancelled)
+        after = os.fstat(file.fileno())
+        if (info.st_size, info.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+            raise DebInspectionError("Paketdatei wurde während der Inspektion geändert.")
+        return result
+
+
+def inspect_deb_bytes(data, filename, cancelled):
+    """Same read-only parser for a verified in-memory remote artifact."""
+    _check(cancelled)
+    with io.BytesIO(data) as file:
+        return _inspect_stream(file, len(data), filename, cancelled)
+
+
+def _inspect_stream(file, size, filename, cancelled):
+    control_member, data_member = _members(file, size, cancelled)
+    control = None
+    controls = []
+    with _tar(file, control_member, 8 * 1024**2, cancelled) as archive:
+        for member in archive:
+            _check(cancelled)
+            if len(controls) >= 256:
+                raise DebInspectionError("Zu viele Steuerdateien.")
+            controls.append(_entry(member))
+            if member.name.removeprefix("./") == "control":
+                if control is not None or not member.isfile() or not 0 < member.size <= 65536:
+                    raise DebInspectionError("Control-Datei ist nicht eindeutig lesbar.")
+                raw = archive.extractfile(member).read()
+                try:
+                    control = raw.decode("utf-8")
+                except UnicodeError:
+                    raise DebInspectionError("Control-Datei ist kein UTF-8-Text.") from None
+                if "\x00" in control:
+                    raise DebInspectionError("Control-Datei enthält Binärdaten.")
+    if control is None:
+        raise DebInspectionError("Control-Datei fehlt.")
+    entries, complete = [], True
+    try:
+        with _tar(file, data_member, 256 * 1024**2, cancelled) as archive:
             for member in archive:
                 _check(cancelled)
-                if len(controls) >= 256:
-                    raise DebInspectionError("Zu viele Steuerdateien.")
-                controls.append(_entry(member))
-                if member.name.removeprefix("./") == "control":
-                    if control is not None or not member.isfile() or not 0 < member.size <= 65536:
-                        raise DebInspectionError("Control-Datei ist nicht eindeutig lesbar.")
-                    raw = archive.extractfile(member).read()
-                    try:
-                        control = raw.decode("utf-8")
-                    except UnicodeError:
-                        raise DebInspectionError("Control-Datei ist kein UTF-8-Text.") from None
-                    if "\x00" in control:
-                        raise DebInspectionError("Control-Datei enthält Binärdaten.")
-        if control is None:
-            raise DebInspectionError("Control-Datei fehlt.")
-        entries, complete = [], True
-        try:
-            with _tar(file, data_member, 256 * 1024**2, cancelled) as archive:
-                for member in archive:
-                    _check(cancelled)
-                    if len(entries) >= 10000:
-                        complete = False
-                        break
-                    entries.append(_entry(member))
-        except _Limit:
-            complete = False
-        return DebInspection(path.name, info.st_size, control, tuple(controls), tuple(entries), complete)
+                if len(entries) >= 10000:
+                    complete = False
+                    break
+                entries.append(_entry(member))
+    except _Limit:
+        complete = False
+    return DebInspection(filename, size, control, tuple(controls), tuple(entries), complete)

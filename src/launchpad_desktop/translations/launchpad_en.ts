@@ -626,5 +626,17 @@
 <message><source>Steuerdateien / Skripte</source><translation>Control files / scripts</translation></message>
 <message><source>Andere DEB-Datei öffnen</source><translation>Open another DEB file</translation></message>
 <message><source>Lokale DEB-Datei gelesen.</source><translation>Local DEB file read.</translation></message>
+<message><source>Veröffentlichtes PPA-Paket</source><translation>Published PPA package</translation></message>
+<message><source>Lokale DEB-Datei</source><translation>Local DEB file</translation></message>
+<message><source>Paketquelle auswählen</source><translation>Choose package source</translation></message>
+<message><source>Veröffentlichte Binärpakete werden gelesen …</source><translation>Reading published binary packages …</translation></message>
+<message><source>Veröffentlichte Binärdatei – Größe und SHA256 bestätigt. Keine Installation oder Skriptausführung.</source><translation>Published binary file – size and SHA256 verified. No installation or script execution.</translation></message>
+<message><source>Publikationsnachweis</source><translation>Publication evidence</translation></message>
+<message><source>PPA-Paket auswählen</source><translation>Choose PPA package</translation></message>
+<message><source>Keine veröffentlichten Binärpakete gefunden.</source><translation>No published binary packages found.</translation></message>
+<message><source>Binärpaket auswählen</source><translation>Choose binary package</translation></message>
+<message><source>Liste auf 200 Publikationen begrenzt.</source><translation>List limited to 200 publications.</translation></message>
+<message><source>Veröffentlichte DEB-Datei wird geprüft …</source><translation>Verifying published DEB file …</translation></message>
+<message><source>Veröffentlichte DEB-Datei geprüft.</source><translation>Published DEB file verified.</translation></message>
 </context>
 </TS>

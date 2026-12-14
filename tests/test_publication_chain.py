@@ -425,3 +425,53 @@ class PublishedBinaryControlTests(TestCase):
             with self.assertRaises(ValueError):
                 read_published_binary_control(record, Event(), monotonic()+10)
             download.assert_not_called()
+
+
+class PublishedDebInspectionTests(TestCase):
+    def test_exact_published_choices_and_verified_artifact(self):
+        from hashlib import sha256
+        from types import SimpleNamespace as NS
+        from launchpad_desktop.publication_chain import published_deb_choices, inspect_published_deb
+        from launchpad_desktop.launchpad import RecipeChanged
+        from test_deb_inspection import ar, tar, CONTROL
+        root = "https://api.launchpad.net/devel/"
+        archive = root + "~owner/+archive/ubuntu/daily"
+        series = root + "ubuntu/noble"
+        source_link = archive + "/+sourcepub/1"
+        target = NS(archive=archive, series=series, source_publication_link=source_link,
+                    source_publication_name="demo", published_version="1.2-3")
+        payload = ar((("debian-binary", b"2.0\n"), ("control.tar", tar((("control", CONTROL),))),
+                      ("data.tar", tar((("usr/bin/demo", b"data"),)))))
+        binary = NS(self_link=archive + "/+binarypub/2", archive_link=archive,
+                    pocket="Release", source_package_name="demo", source_package_version="1.2-3",
+                    binary_package_name="demo", binary_package_version="1.2-3", status="Published",
+                    architecture_specific=True, distro_arch_series_link=series + "/amd64",
+                    build_link=archive + "/+build/3",
+                    binaryFileUrls=Mock(return_value=[{"url": "https://launchpadlibrarian.net/1/demo.deb",
+                        "size": len(payload), "sha256": sha256(payload).hexdigest()}]))
+        source = NS(self_link=source_link, archive_link=archive, distro_series_link=series,
+                    source_package_name="demo", source_package_version="1.2-3", status="Published",
+                    pocket="Release", getPublishedBinaries=Mock(return_value=[binary]))
+        lp = Mock()
+        lp.load.return_value = source
+        with patch("launchpad_desktop.publication_chain.public_session", return_value=lp), \
+             patch("launchpad_desktop.publication_chain._download_source_file", return_value=payload) as fetch:
+            choices, partial = published_deb_choices(target, Event())
+            self.assertFalse(partial)
+            self.assertEqual(len(choices), 1)
+            fetch.assert_not_called()
+            result = inspect_published_deb(target, choices[0], Event())
+            self.assertEqual(result.control, CONTROL.decode())
+            self.assertIn(binary.self_link, result.provenance)
+            self.assertIn(sha256(payload).hexdigest(), result.provenance)
+            self.assertEqual(result.data_members[0].name, "usr/bin/demo")
+            binary.binary_package_version = "2"
+            fetch.reset_mock()
+            with self.assertRaises(RecipeChanged):
+                inspect_published_deb(target, choices[0], Event())
+            fetch.assert_not_called()
+            binary.binary_package_version = "1.2-3"
+            source.status = "Superseded"
+            with self.assertRaises(RecipeChanged):
+                published_deb_choices(target, Event())
+

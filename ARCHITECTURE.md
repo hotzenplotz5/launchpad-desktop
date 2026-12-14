@@ -1503,3 +1503,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.291: local DEB inspection uses the existing cancellable detail worker to read bounded ar and tar streams. It exposes literal control metadata and file/control-member listings, never extracts or executes package content. The project presenter binds the result to the original package/account scope, and explicitly does not claim published-artifact provenance. Direct Launchpad artifact selection is not implemented in this slice.
+
+
+0.1.292: exact current source publication relationships select published binary records, rechecked before a single bounded artifact read. Existing publication_chain binary metadata/hash transport is shared with the existing control-only reader. Both local and in-memory remote inspection use the same read-only DEB parser. Remote control identity and publication evidence are explicit; no assertion of Git commit provenance, no new mutation owner.

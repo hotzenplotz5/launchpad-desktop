@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from unittest import TestCase
 
-from launchpad_desktop.deb_inspection import DebInspectionError, inspect_deb
+from launchpad_desktop.deb_inspection import DebInspectionError, inspect_deb, inspect_deb_bytes
 from launchpad_desktop.launchpad import Cancelled
 
 
@@ -52,6 +52,7 @@ class DebInspectionTests(TestCase):
             self.assertEqual([(m.name, m.size) for m in result.data_members],
                              [("./usr/bin/demo", 3), ("../outside", 13)])
             self.assertEqual(list(root.iterdir()), [path])
+            self.assertEqual(inspect_deb_bytes(path.read_bytes(), path.name, Event()), result)
 
     def test_rejects_bad_or_missing_control_and_cancellation(self):
         with TemporaryDirectory() as directory:

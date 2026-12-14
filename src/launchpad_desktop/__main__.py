@@ -1249,14 +1249,37 @@ class MainWindow(QMainWindow):
         self.home_panel.attach_package_status(dialog)
         dialog.finished.connect(handle_answer)
 
-    def open_deb_inspection(self):
+    @staticmethod
+    def deb_publication_identity(target):
+        if target is None:
+            return ()
+        return (getattr(target, "source_publication_link", ""),
+                getattr(target, "source_publication_name", ""),
+                getattr(target, "published_version", ""), target.archive, target.series)
+
+    def open_deb_inspection(self, *, local=False):
         if self.view_mode != "home" or self.write_in_progress():
             return
-        row, _, section = self.home_panel.package_navigation_context()
+        row, target, section = self.home_panel.package_navigation_context()
         if row is None or section is None:
             return
         key = self.home_panel.package_row_key(row)
         scope = self.debian_editor_context()
+        identity = self.deb_publication_identity(target)
+        if not local and identity and all(identity):
+            remote, local_file = tr("Veröffentlichtes PPA-Paket"), tr("Lokale DEB-Datei")
+            choice, accepted = QInputDialog.getItem(self, tr("DEB-Inspektion"),
+                tr("Paketquelle auswählen"), [remote, local_file], 0, False)
+            current, current_target, _ = self.home_panel.package_navigation_context()
+            if (not accepted or self.view_mode != "home" or self.debian_editor_context() != scope
+                    or self.home_panel.package_row_key(current) != key
+                    or self.deb_publication_identity(current_target) != identity):
+                return
+            if choice == remote:
+                self.enqueue_detail("deb_publications", target,
+                    source_name=("deb_publications", scope, key, identity))
+                self.status.setText(tr("Veröffentlichte Binärpakete werden gelesen …"))
+                return
         path, _ = QFileDialog.getOpenFileName(self, tr("Lokale DEB-Datei öffnen"), "", "Debian package (*.deb)")
         current, _, _ = self.home_panel.package_navigation_context()
         if (not path or self.view_mode != "home" or self.debian_editor_context() != scope
@@ -1275,7 +1298,9 @@ class MainWindow(QMainWindow):
         title.setWordWrap(True)
         title.setObjectName("packageCardHeading")
         layout.addWidget(title)
-        notice = QLabel(tr("Lokale Datei – Herkunft aus Launchpad/PPA nicht bestätigt. Keine Installation oder Skriptausführung."))
+        provenance = getattr(data, "provenance", "")
+        notice = QLabel(tr("Veröffentlichte Binärdatei – Größe und SHA256 bestätigt. Keine Installation oder Skriptausführung.")
+                        if provenance else tr("Lokale Datei – Herkunft aus Launchpad/PPA nicht bestätigt. Keine Installation oder Skriptausführung."))
         notice.setWordWrap(True)
         notice.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(notice)
@@ -1295,10 +1320,18 @@ class MainWindow(QMainWindow):
         add_text("Control-Metadaten", data.control)
         add_text("Paketdateien", listing(data.data_members))
         add_text("Steuerdateien / Skripte", listing(data.control_members))
+        if provenance:
+            add_text("Publikationsnachweis", provenance)
         layout.addWidget(tabs, 1)
         actions = QHBoxLayout()
         reopen = QPushButton(tr("Andere DEB-Datei öffnen"))
-        reopen.clicked.connect(self.open_deb_inspection)
+        reopen.clicked.connect(lambda: self.open_deb_inspection(local=True))
+        choose = QPushButton(tr("PPA-Paket auswählen"))
+        row, target, _ = self.home_panel.package_navigation_context()
+        identity = self.deb_publication_identity(target)
+        choose.setEnabled(bool(identity and all(identity)))
+        choose.clicked.connect(lambda: self.open_deb_inspection())
+        actions.addWidget(choose)
         actions.addWidget(reopen)
         actions.addStretch(1)
         close = QPushButton(tr("Schließen"))
@@ -6258,15 +6291,46 @@ class MainWindow(QMainWindow):
             self.show_log("", preview, github_target=target)
             self.status.setText("GitHub-Job-Log geladen.")
             return
+        if kind == "deb_publications":
+            context = getattr(self.job, "source_name", None)
+            row, target, _ = self.home_panel.package_navigation_context()
+            key = self.home_panel.package_row_key(row)
+            identity = self.deb_publication_identity(target)
+            expected = ("deb_publications", self.debian_editor_context(), key, identity)
+            if (self.view_mode != "home" or self.job is None or self.job.cancelled.is_set()
+                    or context != expected):
+                return
+            choices, partial = data
+            if not choices:
+                self.status.setText(tr("Keine veröffentlichten Binärpakete gefunden."))
+                return
+            labels = [f"{i+1}. {choice.name} · {choice.version} · {choice.architecture} ({choice.publication_arch})"
+                      for i, choice in enumerate(choices)]
+            heading = tr("Binärpaket auswählen")
+            if partial:
+                heading += "\n" + tr("Liste auf 200 Publikationen begrenzt.")
+            label, accepted = QInputDialog.getItem(self, tr("DEB-Inspektion"), heading, labels, 0, False)
+            row, target, _ = self.home_panel.package_navigation_context()
+            if (accepted and label in labels and self.view_mode == "home"
+                    and self.debian_editor_context() == expected[1]
+                    and self.home_panel.package_row_key(row) == key
+                    and self.deb_publication_identity(target) == identity
+                    and not self.write_in_progress()):
+                self.enqueue_detail("deb_published_inspection", (target, choices[labels.index(label)]),
+                    source_name=("deb_inspection", expected[1], key, identity))
+                self.status.setText(tr("Veröffentlichte DEB-Datei wird geprüft …"))
+            return
         if kind == "deb_inspection":
             context = getattr(self.job, "source_name", None)
             if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
-                    and isinstance(context, tuple) and len(context) == 3
+                    and isinstance(context, tuple) and len(context) in (3, 4)
                     and context[:2] == ("deb_inspection", self.debian_editor_context())):
-                row, _, _ = self.home_panel.package_navigation_context()
-                if self.home_panel.package_row_key(row) == context[2]:
+                row, target, _ = self.home_panel.package_navigation_context()
+                if (self.home_panel.package_row_key(row) == context[2]
+                        and (len(context) == 3 or self.deb_publication_identity(target) == context[3])):
                     self.show_deb_inspection(data, context[1], context[2])
-                    self.status.setText(tr("Lokale DEB-Datei gelesen."))
+                    self.status.setText(tr("Veröffentlichte DEB-Datei geprüft.") if getattr(data, "provenance", "")
+                                        else tr("Lokale DEB-Datei gelesen."))
             return
         if kind == "debian_editor_read":
             if self.view_mode == "home" and self.job is not None and self.job.source_name == self.debian_editor_context():

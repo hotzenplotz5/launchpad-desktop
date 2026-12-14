@@ -291,8 +291,8 @@ def _binary_control_text(data, cancelled):
     return found
 
 
-def read_published_binary_control(record, cancelled, deadline, *, limit=2*1024*1024):
-    """Verify an exact published binary's size and SHA256 before reading control."""
+def _read_published_binary_bytes(record, cancelled, deadline, *, limit):
+    """Shared bounded transport and digest verification for published binaries."""
     _source_check(cancelled)
     if record.status != "Published" or monotonic() >= deadline:
         raise ValueError("Binary publication not current or time budget reached")
@@ -316,7 +316,81 @@ def read_published_binary_control(record, cancelled, deadline, *, limit=2*1024*1
     data = _download_source_file(url, size, deadline, cancelled)
     if len(data) != size or sha256(data).hexdigest() != digest.lower():
         raise ValueError("Binary file size or SHA256 mismatch")
-    return _binary_control_text(data, cancelled), digest.lower()
+    return data, digest.lower(), _source_filename(url)
+
+
+def read_published_binary_control(record, cancelled, deadline, *, limit=2*1024*1024):
+    """Verify an exact published binary's size and SHA256 before reading control."""
+    data, digest, _ = _read_published_binary_bytes(record, cancelled, deadline, limit=limit)
+    return _binary_control_text(data, cancelled), digest
+
+
+@dataclass(frozen=True)
+class PublishedDeb:
+    link: str
+    name: str
+    version: str
+    architecture: str
+    publication_arch: str
+    build: str
+
+
+def _published_deb_records(target, cancelled):
+    """Revalidate the selected exact source publication before listing its binaries."""
+    _source_check(cancelled)
+    lp = public_session()
+    source = lp.load(_api_link(target.source_publication_link))
+    if (source.self_link, source.archive_link, source.distro_series_link,
+            source.source_package_name, source.source_package_version, source.status) != (
+            target.source_publication_link, target.archive, target.series,
+            target.source_publication_name, target.published_version, "Published"):
+        raise RecipeChanged("Quellpublikation nicht mehr unverändert veröffentlicht.")
+    records = tuple(source.getPublishedBinaries(active_binaries_only=True)[:201])
+    result = []
+    seen = set()
+    for binary in records[:200]:
+        _source_check(cancelled)
+        if binary.status != "Published":
+            continue
+        if (binary.archive_link != source.archive_link or binary.pocket != source.pocket
+                or binary.source_package_name != source.source_package_name
+                or binary.source_package_version != source.source_package_version
+                or not binary.distro_arch_series_link.startswith(source.distro_series_link.rstrip("/") + "/")):
+            raise RecipeChanged("Binärpublikation stimmt nicht mit der Quellpublikation überein.")
+        link = _api_link(binary.self_link)
+        if link in seen:
+            continue
+        seen.add(link)
+        arch = _tail(binary.distro_arch_series_link)
+        choice = PublishedDeb(link, binary.binary_package_name, binary.binary_package_version,
+                              arch if binary.architecture_specific else "all", arch, binary.build_link or "")
+        result.append((choice, binary))
+    return tuple(result), len(records) > 200
+
+
+def published_deb_choices(target, cancelled):
+    records, partial = _published_deb_records(target, cancelled)
+    return tuple(choice for choice, _ in records), partial
+
+
+def inspect_published_deb(target, selected, cancelled):
+    """Read one explicitly selected binary; no inference from the current Git HEAD."""
+    from .deb_inspection import inspect_deb_bytes
+    records, _ = _published_deb_records(target, cancelled)
+    matches = [record for choice, record in records if choice == selected]
+    if len(matches) != 1:
+        raise RecipeChanged("Gewählte Binärpublikation nicht mehr eindeutig veröffentlicht.")
+    data, digest, filename = _read_published_binary_bytes(
+        matches[0], cancelled, monotonic() + 60, limit=64 * 1024**2)
+    result = inspect_deb_bytes(data, filename, cancelled)
+    for field, expected in (("Package", selected.name), ("Version", selected.version),
+                            ("Architecture", selected.architecture)):
+        values = re.findall(r"^" + field + r":[ \t]*([^\r\n]+)", result.control, re.I | re.M)
+        if len(values) != 1 or values[0].strip() != expected:
+            raise ValueError("DEB-Control stimmt nicht mit der gewählten Binärpublikation überein: " + field)
+    provenance = "\n".join((target.archive, target.series, target.source_publication_link,
+                            selected.link, selected.build, "SHA256: " + digest))
+    return replace(result, provenance=provenance)
 
 
 def _archive_packaging_files(data, paths, cancelled):

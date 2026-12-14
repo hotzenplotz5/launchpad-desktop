@@ -539,3 +539,7 @@ Erweitert den historischen Vertrag; keine pauschale Live-Verifikation. Dokumenta
 | GitHub Sicherheit / Projects | Dependabot, Code Scanning, Dependency Review, GraphQL Projects nach Feature-/Token-/Planprüfung | Offen; keine Berechtigungen oder bezahlte Features voraussetzen |
 
 Pro Feature vor Umsetzung konkrete Endpunkte und Parameter, API-Version, Token-/Objektrechte, öffentliche/private Daten, Pagination/Limits, Antwortidentität, Readback und Fehlerfälle erfassen. Bereits vorhandene Adapter und Testverträge erweitern; keine parallele Remote-Autorität. Diese Matrix ist ein priorisierter Einstieg, keine vollständige Endpunktzählung und kein Live-Abnahmenachweis.
+
+
+### 0.1.292 – Direkte Binärinspektion
+Launchpad devel binary_package_publishing_history.binaryFileUrls(include_meta=True) und source_package_publishing_history.getPublishedBinaries(active_binaries_only=True) dokumentiert. Die vorhandene Größen-/SHA256-Überprüfung wird nun auch für die vollständige begrenzte DEB-Inspektion verwendet. Ausgewählte Published-Quell- und Binäridentitäten frisch prüfen, Paket-Control mit Name/Version/Architektur abgleichen. Reine Leseoperation, kein Git-SHA-Nachweis. Response-Contract und echte PPA-Artefaktverfügbarkeit sind getrennt; Live-Abnahme offen.

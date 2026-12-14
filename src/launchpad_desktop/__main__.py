@@ -1253,7 +1253,7 @@ class MainWindow(QMainWindow):
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
         return (self.active_account, actor, self.home_panel.project_identity)
 
-    def open_debian_editor(self, target):
+    def open_debian_editor(self, target, *, section="patches"):
         from .packaging_draft import editor_target_supported
         if self.view_mode != "home" or self.write_in_progress() or not editor_target_supported(target):
             return
@@ -1262,10 +1262,12 @@ class MainWindow(QMainWindow):
         if previous is not None:
             if previous.context == context and previous.snapshot.target.identity == target.identity:
                 self.home_panel.project_tabs.setCurrentWidget(previous)
+                previous.set_workspace_section(section)
                 return
             if not previous.close():
                 return
         self.debian_editor = None
+        self.debian_editor_section = (context, target.identity, section)
         self.status.setText(tr("Debian-Dateien werden geladen …"))
         self.enqueue_detail("debian_editor_read", target, source_name=context, build_state=context[1])
 
@@ -6203,6 +6205,10 @@ class MainWindow(QMainWindow):
                 from .ui_debian_editor import DebianEditor
                 editor = DebianEditor(self, data, self.job.source_name)
                 self.debian_editor = editor
+                requested = getattr(self, "debian_editor_section", None)
+                if requested and requested[:2] == (editor.context, data.target.identity):
+                    editor.set_workspace_section(requested[2])
+                self.debian_editor_section = None
                 self.home_panel.attach_editor(editor)
                 self.status.setText(tr("Debian-Dateien geladen."))
             return

@@ -31,6 +31,7 @@ class DebianHighlight(QSyntaxHighlighter):
 
 class DebianEditor(QDialog):
     file_tree_changed = Signal()
+    section_changed = Signal()
 
     def __init__(self, window, snapshot, context):
         super().__init__(window)
@@ -208,6 +209,7 @@ class DebianEditor(QDialog):
         self.output_tabs.setDocumentMode(True)
         self.output_tabs.setMinimumHeight(90)
         self.output_tabs.addTab(notice_scroll, tr("Prüfung"))
+        self.output_tabs.currentChanged.connect(lambda *_: self.section_changed.emit())
         output_layout.addWidget(self.output_tabs, 1)
         center.addWidget(output)
         center.setStretchFactor(1, 3)
@@ -362,10 +364,25 @@ class DebianEditor(QDialog):
                 return True
         return False
 
+    def workspace_section(self):
+        current = self.output_tabs.currentWidget()
+        for slot, (_, page) in self.output_pages.items():
+            if current is page:
+                return "builds" if slot == "build_page" else "log"
+        return "patches" if self.quilt_button.isChecked() else "source"
+
+    def set_workspace_section(self, section):
+        if section not in ("source", "patches"):
+            return
+        self.output_tabs.setCurrentIndex(0)
+        self.quilt_button.setChecked(section == "patches" and bool(self.series_path.count()))
+        self.section_changed.emit()
+
     def show_quilt(self, visible=True):
         self.quilt_box.setVisible(visible)
         if visible:
             self.refresh_series()
+        self.section_changed.emit()
 
     def set_context_valid(self, valid):
         if valid == self.context_valid:

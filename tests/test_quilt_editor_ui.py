@@ -122,6 +122,12 @@ class QuiltEditorUiTests(TestCase):
         editor = DebianEditor(parent, SimpleNamespace(target=target, files=files, omitted=()), ())
         try:
             self.assertTrue(editor.quilt_button.isEnabled())
+            editor.set_workspace_section("source")
+            self.assertEqual(editor.workspace_section(), "source")
+            self.assertTrue(editor.quilt_box.isHidden())
+            editor.set_workspace_section("patches")
+            self.assertEqual(editor.workspace_section(), "patches")
+            self.assertFalse(editor.quilt_box.isHidden())
             self.assertFalse(editor.quilt_box.isWindow())
             editor.refresh_series()
             self.assertEqual(editor.patch_list.rowCount(), 2)

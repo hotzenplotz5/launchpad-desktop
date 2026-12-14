@@ -130,6 +130,9 @@ class DesktopTests(TestCase):
             self.assertEqual(home.package_info_labels["repo"].text(), "alice/plugin")
             self.assertFalse(home.package_build_action.isEnabled())
             self.assertFalse(home.package_workspace_nav["deb"].isEnabled())
+            self.assertTrue(home.package_workspace_nav[""].isChecked())
+            self.assertFalse(home.package_navigation.isHidden())
+            self.assertFalse(home.package_workspace_nav["source"].isEnabled())
             self.assertEqual(home.package_build_table.rowCount(), 0)
             window.write_in_progress.return_value = False
             home.package_quick_actions["refresh"].click()
@@ -149,6 +152,9 @@ class DesktopTests(TestCase):
             self.assertEqual(home.package_build_table.item(0, 2).text(), "Needs building")
             home.package_last_build_button.click()
             window.open_project_observed_build.assert_called_once_with("alice/plugin", row[5], "details")
+            home.package_workspace_nav["builds"].click()
+            self.assertEqual(window.open_project_observed_build.call_count, 2)
+            window.open_project_observed_build.assert_called_with("alice/plugin", row[5], "details")
             home.close_package_workspace()
             home.project_tabs.setCurrentWidget(home.packages_tab)
             self.assertFalse(home.setup_panel.isVisible())
@@ -214,6 +220,12 @@ class DesktopTests(TestCase):
             home.attach_editor(editor)
             self.assertIs(home.project_tabs.currentWidget(), editor)
             self.assertFalse(editor.isWindow())
+            window.write_in_progress.return_value = False
+            self.assertFalse(home.package_navigation.isHidden())
+            self.assertTrue(home.package_workspace_nav["source"].isChecked())
+            self.assertFalse(home.package_workspace_nav["patches"].isEnabled())
+            home.package_workspace_nav["source"].click()
+            self.assertTrue(home.package_workspace_nav["source"].isChecked())
             from launchpad_desktop.build_management import FailedBuild
             from launchpad_desktop.__main__ import DashboardBuildContext
             observed = FailedBuild("binary", "observed", "log", "Failed to build", "amd64")
@@ -229,6 +241,7 @@ class DesktopTests(TestCase):
             self.assertIs(home.project_tabs.currentWidget(), editor)
             self.assertIs(editor.output_pages["log_page"][0], inline_log)
             self.assertFalse(inline_log.isWindow())
+            self.assertTrue(home.package_workspace_nav["log"].isChecked())
             inline_analysis = QDialog(parent)
             home.attach_repair_analysis(inline_analysis, context)
             self.assertEqual(editor.output_tabs.count(), 3)

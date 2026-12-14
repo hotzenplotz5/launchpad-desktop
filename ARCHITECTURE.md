@@ -1497,3 +1497,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.289: the right IDE inspector reads the bounded editor control paragraphs and existing packaging_identity contract for source/changelog version. Declared source and binary dependency expressions remain separate and unresolved; current local draft and observed PPA version are explicitly distinguished. The read-only projection is advisory and does not change validation, remote I/O or mutation ownership.
+
+
+0.1.290: a shared package section bar projects the currently visible package overview, Debian editor or matching observed build/log page. Navigation derives identity from existing rows or pinned editor context; source/patch switches preserve the same draft, and observed build actions use existing callbacks. No parallel remote or history owner. DEB inspection remains unimplemented.

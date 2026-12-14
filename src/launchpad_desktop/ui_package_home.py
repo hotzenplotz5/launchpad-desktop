@@ -289,6 +289,7 @@ class PackageHome(QWidget):
         self.repair_page = None
         self.package_workspace = None
         self.package_workspace_key = None
+        self.build_output_contexts = {}
         self.packages_tab = QWidget()
         packages_layout = QVBoxLayout(self.packages_tab)
         packages_layout.setContentsMargins(0, 8, 0, 0)
@@ -602,6 +603,22 @@ class PackageHome(QWidget):
         self.project_tabs.addTab(self.chain_tab, tr("Paketketten"))
         self.project_tabs.addTab(self.jobs_tab, tr("Aktivität"))
         self.project_tabs.addTab(self.setup_tab, tr("Paket einrichten"))
+        self.package_navigation = QWidget()
+        navigation = QHBoxLayout(self.package_navigation)
+        navigation.setContentsMargins(0, 0, 0, 0)
+        self.package_workspace_nav = {}
+        for label, action in (("Übersicht", ""), ("Quelle", "source"), ("Patches", "patches"),
+                              ("Builds", "builds"), ("Logs", "log"), ("DEB-Inspektion", "deb")):
+            button = QPushButton(tr(label))
+            button.setObjectName("packageSection_" + (action or "overview"))
+            button.setCheckable(True)
+            button.clicked.connect(lambda _, key=action: self.navigate_package_section(key))
+            navigation.addWidget(button)
+            self.package_workspace_nav[action] = button
+        navigation.addStretch(1)
+        self.package_workspace_nav["deb"].setToolTip(tr("DEB-Inspektion ist noch nicht implementiert."))
+        self.package_navigation.hide()
+        column.addWidget(self.package_navigation)
         self.project_tabs.currentChanged.connect(self.project_tab_changed)
         column.addWidget(self.project_tabs, 1)
         self.set_setup_jobs(())
@@ -771,7 +788,9 @@ class PackageHome(QWidget):
         return None
 
     def open_package_workspace(self):
-        row = self.selected_package_row()
+        self.show_package_workspace(self.selected_package_row())
+
+    def show_package_workspace(self, row):
         if not row:
             return
         self.package_workspace_key = self.package_row_key(row)
@@ -779,7 +798,9 @@ class PackageHome(QWidget):
             self.package_workspace = self.build_package_workspace()
             self.project_tabs.addTab(self.package_workspace, tr("Paketübersicht"))
         self.update_package_workspace()
-        self.project_tabs.setCurrentWidget(self.package_workspace)
+        if self.package_workspace is not None:
+            self.project_tabs.setCurrentWidget(self.package_workspace)
+        self.sync_package_navigation()
 
     def close_package_workspace(self):
         self.package_workspace_key = None
@@ -872,25 +893,6 @@ class PackageHome(QWidget):
         head.addWidget(self.package_build_action)
         layout.addWidget(header)
 
-        navigation = QHBoxLayout()
-        self.package_workspace_nav = {}
-        for label, action in (("Übersicht", ""), ("Quelle", "github"), ("Patches", "patches"),
-                              ("Builds", "history"), ("Logs", "log"), ("DEB-Inspektion", "deb")):
-            button = QPushButton(tr(label))
-            button.setObjectName("packageSection_" + (action or "overview"))
-            button.setCheckable(not action)
-            if not action:
-                button.setChecked(True)
-                button.clicked.connect(lambda checked=False, b=button: b.setChecked(True))
-            elif action == "deb":
-                button.setEnabled(False)
-                button.setToolTip(tr("DEB-Inspektion ist noch nicht implementiert."))
-            else:
-                button.clicked.connect(lambda _, key=action: self.workspace_action(key))
-            navigation.addWidget(button)
-            self.package_workspace_nav[action] = button
-        navigation.addStretch(1)
-        layout.addLayout(navigation)
 
         def card(title):
             frame = QFrame()
@@ -994,6 +996,7 @@ class PackageHome(QWidget):
 
     def update_package_workspace(self):
         if self.package_workspace is None:
+            self.sync_package_navigation()
             return
         row = self.workspace_package_row()
         if not row:
@@ -1055,14 +1058,97 @@ class PackageHome(QWidget):
         can_patch = editor_target_supported(target)
         can_observed = bool(target and (target.failed_builds or target.observed_recipe_build or target.binary_builds))
         self.package_last_build_button.setEnabled(can_observed)
-        for action, enabled in (("github", bool(repo)), ("patches", can_patch), ("history", can_recipe), ("log", can_observed)):
-            self.package_workspace_nav[action].setEnabled(enabled)
+        self.sync_package_navigation()
         for action, enabled in (("refresh", bool(repo)), ("details", bool(target or link)), ("patches", can_patch),
                                 ("recipe", can_recipe), ("github", bool(repo)), ("history", can_recipe)):
             self.package_quick_actions[action].setEnabled(enabled)
 
+    def exact_package_row(self, target=None, context=None):
+        rows = []
+        for index in range(self.project_table.rowCount()):
+            item = self.project_table.item(index, 0)
+            row = item.data(Qt.ItemDataRole.UserRole + 2) if item else None
+            candidate = row[5] if row else None
+            if candidate is None:
+                continue
+            if target is not None and candidate.identity == getattr(target, "identity", None):
+                rows.append(row)
+            elif context is not None and (candidate.github, candidate.recipe,
+                    candidate.archive, candidate.series) == (context.github, context.recipe,
+                    context.archive, context.series):
+                observed = {(build.kind, build.link) for build in candidate.failed_builds}
+                observed.add(("recipe", candidate.observed_recipe_build))
+                observed.update(("binary", link) for _, _, link in candidate.binary_builds)
+                if context.build.link and (context.build.kind, context.build.link) in observed:
+                    rows.append(row)
+        return rows[0] if len(rows) == 1 else None
+
+    def package_navigation_context(self):
+        tab = self.project_tabs.currentWidget()
+        if self.project is None:
+            return None, None, None
+        if tab is self.package_workspace and tab is not None:
+            row = self.workspace_package_row()
+            return row, row[5] if row else None, "" if row else None
+        editor = self.editor_page
+        if tab is editor and editor is not None and editor.context_valid:
+            target = editor.snapshot.target
+            return self.exact_package_row(target=target), target, editor.workspace_section()
+        for slot, section in (("build_page", "builds"), ("log_page", "log"), ("analysis_page", "log")):
+            if tab is not None and tab is getattr(self, slot):
+                context = self.build_output_contexts.get(slot)
+                if context is not None and context.identity == self.project_identity:
+                    row = self.exact_package_row(context=context)
+                    if row:
+                        return row, row[5], section
+        return None, None, None
+
+    def sync_package_navigation(self, *_):
+        from .packaging_draft import editor_target_supported
+        row, target, section = self.package_navigation_context()
+        self.package_navigation.setVisible(section is not None and self.picker.isHidden())
+        editor = self.editor_page
+        active_editor = editor is not None and self.project_tabs.currentWidget() is editor
+        can_edit = bool(target and (active_editor or editor_target_supported(target)))
+        can_patch = can_edit and (not active_editor or bool(editor.series_path.count()))
+        observed = bool(target and (getattr(target, "failed_builds", ())
+                        or getattr(target, "observed_recipe_build", "")
+                        or getattr(target, "binary_builds", ())))
+        for action, enabled in (("", row is not None), ("source", can_edit),
+                                ("patches", can_patch), ("builds", observed),
+                                ("log", observed), ("deb", False)):
+            button = self.package_workspace_nav[action]
+            button.setEnabled(enabled)
+            button.setChecked(section == action)
+
+    def navigate_package_section(self, action):
+        row, target, section = self.package_navigation_context()
+        if section is None or self.window.write_in_progress():
+            self.sync_package_navigation()
+            return
+        if action == "":
+            self.show_package_workspace(row)
+        elif action in ("source", "patches") and target is not None:
+            editor = self.editor_page
+            if editor is not None and editor.context_valid and self.project_tabs.currentWidget() is editor:
+                editor.set_workspace_section(action)
+            else:
+                self.window.open_debian_editor(target, section=action)
+        elif action in ("builds", "log") and target is not None:
+            editor = self.editor_page
+            slot = "build_page" if action == "builds" else "log_page"
+            if (editor is not None and editor.context_valid
+                    and self.project_tabs.currentWidget() is editor
+                    and slot in editor.output_pages):
+                editor.output_tabs.setCurrentWidget(editor.output_pages[slot][1])
+            else:
+                self.window.open_project_observed_build(target.github, target,
+                    "details" if action == "builds" else "log")
+        self.sync_package_navigation()
+
     def attach_editor(self, editor):
         self.editor_page = editor
+        editor.section_changed.connect(self.sync_package_navigation)
         editor.setWindowFlags(Qt.WindowType.Widget)
         editor.workspace_closed = lambda: self.detach_editor(editor)
         self.project_tabs.addTab(editor, tr("Debian / Patches"))
@@ -1073,6 +1159,7 @@ class PackageHome(QWidget):
         if self.editor_page is not editor:
             return
         self.editor_page = None
+        editor.section_changed.disconnect(self.sync_package_navigation)
         index = self.project_tabs.indexOf(editor)
         if index >= 0:
             self.project_tabs.removeTab(index)
@@ -1083,6 +1170,7 @@ class PackageHome(QWidget):
         if getattr(self, slot) is not dialog:
             return
         setattr(self, slot, None)
+        self.build_output_contexts.pop(slot, None)
         was_current = self.project_tabs.currentWidget() is dialog
         index = self.project_tabs.indexOf(dialog)
         if index >= 0:
@@ -1117,6 +1205,9 @@ class PackageHome(QWidget):
             editor.attach_output_page(slot, dialog, title)
         else:
             self.attach_read_page(slot, dialog, title)
+            if context is not None:
+                self.build_output_contexts[slot] = context
+            self.sync_package_navigation()
 
     def attach_build_log(self, dialog, context=None):
         self.attach_build_output("log_page", dialog, tr("Build-Log"), context)
@@ -1155,6 +1246,7 @@ class PackageHome(QWidget):
         if self.editor_page is not None:
             self.editor_page.set_context_valid(self.editor_page.context == self.window.debian_editor_context())
         self.sync_workspace_tree()
+        self.sync_package_navigation()
         for page in (self.recipe_page, self.config_page):
             if page is not None:
                 page.sync_context()
@@ -1311,11 +1403,13 @@ class PackageHome(QWidget):
         self.picker_message.setText(tr("GitHub-Repositories werden geladen …") if owner else tr("Bitte GitHub in den Einstellungen verbinden."))
         self.picker_save.setEnabled(False)
         self.project_tabs.hide()
+        self.package_navigation.hide()
         self.picker.show()
 
     def close_project_picker(self):
         self.picker.hide()
         self.project_tabs.setVisible(self.project is not None)
+        self.sync_package_navigation()
 
     def receive_project_choices(self, choices, partial, error):
         if self.picker.isHidden() or self.project is None:

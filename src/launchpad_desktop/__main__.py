@@ -2174,7 +2174,7 @@ class MainWindow(QMainWindow):
         if self.write_in_progress():
             return
         self.copy_store_warning = ""
-        if mode == "recipe_details" and not source_name and self.view_mode == "home" and self.home_panel.project_identity is not None:
+        if mode in ("recipe_details", "recipe_config") and not source_name and self.view_mode == "home" and self.home_panel.project_identity is not None:
             source_name = ("workspace_recipe", self.home_panel.project_identity)
         self.generation += 1
         self.pending = (self.generation, self.active_account, target, offset,
@@ -2635,7 +2635,24 @@ class MainWindow(QMainWindow):
                             for i in range(widget.count())
                             if widget.item(i).checkState() == Qt.CheckState.Checked))
 
-    def show_recipe_config(self, config):
+    def show_recipe_config(self, config, project_identity=None):
+        embedded = project_identity is not None
+        if embedded:
+            previous = self.home_panel.config_page
+            if previous is not None:
+                if previous.recipe_identity == (project_identity, config.link):
+                    self.home_panel.project_tabs.setCurrentWidget(previous)
+                    return
+                if previous.has_edits() and QMessageBox.question(
+                        self, tr("Änderungen verwerfen?"), tr("Nicht gespeicherte Rezeptänderungen verwerfen?"),
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+                    self.home_panel.project_tabs.setCurrentWidget(previous)
+                    return
+        account = self.active_account
+        def same_context():
+            return (self.active_account == account and (not embedded or
+                    (self.view_mode == "home" and self.home_panel.project_identity == project_identity)))
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Daily-Einstellungen"))
         dialog.resize(780, 600)
@@ -2677,13 +2694,39 @@ class MainWindow(QMainWindow):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        answer = dialog.exec()
-        if answer == 2:
-            self.enqueue_detail("import_details", config.base_repository)
-        elif answer == QDialog.DialogCode.Accepted:
-            desired = RecipeSettings(description.toPlainText(), daily.isChecked(), self.selected_series(series))
-            if desired != config.settings:
-                self.enqueue_detail("save_recipe_config", (config, desired))
+        def desired_settings():
+            return RecipeSettings(description.toPlainText(), daily.isChecked(), self.selected_series(series))
+        def handle_answer(answer):
+            if not same_context() or self.write_in_progress():
+                return
+            if answer == 2 and config.base_repository:
+                self.enqueue_detail("import_details", config.base_repository)
+            elif answer == QDialog.DialogCode.Accepted and self.authenticated:
+                desired = desired_settings()
+                if desired != config.settings:
+                    self.enqueue_detail("save_recipe_config", (config, desired))
+        if embedded:
+            dialog.recipe_identity = (project_identity, config.link)
+            dialog.has_edits = lambda: desired_settings() != config.settings
+            context_notice = QLabel(tr("Projektkontext geändert. Entwurf erhalten; zum ursprünglichen Projekt zurückkehren oder Editor schließen."))
+            context_notice.setWordWrap(True)
+            layout.insertWidget(1, context_notice)
+            def sync_context():
+                valid = same_context()
+                writable = valid and self.authenticated
+                context_notice.setVisible(not valid)
+                description.setReadOnly(not writable)
+                daily.setEnabled(writable)
+                series.setEnabled(writable)
+                save.setEnabled(writable)
+                import_button.setEnabled(valid and bool(config.base_repository))
+            dialog.sync_context = sync_context
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            self.home_panel.attach_recipe_config(dialog)
+            dialog.finished.connect(handle_answer)
+            sync_context()
+        else:
+            handle_answer(dialog.exec())
 
     def show_recipe_creation(self, options):
         dialog = QDialog(self)
@@ -3936,7 +3979,13 @@ class MainWindow(QMainWindow):
         editor.textChanged.connect(update_text)
         save_text.clicked.connect(lambda: dialog.done(2))
         config_button = buttons.addButton(tr("Daily / Ubuntu-Serien"), QDialogButtonBox.ButtonRole.ActionRole)
-        config_button.clicked.connect(lambda: dialog.done(3))
+        def open_config():
+            if embedded:
+                if same_context() and not self.write_in_progress():
+                    self.enqueue_detail("recipe_config", details.link)
+            else:
+                dialog.done(3)
+        config_button.clicked.connect(open_config)
         update_save()
         update_text()
         buttons.accepted.connect(dialog.accept)
@@ -5463,6 +5512,9 @@ class MainWindow(QMainWindow):
     @Slot(int, str, object)
     def show_repair_followup(self, receipt, page=None, message=""):
         from .package_refresh import RepairFollowupRow
+        project = self.home_panel.project
+        project_identity = (self.home_panel.project_identity if self.view_mode == "home" and project
+                            and receipt.repair.repository in project.repositories else None)
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Reparatur · Paketstatus"))
         dialog.resize(650, 420)
@@ -5478,7 +5530,9 @@ class MainWindow(QMainWindow):
         lp_account = self.active_account
         def same_context():
             current = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
-            return self.active_account == lp_account and current == actor and not self.write_in_progress()
+            return (self.active_account == lp_account and current == actor and not self.write_in_progress()
+                    and (project_identity is None or (self.view_mode == "home" and
+                         self.home_panel.project_identity == project_identity)))
         check = QPushButton(tr("Reparaturstatus prüfen"))
         check.setObjectName("checkRepairStatus")
         def refresh():
@@ -5500,8 +5554,9 @@ class MainWindow(QMainWindow):
                 if QMessageBox.question(dialog, tr("Reparaturbuild bestätigen"), question,
                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                         QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
-                    self.enqueue_detail("repair_followup_write", reviewed, build_state=actor)
-                    dialog.close()
+                    if same_context() and self.authenticated:
+                        self.enqueue_detail("repair_followup_write", reviewed, build_state=actor)
+                        dialog.close()
             action.clicked.connect(confirm)
             layout.addWidget(action)
         from .package_refresh import MAX_REPAIR_ATTEMPTS
@@ -5529,7 +5584,13 @@ class MainWindow(QMainWindow):
         link.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(receipt.link)))
         layout.addWidget(link)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.show()
+        if project_identity is not None:
+            close_status = QPushButton(tr("Status schließen"))
+            close_status.clicked.connect(dialog.close)
+            layout.insertWidget(0, close_status, alignment=Qt.AlignmentFlag.AlignRight)
+            self.home_panel.attach_repair_status(dialog)
+        else:
+            dialog.show()
 
     def on_result(self, generation, kind, data):
         if self.closing:
@@ -5807,8 +5868,14 @@ class MainWindow(QMainWindow):
             self.show_recipe_creation(data)
             return
         if kind == "recipe_config":
+            marker = getattr(self.job, "source_name", None)
+            if isinstance(marker, tuple) and len(marker) == 2 and marker[0] == "workspace_recipe":
+                if self.view_mode != "home" or marker[1] != self.home_panel.project_identity:
+                    return
+                self.show_recipe_config(data, project_identity=marker[1])
+            else:
+                self.show_recipe_config(data)
             self.status.setText("Daily-Einstellungen geladen.")
-            self.show_recipe_config(data)
             return
         if kind == "recipe_config_saved":
             link, config = data
@@ -5989,6 +6056,8 @@ class MainWindow(QMainWindow):
         if kind == "build_details":
             self.status.setText("Build-Details geladen.")
             context = self.current_dashboard_build_context()
+            if isinstance(getattr(self.job, "source_name", None), DashboardBuildContext) and context is None:
+                return
             if context is not None:
                 self.show_build_details(data, project_context=context)
             else:
@@ -6482,6 +6551,8 @@ class MainWindow(QMainWindow):
             return
         if kind == "log":
             context = self.current_dashboard_build_context()
+            if isinstance(getattr(self.job, "source_name", None), DashboardBuildContext) and context is None:
+                return
             target = getattr(self.job, "build_state", None)
             self.show_log(*data, project_context=context,
                           analysis_target=target if isinstance(target, tuple) and len(target) == 3 else None)

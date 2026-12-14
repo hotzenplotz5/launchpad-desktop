@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.280
+
+- Desktop-Redesign: Daily-/Ubuntu-Konfiguration und projektbezogener manueller Reparaturstatus integriert. Rezept- und Daily-Entwürfe können nebeneinander bestehen und bleiben beim Projektwechsel erhalten. Keine Änderung der automatischen Reparatursteuerung; kontextfremde Build-/Log-Ergebnisse werden nicht geöffnet.
+
 ## 0.1.279
 
 - Desktop-Redesign: Rezeptbearbeitung, projektbezogene Builddetails und Reparaturanalyse als integrierte Arbeitsflächen. Bestehende Remote-Aktionen und Bestätigungsdialoge bleiben erhalten; Rezeptentwurf bleibt bei Kontextwechsel erhalten, projektbezogene Analyse/Builddetails werden geschlossen. Keine neue Remote-Logik.

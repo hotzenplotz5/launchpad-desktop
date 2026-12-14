@@ -285,6 +285,8 @@ class PackageHome(QWidget):
         self.build_page = None
         self.analysis_page = None
         self.recipe_page = None
+        self.config_page = None
+        self.repair_page = None
         self.packages_tab = QWidget()
         packages_layout = QVBoxLayout(self.packages_tab)
         packages_layout.setContentsMargins(0, 8, 0, 0)
@@ -771,10 +773,12 @@ class PackageHome(QWidget):
             if getattr(self, slot) is not dialog:
                 return
             setattr(self, slot, None)
+            was_current = self.project_tabs.currentWidget() is dialog
             index = self.project_tabs.indexOf(dialog)
             if index >= 0:
                 self.project_tabs.removeTab(index)
-            self.project_tabs.setCurrentWidget(self.packages_tab)
+            if was_current:
+                self.project_tabs.setCurrentWidget(self.packages_tab)
         dialog.finished.connect(detached)
         self.project_tabs.addTab(dialog, title)
         self.project_tabs.setCurrentWidget(dialog)
@@ -795,18 +799,25 @@ class PackageHome(QWidget):
     def attach_recipe_editor(self, dialog):
         self.attach_read_page("recipe_page", dialog, tr("Rezept bearbeiten"))
 
+    def attach_recipe_config(self, dialog):
+        self.attach_read_page("config_page", dialog, tr("Daily / Ubuntu"))
+
+    def attach_repair_status(self, dialog):
+        self.attach_read_page("repair_page", dialog, tr("Reparaturstatus"))
+
     def sync_editor_context(self):
         if self.editor_page is not None:
             self.editor_page.set_context_valid(self.editor_page.context == self.window.debian_editor_context())
-        if self.recipe_page is not None:
-            self.recipe_page.sync_context()
+        for page in (self.recipe_page, self.config_page):
+            if page is not None:
+                page.sync_context()
 
     def show_project(self, project, identity):
         changed = identity != self.project_identity
         self.project = project
         self.project_identity = identity
         if changed:
-            for page in (self.log_page, self.status_page, self.build_page, self.analysis_page):
+            for page in (self.log_page, self.status_page, self.build_page, self.analysis_page, self.repair_page):
                 if page is not None:
                     page.close()
             self.project_reviews.clear()

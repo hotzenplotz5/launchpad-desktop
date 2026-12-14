@@ -1470,3 +1470,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.279: project recipe details carry the existing workspace identity in the read request; the same recipe editor controls are embedded, drafts retained across project switches, actions retain original account/project identity. Project-associated build details and packaging analysis reuse existing result presenters as workspace tabs; read-only views close on project change. Existing confirmation dialogs and remote mutation owners unchanged. Nonproject callers retain their dialog presentation. No new provider, worker, or cache.
+
+
+0.1.280: existing Daily recipe configuration and manual repair status use project workspace tabs. Configuration and recipe draft presentation retain independent local edits and exact context. Account-wide automatic repair cycle retains the existing modeless owner and scheduling semantics. No new remote action or authority.

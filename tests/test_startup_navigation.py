@@ -651,6 +651,47 @@ class StartupNavigationTests(unittest.TestCase):
             self.assertEqual(enqueue.call_args.args, ("repair_followup", receipt))
         dialog.close()
 
+    def test_workspace_recipe_and_daily_preserve_draft_across_context_change(self):
+        from PySide6.QtWidgets import QPlainTextEdit, QPushButton
+        from launchpad_desktop.project_profiles import profile
+        from launchpad_desktop.recipe_admin import RecipeConfig, RecipeSettings, RecipeOptions
+        w = self.window
+        w.authenticated = True
+        w.view_mode = "home"
+        project = profile("Test", repositories=("example/core",))
+        identity = ("scope", project.id, project.repositories)
+        w.home_panel.show_project(project, identity)
+        details = SimpleNamespace(name="core", link="recipe", current_target="ppa",
+                                  daily=True, targets=(), text="old recipe", component_notes=())
+        w.show_recipe_editor(details, project_identity=identity)
+        recipe = w.home_panel.recipe_page
+        self.assertFalse(recipe.isWindow())
+        editor = recipe.findChild(QPlainTextEdit)
+        editor.setPlainText("edited recipe")
+        self.assertTrue(recipe.has_edits())
+        config = RecipeConfig("recipe", "core", RecipeSettings("description", True, ()),
+                              RecipeOptions((), ()), "", "1", "ppa")
+        w.show_recipe_config(config, project_identity=identity)
+        daily = w.home_panel.config_page
+        self.assertFalse(daily.isWindow())
+        daily.findChild(QPlainTextEdit).setPlainText("new description")
+        self.assertTrue(daily.has_edits())
+        other = profile("Other", repositories=("example/other",))
+        w.home_panel.show_project(other, ("scope", other.id, other.repositories))
+        self.assertTrue(editor.isReadOnly())
+        self.assertTrue(daily.findChild(QPlainTextEdit).isReadOnly())
+        self.assertEqual(editor.toPlainText(), "edited recipe")
+        w.home_panel.show_project(project, identity)
+        self.assertFalse(editor.isReadOnly())
+        self.assertFalse(daily.findChild(QPlainTextEdit).isReadOnly())
+        self.assertEqual(daily.findChild(QPlainTextEdit).toPlainText(), "new description")
+        with patch.object(w, "enqueue_detail") as enqueue:
+            recipe.reject()
+            daily.reject()
+            enqueue.assert_not_called()
+        self.assertIsNone(w.home_panel.recipe_page)
+        self.assertIsNone(w.home_panel.config_page)
+
     def test_retry_after_recipe_error_without_switching_views(self):
         window = self.window
         window.navigation.setCurrentRow(2)

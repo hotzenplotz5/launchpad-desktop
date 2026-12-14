@@ -577,5 +577,8 @@
 <message><source>Reparaturanalyse</source><translation>Repair analysis</translation></message>
 <message><source>Analyse schließen</source><translation>Close analysis</translation></message>
 <message><source>Nicht gespeicherte Rezeptänderungen verwerfen?</source><translation>Discard unsaved recipe changes?</translation></message>
+<message><source>Daily / Ubuntu</source><translation>Daily / Ubuntu</translation></message>
+<message><source>Reparaturstatus</source><translation>Repair status</translation></message>
+<message><source>Status schließen</source><translation>Close status</translation></message>
 </context>
 </TS>

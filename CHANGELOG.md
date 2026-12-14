@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.279
+
+- Desktop-Redesign: Rezeptbearbeitung, projektbezogene Builddetails und Reparaturanalyse als integrierte Arbeitsflächen. Bestehende Remote-Aktionen und Bestätigungsdialoge bleiben erhalten; Rezeptentwurf bleibt bei Kontextwechsel erhalten, projektbezogene Analyse/Builddetails werden geschlossen. Keine neue Remote-Logik.
+
 ## 0.1.278
 
 - Korrigiert die verbliebene Dashboard-Layout-Regression: Die Projektnavigation muss sichtbar bleiben und zur persistenten Seitenleiste gehören. Keine Änderung der produktiven Navigation und keine Abschwächung der übrigen Dashboard-Prüfungen.

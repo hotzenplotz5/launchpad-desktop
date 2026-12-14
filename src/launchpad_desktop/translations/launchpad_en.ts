@@ -574,5 +574,8 @@
 <message><source>Projekt nach oben verschieben</source><translation>Move project up</translation></message>
 <message><source>Projekt nach unten verschieben</source><translation>Move project down</translation></message>
 <message><source>Lokales Projekt entfernen</source><translation>Remove local project</translation></message>
+<message><source>Reparaturanalyse</source><translation>Repair analysis</translation></message>
+<message><source>Analyse schließen</source><translation>Close analysis</translation></message>
+<message><source>Nicht gespeicherte Rezeptänderungen verwerfen?</source><translation>Discard unsaved recipe changes?</translation></message>
 </context>
 </TS>

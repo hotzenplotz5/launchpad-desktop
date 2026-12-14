@@ -2174,6 +2174,8 @@ class MainWindow(QMainWindow):
         if self.write_in_progress():
             return
         self.copy_store_warning = ""
+        if mode == "recipe_details" and not source_name and self.view_mode == "home" and self.home_panel.project_identity is not None:
+            source_name = ("workspace_recipe", self.home_panel.project_identity)
         self.generation += 1
         self.pending = (self.generation, self.active_account, target, offset,
                         mode, source_name, build_state)
@@ -3871,7 +3873,24 @@ class MainWindow(QMainWindow):
             return
         self.enqueue_detail("recipe_details", row.recipe_link)
 
-    def show_recipe_editor(self, details):
+    def show_recipe_editor(self, details, project_identity=None):
+        embedded = project_identity is not None
+        if embedded:
+            previous = self.home_panel.recipe_page
+            if previous is not None:
+                if previous.recipe_identity == (project_identity, details.link):
+                    self.home_panel.project_tabs.setCurrentWidget(previous)
+                    return
+                if previous.has_edits() and QMessageBox.question(
+                        self, tr("Änderungen verwerfen?"), tr("Nicht gespeicherte Rezeptänderungen verwerfen?"),
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+                    self.home_panel.project_tabs.setCurrentWidget(previous)
+                    return
+        account = self.active_account
+        def same_context():
+            return (self.active_account == account and (not embedded or
+                    (self.view_mode == "home" and self.home_panel.project_identity == project_identity)))
         dialog = QDialog(self)
         dialog.setWindowTitle("Rezeptdetails / Daily-Ziel-PPA")
         dialog.resize(780, 560)
@@ -3909,10 +3928,10 @@ class MainWindow(QMainWindow):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         save = buttons.addButton("Ziel-PPA speichern", QDialogButtonBox.ButtonRole.AcceptRole)
         def update_save():
-            save.setEnabled(self.authenticated and combo.currentData() != details.current_target)
+            save.setEnabled(same_context() and self.authenticated and combo.currentData() != details.current_target)
         save_text = buttons.addButton("Rezepttext speichern", QDialogButtonBox.ButtonRole.ActionRole)
         def update_text():
-            save_text.setEnabled(self.authenticated and editor.toPlainText() != details.text)
+            save_text.setEnabled(same_context() and self.authenticated and editor.toPlainText() != details.text)
         combo.currentIndexChanged.connect(update_save)
         editor.textChanged.connect(update_text)
         save_text.clicked.connect(lambda: dialog.done(2))
@@ -3923,15 +3942,38 @@ class MainWindow(QMainWindow):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        result = dialog.exec()
-        if result == 2:
-            self.enqueue_detail("recipe_text", (details.link, details.text, editor.toPlainText()))
-        elif result == 3:
-            self.enqueue_detail("recipe_config", details.link)
-        elif result == QDialog.DialogCode.Accepted:
-            target = combo.currentData()
-            if self.authenticated and target and target != details.current_target:
-                self.enqueue_detail("recipe_save", (details.link, details.current_target, target))
+        def handle_result(result):
+            if not same_context() or self.write_in_progress():
+                return
+            if result == 2 and self.authenticated:
+                self.enqueue_detail("recipe_text", (details.link, details.text, editor.toPlainText()))
+            elif result == 3:
+                self.enqueue_detail("recipe_config", details.link)
+            elif result == QDialog.DialogCode.Accepted:
+                target = combo.currentData()
+                if self.authenticated and target and target != details.current_target:
+                    self.enqueue_detail("recipe_save", (details.link, details.current_target, target))
+        if embedded:
+            dialog.recipe_identity = (project_identity, details.link)
+            dialog.has_edits = lambda: (editor.toPlainText() != details.text or combo.currentData() != details.current_target)
+            context_notice = QLabel(tr("Projektkontext geändert. Entwurf erhalten; zum ursprünglichen Projekt zurückkehren oder Editor schließen."))
+            context_notice.setWordWrap(True)
+            layout.insertWidget(1, context_notice)
+            def sync_context():
+                valid = same_context()
+                context_notice.setVisible(not valid)
+                editor.setReadOnly(not valid or not self.authenticated)
+                combo.setEnabled(valid and self.authenticated)
+                config_button.setEnabled(valid)
+                update_save()
+                update_text()
+            dialog.sync_context = sync_context
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            self.home_panel.attach_recipe_editor(dialog)
+            dialog.finished.connect(handle_result)
+            sync_context()
+        else:
+            handle_result(dialog.exec())
 
     def sync_project_context(self, selected):
         previous = self.project_context.blockSignals(True)
@@ -4299,18 +4341,30 @@ class MainWindow(QMainWindow):
         cancel.clicked.connect(lambda: dialog.done(3))
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        choice = dialog.exec()
-        if choice in (2, 3):
-            action = "retry" if choice == 2 else "cancel"
-            self.enqueue_detail("change_build", (details, action), source_name=project_context or "")
-        elif choice == 4 and details.log_url:
-            recipe = project_context.recipe if project_context else (
-                self.detail_query[1] if details.kind == "recipe" and self.detail_query
-                and self.detail_query[0] == "recipe_builds" else "")
-            self.enqueue_detail("log", details.log_url, source_name=project_context or "",
-                                build_state=(details.link, details.kind, recipe))
-        elif choice in (5, 6, 7) and project_context is not None:
-            self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
+        account = self.active_account
+        def handle_choice(choice):
+            if self.active_account != account or self.write_in_progress():
+                return
+            if project_context is not None and (self.view_mode != "home" or
+                    project_context.identity != self.home_panel.project_identity):
+                return
+            if choice in (2, 3) and self.authenticated:
+                action = "retry" if choice == 2 else "cancel"
+                self.enqueue_detail("change_build", (details, action), source_name=project_context or "")
+            elif choice == 4 and details.log_url:
+                recipe = project_context.recipe if project_context else (
+                    self.detail_query[1] if details.kind == "recipe" and self.detail_query
+                    and self.detail_query[0] == "recipe_builds" else "")
+                self.enqueue_detail("log", details.log_url, source_name=project_context or "",
+                                    build_state=(details.link, details.kind, recipe))
+            elif choice in (5, 6, 7) and project_context is not None:
+                self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
+        if project_context is not None:
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            self.home_panel.attach_build_details(dialog)
+            dialog.finished.connect(handle_choice)
+        else:
+            handle_choice(dialog.exec())
 
     def repair_build(self, link, kind, log_url="", recipe="", context=None, *, attempt=1, ai_config=None):
         if not link or kind not in ("binary", "recipe") or self.write_in_progress():
@@ -4483,8 +4537,12 @@ class MainWindow(QMainWindow):
                 link, kind, recipe = analysis_target
                 actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
                 target = (link, kind, url, preview, recipe)
-                self.enqueue_detail("packaging_analysis", target + (config,) if config else target,
-                                    build_state=actor)
+                if project_context is None:
+                    self.enqueue_detail("packaging_analysis", target + (config,) if config else target,
+                                        build_state=actor)
+                else:
+                    self.enqueue_detail("packaging_analysis", target + (config,) if config else target,
+                                        source_name=project_context, build_state=actor)
                 self.status.setText("Korrektur wird vorbereitet …" if german else "Preparing repair …")
                 dialog.close()
             analysis.clicked.connect(lambda: analyze())
@@ -5782,8 +5840,14 @@ class MainWindow(QMainWindow):
                 self.show_import_details(data, "created" if kind == "import_created" else "")
             return
         if kind == "recipe_details":
+            marker = getattr(self.job, "source_name", None)
+            if isinstance(marker, tuple) and len(marker) == 2 and marker[0] == "workspace_recipe":
+                if self.view_mode != "home" or marker[1] != self.home_panel.project_identity:
+                    return
+                self.show_recipe_editor(data, project_identity=marker[1])
+            else:
+                self.show_recipe_editor(data)
             self.status.setText("Rezeptdetails geladen.")
-            self.show_recipe_editor(data)
             return
         if kind == "recipe_saved":
             link, target = data
@@ -6181,6 +6245,13 @@ class MainWindow(QMainWindow):
             return
         if kind == "packaging_analysis":
             from .package_refresh import PackagingRepairRow, RepairExistingSourceRow, RepairReceipt, RepairSupersededRow
+            project_context = self.current_dashboard_build_context()
+            original_context = getattr(self.job, "source_name", None)
+            if isinstance(original_context, DashboardBuildContext) and project_context is None:
+                return
+            def same_project():
+                return (project_context is None or (self.view_mode == "home" and
+                        self.home_panel.project_identity == project_context.identity))
             dialog = QDialog(self)
             german = resolved_language(self.settings.value("appearance/language", "system", type=str),
                                        QLocale.system().name()) != "en"
@@ -6267,10 +6338,13 @@ class MainWindow(QMainWindow):
                 retry_details.setObjectName("repairMissingLogDetails")
                 observed_account = self.active_account
                 def open_retry_details():
-                    if self.active_account != observed_account or self.write_in_progress():
+                    if not same_project() or self.active_account != observed_account or self.write_in_progress():
                         return
                     dialog.close()
-                    self.enqueue_detail("build_details", (unavailable.build_link, unavailable.build_kind))
+                    if project_context is None:
+                        self.enqueue_detail("build_details", (unavailable.build_link, unavailable.build_kind))
+                    else:
+                        self.enqueue_detail("build_details", (unavailable.build_link, unavailable.build_kind), source_name=project_context)
                 retry_details.clicked.connect(open_retry_details)
                 layout.addWidget(retry_details)
             if reviewed:
@@ -6291,7 +6365,7 @@ class MainWindow(QMainWindow):
                 if not actor:
                     apply.setToolTip(tr("GitHub verbinden, um den Vorschlag zu committen."))
                 def confirm_repair():
-                    if (self.write_in_progress() or self.github_connection.owner() != actor
+                    if (not same_project() or self.write_in_progress() or self.github_connection.owner() != actor
                             or self.github_connection.state.state != "connected" or self.active_account != lp_account):
                         return
                     automatic = bool(self.active_account and self.authenticated and
@@ -6299,7 +6373,7 @@ class MainWindow(QMainWindow):
                                           reviewed.recipe_text, reviewed.import_link, reviewed.archive, reviewed.series)))
                     attempt = repair_attempt
                     if self.confirm_packaging_repair(dialog, reviewed, automatic, missing_files=missing):
-                        if (self.write_in_progress() or self.github_connection.owner() != actor
+                        if (not same_project() or self.write_in_progress() or self.github_connection.owner() != actor
                                 or self.github_connection.state.state != "connected"
                                 or self.active_account != lp_account
                                 or (automatic and not self.authenticated)):
@@ -6325,14 +6399,14 @@ class MainWindow(QMainWindow):
                 attempt = (self.job.ppa[6] if self.job is not None
                            and self.job.mode == "packaging_analysis" and len(self.job.ppa) > 6 else 1)
                 def confirm_existing():
-                    if (not self.authenticated or self.active_account != lp_account
+                    if (not same_project() or not self.authenticated or self.active_account != lp_account
                             or self.github_connection.state.state != "connected"
                             or self.github_connection.owner() != actor or self.write_in_progress()):
                         return
                     accepted = self.confirm_packaging_repair(
                         dialog, existing, True, existing_source=True,
                         evidence=existing_row.cells[1], missing_files=missing)
-                    if (accepted and self.authenticated and self.active_account == lp_account
+                    if (accepted and same_project() and self.authenticated and self.active_account == lp_account
                             and self.github_connection.state.state == "connected"
                             and self.github_connection.owner() == actor and not self.write_in_progress()):
                         receipt = RepairReceipt(replace(existing, auto_followup=True, attempt=attempt), existing.head)
@@ -6353,11 +6427,14 @@ class MainWindow(QMainWindow):
                 target = tuple(job.ppa)
                 observed_account = self.active_account
                 def further_ai(config):
-                    if self.active_account != observed_account or self.write_in_progress():
+                    if not same_project() or self.active_account != observed_account or self.write_in_progress():
                         return
                     actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
                     next_target = target[:5] + (config,) + target[6:]
-                    self.enqueue_detail("packaging_analysis", next_target, build_state=actor)
+                    if project_context is None:
+                        self.enqueue_detail("packaging_analysis", next_target, build_state=actor)
+                    else:
+                        self.enqueue_detail("packaging_analysis", next_target, source_name=project_context, build_state=actor)
                     dialog.close()
                 ai_label = ("KI-Korrektur vorbereiten …" if german else "Prepare AI repair …") if not reviewed and not existing and not superseded else ("Zusätzlich mit KI analysieren …" if german else "Additional AI analysis …")
                 ai_action = self.codex.action_button(ai_label, further_ai, german=german, parent=dialog)
@@ -6394,7 +6471,13 @@ class MainWindow(QMainWindow):
                     dialog.resize(900, 600)
             technical.toggled.connect(toggle_analysis_details)
             dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-            dialog.show()
+            if project_context is not None:
+                close_analysis = QPushButton(tr("Analyse schließen"))
+                close_analysis.clicked.connect(dialog.close)
+                layout.insertWidget(0, close_analysis, alignment=Qt.AlignmentFlag.AlignRight)
+                self.home_panel.attach_repair_analysis(dialog)
+            else:
+                dialog.show()
             self.status.setText(tr("Paketierungsanalyse geladen."))
             return
         if kind == "log":

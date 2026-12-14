@@ -1467,3 +1467,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.277: reactivating the selected project emits the existing project-open signal without rebuilding profile state. Compact project management menu delegates to the original local profile edit/reorder/remove methods. Removal clears the visible local project workspace, no remote mutation. No new state owner.
+
+
+0.1.279: project recipe details carry the existing workspace identity in the read request; the same recipe editor controls are embedded, drafts retained across project switches, actions retain original account/project identity. Project-associated build details and packaging analysis reuse existing result presenters as workspace tabs; read-only views close on project change. Existing confirmation dialogs and remote mutation owners unchanged. Nonproject callers retain their dialog presentation. No new provider, worker, or cache.

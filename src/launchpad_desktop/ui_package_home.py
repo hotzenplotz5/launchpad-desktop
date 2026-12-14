@@ -282,6 +282,9 @@ class PackageHome(QWidget):
         self.editor_page = None
         self.log_page = None
         self.status_page = None
+        self.build_page = None
+        self.analysis_page = None
+        self.recipe_page = None
         self.packages_tab = QWidget()
         packages_layout = QVBoxLayout(self.packages_tab)
         packages_layout.setContentsMargins(0, 8, 0, 0)
@@ -783,16 +786,27 @@ class PackageHome(QWidget):
     def attach_package_status(self, dialog):
         self.attach_read_page("status_page", dialog, tr("Paketstatus"))
 
+    def attach_build_details(self, dialog):
+        self.attach_read_page("build_page", dialog, tr("Build-Details"))
+
+    def attach_repair_analysis(self, dialog):
+        self.attach_read_page("analysis_page", dialog, tr("Reparaturanalyse"))
+
+    def attach_recipe_editor(self, dialog):
+        self.attach_read_page("recipe_page", dialog, tr("Rezept bearbeiten"))
+
     def sync_editor_context(self):
         if self.editor_page is not None:
             self.editor_page.set_context_valid(self.editor_page.context == self.window.debian_editor_context())
+        if self.recipe_page is not None:
+            self.recipe_page.sync_context()
 
     def show_project(self, project, identity):
         changed = identity != self.project_identity
         self.project = project
         self.project_identity = identity
         if changed:
-            for page in (self.log_page, self.status_page):
+            for page in (self.log_page, self.status_page, self.build_page, self.analysis_page):
                 if page is not None:
                     page.close()
             self.project_reviews.clear()

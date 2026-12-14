@@ -518,3 +518,24 @@ Rechecked official [Launchpad devel REST schema](https://api.launchpad.net/devel
 ### 0.1.73: Tatsächlicher PPA-Quellstand
 
 Die Recipe-Build-API liefert build_log_url, aber keinen expliziten Git-SHA. git-build-recipe schreibt den aufgelösten Commit in debian/git-build-recipe.manifest (https://git.launchpad.net/git-build-recipe/tree/gitbuildrecipe/main.py und https://git.launchpad.net/git-build-recipe/tree/gitbuildrecipe/recipe.py). Der App-Adapter liest die exakte aktive Quellpublikation per getPublishedSources, deren sourceFileUrls und zugehörige getBuilds (https://api.launchpad.net/devel/#source_package_publishing_history). Manifest-Identität und Commit werden geprüft; fehlende oder unlesbare Evidenz bleibt unbekannt. Recipe-Log-Checkout ist getrennte Ersatzevidenz. Live-PPA-Abnahme offen.
+
+
+## LPD.API – Capability-Inventar, Startstand 2026-12-14
+
+Erweitert den historischen Vertrag; keine pauschale Live-Verifikation. Dokumentationsquellen: [Launchpad devel REST](https://api.launchpad.net/devel.html), [GitHub REST](https://docs.github.com/en/rest), [GitHub Fine-grained PAT permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens), [GitHub GraphQL](https://docs.github.com/en/graphql). Dokumentierter Endpunkt bedeutet nicht Berechtigung oder Laufzeitnachweis. API-Versionen bewusst je bestehendem Adapter, keine automatische Migration.
+
+| Ressource / Capability | Offizieller Ansatz | Produktstand / nächste Prüfung |
+| --- | --- | --- |
+| Launchpad Quellen/Binärpublikationen | source_package_publishing_history.getPublishedBinaries, sourceFileUrls, getBuilds; binary_package_publishing_history.binaryFileUrls(include_meta=True) | Bestehende publication_chain nutzt exakte Beziehungen und verifiziert Größe/SHA256 bei Binär-Control; lokale DEB-Inspektion vorhanden, direkte vollständige Inspektion noch offen |
+| Launchpad Changelog / Änderungen | source publication changelogUrl, changesFileUrl; Diff-Operation separat prüfen | Gezielte veröffentlichte Versions-/Quellansicht, keine Annahme der Git-Provenienz |
+| Launchpad Downloads | binary publication getDownloadCount, getDailyDownloadTotals(start_date,end_date), getDownloadCounts | Dokumentiert; PPA-Bezug und Berechtigung/Antwortformat noch live prüfen; keine Downloads = Nutzerzahl behaupten |
+| Launchpad Builder / Bugs / Merge Proposals / Teams / Meilensteine | Ressourcen im devel-Schema; konkrete Methoden, Rechte und Pagination je Slice | Inventar offen; vorhandene Konten, Builds und Projektprofile wiederverwenden |
+| Launchpad weitere Bereiche / CVE | dokumentierte Ressourcen pro Fachbereich prüfen; Snap/Rock/Charm/Blueprint/Übersetzungsumfang und Rechte nicht voraussetzen | Evaluation, keine Implementierungs- oder Verfügbarkeitsbehauptung |
+| GitHub Inhalt / Git / Vergleiche | GET /repos/{owner}/{repo}/contents/{path}, /git/trees/{tree_sha}, /commits, /compare/{basehead} | Gepinnte Git-Objekte und Branches teilweise vorhanden; vollständiger Browser/History/Diff offen |
+| GitHub Forks | GET/POST /repos/{owner}/{repo}/forks, merge-upstream Operation nach Rechte-/Vertragsprüfung | Upstream-Divergenz und Sync offen |
+| GitHub Pull Requests / Reviews | /repos/{owner}/{repo}/pulls, /pulls/{pull_number}/files, /reviews, /merge | Offen; Merge/Review-Berechtigung und Branch-Regeln serverseitig |
+| GitHub Actions / Checks | /actions/runs, /actions/artifacts, /commits/{ref}/check-runs; weitere Operationen gezielt | Runs/Jobs/Logs und Befehle vorhanden, Artefakte/Annotations-/Check-Integration offen |
+| GitHub Issues / Releases | /issues, /milestones, /releases, /tags | Workflow-Integration offen; Issue/PR-Doppeldeutigkeit und unverfügbare Releases beachten |
+| GitHub Sicherheit / Projects | Dependabot, Code Scanning, Dependency Review, GraphQL Projects nach Feature-/Token-/Planprüfung | Offen; keine Berechtigungen oder bezahlte Features voraussetzen |
+
+Pro Feature vor Umsetzung konkrete Endpunkte und Parameter, API-Version, Token-/Objektrechte, öffentliche/private Daten, Pagination/Limits, Antwortidentität, Readback und Fehlerfälle erfassen. Bereits vorhandene Adapter und Testverträge erweitern; keine parallele Remote-Autorität. Diese Matrix ist ein priorisierter Einstieg, keine vollständige Endpunktzählung und kein Live-Abnahmenachweis.

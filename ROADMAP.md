@@ -2649,3 +2649,29 @@ Die vorhandenen Build-Details-, Log- und Reparaturanalyse-Dialoge werden bei akt
 
 ### LPD.WF.4 / LPD.8.0 – Lokale DEB-Inspektion (0.1.291, IN_PROGRESS)
 Erster nativer DEB-Leseslice in der horizontalen Paketnavigation: benutzergewählte lokale Datei, tatsächliches Debian-ar-Format 2.0, begrenzte Control-/Daten-tar-Streams (gzip, xz/lzma, bzip2, unkomprimiert, Zstandard mit verfügbarer Python-Laufzeit), Control-Text inklusive deklarierter Abhängigkeiten sowie Dateiliste mit Typ, Modus, Größe und Linkziel, Steuerdateien/Skriptnamen. Keine Extraktion auf Dateisystem, Installation oder Ausführung. Bestehender Detail-Worker, Projekt-/Konto-/Paketscope, veraltete Antworten verworfen; keine neue Remote- oder Schreibautorität. Begrenzte Liste explizit gekennzeichnet, lokale Datei ausdrücklich ohne bestätigte Launchpad-Provenienz. Direkte Auswahl veröffentlichter PPA-Binärdateien und Android-Parität noch offen. Contract- und UI-Regression ergänzt; CI/visuelle Abnahme offen.
+
+
+## LPD.API – Systematischer API-Ausbau Launchpad und GitHub (beauftragt 2026-12-14)
+
+Status: IN_PROGRESS. Bestehende LPD.WF.4–8, LPD.6, LPD.8 und LPD.AND erweitern, nicht ersetzen. Ziel: die für Entwicklung, Paketierung und Veröffentlichung relevanten offiziell verfügbaren Funktionen vollständig inventarisieren und in durchgängigen Arbeitsabläufen erschließen. Kein Nachbau jedes Endpunkts ohne fachlichen Nutzen. Klassische Nutzung ohne KI, bestehende Autoritäten/Adapter und Berechtigungen, native UI, kein Pflichtserver. AGENTS.md unverändert. API_EVALUATION.md erhält die fortlaufende Capability-Matrix (dokumentiert / implementiert / Live-Evidenz / nicht verfügbar getrennt). Keine neuen CI- oder Freigabegates.
+
+| Teilphase | Inhalt / Ergebnis | Status |
+| --- | --- | --- |
+| LPD.WF.4 | Direkte DEB-Inspektion exakter Launchpad-Binärpublikationen, Quellarchive, Control-/Datei-/Versionsvergleich; lokal weiterhin unabhängig | IN_PROGRESS |
+| LPD.WF.5.0 | API-Inventar beider Anbieter: Ressourcen, Operationen, Versionen, Rechte, Pagination, Limits, Fehler, aktuelle Implementierung und konkrete Lücken | IN_PROGRESS |
+| LPD.WF.5.1 | GitHub-Quellcodebrowser, Branch-/Tag-/Commit-Historie, Diffs und Vergleiche; vorhandene gepinnte Git- und Draft-Owner wiederverwenden | PLANNED |
+| LPD.WF.5.2 | Upstream/Forks: ahead/behind/diverged, Sync, verfügbare Änderungen und überholte Patches; Übernahme nur über bestehende bestätigte Schreibpfade | PLANNED |
+| LPD.WF.5.3 | Pull Requests, Reviews, Kommentare, Mergezustand; Launchpad Merge Proposals nach API-Evaluation | PLANNED |
+| LPD.WF.5.4 | Actions/Checks erweitern: Artefakte, Check Runs, Annotationen, Job-/Run-Vergleich und gezielter Retry, bestehende Owner | PLANNED |
+| LPD.WF.5.5 | GitHub Issues und Launchpad Bugs, Labels, Zuweisungen, Meilensteine, verknüpfte Fehler/Builds; Launchpad-Projekt-/Teamfunktionen | PLANNED |
+| LPD.WF.6 | Releases, Tags, Changelog/Release Notes, projektweite Versionen, Daily/Stable-Promotion und Publikationsnachweis | PLANNED |
+| LPD.STATS | PPA-Downloadzahlen je exakter Binärpublikation, Version/Zeitraum; Builder-/Warteschlangeninformationen und tatsächliche Abdeckung | PLANNED |
+| LPD.SEC | Verfügbare GitHub-Sicherheits-/Dependabot-/Code-Scanning-/Dependency-Review-Daten sowie Launchpad-Bug-/CVE-Bezüge; Rechte/Plan und Evidenz prüfen | PLANNED |
+| LPD.API.EXT | Relevanzprüfung weiterer Launchpad-Funktionen (Blueprints, Übersetzungen, Snap/Rock/Charm) und GitHub Projects/GraphQL; keine pauschale Verfügbarkeitsbehauptung | PLANNED |
+| LPD.WF.7 | Lokale Paketbuilds (Linux / optional WSL2), Benachrichtigungen | PLANNED |
+| LPD.AND | Android-/Tablet-Parität der neuen Funktionen über denselben Core | IN_PROGRESS |
+| LPD.8 | Gesamt-Abnahme, Performance, Signierung/Distribution und Release 1.0 | IN_PROGRESS |
+
+Reihenfolge: unmittelbare DEB-Erweiterung, Inventar parallel fortschreiben, dann WF.5.1–5.5 und WF.6; Statistiken und Sicherheit als gezielte Erweiterungen, Android-Parität und Produktabnahme kontinuierlich berücksichtigen. Unbekannte oder nicht autorisierte API-Fähigkeiten nicht als verfügbar ausgeben. Keine globalen Vollscans, keine Scraping-Fallbacks. Gezielte offizielle API-Evaluation pro Slice; bestehende Limits/Fehlerpfade, serverseitige Berechtigungen und Remote-Readback. Keine künstliche CI-Pause.
+
+0.1.291 Head f116e744899ba850b225ebd85e3b606d0778ae36: Windows 49356151178, Linux 49356151316, Android 49356151352 jeweils success. Direkte PPA-DEB-Inspektion noch offen; nächste produktive Arbeit.

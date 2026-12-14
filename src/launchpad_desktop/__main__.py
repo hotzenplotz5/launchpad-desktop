@@ -1249,6 +1249,106 @@ class MainWindow(QMainWindow):
         self.home_panel.attach_package_status(dialog)
         dialog.finished.connect(handle_answer)
 
+    def open_github_source(self):
+        row, target, _ = self.home_panel.package_navigation_context()
+        if self.view_mode != "home" or row is None or self.write_in_progress():
+            return
+        scope = self.debian_editor_context()
+        key = self.home_panel.package_row_key(row)
+        head = getattr(target, "github_sha", "") if target is not None else ""
+        self.request_github_source(scope, key, row[0], head, "tree", "", 0)
+
+    def request_github_source(self, scope, key, repository, head, kind, path, offset):
+        row, _, _ = self.home_panel.package_navigation_context()
+        if (self.view_mode != "home" or scope != self.debian_editor_context()
+                or self.home_panel.package_row_key(row) != key or row[0] != repository
+                or self.write_in_progress()):
+            return
+        self.enqueue_detail("github_source_page", (repository, head, kind, path, offset, scope[1]),
+                            source_name=("github_source_page", scope, key))
+
+    def show_github_source(self, data, scope, key):
+        dialog = QDialog(self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        layout = QVBoxLayout(dialog)
+        title = QLabel(data.repository + "\n" + data.head + ("\n" + data.path if data.path else ""))
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        title.setWordWrap(True)
+        title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(title)
+        nav = QHBoxLayout()
+        layout.addLayout(nav)
+
+        def request(kind, path="", offset=0, head=data.head):
+            self.request_github_source(scope, key, data.repository, head, kind, path, offset)
+
+        def button(label, callback, enabled=True):
+            control = QPushButton(tr(label))
+            control.setEnabled(enabled)
+            control.clicked.connect(lambda _: callback())
+            nav.addWidget(control)
+
+        button("Repository-Wurzel", lambda: request("tree"))
+        button("Übergeordnet", lambda: request("tree", data.path.rpartition("/")[0]),
+               bool(data.path) and data.kind in ("tree", "blob"))
+        button("Commit-Historie", lambda: request("history"))
+        button("Standardbranch neu laden", lambda: request("tree", head=""))
+        if data.kind in ("history", "commit"):
+            step = 50 if data.kind == "commit" else PAGE_SIZE
+            button("Zurück", lambda: request(data.kind, data.path, max(0, data.offset-step)), data.offset > 0)
+            button("Weiter", lambda: request(data.kind, data.path, data.offset+step), data.has_next)
+        nav.addStretch(1)
+        close = QPushButton(tr("Schließen"))
+        close.clicked.connect(dialog.reject)
+        nav.addWidget(close)
+
+        if data.kind == "blob":
+            editor = QPlainTextEdit()
+            editor.setReadOnly(True)
+            editor.setPlainText(data.text)
+            layout.addWidget(editor, 1)
+        else:
+            table = QTableWidget()
+            table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+            table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+            headers = (("Name", "Typ", "Modus", "Größe") if data.kind == "tree"
+                       else ("Commit", "Datum", "Autor", "Nachricht") if data.kind == "history"
+                       else ("Datei", "Status"))
+            table.setColumnCount(len(headers))
+            table.setHorizontalHeaderLabels([tr(label) for label in headers])
+            table.setRowCount(len(data.rows))
+            table.horizontalHeader().setStretchLastSection(True)
+            for i, row in enumerate(data.rows):
+                for col, value in enumerate(row[:len(headers)]):
+                    table.setItem(i, col, QTableWidgetItem("" if value is None else str(value)))
+            layout.addWidget(table, 1)
+            if data.kind == "tree":
+                def activate(index, _column):
+                    name, kind, mode, size, _sha = data.rows[index]
+                    path = (data.path + "/" if data.path else "") + name
+                    if kind == "tree":
+                        request("tree", path)
+                    elif kind == "blob" and mode in ("100644", "100755"):
+                        request("blob", path)
+                    else:
+                        self.status.setText(tr("Keine reguläre Datei oder Verzeichnis."))
+                table.cellDoubleClicked.connect(activate)
+            elif data.kind == "history":
+                table.cellDoubleClicked.connect(lambda index, _: request("commit", data.rows[index][0]))
+                snapshot = QPushButton(tr("Ausgewählten Commit durchsuchen"))
+                snapshot.clicked.connect(lambda: request("tree", head=data.rows[table.currentRow()][0])
+                                         if table.currentRow() >= 0 else None)
+                layout.addWidget(snapshot)
+            else:
+                detail = QPlainTextEdit()
+                detail.setReadOnly(True)
+                detail.setPlainText(data.text)
+                table.currentCellChanged.connect(lambda index, *_: detail.setPlainText(
+                    data.rows[index][2] or tr("Kein Textdiff verfügbar.")) if index >= 0 else None)
+                layout.addWidget(detail, 1)
+                button("Diesen Commit durchsuchen", lambda: request("tree", head=data.path))
+        self.home_panel.attach_github_source(dialog, scope, key)
+
     @staticmethod
     def deb_publication_identity(target):
         if target is None:
@@ -6290,6 +6390,16 @@ class MainWindow(QMainWindow):
             target, preview = data
             self.show_log("", preview, github_target=target)
             self.status.setText("GitHub-Job-Log geladen.")
+            return
+        if kind == "github_source_page":
+            context = getattr(self.job, "source_name", None)
+            if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
+                    and isinstance(context, tuple) and len(context) == 3
+                    and context[:2] == ("github_source_page", self.debian_editor_context())):
+                row, _, _ = self.home_panel.package_navigation_context()
+                if row is not None and self.home_panel.package_row_key(row) == context[2] and row[0] == data.repository:
+                    self.show_github_source(data, context[1], context[2])
+                    self.status.setText(tr("GitHub-Quellstand geladen."))
             return
         if kind == "deb_publications":
             context = getattr(self.job, "source_name", None)

@@ -269,6 +269,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "project_assistant_write":
             from .project_assistant import execute_project_step
             data = execute_project_step(account, target, cancelled)
+        elif mode == "github_source_page":
+            from .git_discovery import github_source_page
+            data = github_source_page(*target, cancelled)
         elif mode in ("github_workflows", "github_private_workflows", "github_runs", "github_private_runs",
                     "github_jobs", "github_private_jobs"):
             from .github_actions import actions_page
@@ -576,6 +579,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "save_recipe_config": "recipe_config_saved", "create_recipe": "recipe_created",
                     "import_details": "import_details", "import_path": "import_details",
                     "request_import": "import_requested", "create_import": "import_created",
+                    "github_source_page": "github_source_page",
                     "github_connect": "github_connected", "github_disconnect": "github_disconnected",
                     "github_description": "github_description_saved", "github_create": "github_repository_created",
                     "github_archive": "github_repository_archived",

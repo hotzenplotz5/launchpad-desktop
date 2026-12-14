@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.293
+
+- Native lesende GitHub-Quellansicht im Paketarbeitsbereich: gepinnter Commit, Verzeichnisse, UTF-8-Textdateien mit Blob-Prüfsumme, seitenweise Commit-Historie, Commit-Dateien und verfügbare Textdiffs. Vorhandener REST-/Credential-/Tree-Owner; keine Änderung von Entwürfen oder Repository-Inhalten.
+
 ## 0.1.292
 
 - Direkte DEB-Inspektion veröffentlichter PPA-Binärdateien: exakte Quellpublikation, Auswahl von Binärpaket/Version/Architektur, vorhandener Download- und SHA256-Nachweis, gemeinsame lokale/remote Archivinspektion ohne Installation. Lokaler Dateizugriff bleibt unabhängig.

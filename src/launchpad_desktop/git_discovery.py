@@ -1,4 +1,5 @@
 """Account-scoped Launchpad discovery and GitHub REST access."""
+from dataclasses import dataclass
 import json
 import re
 from urllib.error import HTTPError
@@ -501,3 +502,103 @@ def change_github_archived(actor, full_name, previous, desired, cancelled):
             or result.get("archived") is not desired):
         raise WriteUnconfirmed()
     return full_name, desired
+
+
+@dataclass(frozen=True)
+class GitHubSourcePage:
+    repository: str
+    head: str
+    kind: str
+    path: str
+    rows: tuple = ()
+    text: str = ""
+    offset: int = 0
+    has_next: bool = False
+
+
+def github_source_page(repository, head, kind, path, offset, actor, cancelled):
+    """Read one immutable Git snapshot or one bounded commit page.
+
+    Use the existing credential, REST and pinned-tree owners; no checkout,
+    execution or write path. Browsing does not use packaging path restrictions.
+    """
+    from base64 import b64decode
+    from .packaging_draft import PinnedTree, _sha, _blob_hash
+    base = _repo_path(repository)
+    token = _github_token(actor) if actor else None
+
+    def get(api_path, event):
+        return _github_get(api_path, event, token=token)
+
+    if not head:
+        metadata, _ = get(base, cancelled)
+        if metadata["full_name"].casefold() != repository.casefold():
+            raise RecipeChanged("GitHub-Repository stimmt nicht überein.")
+        branch = metadata["default_branch"]
+        ref, _ = get(base + "/branches/" + quote(branch, safe=""), cancelled)
+        if ref["name"] != branch:
+            raise RecipeChanged("GitHub-Branch stimmt nicht überein.")
+        head = _sha(ref["commit"]["sha"])
+    head = _sha(head)
+    if kind == "history":
+        values, more = _github_page(base + "/commits", offset, cancelled,
+                                    {"sha": head}, token=token)
+        rows = []
+        for value in values:
+            _check(cancelled)
+            commit = value["commit"]
+            author = commit.get("author") or {}
+            rows.append((_sha(value["sha"]), str(author.get("date") or ""),
+                         str(author.get("name") or ""),
+                         str(commit.get("message") or "")[:4000]))
+        return GitHubSourcePage(repository, head, kind, "", tuple(rows),
+                                offset=offset, has_next=more)
+    if kind == "commit":
+        selected = _sha(path)
+        value, more = _github_get(base + "/commits/" + selected, cancelled,
+                                  {"per_page": 50, "page": offset // 50 + 1}, token=token)
+        if value.get("sha") != selected:
+            raise RecipeChanged()
+        rows = tuple((str(item.get("filename") or ""), str(item.get("status") or ""),
+                      str(item.get("patch") or "")[:65536]) for item in value.get("files", ()))
+        return GitHubSourcePage(repository, head, kind, selected, rows,
+                                str(value["commit"].get("message") or "")[:16000],
+                                offset, more)
+    if kind not in ("tree", "blob") or not isinstance(path, str):
+        raise ValueError("Unbekannte GitHub-Quellansicht.")
+    parts = path.split("/") if path else []
+    if len(parts) > 40 or any(part in ("", ".", "..") or "\x00" in part for part in parts):
+        raise ValueError("Ungültiger Git-Pfad.")
+    pinned = PinnedTree(base, head, cancelled, get)
+    current = pinned.root
+    for i, part in enumerate(parts):
+        entry = pinned._tree(current).get(part)
+        if entry is None:
+            raise RecipeChanged("Git-Pfad nicht im ausgewählten Commit vorhanden.")
+        if i < len(parts) - 1 or kind == "tree":
+            if entry.get("type") != "tree" or entry.get("mode") != "040000":
+                raise ValueError("Kein Git-Verzeichnis.")
+        else:
+            if (entry.get("type") != "blob" or entry.get("mode") not in ("100644", "100755")
+                    or not isinstance(entry.get("size"), int) or not 0 <= entry["size"] <= 262144):
+                raise ValueError("Keine reguläre kleine Textdatei (max. 256 KiB).")
+        current = _sha(entry.get("sha"))
+    if kind == "tree":
+        rows = tuple((name, entry.get("type", ""), entry.get("mode", ""),
+                      entry.get("size"), _sha(entry.get("sha")))
+                     for name, entry in sorted(pinned._tree(current).items(),
+                         key=lambda item: (item[1].get("type") != "tree", item[0].casefold(), item[0])))
+        return GitHubSourcePage(repository, head, kind, path, rows)
+    if not parts:
+        raise ValueError("Datei auswählen.")
+    blob, _ = get(base + "/git/blobs/" + current, cancelled)
+    if (blob.get("sha") != current or blob.get("encoding") != "base64"
+            or not isinstance(blob.get("size"), int) or not 0 <= blob["size"] <= 262144):
+        raise ValueError("Git-Datei nicht als kleiner Text bestätigt.")
+    raw = b64decode("".join(blob["content"].split()), validate=True)
+    if len(raw) != blob["size"] or _blob_hash(raw) != current:
+        raise ValueError("Git-Dateiprüfsumme stimmt nicht.")
+    content = raw.decode("utf-8")
+    if "\x00" in content:
+        raise ValueError("Binärdatei – keine Textvorschau.")
+    return GitHubSourcePage(repository, head, kind, path, text=content)

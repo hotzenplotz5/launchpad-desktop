@@ -135,6 +135,8 @@ class DesktopTests(TestCase):
             self.assertFalse(home.package_workspace_nav["source"].isEnabled())
             self.assertEqual(home.package_build_table.rowCount(), 0)
             window.write_in_progress.return_value = False
+            home.package_workspace_nav["github_source"].click()
+            window.open_github_source.assert_called_once_with()
             home.package_workspace_nav["deb"].click()
             window.open_deb_inspection.assert_called_once_with()
             from PySide6.QtWidgets import QDialog

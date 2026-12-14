@@ -1506,3 +1506,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.292: exact current source publication relationships select published binary records, rechecked before a single bounded artifact read. Existing publication_chain binary metadata/hash transport is shared with the existing control-only reader. Both local and in-memory remote inspection use the same read-only DEB parser. Remote control identity and publication evidence are explicit; no assertion of Git commit provenance, no new mutation owner.
+
+
+0.1.293: GitHub source browsing uses git_discovery's existing transport/credential owner and PinnedTree for immutable commit/tree resolution. Read-only text previews verify Git blob hashes; commit pages and details use official REST pagination. Project-scoped native page uses the existing cancellable detail worker; no mutation or packaging draft ownership transfer.

@@ -543,3 +543,7 @@ Pro Feature vor Umsetzung konkrete Endpunkte und Parameter, API-Version, Token-/
 
 ### 0.1.292 – Direkte Binärinspektion
 Launchpad devel binary_package_publishing_history.binaryFileUrls(include_meta=True) und source_package_publishing_history.getPublishedBinaries(active_binaries_only=True) dokumentiert. Die vorhandene Größen-/SHA256-Überprüfung wird nun auch für die vollständige begrenzte DEB-Inspektion verwendet. Ausgewählte Published-Quell- und Binäridentitäten frisch prüfen, Paket-Control mit Name/Version/Architektur abgleichen. Reine Leseoperation, kein Git-SHA-Nachweis. Response-Contract und echte PPA-Artefaktverfügbarkeit sind getrennt; Live-Abnahme offen.
+
+
+### 0.1.293 – GitHub-Quellbrowser
+Offizielle GitHub-REST-Referenz: https://docs.github.com/en/rest/git/trees?apiVersion=2022-11-28 , https://docs.github.com/en/rest/git/blobs?apiVersion=2022-11-28 , https://docs.github.com/en/rest/commits/commits?apiVersion=2022-11-28 . Bestehende API-Version 2022-11-28, öffentliche Reads oder Contents:read für autorisierte private Repositories. Git commits/trees/blobs am gepinnten SHA, GET commits mit sha und Pagination, GET commits/{sha} mit Seiten und tatsächlich gelieferten patch-Feldern. Kein vollständiger Diff bei fehlenden/gekürzten Patches behauptet. Live-Abnahme offen.

@@ -638,5 +638,15 @@
 <message><source>Liste auf 200 Publikationen begrenzt.</source><translation>List limited to 200 publications.</translation></message>
 <message><source>Veröffentlichte DEB-Datei wird geprüft …</source><translation>Verifying published DEB file …</translation></message>
 <message><source>Veröffentlichte DEB-Datei geprüft.</source><translation>Published DEB file verified.</translation></message>
+<message><source>GitHub-Quelle</source><translation>GitHub source</translation></message>
+<message><source>Repository-Wurzel</source><translation>Repository root</translation></message>
+<message><source>Übergeordnet</source><translation>Parent directory</translation></message>
+<message><source>Commit-Historie</source><translation>Commit history</translation></message>
+<message><source>Standardbranch neu laden</source><translation>Reload default branch</translation></message>
+<message><source>Ausgewählten Commit durchsuchen</source><translation>Browse selected commit</translation></message>
+<message><source>Diesen Commit durchsuchen</source><translation>Browse this commit</translation></message>
+<message><source>Keine reguläre Datei oder Verzeichnis.</source><translation>Not a regular file or directory.</translation></message>
+<message><source>Kein Textdiff verfügbar.</source><translation>No text diff available.</translation></message>
+<message><source>GitHub-Quellstand geladen.</source><translation>GitHub source loaded.</translation></message>
 </context>
 </TS>

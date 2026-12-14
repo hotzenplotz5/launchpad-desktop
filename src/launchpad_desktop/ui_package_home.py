@@ -292,6 +292,8 @@ class PackageHome(QWidget):
         self.build_output_contexts = {}
         self.deb_page = None
         self.deb_context = None
+        self.github_source = None
+        self.github_source_context = None
         self.packages_tab = QWidget()
         packages_layout = QVBoxLayout(self.packages_tab)
         packages_layout.setContentsMargins(0, 8, 0, 0)
@@ -609,7 +611,7 @@ class PackageHome(QWidget):
         navigation = QHBoxLayout(self.package_navigation)
         navigation.setContentsMargins(0, 0, 0, 0)
         self.package_workspace_nav = {}
-        for label, action in (("Übersicht", ""), ("Quelle", "source"), ("Patches", "patches"),
+        for label, action in (("Übersicht", ""), ("GitHub-Quelle", "github_source"), ("Quelle", "source"), ("Patches", "patches"),
                               ("Builds", "builds"), ("Logs", "log"), ("DEB-Inspektion", "deb")):
             button = QPushButton(tr(label))
             button.setObjectName("packageSection_" + (action or "overview"))
@@ -1102,6 +1104,12 @@ class PackageHome(QWidget):
         if tab is self.package_workspace and tab is not None:
             row = self.workspace_package_row()
             return row, row[5] if row else None, "" if row else None
+        if tab is self.github_source and tab is not None and self.github_source_context is not None:
+            scope, key = self.github_source_context
+            if scope == self.window.debian_editor_context():
+                row = self.package_row_for_key(key)
+                if row:
+                    return row, row[5], "github_source"
         if tab is self.deb_page and tab is not None and self.deb_context is not None:
             scope, key = self.deb_context
             if scope == self.window.debian_editor_context():
@@ -1132,7 +1140,7 @@ class PackageHome(QWidget):
         observed = bool(target and (getattr(target, "failed_builds", ())
                         or getattr(target, "observed_recipe_build", "")
                         or getattr(target, "binary_builds", ())))
-        for action, enabled in (("", row is not None), ("source", can_edit),
+        for action, enabled in (("", row is not None), ("github_source", row is not None), ("source", can_edit),
                                 ("patches", can_patch), ("builds", observed),
                                 ("log", observed), ("deb", row is not None)):
             button = self.package_workspace_nav[action]
@@ -1146,6 +1154,11 @@ class PackageHome(QWidget):
             return
         if action == "":
             self.show_package_workspace(row)
+        elif action == "github_source" and row is not None:
+            if self.github_source is not None and self.github_source_context == (self.window.debian_editor_context(), self.package_row_key(row)):
+                self.project_tabs.setCurrentWidget(self.github_source)
+            else:
+                self.window.open_github_source()
         elif action == "deb" and row is not None:
             if self.deb_page is not None and self.deb_context == (self.window.debian_editor_context(), self.package_row_key(row)):
                 self.project_tabs.setCurrentWidget(self.deb_page)
@@ -1196,6 +1209,8 @@ class PackageHome(QWidget):
         self.build_output_contexts.pop(slot, None)
         if slot == "deb_page":
             self.deb_context = None
+        if slot == "github_source":
+            self.github_source_context = None
         was_current = self.project_tabs.currentWidget() is dialog
         index = self.project_tabs.indexOf(dialog)
         if index >= 0:
@@ -1233,6 +1248,11 @@ class PackageHome(QWidget):
             if context is not None:
                 self.build_output_contexts[slot] = context
             self.sync_package_navigation()
+
+    def attach_github_source(self, dialog, scope, key):
+        self.attach_read_page("github_source", dialog, tr("GitHub-Quelle"))
+        self.github_source_context = (scope, key)
+        self.sync_package_navigation()
 
     def attach_deb_inspection(self, dialog, scope, key):
         self.attach_read_page("deb_page", dialog, tr("DEB-Inspektion"))
@@ -1273,6 +1293,8 @@ class PackageHome(QWidget):
         panel.set_workspace_editor(editor if active else None)
 
     def sync_editor_context(self):
+        if self.github_source_context is not None and self.github_source_context[0] != self.window.debian_editor_context():
+            self.dismiss_read_page("github_source")
         if self.deb_context is not None and self.deb_context[0] != self.window.debian_editor_context():
             self.dismiss_read_page("deb_page")
         if self.editor_page is not None:
@@ -1289,7 +1311,7 @@ class PackageHome(QWidget):
         self.project_identity = identity
         if changed:
             self.close_package_workspace()
-            for slot in ("log_page", "status_page", "build_page", "analysis_page", "repair_page", "deb_page"):
+            for slot in ("log_page", "status_page", "build_page", "analysis_page", "repair_page", "deb_page", "github_source"):
                 self.dismiss_read_page(slot)
             self.project_reviews.clear()
             self.project_observed_at.clear()

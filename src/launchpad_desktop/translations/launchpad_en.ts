@@ -593,5 +593,13 @@
 <message><source>Beobachtete Buildversuche des ausgewählten Paketziels; keine vollständige Historie.</source><translation>Observed build attempts for this package target; not a complete history.</translation></message>
 <message><source>Keine Buildversuche nachgewiesen.</source><translation>No verified build attempts.</translation></message>
 <message><source>Beobachteten Build öffnen</source><translation>Open observed build</translation></message>
+<message><source>Quilt-Patch-Verwaltung</source><translation>Quilt patch management</translation></message>
+<message><source>Debian-Dateien</source><translation>Debian files</translation></message>
+<message><source>Prüfung / Ausgabe</source><translation>Review / output</translation></message>
+<message><source>Lokale Diff-Vorschau</source><translation>Local diff preview</translation></message>
+<message><source>Geprüfter Diff</source><translation>Reviewed diff</translation></message>
+<message><source>Keine lokalen Änderungen an dieser Datei.</source><translation>No local changes to this file.</translation></message>
+<message><source>Datei zu groß für die lokale Vorschau. Änderungen prüfen, um den vollständigen Diff zu erhalten.</source><translation>File too large for local preview. Review changes for the full diff.</translation></message>
+<message><source>Lokale Dateiänderungen</source><translation>Local file changes</translation></message>
 </context>
 </TS>

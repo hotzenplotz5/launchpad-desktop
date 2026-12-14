@@ -1,10 +1,11 @@
 """Native editor for a bounded, pinned Debian source snapshot."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFontDatabase, QPalette, QSyntaxHighlighter, QTextCharFormat
 from PySide6.QtWidgets import (QDialog, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit,
                                QPushButton, QCheckBox, QHBoxLayout, QVBoxLayout, QSplitter,
-                               QMessageBox, QInputDialog, QComboBox, QFrame, QGridLayout)
+                               QMessageBox, QInputDialog, QComboBox, QFrame, QGridLayout, QScrollArea, QWidget)
 import re
+from difflib import unified_diff
 
 from .i18n import tr
 from .quilt_series import series_rows, change_series, append_patch, valid_patch_name
@@ -58,14 +59,21 @@ class DebianEditor(QDialog):
         self.notice = QLabel(tr("Dateien auswählen und bearbeiten. Änderungen werden gemeinsam geprüft."))
         self.notice.setWordWrap(True)
         self.notice.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(self.notice)
         if snapshot.omitted:
             omitted = QLabel(tr("Nicht geladene oder nicht unterstützte Dateien: ") + ", ".join(snapshot.omitted))
             omitted.setWordWrap(True)
             omitted.setTextFormat(Qt.TextFormat.PlainText)
             layout.addWidget(omitted)
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        sidebar = QSplitter(Qt.Orientation.Vertical)
+        splitter.setObjectName("debianWorkspaceSplit")
+        self.workspace_split = splitter
+        sidebar = QFrame()
+        sidebar.setObjectName("overviewCard")
+        files_layout = QVBoxLayout(sidebar)
+        files_layout.setContentsMargins(6, 6, 6, 6)
+        files_heading = QLabel(tr("Debian-Dateien"))
+        files_heading.setObjectName("packageCardHeading")
+        files_layout.addWidget(files_heading)
         self.files = QListWidget()
         self.files.setObjectName("debianEditorFiles")
         self.editor = QPlainTextEdit()
@@ -73,14 +81,14 @@ class DebianEditor(QDialog):
         self.editor.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.highlighter = DebianHighlight(self.editor.document())
-        self.files.setMinimumWidth(185)
-        sidebar.addWidget(self.files)
-        sidebar.setChildrenCollapsible(False)
+        self.files.setMinimumWidth(145)
+        files_layout.addWidget(self.files, 1)
         splitter.addWidget(sidebar)
-        splitter.addWidget(self.editor)
-        splitter.setStretchFactor(1, 2)
-        splitter.setSizes([260, 740])
-        layout.addWidget(splitter, 2)
+        center = QSplitter(Qt.Orientation.Vertical)
+        center.setObjectName("debianCenterSplit")
+        self.center_split = center
+        splitter.addWidget(center)
+        layout.addWidget(splitter, 1)
         self.series_path = QComboBox()
         self.series_path.setObjectName("quiltSeriesFile")
         self.series_path.addItems([f.path for f in snapshot.files
@@ -91,26 +99,27 @@ class DebianEditor(QDialog):
         quilt_layout = QVBoxLayout(self.quilt_box)
         quilt_layout.setContentsMargins(4, 6, 4, 4)
         quilt_layout.setSpacing(5)
-        quilt_layout.addWidget(QLabel(tr("Quilt-Patches")))
-        quilt_layout.addWidget(QLabel(tr("Patch-Reihenfolge in der ausgewählten series-Datei")))
+        quilt_header = QHBoxLayout()
+        quilt_heading = QLabel(tr("Quilt-Patch-Verwaltung"))
+        quilt_heading.setObjectName("packageCardHeading")
+        quilt_header.addWidget(quilt_heading, 1)
+        quilt_header.addWidget(self.series_path)
+        quilt_layout.addLayout(quilt_header)
         scope = QLabel(tr("Flache Patchnamen; verschachtelte oder nicht unterstützte Einträge bleiben unverändert."))
         scope.setWordWrap(True)
         quilt_layout.addWidget(scope)
-        quilt_layout.addWidget(self.series_path)
         self.patch_list = QListWidget()
         self.patch_list.setObjectName("quiltPatchList")
-        quilt_layout.addWidget(self.patch_list)
-        controls = QGridLayout()
+        quilt_layout.addWidget(self.patch_list, 1)
+        controls = QHBoxLayout()
         self.patch_actions = []
         for label, action in ((tr("Nach oben"), "up"), (tr("Nach unten"), "down"),
                               (tr("Aktivieren / deaktivieren"), "toggle")):
             button = QPushButton(label)
             button.clicked.connect(lambda _checked=False, a=action: self.modify_series(a))
-            index = len(self.patch_actions)
-            controls.addWidget(button, index // 2, index % 2, 1, 2 if index == 2 else 1)
+            controls.addWidget(button)
             self.patch_actions.append(button)
-        quilt_layout.addLayout(controls)
-        controls2 = QVBoxLayout()
+        controls2 = controls
         self.open_patch = QPushButton(tr("Patch bearbeiten"))
         self.open_patch.clicked.connect(self.edit_selected_patch)
         controls2.addWidget(self.open_patch)
@@ -120,9 +129,9 @@ class DebianEditor(QDialog):
         self.new_patch = QPushButton(tr("Neuen Patch anlegen"))
         self.new_patch.clicked.connect(self.create_patch)
         controls2.addWidget(self.new_patch)
+        controls2.addStretch(1)
         quilt_layout.addLayout(controls2)
-        sidebar.addWidget(self.quilt_box)
-        sidebar.setSizes([190, 360])
+        center.addWidget(self.quilt_box)
         self.series_path.currentIndexChanged.connect(self.refresh_series)
         self.patch_list.itemDoubleClicked.connect(lambda _item: self.edit_selected_patch())
         self.patch_list.currentItemChanged.connect(lambda *_args: self.update_quilt_actions())
@@ -131,7 +140,7 @@ class DebianEditor(QDialog):
         self.quilt_button.setCheckable(True)
         self.quilt_button.setChecked(bool(self.series_path.count()))
         self.quilt_button.toggled.connect(self.show_quilt)
-        layout.insertWidget(3, self.quilt_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        files_layout.addWidget(self.quilt_button)
         self.quilt_box.setVisible(bool(self.series_path.count()))
         self.diff = QPlainTextEdit()
         self.diff.setObjectName("debianEditorDiff")
@@ -139,9 +148,85 @@ class DebianEditor(QDialog):
         self.diff.setFont(self.editor.font())
         self.diff.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.diff_highlighter = DebianHighlight(self.diff.document())
-        splitter.addWidget(self.diff)
-        splitter.setStretchFactor(2, 2)
-        self.diff.hide()
+        code_split = QSplitter(Qt.Orientation.Horizontal)
+        code_split.setObjectName("debianCodeSplit")
+        self.code_split = code_split
+        def pane(title, widget):
+            frame = QFrame()
+            frame.setObjectName("overviewCard")
+            column = QVBoxLayout(frame)
+            column.setContentsMargins(5, 5, 5, 5)
+            caption = QLabel(title)
+            caption.setObjectName("inspectorEyebrow")
+            caption.setTextFormat(Qt.TextFormat.PlainText)
+            column.addWidget(caption)
+            column.addWidget(widget, 1)
+            return frame, caption
+        code, self.file_caption = pane(tr("Datei"), self.editor)
+        preview, self.diff_caption = pane(tr("Lokale Diff-Vorschau"), self.diff)
+        self.editor.setMinimumWidth(155)
+        self.diff.setMinimumWidth(155)
+        code_split.addWidget(code)
+        code_split.addWidget(preview)
+        code_split.setSizes([340, 340])
+        center.addWidget(code_split)
+
+        output = QFrame()
+        output.setObjectName("overviewCard")
+        output_layout = QVBoxLayout(output)
+        output_layout.setContentsMargins(6, 6, 6, 6)
+        output_heading = QLabel(tr("Prüfung / Ausgabe"))
+        output_heading.setObjectName("packageCardHeading")
+        output_layout.addWidget(output_heading)
+        notice_scroll = QScrollArea()
+        notice_scroll.setWidgetResizable(True)
+        notice_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        notice_scroll.setWidget(self.notice)
+        output_layout.addWidget(notice_scroll, 1)
+        center.addWidget(output)
+        center.setStretchFactor(1, 3)
+        center.setSizes([200, 320, 100])
+
+        inspector = QFrame()
+        inspector.setObjectName("overviewCard")
+        facts_layout = QVBoxLayout(inspector)
+        facts_layout.setContentsMargins(10, 8, 10, 8)
+        facts_heading = QLabel(tr("Paketdetails"))
+        facts_heading.setObjectName("packageCardHeading")
+        facts_layout.addWidget(facts_heading)
+        self.target_facts = QLabel()
+        self.target_facts.setTextFormat(Qt.TextFormat.PlainText)
+        self.target_facts.setWordWrap(True)
+        self.target_facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.target_facts.setText("\n\n".join(label + ": " + str(value or "—") for label, value in (
+            (tr("Paketname"), getattr(t, "name", "") or t.github.rsplit("/", 1)[-1]),
+            ("GitHub", t.github), (tr("Branch"), t.branch),
+            (tr("Quellcommit"), t.github_sha), (tr("Ziel-PPA"), t.archive),
+            ("Ubuntu", t.series), (tr("PPA-Quellversion"), getattr(t, "publication_version_label", "")))))
+        facts_layout.addWidget(self.target_facts)
+        self.draft_summary = QLabel()
+        self.draft_summary.setWordWrap(True)
+        facts_layout.addWidget(self.draft_summary)
+        self.build_details = QPushButton(tr("Beobachteten Build öffnen"))
+        self.build_details.clicked.connect(lambda: self.window.open_project_observed_build(t.github, t, "details"))
+        self.build_log = QPushButton(tr("Build-Log"))
+        self.build_log.clicked.connect(lambda: self.window.open_project_observed_build(t.github, t, "log"))
+        facts_layout.addWidget(self.build_details)
+        facts_layout.addWidget(self.build_log)
+        facts_layout.addStretch(1)
+        inspector_scroll = QScrollArea()
+        inspector_scroll.setWidgetResizable(True)
+        inspector_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        inspector_scroll.setMinimumWidth(165)
+        inspector_scroll.setWidget(inspector)
+        splitter.addWidget(inspector_scroll)
+        splitter.setStretchFactor(1, 4)
+        splitter.setSizes([185, 660, 220])
+
+        self.preview_timer = QTimer(self)
+        self.preview_timer.setSingleShot(True)
+        self.preview_timer.setInterval(180)
+        self.preview_timer.timeout.connect(self.update_local_preview)
         bar = QHBoxLayout()
         self.review = QPushButton(tr("Änderungen prüfen"))
         self.review.setObjectName("debianEditorReview")
@@ -180,7 +265,7 @@ class DebianEditor(QDialog):
             return
         self.context_valid = valid
         self.reviewed = None
-        self.diff.hide()
+        self.invalidate_review_preview()
         self.notice.setText(tr("Projektkontext geändert. Entwurf erhalten; zum ursprünglichen Projekt zurückkehren oder Editor schließen.")
                             if not valid else tr("Änderungen noch nicht geprüft."))
         self.update_actions()
@@ -298,6 +383,32 @@ class DebianEditor(QDialog):
         blocked = self.editor.blockSignals(True)
         self.editor.setPlainText(self.edits[self.path])
         self.editor.blockSignals(blocked)
+        self.file_caption.setText(self.path)
+        if self.reviewed is None:
+            self.update_local_preview()
+
+    def invalidate_review_preview(self):
+        self.preview_timer.stop()
+        self.diff.clear()
+        self.diff_caption.setText(tr("Lokale Diff-Vorschau"))
+        self.update_local_preview()
+
+    def update_local_preview(self):
+        if self.reviewed is not None:
+            return
+        self.diff_caption.setText(tr("Lokale Diff-Vorschau"))
+        path = self.path
+        before = self.original.get(path) or ""
+        after = self.edits.get(path) or ""
+        if before == after:
+            self.diff.setPlainText(tr("Keine lokalen Änderungen an dieser Datei."))
+        elif len(before) + len(after) > 160000 or before.count("\n") + after.count("\n") > 2400:
+            self.diff.setPlainText(tr("Datei zu groß für die lokale Vorschau. Änderungen prüfen, um den vollständigen Diff zu erhalten."))
+        else:
+            self.diff.setPlainText("".join(unified_diff(before.splitlines(keepends=True),
+                after.splitlines(keepends=True), fromfile=("a/" + path if self.original.get(path) is not None else "/dev/null"),
+                tofile="b/" + path)))
+        self.diff.show()
 
     def changes(self):
         return tuple((path, value) for path, value in self.edits.items() if value != self.original[path])
@@ -310,7 +421,9 @@ class DebianEditor(QDialog):
         item.setText(self.path + (" *" if self.edits[self.path] != self.original[self.path] else ""))
         self.revision += 1
         self.reviewed = None
-        self.diff.hide()
+        self.diff.clear()
+        self.diff_caption.setText(tr("Lokale Diff-Vorschau"))
+        self.preview_timer.start()
         self.notice.setText(tr("Änderungen noch nicht geprüft."))
         self.update_actions()
         if self.quilt_box.isVisible():
@@ -321,6 +434,11 @@ class DebianEditor(QDialog):
         self.review.setEnabled(self.context_valid and not self.pending and bool(self.changes()))
         self.commit.setEnabled(self.context_valid and not self.pending and self.reviewed is not None)
         self.quilt_button.setEnabled(not self.pending and self.series_path.count() > 0)
+        self.draft_summary.setText(tr("Lokale Dateiänderungen") + ": " + str(len(self.changes())))
+        t = self.snapshot.target
+        observed = bool(getattr(t, "failed_builds", ()) or getattr(t, "observed_recipe_build", "") or getattr(t, "binary_builds", ()))
+        self.build_details.setEnabled(self.context_valid and not self.pending and observed)
+        self.build_log.setEnabled(self.context_valid and not self.pending and observed)
         self.update_quilt_actions()
 
     def busy(self, value, message=""):
@@ -330,7 +448,9 @@ class DebianEditor(QDialog):
         self.update_actions()
 
     def receive_review(self, repair):
+        self.preview_timer.stop()
         self.reviewed = repair
+        self.diff_caption.setText(tr("Geprüfter Diff"))
         self.diff.setPlainText(repair.diff)
         self.diff.show()
         summary = str(len(repair.draft.files)) + " " + tr("Dateiänderungen geprüft. Diff ansehen und committen.")

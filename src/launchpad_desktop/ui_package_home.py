@@ -1722,7 +1722,7 @@ class PackageHome(QWidget):
         self.sync_editor_context()
         # MainWindow creates the shared job owners after the home widget.
         tab = self.project_tabs.currentWidget()
-        self.project_overview_widget.setVisible(self.project is not None and tab is not self.package_workspace)
+        self.project_overview_widget.setVisible(self.project is not None and tab not in (self.package_workspace, self.editor_page))
         if not hasattr(self.window, "setup_jobs_known"):
             return
         if tab is self.chain_tab or tab is self.jobs_tab:

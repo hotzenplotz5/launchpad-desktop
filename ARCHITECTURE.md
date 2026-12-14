@@ -1479,3 +1479,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.283: embedded dialog presentation has explicit detach on project-context change and replacement, then rejects the old dialog even when hidden. The same detach owner handles ordinary finished signals; pending actions are never accepted by disposal. Recipe/Daily drafts remain retained on project changes. Windows design reference clarification: the maintainer-confirmed dark IDE mockup (workspace tree, Quilt patch list, editor/diff split, bottom logs and right inspector) takes precedence; the light package overview is supplemental.
+
+
+0.1.284: the existing DebianEditor projects the pinned snapshot through a three-column native splitter with Quilt controls above the editor/diff split, read-only review output below, and target facts/actions at right. Bounded debounced local per-file diff is explicitly not the reviewed aggregate draft; only the existing worker result enables commit. Existing exact observed build navigation and context checks remain authoritative. No new provider, worker, or write route.

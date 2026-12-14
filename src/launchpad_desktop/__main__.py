@@ -1274,7 +1274,7 @@ class MainWindow(QMainWindow):
                 or editor.pending or self.write_in_progress() or not editor.changes()):
             return
         editor.reviewed = None
-        editor.diff.hide()
+        editor.invalidate_review_preview()
         editor.busy(True, tr("Dateiänderungen werden gegen den GitHub-Quellstand geprüft …"))
         self.enqueue_detail("debian_editor_review", (editor.snapshot, editor.changes()),
                             source_name=(editor.context, id(editor), editor.revision), build_state=editor.context[1])
@@ -5973,7 +5973,7 @@ class MainWindow(QMainWindow):
                     and getattr(self.job, "source_name", None) in ((editor.context, id(editor), editor.revision),
                                                  ("debian_editor", id(editor), editor.revision))):
                 editor.reviewed = None
-                editor.diff.hide()
+                editor.invalidate_review_preview()
                 editor.busy(False, str(data))
             if (self.job is not None and self.job.mode == "project_preflight"
                     and self.job.source_name == ("chain", self.home_panel.project_identity)):
@@ -6778,7 +6778,7 @@ class MainWindow(QMainWindow):
                 and self.job.source_name in ((editor.context, id(editor), editor.revision),
                                              ("debian_editor", id(editor), editor.revision))):
             editor.reviewed = None
-            editor.diff.hide()
+            editor.invalidate_review_preview()
             editor.busy(False, tr("Auftrag nicht bestätigt. Änderungen bleiben im Editor erhalten."))
         if (self.job is not None and self.job.mode == "project_preflight"
                 and self.job.source_name == ("chain", self.home_panel.project_identity)):

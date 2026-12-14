@@ -95,6 +95,25 @@ class LayoutWidgetTests(TestCase):
                 window.close()
 
 
+    def test_repeated_theme_refresh_does_not_reapply_global_style(self):
+        from unittest.mock import Mock, patch
+        from launchpad_desktop import ui_appearance
+        app = Mock()
+        dark_palette = ui_appearance.desktop_palette(True)
+        app.palette.return_value = dark_palette
+        app.styleSheet.return_value = ui_appearance.desktop_workspace_style()
+        with patch.object(ui_appearance, "QApplication") as application:
+            application.instance.return_value = app
+            self.assertTrue(ui_appearance.refresh_theme_palette("dark"))
+            app.setPalette.assert_not_called()
+            app.setStyleSheet.assert_not_called()
+            self.assertFalse(ui_appearance.refresh_theme_palette("light"))
+            app.setPalette.assert_called_once_with(ui_appearance.desktop_palette(False))
+            app.setStyleSheet.assert_not_called()
+            app.styleSheet.return_value = ""
+            ui_appearance.refresh_theme_palette("dark")
+            app.setStyleSheet.assert_called_once_with(ui_appearance.desktop_workspace_style())
+
     def test_dashboard_theme_switch_pairs_text_and_surface(self):
         from PySide6.QtGui import QPalette, QColor
         from PySide6.QtWidgets import QPushButton

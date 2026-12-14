@@ -39,7 +39,7 @@ jobs:
         id: tests
         continue-on-error: true
         run: |
-          python -m unittest discover -s tests -v
+          python -u -m unittest discover -s tests -v --durations 0
           exit $LASTEXITCODE
       - name: Build Windows installer
         id: package

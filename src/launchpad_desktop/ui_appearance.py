@@ -46,8 +46,14 @@ def refresh_theme_palette(value):
     app = QApplication.instance()
     dark = value == "dark" or (value == "system" and
                                app.styleHints().colorScheme() == Qt.ColorScheme.Dark)
-    app.setPalette(desktop_palette(dark))
-    app.setStyleSheet(desktop_workspace_style())
+    palette = desktop_palette(dark)
+    stylesheet = desktop_workspace_style()
+    # Reapplying an unchanged application stylesheet repolishes existing
+    # widgets. Only propagate real appearance changes.
+    if app.palette() != palette:
+        app.setPalette(palette)
+    if app.styleSheet() != stylesheet:
+        app.setStyleSheet(stylesheet)
     return dark
 
 

@@ -1485,3 +1485,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.285: Quilt table is a read-only projection of the existing series_rows and local patch text, with physical-line identity attached to the row. Existing modify_series and draft methods remain the sole mutation owner. The displayed series state is not a replay or build verdict.
+
+
+0.1.286: Qt navigation tests explicitly dispatch DeferredDelete without an application exec loop and verify MainWindow destruction. Theme refresh applies application-wide palette and stylesheet only when changed; existing local appearance and theme-switch contracts remain. Windows CI emits unbuffered unittest output and all test durations, with its existing coverage and timeout unchanged. Runtime improvement requires measurement in the new CI run.

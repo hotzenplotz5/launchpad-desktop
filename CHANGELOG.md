@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.286
+
+- Windows-Regression: Qt-Navigationsfenster nach jedem Test vollständig freigeben, unveränderte globale Qt-Palette/Stylesheet nicht erneut anwenden und alle Testlaufzeiten ausgeben. Bestehende Tests und CI-Zeitlimit unverändert; Windows-Nachweis ausstehend.
+
 ## 0.1.285
 
 - Quilt-Arbeitsfläche mit echter Patch-Tabelle (Reihenfolge, Dateiname, vorhandene Description-/Subject-Angabe, aktiver/deaktivierter Series-Zustand) und kompakter Aktionsleiste. Auswahl bleibt über lokale Änderungen erhalten; keine unbelegten Patch-Prüfergebnisse.

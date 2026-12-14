@@ -8,8 +8,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 try:
-    from PySide6.QtCore import QSettings
+    from PySide6.QtCore import QCoreApplication, QEvent, QSettings
     from PySide6.QtWidgets import QApplication
+    from shiboken6 import isValid
 except ImportError:
     QApplication = None
 
@@ -50,7 +51,14 @@ class StartupNavigationTests(unittest.TestCase):
         self.window.pending = None
         self.window.pending_account = None
         self.window.close()
+        # A queued Python single-shot callback must not touch the disposed UI.
+        self.window.closing = True
         self.window.deleteLater()
+        # unittest has no QApplication.exec() loop. processEvents() alone does
+        # not guarantee delivery of DeferredDelete; leaving these windows alive
+        # accumulates widgets, timers and application-wide style repolishing.
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertFalse(isValid(self.window), "navigation fixture leaked its MainWindow")
         self.app.processEvents()
 
     def test_direct_recipe_navigation_keeps_bootstrap(self):

@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.302
+
+- Zurück-Verlauf innerhalb des Debian-Editors für Dateien, Quilt-/Quellansicht, Serien und Build-/Log-/Analyseausgaben. Lokale Entwürfe bleiben erhalten; globale Navigation verwendet den Editor-Verlauf zuerst.
+
 ## 0.1.301
 
 - Globaler Zurück-Button und Alt+Links für Ressourcenansichten, Projektregisterkarten und GitHub-Unteransichten; offene Entwürfe bleiben erhalten. GitHub-Seitenwechsel eindeutig beschriftet. CI/visuelle Abnahme offen.

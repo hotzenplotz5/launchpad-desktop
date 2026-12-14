@@ -1934,9 +1934,12 @@ class PackageHome(QWidget):
         if current is self.github_source and self.window.back_github_source():
             return True
         editor = self.editor_page
-        if editor is not None and current is editor and editor.output_tabs.currentIndex() > 0:
-            editor.output_tabs.setCurrentIndex(0)
-            return True
+        if editor is not None and current is editor:
+            if editor.navigate_back():
+                return True
+            if editor.output_tabs.currentIndex() > 0:
+                editor.output_tabs.setCurrentIndex(0)
+                return True
         while self.project_tab_history:
             identity, previous = self.project_tab_history.pop()
             if identity != self.project_identity or previous is current:

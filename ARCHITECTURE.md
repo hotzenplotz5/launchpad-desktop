@@ -1533,3 +1533,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.301: MainWindow owns a bounded in-memory route history for resource requests and home navigation, scoped by existing account/actor workspace identity. PackageHome tracks still-present project tabs within the current project; Back selects rather than rejects or closes them. GitHub source uses a bounded history of already observed page DTOs in the same project/repository context; restoration does not issue a mutation or a new provider read. The existing worker and context checks remain authoritative, no persistent navigation store or new write owner. Modal dialogs, full editor substate and Android parity remain pending.
+
+
+0.1.302: DebianEditor maintains a bounded in-memory history of existing file paths, Quilt visibility, series choice and still-present output widgets. The shared Back action delegates to that history before changing project tabs. Restoration uses existing editor selection methods, never draft replacement or remote operations. Same-output refresh does not record the transient default tab; invalid contexts clear history. Existing draft and review authority remains unchanged. Modal and Android navigation parity pending.

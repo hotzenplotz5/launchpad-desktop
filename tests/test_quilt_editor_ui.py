@@ -166,3 +166,49 @@ class QuiltEditorUiTests(TestCase):
             editor.finished_write = True
             editor.close()
             parent.close()
+
+
+    def test_editor_back_restores_file_section_and_output_without_losing_draft(self):
+        from PySide6.QtWidgets import QDialog
+        from launchpad_desktop.packaging_draft import DraftFile
+        from launchpad_desktop.ui_debian_editor import DebianEditor
+        parent = QWidget()
+        parent.authenticated = False
+        parent.review_debian_editor = lambda editor: None
+        parent.commit_debian_editor = lambda editor: None
+        target = SimpleNamespace(github="owner/demo", branch="main",
+                                 github_sha="a"*40, archive="ppa", series="noble")
+        series, patch = "debian/patches/series", "debian/patches/a.patch"
+        files = (DraftFile(series, "a.patch\n", "a.patch\n", "100644"),
+                 DraftFile(patch, "old\n", "old\n", "100644"))
+        editor = DebianEditor(parent, SimpleNamespace(target=target, files=files, omitted=()), ())
+        try:
+            editor.set_workspace_section("source")
+            editor.open_file(patch)
+            editor.editor.setPlainText("changed\n")
+            editor.set_workspace_section("patches")
+            details = QDialog(editor)
+            log = QDialog(editor)
+            editor.attach_output_page("build_page", details, "Build")
+            editor.attach_output_page("log_page", log, "Log")
+            self.assertEqual(editor.workspace_section(), "log")
+            self.assertTrue(editor.navigate_back())
+            self.assertEqual(editor.workspace_section(), "builds")
+            self.assertTrue(editor.navigate_back())
+            self.assertEqual(editor.workspace_section(), "patches")
+            self.assertTrue(editor.navigate_back())
+            self.assertEqual(editor.workspace_section(), "source")
+            self.assertTrue(editor.navigate_back())
+            self.assertEqual(editor.path, series)
+            self.assertEqual(editor.changes(), ((patch, "changed\n"),))
+            self.assertIs(editor.output_pages["log_page"][0], log)
+            self.assertTrue(editor.navigate_back())
+            self.assertFalse(editor.navigate_back())
+            editor.open_file(patch)
+            editor.set_context_valid(False)
+            self.assertFalse(editor.navigate_back())
+            self.assertFalse(editor.editor_back.isEnabled())
+        finally:
+            editor.finished_write = True
+            editor.close()
+            parent.close()

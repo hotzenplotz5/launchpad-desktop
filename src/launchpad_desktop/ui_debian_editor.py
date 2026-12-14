@@ -46,6 +46,9 @@ class DebianEditor(QDialog):
         self.context_valid = True
         self.workspace_closed = None
         self.output_pages = {}
+        self.editor_navigation_history = []
+        self.editor_navigation_current = None
+        self.editor_navigation_restoring = False
         self.setWindowTitle(tr("Debian-Paketierung bearbeiten"))
         self.setObjectName("debianEditor")
         self.resize(1000, 680)
@@ -289,6 +292,11 @@ class DebianEditor(QDialog):
         self.commit.clicked.connect(lambda: window.commit_debian_editor(self))
         bar.addWidget(self.commit)
         bar.addStretch()
+        self.editor_back = QPushButton(tr("← Zurück"))
+        self.editor_back.setToolTip(tr("Vorherige Datei, Quilt-Ansicht oder Ausgabe"))
+        self.editor_back.setEnabled(False)
+        self.editor_back.clicked.connect(self.navigate_back)
+        bar.addWidget(self.editor_back)
         close = QPushButton(tr("Schließen"))
         close.clicked.connect(self.close)
         bar.addWidget(close)
@@ -303,6 +311,62 @@ class DebianEditor(QDialog):
         self.refresh_series()
         self.refresh_metadata()
         self.update_actions()
+        self.file_tree_changed.connect(self.remember_editor_navigation)
+        self.section_changed.connect(self.remember_editor_navigation)
+        self.series_path.currentIndexChanged.connect(self.remember_editor_navigation)
+        self.remember_editor_navigation()
+
+    def editor_navigation_state(self):
+        return (self.path, self.quilt_button.isChecked(),
+                self.series_path.currentText(), self.output_tabs.currentWidget())
+
+    def editor_navigation_valid(self, state):
+        path, quilt, series, output = state
+        return (path in self.edits
+                and (not quilt or bool(self.series_path.count()))
+                and (not series or self.series_path.findText(series) >= 0)
+                and any(output is self.output_tabs.widget(i)
+                        for i in range(self.output_tabs.count())))
+
+    def update_editor_back(self):
+        current = self.editor_navigation_state()
+        self.editor_back.setEnabled(self.context_valid and any(
+            state != current and self.editor_navigation_valid(state)
+            for state in self.editor_navigation_history))
+
+    def remember_editor_navigation(self, *_):
+        current = self.editor_navigation_state()
+        previous = self.editor_navigation_current
+        self.editor_navigation_current = current
+        if not self.editor_navigation_restoring and self.context_valid and previous is not None and previous != current:
+            if self.editor_navigation_valid(previous):
+                self.editor_navigation_history.append(previous)
+                del self.editor_navigation_history[:-32]
+        self.update_editor_back()
+
+    def navigate_back(self):
+        if not self.context_valid:
+            return False
+        current = self.editor_navigation_state()
+        while self.editor_navigation_history:
+            state = self.editor_navigation_history.pop()
+            if state == current or not self.editor_navigation_valid(state):
+                continue
+            path, quilt, series, output = state
+            self.editor_navigation_restoring = True
+            try:
+                if series:
+                    self.series_path.setCurrentIndex(self.series_path.findText(series))
+                self.quilt_button.setChecked(quilt)
+                self.open_file(path)
+                self.output_tabs.setCurrentWidget(output)
+                self.section_changed.emit()
+            finally:
+                self.editor_navigation_restoring = False
+                self.remember_editor_navigation()
+            return True
+        self.update_editor_back()
+        return False
 
     def matches_observed_build(self, context):
         if not self.context_valid or context is None:
@@ -318,6 +382,14 @@ class DebianEditor(QDialog):
         return bool(context.build.link and (context.build.kind, context.build.link) in observed)
 
     def attach_output_page(self, slot, dialog, title):
+        # Replacement of the same output is a refresh, not a detour via
+        # the default output tab. Suppress the transient removal selection.
+        current = self.editor_navigation_state()
+        previous = self.output_pages.get(slot)
+        replacing = previous is not None and current[3] is previous[1]
+        restoring = self.editor_navigation_restoring
+        if replacing:
+            self.editor_navigation_restoring = True
         self.dismiss_output_page(slot)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -329,6 +401,9 @@ class DebianEditor(QDialog):
         self.output_tabs.addTab(scroll, title)
         self.output_tabs.setCurrentWidget(scroll)
         dialog.show()
+        self.editor_navigation_restoring = restoring
+        if replacing:
+            self.remember_editor_navigation()
 
     def detach_output_page(self, slot, dialog):
         page = self.output_pages.get(slot)
@@ -374,9 +449,17 @@ class DebianEditor(QDialog):
     def set_workspace_section(self, section):
         if section not in ("source", "patches"):
             return
-        self.output_tabs.setCurrentIndex(0)
-        self.quilt_button.setChecked(section == "patches" and bool(self.series_path.count()))
-        self.section_changed.emit()
+        previous = self.editor_navigation_state()
+        restoring = self.editor_navigation_restoring
+        self.editor_navigation_restoring = True
+        try:
+            self.output_tabs.setCurrentIndex(0)
+            self.quilt_button.setChecked(section == "patches" and bool(self.series_path.count()))
+            self.section_changed.emit()
+        finally:
+            self.editor_navigation_restoring = restoring
+            self.editor_navigation_current = previous
+            self.remember_editor_navigation()
 
     def show_quilt(self, visible=True):
         self.quilt_box.setVisible(visible)
@@ -389,7 +472,10 @@ class DebianEditor(QDialog):
             return
         self.context_valid = valid
         if not valid:
+            self.editor_navigation_history.clear()
             self.clear_output_pages()
+        self.editor_navigation_current = self.editor_navigation_state()
+        self.update_editor_back()
         self.reviewed = None
         self.invalidate_review_preview()
         self.notice.setText(tr("Projektkontext geändert. Entwurf erhalten; zum ursprünglichen Projekt zurückkehren oder Editor schließen.")

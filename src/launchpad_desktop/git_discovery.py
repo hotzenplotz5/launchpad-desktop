@@ -727,6 +727,51 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
 
 
 
+def pull_diff_lines(patch):
+    """Selectable single-line anchors in complete unified diff hunks.
+
+    GitHub uses old line numbers for deletions and new ones for additions
+    and context. Ignore incomplete or malformed hunks rather than guessing.
+    """
+    result = []
+    pending = []
+    old = new = old_end = new_end = None
+    valid = False
+    def finish():
+        if valid and old == old_end and new == new_end:
+            result.extend(pending)
+    for raw in patch.split("\n"):
+        if raw.startswith("@@"):
+            finish()
+            pending = []
+            match = re.fullmatch(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*", raw)
+            valid = bool(match)
+            if valid:
+                old, new = int(match[1]), int(match[3])
+                old_end = old + int(match[2] if match[2] is not None else 1)
+                new_end = new + int(match[4] if match[4] is not None else 1)
+            continue
+        if not valid or raw == r"\ No newline at end of file":
+            continue
+        if raw == "" and old == old_end and new == new_end:
+            continue
+        prefix = raw[:1]
+        if prefix == "-" and 0 < old < old_end:
+            pending.append(("LEFT", old, raw))
+            old += 1
+        elif prefix == "+" and 0 < new < new_end:
+            pending.append(("RIGHT", new, raw))
+            new += 1
+        elif prefix == " " and 0 < old < old_end and 0 < new < new_end:
+            pending.append(("RIGHT", new, raw))
+            old += 1
+            new += 1
+        else:
+            valid = False
+    finish()
+    return tuple(result)
+
+
 def write_github_pull(repository, snapshot, identity, actor, action, values, cancelled):
     """One explicit PR mutation through the existing authenticated transport.
 
@@ -748,6 +793,27 @@ def write_github_pull(repository, snapshot, identity, actor, action, values, can
                 != repository.casefold()):
             raise RecipeChanged("Pull request identity changed")
         return value
+
+    workspace = repository
+    upstream_target = None
+    if action == "create_upstream":
+        relation, target, head_ref, base_ref, title, body, draft = values
+        metadata = read(base)
+        upstream = metadata.get(relation) if relation in ("parent", "source") else None
+        if (metadata.get("full_name", "").casefold() != repository.casefold()
+                or metadata.get("fork") is not True or not upstream
+                or upstream.get("full_name", "").casefold() != target.casefold()
+                or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", target)
+                or target.casefold() == repository.casefold()
+                or not isinstance(upstream.get("id"), int)):
+            raise RecipeChanged("Upstream relationship changed")
+        fresh = read(_repo_path(target))
+        if (fresh.get("id") != upstream["id"]
+                or fresh.get("full_name", "").casefold() != target.casefold()):
+            raise RecipeChanged("Upstream repository changed")
+        upstream_target = target
+        values = (repository, head_ref, base_ref, title, body, draft)
+        repository, base, action = target, _repo_path(target), "create"
 
     if action == "create":
         source, head_ref, base_ref, title, body, draft = values
@@ -807,6 +873,33 @@ def write_github_pull(repository, snapshot, identity, actor, action, values, can
                     raise RecipeChanged("Comment readback differs")
             except Exception as exc:
                 raise WriteUnconfirmed() from exc
+        elif action == "inline":
+            filename, offset, side, line, text, body = values
+            if (not body.strip() or side not in ("LEFT", "RIGHT") or type(line) is not int
+                    or line <= 0 or type(offset) is not int or offset < 0 or offset % PAGE_SIZE):
+                raise ValueError("Invalid inline comment")
+            items, _ = _github_page(endpoint + "/files", offset, cancelled, token=token)
+            candidates = [item for item in items if item.get("filename") == filename]
+            if (len(candidates) != 1 or (side, line, text) not in
+                    pull_diff_lines(str(candidates[0].get("patch") or "")[:65536])):
+                raise RecipeChanged("Diff line changed or unavailable")
+            after = pull(number)
+            if (_sha(after["head"]["sha"]), _sha(after["base"]["sha"])) != (match[2], match[3]):
+                raise RecipeChanged("Pull request changed during diff read")
+            response = _write(endpoint + "/comments", cancelled, token, "POST",
+                              {"body": body, "commit_id": match[2], "path": filename,
+                               "line": line, "side": side})
+            try:
+                observed = read(base + "/pulls/comments/" + str(int(response["id"])))
+                if (observed.get("id") != response["id"] or observed.get("body") != body
+                        or observed.get("path") != filename or observed.get("side") != side
+                        or observed.get("original_line", observed.get("line")) != line
+                        or observed.get("original_commit_id", observed.get("commit_id")) != match[2]
+                        or (observed.get("user") or {}).get("login", "").casefold() != actor.casefold()
+                        or observed.get("pull_request_url") != "https://api.github.com" + endpoint):
+                    raise RecipeChanged("Inline comment readback differs")
+            except Exception as exc:
+                raise WriteUnconfirmed() from exc
         elif action == "review":
             event, body = values
             states = {"APPROVE": "APPROVED", "COMMENT": "COMMENTED", "REQUEST_CHANGES": "CHANGES_REQUESTED"}
@@ -839,6 +932,14 @@ def write_github_pull(repository, snapshot, identity, actor, action, values, can
         else:
             raise ValueError("Unknown pull request action")
     try:
-        return github_source_page(repository, snapshot, "pull_detail", str(number), 0, actor, cancelled)
+        if action == "inline":
+            return github_source_page(repository, snapshot, "pull_inline", str(number), 0, actor, cancelled)
+        detail = github_source_page(repository, snapshot, "pull_detail", str(number), 0, actor, cancelled)
+        if upstream_target:
+            # Show confirmed upstream details in the original fork workspace.
+            return GitHubSourcePage(workspace, snapshot, "upstream_created", detail.path,
+                                    ((upstream_target, str(number)),),
+                                    "Upstream: " + upstream_target + "\n\n" + detail.text)
+        return detail
     except Exception as exc:
         raise WriteUnconfirmed() from exc

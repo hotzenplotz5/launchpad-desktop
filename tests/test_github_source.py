@@ -195,3 +195,74 @@ class GitHubSourceTests(TestCase):
             with self.assertRaises(WriteUnconfirmed):
                 invoke("comment", ("Hello",))
             write.assert_called_once()
+
+
+    def test_inline_anchors_and_exact_comment_readback(self):
+        from launchpad_desktop.git_discovery import pull_diff_lines, write_github_pull
+        from launchpad_desktop.launchpad import RecipeChanged
+        patch_text = "@@ -10,2 +20,2 @@\n context\n-old\n+new\n"
+        self.assertEqual(pull_diff_lines(patch_text),
+                         (("RIGHT", 20, " context"), ("LEFT", 11, "-old"), ("RIGHT", 21, "+new")))
+        self.assertEqual(pull_diff_lines("@@ -0,0 +1 @@\n+new"), (("RIGHT", 1, "+new"),))
+        self.assertEqual(pull_diff_lines("@@ -1,2 +1,2 @@\n same"), ())
+        self.assertEqual(pull_diff_lines("@@ -1 +0,0 @@\n-old"), (("LEFT", 1, "-old"),))
+        base = "/repos/owner/demo"
+        head, base_sha = "b"*40, "c"*40
+        identity = "7@" + head + ":" + base_sha
+        pr = {"number": 7, "base": {"repo": {"full_name": "owner/demo"}, "sha": base_sha},
+              "head": {"sha": head}}
+        record = {"id": 8, "body": "Hello", "path": "file.txt", "side": "LEFT",
+                  "original_line": 11, "original_commit_id": head, "user": {"login": "owner"},
+                  "pull_request_url": "https://api.github.com" + base + "/pulls/7"}
+        def get(path, cancelled, params=None, token=None):
+            return {base + "/pulls/7": pr, base + "/pulls/comments/8": record,
+                    base + "/pulls/7/files": [{"filename": "file.txt", "patch": patch_text}],
+                    base + "/pulls/7/comments": [record]}[path], False
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="test"), \
+             patch("launchpad_desktop.git_discovery._github_token", return_value="test"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=get), \
+             patch("launchpad_desktop.git_discovery._write", return_value={"id": 8}) as write:
+            event = Event()
+            def invoke(text):
+                return write_github_pull("owner/demo", head, identity, "owner", "inline",
+                                        ("file.txt", 0, "LEFT", 11, text, "Hello"), event)
+            with self.assertRaises(RecipeChanged):
+                invoke("-different")
+            write.assert_not_called()
+            result = invoke("-old")
+            self.assertEqual(result.kind, "pull_inline")
+            self.assertEqual(result.rows[0][3], "Hello")
+            write.assert_called_once_with(base + "/pulls/7/comments", event, "test", "POST",
+                {"body": "Hello", "commit_id": head, "path": "file.txt", "line": 11, "side": "LEFT"})
+
+    def test_outgoing_pull_uses_verified_upstream_and_retains_workspace(self):
+        from launchpad_desktop.git_discovery import write_github_pull
+        from launchpad_desktop.launchpad import RecipeChanged
+        source, target = "owner/demo", "upstream/demo"
+        head, base_sha = "b"*40, "c"*40
+        upstream = {"full_name": target, "id": 2}
+        fork = {"full_name": source, "fork": True, "parent": upstream}
+        pr = {"number": 7, "title": "Fix", "draft": False,
+              "base": {"repo": {"full_name": target}, "ref": "main", "sha": base_sha},
+              "head": {"repo": {"full_name": source}, "ref": "fix", "sha": head}}
+        def get(path, cancelled, params=None, token=None):
+            return {"/repos/owner/demo": fork, "/repos/upstream/demo": upstream,
+                    "/repos/owner/demo/branches/fix": {"name": "fix", "commit": {"sha": head}},
+                    "/repos/upstream/demo/branches/main": {"name": "main", "commit": {"sha": base_sha}},
+                    "/repos/upstream/demo/pulls/7": pr}[path], False
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="test"), \
+             patch("launchpad_desktop.git_discovery._github_token", return_value="test"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=get), \
+             patch("launchpad_desktop.git_discovery._write", return_value={"number": 7}) as write:
+            event = Event()
+            def invoke(destination):
+                return write_github_pull(source, head, "", "owner", "create_upstream",
+                                        ("parent", destination, "fix", "main", "Fix", "", False), event)
+            with self.assertRaises(RecipeChanged):
+                invoke("unrelated/demo")
+            write.assert_not_called()
+            result = invoke(target)
+            self.assertEqual((result.repository, result.kind, result.rows),
+                             (source, "upstream_created", ((target, "7"),)))
+            write.assert_called_once_with("/repos/upstream/demo/pulls", event, "test", "POST",
+                {"title": "Fix", "body": "", "head": "owner:fix", "base": "main", "draft": False})

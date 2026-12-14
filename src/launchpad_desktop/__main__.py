@@ -1267,7 +1267,7 @@ class MainWindow(QMainWindow):
         self.enqueue_detail("github_source_page", (repository, head, kind, path, offset, scope[1]),
                             source_name=("github_source_page", scope, key))
 
-    def github_pull_command(self, data, scope, key, action):
+    def github_pull_command(self, data, scope, key, action, selected=None):
         row, _, _ = self.home_panel.package_navigation_context()
         if (row is None or self.view_mode != "home" or scope != self.debian_editor_context()
                 or self.home_panel.package_row_key(row) != key or row[0] != data.repository
@@ -1276,13 +1276,26 @@ class MainWindow(QMainWindow):
         if not scope[1]:
             self.status.setText(tr("Bitte zuerst GitHub verbinden."))
             return
+        creating = action in ("create", "create_upstream")
+        if action == "create_upstream" and (data.kind != "upstreams" or selected not in data.rows):
+            return
+        if action == "inline":
+            from .git_discovery import pull_diff_lines
+            if data.kind != "pull_files" or selected not in data.rows:
+                return
+            anchors = pull_diff_lines(selected[2])
+            if not anchors:
+                self.status.setText(tr("Keine kommentierbare Diff-Zeile verfügbar."))
+                return
         dialog = QDialog(self)
-        labels = {"create": "Pull Request erstellen", "comment": "Kommentar verfassen",
+        labels = {"create": "Pull Request erstellen", "create_upstream": "Pull Request zum Upstream erstellen",
+                  "inline": "Inline-Kommentar verfassen", "comment": "Kommentar verfassen",
                   "review": "Review abgeben", "merge": "Pull Request mergen"}
         dialog.setWindowTitle(tr(labels[action]))
         dialog.resize(640, 380)
         layout = QVBoxLayout(dialog)
-        target = QLabel(data.repository + (" · #" + data.path.split("@")[0] if action != "create" else ""))
+        target = QLabel(data.repository + (" → " + selected[1] if action == "create_upstream"
+                        else " · #" + data.path.split("@")[0] if not creating else ""))
         target.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(target)
         fields = {}
@@ -1291,15 +1304,25 @@ class MainWindow(QMainWindow):
             entry = QLineEdit(initial)
             layout.addWidget(entry)
             fields[name] = entry
-        if action == "create":
-            field("Quellrepository (owner/name)", data.repository)
+        if creating:
+            if action == "create":
+                field("Quellrepository (owner/name)", data.repository)
             field("Quellbranch")
-            field("Zielbranch")
+            field("Zielbranch", selected[2] if action == "create_upstream" else "")
             field("Titel")
             draft = QCheckBox(tr("Als Entwurf erstellen"))
             layout.addWidget(draft)
-        if action in ("create", "comment", "review"):
-            layout.addWidget(QLabel(tr("Beschreibung" if action == "create" else "Kommentar")))
+        if action == "inline":
+            filename = QLabel(selected[0])
+            filename.setTextFormat(Qt.TextFormat.PlainText)
+            filename.setWordWrap(True)
+            layout.addWidget(filename)
+            anchor = QComboBox()
+            for side, line, content in anchors:
+                anchor.addItem(f"{side} {line}: {content}", (side, line, content))
+            layout.addWidget(anchor)
+        if creating or action in ("comment", "review", "inline"):
+            layout.addWidget(QLabel(tr("Beschreibung" if creating else "Kommentar")))
             editor = QPlainTextEdit()
             layout.addWidget(editor, 1)
         if action in ("review", "merge"):
@@ -1309,7 +1332,7 @@ class MainWindow(QMainWindow):
             for label, value in options:
                 choice.addItem(tr(label), value)
             layout.addWidget(choice)
-        if action != "create":
+        if not creating:
             detail = QLabel(data.path)
             detail.setTextFormat(Qt.TextFormat.PlainText)
             detail.setWordWrap(True)
@@ -1319,13 +1342,13 @@ class MainWindow(QMainWindow):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        if action == "create":
+        if creating:
             def update():
                 submit.setEnabled(all(entry.text().strip() for entry in fields.values()))
             for entry in fields.values():
                 entry.textChanged.connect(update)
             update()
-        elif action == "comment":
+        elif action in ("comment", "inline"):
             def update():
                 submit.setEnabled(bool(editor.toPlainText().strip()))
             editor.textChanged.connect(update)
@@ -1343,8 +1366,12 @@ class MainWindow(QMainWindow):
                 or self.home_panel.package_row_key(row) != key or row[0] != data.repository
                 or self.view_mode != "home" or self.write_in_progress()):
             return
-        if action == "create":
+        if creating:
             values = (*[entry.text().strip() for entry in fields.values()], editor.toPlainText(), draft.isChecked())
+            if action == "create_upstream":
+                values = (selected[0], selected[1], *values)
+        elif action == "inline":
+            values = (selected[0], data.offset, *anchor.currentData(), editor.toPlainText())
         elif action == "comment":
             values = (editor.toPlainText(),)
         elif action == "review":
@@ -1414,7 +1441,11 @@ class MainWindow(QMainWindow):
                 actions.addWidget(control)
             actions.addStretch(1)
 
-        if data.kind in ("blob", "pull_detail"):
+        if data.kind == "upstream_created":
+            destination, number = data.rows[0]
+            button("Pull Request auf GitHub öffnen",
+                   lambda: QDesktopServices.openUrl(QUrl("https://github.com/" + destination + "/pull/" + number)))
+        if data.kind in ("blob", "pull_detail", "upstream_created"):
             editor = QPlainTextEdit()
             editor.setReadOnly(True)
             editor.setPlainText(data.text)
@@ -1464,6 +1495,16 @@ class MainWindow(QMainWindow):
                     else:
                         detail.setPlainText(("Commit: " + row[4] + "\n\n" if row[4] else "") + row[3])
                 table.currentCellChanged.connect(show_pr_row)
+                if data.kind == "pull_files":
+                    from .git_discovery import pull_diff_lines
+                    inline = QPushButton(tr("Inline-Kommentar verfassen"))
+                    def update_inline(index, *_):
+                        inline.setEnabled(index >= 0 and bool(pull_diff_lines(data.rows[index][2])))
+                    table.currentCellChanged.connect(update_inline)
+                    inline.clicked.connect(lambda: self.github_pull_command(data, scope, key, "inline",
+                                            data.rows[table.currentRow()]) if table.currentRow() >= 0 else None)
+                    update_inline(table.currentRow())
+                    layout.addWidget(inline)
                 if data.rows:
                     table.setCurrentCell(0, 0)
             elif data.kind == "upstreams":
@@ -1477,6 +1518,14 @@ class MainWindow(QMainWindow):
                 compare.clicked.connect(lambda: request("upstream_compare", data.rows[table.currentRow()][0])
                                         if table.currentRow() >= 0 else None)
                 layout.addWidget(compare)
+                outgoing = QPushButton(tr("Pull Request zum Upstream erstellen"))
+                outgoing.setEnabled(False)
+                table.currentCellChanged.connect(lambda index, *_: outgoing.setEnabled(index >= 0))
+                outgoing.clicked.connect(lambda: self.github_pull_command(data, scope, key, "create_upstream",
+                                          data.rows[table.currentRow()]) if table.currentRow() >= 0 else None)
+                layout.addWidget(outgoing)
+                if data.rows:
+                    table.setCurrentCell(0, 0)
             elif data.kind in ("branches", "tags"):
                 table.cellDoubleClicked.connect(lambda index, _: request("tree", head=data.rows[index][1]))
                 compare = QPushButton(tr("Mit aktuellem Commit vergleichen"))

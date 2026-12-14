@@ -580,5 +580,18 @@
 <message><source>Daily / Ubuntu</source><translation>Daily / Ubuntu</translation></message>
 <message><source>Reparaturstatus</source><translation>Repair status</translation></message>
 <message><source>Status schließen</source><translation>Close status</translation></message>
+<message><source>Paketübersicht öffnen</source><translation>Open package overview</translation></message>
+<message><source>‹ Pakete</source><translation>‹ Packages</translation></message>
+<message><source>Paketinformationen</source><translation>Package information</translation></message>
+<message><source>Status & Quelle</source><translation>Status & source</translation></message>
+<message><source>Schnellaktionen</source><translation>Quick actions</translation></message>
+<message><source>Letzte Beobachtungen</source><translation>Recent observations</translation></message>
+<message><source>DEB-Inspektion</source><translation>DEB inspection</translation></message>
+<message><source>DEB-Inspektion ist noch nicht implementiert.</source><translation>DEB inspection is not implemented yet.</translation></message>
+<message><source>Version nicht bestätigt</source><translation>Version not verified</translation></message>
+<message><source>Keine beobachtete Aktivität.</source><translation>No observed activity.</translation></message>
+<message><source>Beobachtete Buildversuche des ausgewählten Paketziels; keine vollständige Historie.</source><translation>Observed build attempts for this package target; not a complete history.</translation></message>
+<message><source>Keine Buildversuche nachgewiesen.</source><translation>No verified build attempts.</translation></message>
+<message><source>Letzten beobachteten Build öffnen</source><translation>Open observed build</translation></message>
 </context>
 </TS>

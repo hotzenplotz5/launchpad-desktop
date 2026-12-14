@@ -287,6 +287,8 @@ class PackageHome(QWidget):
         self.recipe_page = None
         self.config_page = None
         self.repair_page = None
+        self.package_workspace = None
+        self.package_workspace_key = None
         self.packages_tab = QWidget()
         packages_layout = QVBoxLayout(self.packages_tab)
         packages_layout.setContentsMargins(0, 8, 0, 0)
@@ -584,7 +586,7 @@ class PackageHome(QWidget):
             self.project_table.setColumnWidth(index, width)
         self.project_table.setColumnHidden(5, True)
         self.project_table.setMinimumWidth(240)
-        self.project_table.cellDoubleClicked.connect(lambda *_: self.activate_selected_package("details"))
+        self.project_table.cellDoubleClicked.connect(lambda *_: self.open_package_workspace())
         package_split = QSplitter(Qt.Orientation.Horizontal)
         package_split.setChildrenCollapsible(False)
         package_split.addWidget(self.project_table)
@@ -631,6 +633,10 @@ class PackageHome(QWidget):
         self.inspector_facts.setTextFormat(Qt.TextFormat.PlainText)
         self.inspector_facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.inspector_facts)
+        self.inspector_open = QPushButton(tr("Paketübersicht öffnen"))
+        self.inspector_open.setObjectName("openPackageWorkspace")
+        self.inspector_open.clicked.connect(self.open_package_workspace)
+        layout.addWidget(self.inspector_open)
         self.inspector_primary = QPushButton(tr("Paket öffnen"))
         self.inspector_primary.setObjectName("overviewPrimary")
         self.inspector_primary.clicked.connect(lambda: self.activate_selected_package("primary"))
@@ -668,6 +674,7 @@ class PackageHome(QWidget):
 
     def update_package_inspector(self):
         row = self.selected_package_row()
+        self.inspector_open.setEnabled(bool(row))
         actions = (self.inspector_primary, self.inspector_details, self.inspector_history,
                    self.inspector_recipe, self.inspector_github)
         if not row:
@@ -722,7 +729,9 @@ class PackageHome(QWidget):
         self.inspector_status.setToolTip(note)
 
     def activate_selected_package(self, action):
-        row = self.selected_package_row()
+        self.activate_package_row(self.selected_package_row(), action)
+
+    def activate_package_row(self, row, action):
         if not row:
             return
         repo, name, archive, series, state, target, note, link, diagnostic, correction, action_state, label, rejection = row
@@ -744,6 +753,308 @@ class PackageHome(QWidget):
                 self.window.request_detail("recipe_builds", target.recipe, 0)
             elif action == "recipe":
                 self.window.enqueue_detail("recipe_details", target.recipe)
+
+    @staticmethod
+    def package_row_key(row):
+        return (row[0], row[2], row[3], row[7]) if row else None
+
+    def workspace_package_row(self):
+        if self.package_workspace_key is None:
+            return None
+        # The table already contains the current observed projection. Never
+        # redirect an open package page to an unrelated newly selected row.
+        for index in range(self.project_table.rowCount()):
+            item = self.project_table.item(index, 0)
+            row = item.data(Qt.ItemDataRole.UserRole + 2) if item else None
+            if self.package_row_key(row) == self.package_workspace_key:
+                return row
+        return None
+
+    def open_package_workspace(self):
+        row = self.selected_package_row()
+        if not row:
+            return
+        self.package_workspace_key = self.package_row_key(row)
+        if self.package_workspace is None:
+            self.package_workspace = self.build_package_workspace()
+            self.project_tabs.addTab(self.package_workspace, tr("Paketübersicht"))
+        self.update_package_workspace()
+        self.project_tabs.setCurrentWidget(self.package_workspace)
+
+    def close_package_workspace(self):
+        self.package_workspace_key = None
+        page, self.package_workspace = self.package_workspace, None
+        if page is not None:
+            index = self.project_tabs.indexOf(page)
+            if index >= 0:
+                self.project_tabs.removeTab(index)
+            page.deleteLater()
+
+    def workspace_action(self, action):
+        row = self.workspace_package_row()
+        if not row or self.window.write_in_progress():
+            return
+        repo, name, archive, series, state, target, note, link, diagnostic, correction, action_state, label, rejection = row
+        if action == "refresh":
+            self.window.refresh_project_sources((repo,), known=True)
+        elif action == "patches":
+            from .packaging_draft import editor_target_supported
+            if editor_target_supported(target):
+                self.window.open_debian_editor(target)
+        elif action == "build":
+            if action_state == "available":
+                self.window.open_project_package_target(repo, target, action_state, link)
+        elif action == "log":
+            if target:
+                self.window.open_project_observed_build(repo, target, "log")
+        elif action == "last_build":
+            if target:
+                self.window.open_project_observed_build(repo, target, "details")
+        else:
+            # Delegate through the existing exact row owner, without changing
+            # the visible table selection or using a stale reviewed target.
+            self.activate_package_row(row, action)
+
+    def build_package_workspace(self):
+        page = QWidget()
+        page.setObjectName("packageWorkspace")
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(12, 8, 12, 12)
+        layout.setSpacing(10)
+
+        breadcrumb = QHBoxLayout()
+        back = QPushButton(tr("‹ Pakete"))
+        back.setObjectName("packageWorkspaceBack")
+        back.clicked.connect(lambda: self.project_tabs.setCurrentWidget(self.packages_tab))
+        breadcrumb.addWidget(back)
+        self.package_breadcrumb = QLabel()
+        self.package_breadcrumb.setTextFormat(Qt.TextFormat.PlainText)
+        breadcrumb.addWidget(self.package_breadcrumb, 1)
+        close = QPushButton(tr("Schließen"))
+        close.clicked.connect(self.close_package_workspace)
+        breadcrumb.addWidget(close)
+        layout.addLayout(breadcrumb)
+
+        header = QFrame()
+        header.setObjectName("overviewCard")
+        head = QHBoxLayout(header)
+        head.setContentsMargins(14, 12, 14, 12)
+        name_col = QVBoxLayout()
+        self.package_workspace_title = QLabel()
+        self.package_workspace_title.setObjectName("packageWorkspaceTitle")
+        self.package_workspace_title.setTextFormat(Qt.TextFormat.PlainText)
+        self.package_workspace_title.setWordWrap(True)
+        name_col.addWidget(self.package_workspace_title)
+        self.package_workspace_subtitle = QLabel()
+        self.package_workspace_subtitle.setWordWrap(True)
+        self.package_workspace_subtitle.setTextFormat(Qt.TextFormat.PlainText)
+        name_col.addWidget(self.package_workspace_subtitle)
+        head.addLayout(name_col, 2)
+        self.package_version_chip = QLabel()
+        self.package_version_chip.setObjectName("packageVersionChip")
+        self.package_version_chip.setWordWrap(True)
+        self.package_version_chip.setTextFormat(Qt.TextFormat.PlainText)
+        head.addWidget(self.package_version_chip, 1)
+        self.package_status_chip = QLabel()
+        self.package_status_chip.setWordWrap(True)
+        self.package_status_chip.setTextFormat(Qt.TextFormat.PlainText)
+        head.addWidget(self.package_status_chip, 1)
+        self.package_build_action = QPushButton(tr("Paketbau starten"))
+        self.package_build_action.setObjectName("overviewPrimary")
+        self.package_build_action.clicked.connect(lambda: self.workspace_action("build"))
+        head.addWidget(self.package_build_action)
+        layout.addWidget(header)
+
+        navigation = QHBoxLayout()
+        self.package_workspace_nav = {}
+        for label, action in (("Übersicht", ""), ("Quelle", "github"), ("Patches", "patches"),
+                              ("Builds", "history"), ("Logs", "log"), ("DEB-Inspektion", "deb")):
+            button = QPushButton(tr(label))
+            button.setObjectName("packageSection_" + (action or "overview"))
+            button.setCheckable(not action)
+            if not action:
+                button.setChecked(True)
+                button.clicked.connect(lambda checked=False, b=button: b.setChecked(True))
+            elif action == "deb":
+                button.setEnabled(False)
+                button.setToolTip(tr("DEB-Inspektion ist noch nicht implementiert."))
+            else:
+                button.clicked.connect(lambda _, key=action: self.workspace_action(key))
+            navigation.addWidget(button)
+            self.package_workspace_nav[action] = button
+        navigation.addStretch(1)
+        layout.addLayout(navigation)
+
+        def card(title):
+            frame = QFrame()
+            frame.setObjectName("overviewCard")
+            column = QVBoxLayout(frame)
+            column.setContentsMargins(14, 10, 14, 12)
+            column.setSpacing(8)
+            heading = QLabel(tr(title))
+            heading.setObjectName("packageCardHeading")
+            column.addWidget(heading)
+            return frame, column
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(10)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        info, info_layout = card("Paketinformationen")
+        info_grid = QGridLayout()
+        self.package_info_labels = {}
+        for i, (key, label) in enumerate((("name", "Paketname"), ("version", "PPA-Quellversion"),
+                ("archive", "Ziel-PPA"), ("series", "Ubuntu-Serie"), ("branch", "Branch"),
+                ("commit", "Quellcommit"), ("repo", "GitHub"), ("recipe", "Rezeptprüfung"))):
+            key_label = QLabel(tr(label))
+            key_label.setObjectName("inspectorEyebrow")
+            value = QLabel()
+            value.setTextFormat(Qt.TextFormat.PlainText)
+            value.setWordWrap(True)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            info_grid.addWidget(key_label, i, 0)
+            info_grid.addWidget(value, i, 1)
+            self.package_info_labels[key] = value
+        info_grid.setColumnStretch(1, 1)
+        info_layout.addLayout(info_grid)
+        info_layout.addStretch(1)
+        grid.addWidget(info, 0, 0)
+
+        status, status_layout = card("Status & Quelle")
+        self.package_stage_labels = []
+        for i in range(4):
+            value = QLabel()
+            value.setWordWrap(True)
+            value.setTextFormat(Qt.TextFormat.PlainText)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            status_layout.addWidget(value)
+            self.package_stage_labels.append(value)
+        self.package_observation = QLabel()
+        self.package_observation.setTextFormat(Qt.TextFormat.PlainText)
+        self.package_observation.setWordWrap(True)
+        status_layout.addWidget(self.package_observation)
+        status_layout.addStretch(1)
+        grid.addWidget(status, 0, 1)
+
+        quick, quick_layout = card("Schnellaktionen")
+        quick_grid = QGridLayout()
+        self.package_quick_actions = {}
+        for i, (label, action) in enumerate((("Paketstand prüfen", "refresh"), ("Paketstatus öffnen", "details"),
+                ("Patches", "patches"), ("Rezept bearbeiten", "recipe"),
+                ("GitHub-Repository öffnen", "github"), ("Build-Historie", "history"))):
+            button = QPushButton(tr(label))
+            button.setMinimumHeight(42)
+            button.clicked.connect(lambda _, key=action: self.workspace_action(key))
+            quick_grid.addWidget(button, i // 2, i % 2)
+            self.package_quick_actions[action] = button
+        quick_layout.addLayout(quick_grid)
+        quick_layout.addStretch(1)
+        grid.addWidget(quick, 1, 0)
+
+        activity, activity_layout = card("Letzte Beobachtungen")
+        self.package_activity = QLabel()
+        self.package_activity.setWordWrap(True)
+        self.package_activity.setTextFormat(Qt.TextFormat.PlainText)
+        self.package_activity.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        activity_layout.addWidget(self.package_activity)
+        activity_layout.addStretch(1)
+        grid.addWidget(activity, 1, 1)
+
+        history, history_layout = card("Build-Historie")
+        self.package_build_table = QTableWidget(0, 3)
+        self.package_build_table.setHorizontalHeaderLabels([tr("Build-Typ"), tr("Architektur"), tr("Status")])
+        self.package_build_table.verticalHeader().hide()
+        self.package_build_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.package_build_table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.package_build_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.package_build_table.setShowGrid(False)
+        self.package_build_table.setMinimumHeight(135)
+        history_layout.addWidget(self.package_build_table)
+        self.package_history_note = QLabel()
+        self.package_history_note.setWordWrap(True)
+        history_layout.addWidget(self.package_history_note)
+        history_button = QPushButton(tr("Letzten beobachteten Build öffnen"))
+        history_button.clicked.connect(lambda: self.workspace_action("last_build"))
+        self.package_last_build_button = history_button
+        history_layout.addWidget(history_button)
+        grid.addWidget(history, 2, 0, 1, 2)
+        layout.addLayout(grid)
+        layout.addStretch(1)
+        scroll.setWidget(body)
+        outer.addWidget(scroll)
+        return page
+
+    def update_package_workspace(self):
+        if self.package_workspace is None:
+            return
+        row = self.workspace_package_row()
+        if not row:
+            self.close_package_workspace()
+            return
+        from .package_overview import project_archive_label
+        from .package_refresh import package_stage_summary
+        from .packaging_draft import editor_target_supported
+        repo, name, archive, series, state, target, note, link, diagnostic, correction, action_state, label, rejection = row
+        name = target.name if target else repo.rsplit("/", 1)[-1]
+        version = target.publication_version_label if target else ""
+        self.package_breadcrumb.setText((self.project.name if self.project else "") + "  ›  " + tr("Pakete") + "  ›  " + name)
+        self.package_workspace_title.setText(name)
+        self.package_workspace_subtitle.setText(repo + " · " + project_archive_label(archive) + " · " + series)
+        self.package_version_chip.setText(version or tr("Version nicht bestätigt"))
+        self.package_status_chip.setText(tr(label))
+        color = status_color(state, self.dark)
+        self.package_status_chip.setStyleSheet("font-weight: bold; padding: 6px; border-radius: 6px;" +
+            ("color:" + color + ";" if color else ""))
+        self.package_build_action.setText(tr("Quellcode importieren") if target and target.state == "import_available" else tr("Paketbau starten"))
+        self.package_build_action.setEnabled(bool(target and action_state == "available"))
+        values = {"name": name, "version": version, "archive": project_archive_label(archive),
+                  "series": series, "branch": target.branch if target else "",
+                  "commit": target.github_sha if target else "", "repo": repo, "recipe": tr(diagnostic)}
+        for key, value in values.items():
+            self.package_info_labels[key].setText(value or "—")
+        stages = package_stage_summary(target).splitlines() if target else []
+        if target and target.recipe_check == "stale" and stages:
+            stages.pop(0)
+        for i, value in enumerate(self.package_stage_labels):
+            value.setText(tr(stages[i]) if i < len(stages) else tr("Nicht bestätigt"))
+        observed = self.project_observed_at.get(repo.casefold())
+        self.package_observation.setText((tr("Letzter Prüfversuch (UTC)") + ": " + observed) if observed else tr("Noch nicht geprüft"))
+        activity = []
+        if target:
+            for title, value in (("Quellcommit", target.head_date), ("Letzter Build", target.last_build_date)):
+                if value:
+                    activity.append(tr(title) + ": " + value)
+        if observed:
+            activity.append(tr("Letzter Prüfversuch (UTC)") + ": " + observed)
+        self.package_activity.setText("\n\n".join(activity) or tr("Keine beobachtete Aktivität."))
+        builds = []
+        if target:
+            if target.observed_recipe_build:
+                builds.append((tr("Quellpaketbau"), "—", target.observed_recipe_state))
+            for build_link, architecture, build_state in target.binary_builds:
+                builds.append((tr("Binär-Build"), architecture, build_state))
+        self.package_build_table.setRowCount(len(builds))
+        for index, build in enumerate(builds):
+            for col, value in enumerate(build):
+                self.package_build_table.setItem(index, col, QTableWidgetItem(tr(value) if value else "—"))
+        self.package_history_note.setText(tr("Beobachtete Buildversuche des ausgewählten Paketziels; keine vollständige Historie.") if builds else tr("Keine Buildversuche nachgewiesen."))
+        can_recipe = bool(target and target.recipe)
+        can_patch = editor_target_supported(target)
+        can_observed = bool(target and (target.failed_builds or target.observed_recipe_build))
+        self.package_last_build_button.setEnabled(can_observed)
+        for action, enabled in (("github", bool(repo)), ("patches", can_patch), ("history", can_recipe), ("log", can_observed)):
+            self.package_workspace_nav[action].setEnabled(enabled)
+        for action, enabled in (("refresh", bool(repo)), ("details", bool(target or link)), ("patches", can_patch),
+                                ("recipe", can_recipe), ("github", bool(repo)), ("history", can_recipe)):
+            self.package_quick_actions[action].setEnabled(enabled)
 
     def attach_editor(self, editor):
         self.editor_page = editor
@@ -817,6 +1128,7 @@ class PackageHome(QWidget):
         self.project = project
         self.project_identity = identity
         if changed:
+            self.close_package_workspace()
             for page in (self.log_page, self.status_page, self.build_page, self.analysis_page, self.repair_page):
                 if page is not None:
                     page.close()
@@ -1366,6 +1678,7 @@ class PackageHome(QWidget):
         self.project_table.blockSignals(previous_signals)
         self.update_project_check_rows()
         self.update_debian_editor_action()
+        self.update_package_workspace()
 
     def selected_debian_target(self):
         item = self.project_table.item(self.project_table.currentRow(), 0)
@@ -1399,6 +1712,7 @@ class PackageHome(QWidget):
         if not hasattr(self.window, "setup_jobs_known"):
             return
         tab = self.project_tabs.currentWidget()
+        self.project_overview_widget.setVisible(self.project is not None and tab is not self.package_workspace)
         if tab is self.chain_tab or tab is self.jobs_tab:
             self.ensure_job_views()
             (self.chain_center if tab is self.chain_tab else self.activity_center).reload()
@@ -1833,6 +2147,9 @@ class PackageHome(QWidget):
             f"QWidget#packageHome {{ background: {window}; color: {ink}; }}"
             f"QFrame#overviewCard, QFrame#packageInspector {{ background: {base}; border: 1px solid {border}; border-radius: 8px; }}"
             f"QLabel#inspectorTitle {{ font-size: 17pt; font-weight: bold; color: {ink}; }}"
+            f"QLabel#packageWorkspaceTitle {{ font-size: 23pt; font-weight: bold; color: {ink}; }}"
+            f"QLabel#packageCardHeading {{ font-size: 13pt; font-weight: bold; color: {ink}; }}"
+            f"QLabel#packageVersionChip {{ background: {alternate}; border-radius: 8px; padding: 6px; font-weight: bold; }}"
             f"QLabel#inspectorEyebrow {{ font-weight: bold; color: {c(r.PlaceholderText)}; }}"
             f"QTabWidget::pane {{ border: 0; }} QTabBar::tab {{ padding: 10px 16px; border: 0; color: {ink}; }}"
             f"QTabBar::tab:selected {{ border-bottom: 3px solid {c(r.Highlight)}; font-weight: bold; }}"

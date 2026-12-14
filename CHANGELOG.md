@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.281
+
+- Windows-Design nach bestätigtem hellem Mockup: eigene Paketübersicht mit Breadcrumb, Paketkopf, Version/Status, horizontalen Bereichen, Informations-/Statuskarten, Schnellaktionen und beobachteten Builds. Vorhandene Paketliste und exakte Zielidentität bleiben erhalten; keine erfundenen Metadaten oder Buildhistorie.
+
 ## 0.1.280
 
 - Desktop-Redesign: Daily-/Ubuntu-Konfiguration und projektbezogener manueller Reparaturstatus integriert. Rezept- und Daily-Entwürfe können nebeneinander bestehen und bleiben beim Projektwechsel erhalten. Keine Änderung der automatischen Reparatursteuerung; kontextfremde Build-/Log-Ergebnisse werden nicht geöffnet.

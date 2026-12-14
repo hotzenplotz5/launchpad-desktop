@@ -1473,3 +1473,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.280: existing Daily recipe configuration and manual repair status use project workspace tabs. Configuration and recipe draft presentation retain independent local edits and exact context. Account-wide automatic repair cycle retains the existing modeless owner and scheduling semantics. No new remote action or authority.
+
+
+0.1.281: the approved light Windows mockup is the explicit visual reference. PackageHome gains a separate selected-package overview that projects only the existing current row identified by repository/archive/series/recipe; observation updates refresh the page, disappearance or project change removes it. Header, informational cards, contextual actions and observed builds reuse the existing target projection and MainWindow owners. No new I/O, cache, worker, remote write route, or fabricated upstream/package metadata.

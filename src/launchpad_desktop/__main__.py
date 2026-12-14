@@ -1350,6 +1350,25 @@ class MainWindow(QMainWindow):
         else:
             self.open_home_recipe(self.active_account, target.recipe)
 
+    def open_project_observed_build(self, github, target, action):
+        if self.view_mode != "home" or self.write_in_progress() or not self.active_account:
+            return
+        from .build_management import FailedBuild
+        failure = next((build for build in target.failed_builds if build.log_url), None) if action == "log" else None
+        if failure is None:
+            failure = (target.failed_builds[0] if target.failed_builds else None)
+        if failure is None and target.observed_recipe_build:
+            failure = FailedBuild("recipe", target.observed_recipe_build, "", target.observed_recipe_state)
+        if failure is None:
+            return
+        context = DashboardBuildContext(self.home_panel.project_identity, github, target.recipe,
+                                        target.archive, target.series, failure)
+        if action == "log" and failure.log_url.startswith("https://"):
+            self.enqueue_detail("log", failure.log_url, source_name=context,
+                                build_state=(failure.link, failure.kind, target.recipe))
+        else:
+            self.open_dashboard_build_action(context, "details")
+
     def current_dashboard_build_context(self):
         context = getattr(self.job, "source_name", None)
         if (isinstance(context, DashboardBuildContext) and self.view_mode == "home"

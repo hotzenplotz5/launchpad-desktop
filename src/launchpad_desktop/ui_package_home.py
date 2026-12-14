@@ -1079,23 +1079,31 @@ class PackageHome(QWidget):
         editor.deleteLater()
         self.project_tabs.setCurrentWidget(self.packages_tab)
 
+    def detach_read_page(self, slot, dialog):
+        if getattr(self, slot) is not dialog:
+            return
+        setattr(self, slot, None)
+        was_current = self.project_tabs.currentWidget() is dialog
+        index = self.project_tabs.indexOf(dialog)
+        if index >= 0:
+            self.project_tabs.removeTab(index)
+        if was_current:
+            self.project_tabs.setCurrentWidget(self.packages_tab)
+
+    def dismiss_read_page(self, slot):
+        dialog = getattr(self, slot)
+        if dialog is None:
+            return
+        # A QDialog hidden by QTabWidget may not emit finished on close().
+        # Detach explicitly, then reject (never accept a pending action).
+        self.detach_read_page(slot, dialog)
+        dialog.reject()
+
     def attach_read_page(self, slot, dialog, title):
-        previous = getattr(self, slot)
-        if previous is not None:
-            previous.close()
+        self.dismiss_read_page(slot)
         setattr(self, slot, dialog)
         dialog.setWindowFlags(Qt.WindowType.Widget)
-        def detached(*_):
-            if getattr(self, slot) is not dialog:
-                return
-            setattr(self, slot, None)
-            was_current = self.project_tabs.currentWidget() is dialog
-            index = self.project_tabs.indexOf(dialog)
-            if index >= 0:
-                self.project_tabs.removeTab(index)
-            if was_current:
-                self.project_tabs.setCurrentWidget(self.packages_tab)
-        dialog.finished.connect(detached)
+        dialog.finished.connect(lambda *_: self.detach_read_page(slot, dialog))
         self.project_tabs.addTab(dialog, title)
         self.project_tabs.setCurrentWidget(dialog)
         dialog.show()
@@ -1134,9 +1142,8 @@ class PackageHome(QWidget):
         self.project_identity = identity
         if changed:
             self.close_package_workspace()
-            for page in (self.log_page, self.status_page, self.build_page, self.analysis_page, self.repair_page):
-                if page is not None:
-                    page.close()
+            for slot in ("log_page", "status_page", "build_page", "analysis_page", "repair_page"):
+                self.dismiss_read_page(slot)
             self.project_reviews.clear()
             self.project_observed_at.clear()
             self.project_table.setCurrentCell(-1, -1)

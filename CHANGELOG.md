@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.283
+
+- Korrigiert den Lebenszyklus eingebetteter Arbeitsflächen: auch ausgeblendete Paketstatus-, Build-, Log- und Analyse-Tabs werden beim Projektwechsel oder Ersetzen explizit entfernt und verworfen. Lokale Rezept-/Daily-Entwürfe bleiben beim Projektwechsel erhalten. Regression für verdeckte Registerkarten ergänzt.
+
 ## 0.1.282
 
 - Paketübersicht: korrekte Architektur-/Statusprojektion der beobachteten Binärbuilds, Übersetzungs-XML korrigiert, veraltete Beobachtungen ausdrücklich gekennzeichnet und direkte Navigation zu beobachteten Binärbuilds ergänzt.

@@ -1518,3 +1518,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.296: read-only pull requests share the existing project-scoped GitHub source presenter, credentials and cancellable worker. PR detail uses actual head/base SHAs; paginated files, reviews, conversation and inline comments are checked against the selected PR before and after each collection read. Provider mergeability is advisory, never merge authority. No writes in this slice.
+
+
+0.1.297: the project inspector and overview quick actions open the existing native GitHub source workspace directly for a repository row, including rows without a PPA or recipe. The same package navigation context and GitHub read owner are reused; no synthetic publication or additional remote authority. Repository-only overview labels and actions distinguish missing packaging identity.

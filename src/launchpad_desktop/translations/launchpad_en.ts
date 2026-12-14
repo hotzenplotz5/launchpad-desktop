@@ -658,5 +658,9 @@
 <message><source>Kommentare</source><translation>Comments</translation></message>
 <message><source>Status / Datei</source><translation>Status / file</translation></message>
 <message><source>Geändert</source><translation>Updated</translation></message>
+<message><source>GitHub-Arbeitsbereich öffnen</source><translation>Open GitHub workspace</translation></message>
+<message><source>Repository-Übersicht öffnen</source><translation>Open repository overview</translation></message>
+<message><source>Repository-Übersicht</source><translation>Repository overview</translation></message>
+<message><source>Repositorys</source><translation>Repositories</translation></message>
 </context>
 </TS>

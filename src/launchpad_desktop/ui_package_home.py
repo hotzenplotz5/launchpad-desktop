@@ -658,6 +658,9 @@ class PackageHome(QWidget):
         self.inspector_open.setObjectName("openPackageWorkspace")
         self.inspector_open.clicked.connect(self.open_package_workspace)
         layout.addWidget(self.inspector_open)
+        self.inspector_source = QPushButton(tr("GitHub-Arbeitsbereich öffnen"))
+        self.inspector_source.clicked.connect(lambda: self.open_repository_workspace(self.selected_package_row()))
+        layout.addWidget(self.inspector_source)
         self.inspector_primary = QPushButton(tr("Paket öffnen"))
         self.inspector_primary.setObjectName("overviewPrimary")
         self.inspector_primary.clicked.connect(lambda: self.activate_selected_package("primary"))
@@ -696,6 +699,10 @@ class PackageHome(QWidget):
     def update_package_inspector(self):
         row = self.selected_package_row()
         self.inspector_open.setEnabled(bool(row))
+        self.inspector_open.setText(tr("Repository-Übersicht öffnen") if row and not row[5] and not row[7]
+                                    else tr("Paketübersicht öffnen"))
+        self.inspector_source.setEnabled(bool(row and row[0]))
+        self.inspector_source.setVisible(bool(row and row[0] and row[4] != "github_only"))
         actions = (self.inspector_primary, self.inspector_details, self.inspector_history,
                    self.inspector_recipe, self.inspector_github)
         if not row:
@@ -725,7 +732,7 @@ class PackageHome(QWidget):
             primary_label = {"assistant": "Paket einrichten", "recheck": "Paketstand prüfen",
                              "recipe_editor": "Rezept korrigieren"}.get(correction, "Paket öffnen")
         elif state == "github_only":
-            primary_label = "GitHub-Repository öffnen"
+            primary_label = "GitHub-Arbeitsbereich öffnen"
         elif action_state == "available":
             primary_label = "Quellcode importieren" if target and target.state == "import_available" else "Paketbau starten"
         elif action_state == "failed":
@@ -760,7 +767,7 @@ class PackageHome(QWidget):
             if correction and state in ("unmapped", "unknown", "unchecked", "recipe_error"):
                 self.window.open_project_correction(repo, link, correction)
             elif state == "github_only":
-                self.window.open_home_repository(repo)
+                self.open_repository_workspace(row)
             elif correction and diagnostic == "Soll-Abweichung":
                 self.window.open_project_correction(repo, link, correction)
             else:
@@ -790,6 +797,12 @@ class PackageHome(QWidget):
             if self.package_row_key(row) == self.package_workspace_key:
                 return row
         return None
+
+    def open_repository_workspace(self, row):
+        if not row or not row[0] or self.window.write_in_progress():
+            return
+        self.show_package_workspace(row)
+        self.navigate_package_section("github_source")
 
     def open_package_workspace(self):
         self.show_package_workspace(self.selected_package_row())
@@ -822,6 +835,8 @@ class PackageHome(QWidget):
         repo, name, archive, series, state, target, note, link, diagnostic, correction, action_state, label, rejection = row
         if action == "refresh":
             self.window.refresh_project_sources((repo,), known=True)
+        elif action == "github_source":
+            self.open_repository_workspace(row)
         elif action == "patches":
             from .packaging_draft import editor_target_supported
             if editor_target_supported(target):
@@ -955,7 +970,8 @@ class PackageHome(QWidget):
         self.package_quick_actions = {}
         for i, (label, action) in enumerate((("Paketstand prüfen", "refresh"), ("Paketstatus öffnen", "details"),
                 ("Patches", "patches"), ("Rezept bearbeiten", "recipe"),
-                ("GitHub-Repository öffnen", "github"), ("Build-Historie", "history"))):
+                ("GitHub-Repository öffnen", "github"), ("Build-Historie", "history"),
+                ("GitHub-Arbeitsbereich öffnen", "github_source"))):
             button = QPushButton(tr(label))
             button.setMinimumHeight(42)
             button.clicked.connect(lambda _, key=action: self.workspace_action(key))
@@ -1012,9 +1028,15 @@ class PackageHome(QWidget):
         repo, name, archive, series, state, target, note, link, diagnostic, correction, action_state, label, rejection = row
         name = target.name if target else repo.rsplit("/", 1)[-1]
         version = target.publication_version_label if target else ""
-        self.package_breadcrumb.setText((self.project.name if self.project else "") + "  ›  " + tr("Pakete") + "  ›  " + name)
+        repository_only = not target and not link
+        self.package_breadcrumb.setText((self.project.name if self.project else "") + "  ›  " +
+                                        tr("Repositorys" if repository_only else "Pakete") + "  ›  " + name)
         self.package_workspace_title.setText(name)
-        self.package_workspace_subtitle.setText(repo + " · " + project_archive_label(archive) + " · " + series)
+        self.package_workspace_subtitle.setText(repo if repository_only else
+                                               repo + " · " + project_archive_label(archive) + " · " + series)
+        index = self.project_tabs.indexOf(self.package_workspace)
+        if index >= 0:
+            self.project_tabs.setTabText(index, tr("Repository-Übersicht" if repository_only else "Paketübersicht"))
         self.package_version_chip.setText(version or tr("Version nicht bestätigt"))
         self.package_status_chip.setText(tr(label))
         color = status_color(state, self.dark)
@@ -1022,6 +1044,7 @@ class PackageHome(QWidget):
             ("color:" + color + ";" if color else ""))
         self.package_build_action.setText(tr("Quellcode importieren") if target and target.state == "import_available" else tr("Paketbau starten"))
         self.package_build_action.setEnabled(bool(target and action_state == "available"))
+        self.package_build_action.setVisible(not repository_only)
         values = {"name": name, "version": version, "archive": project_archive_label(archive),
                   "series": series, "branch": target.branch if target else "",
                   "commit": target.github_sha if target else "", "repo": repo, "recipe": tr(diagnostic)}
@@ -1064,7 +1087,8 @@ class PackageHome(QWidget):
         self.package_last_build_button.setEnabled(can_observed)
         self.sync_package_navigation()
         for action, enabled in (("refresh", bool(repo)), ("details", bool(target or link)), ("patches", can_patch),
-                                ("recipe", can_recipe), ("github", bool(repo)), ("history", can_recipe)):
+                                ("recipe", can_recipe), ("github", bool(repo)), ("history", can_recipe),
+                                ("github_source", bool(repo))):
             self.package_quick_actions[action].setEnabled(enabled)
 
     def exact_package_row(self, target=None, context=None):
@@ -1893,7 +1917,8 @@ class PackageHome(QWidget):
         self.sync_editor_context()
         # MainWindow creates the shared job owners after the home widget.
         tab = self.project_tabs.currentWidget()
-        self.project_overview_widget.setVisible(self.project is not None and tab not in (self.package_workspace, self.editor_page))
+        self.project_overview_widget.setVisible(self.project is not None and tab not in
+                                               (self.package_workspace, self.editor_page, self.github_source))
         if not hasattr(self.window, "setup_jobs_known"):
             return
         if tab is self.chain_tab or tab is self.jobs_tab:

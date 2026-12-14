@@ -81,3 +81,49 @@ class ActionsTests(TestCase):
             with self.assertRaises(ValueError):
                 actions_page("artifacts", (None, "owner/repo", 7, 8, head), 0, self.cancel)
             get.assert_called_once()
+
+
+    def test_artifact_export_verifies_and_preserves_existing_file_on_failure(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from zipfile import ZipFile
+        from hashlib import sha256
+        from launchpad_desktop.github_actions import export_artifact
+        head = "a"*40
+        run = {"id": 8, "workflow_id": 7, "head_sha": head}
+        meta = {"id": 9, "name": "build", "size_in_bytes": 100, "expired": False,
+                "workflow_run": {"id": 8, "head_sha": head}}
+        target = (None, "owner/repo", 7, 8, head)
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "source.zip"
+            with ZipFile(source, "w") as archive:
+                archive.writestr("build.txt", "fixture")
+            payload = source.read_bytes()
+            digest = sha256(payload).hexdigest()
+            meta["digest"] = "sha256:" + digest
+            artifact = (9, "build", 100, meta["digest"])
+            destination = Path(directory) / "saved.zip"
+            def download(identifier, token, partial, limit, cancelled, **kw):
+                self.assertEqual(kw["repository_path"], "/repos/owner/repo")
+                self.assertEqual(identifier, 9)
+                self.assertIsNone(token)
+                partial.write_bytes(payload)
+                return digest
+            with patch("launchpad_desktop.github_actions._github_get", side_effect=[(run, False), (meta, False)]), patch("launchpad_desktop.update_download.fetch_artifact", side_effect=download):
+                result = export_artifact(target, artifact, destination, self.cancel)
+            self.assertEqual(result, (str(destination), len(payload), digest, True))
+            self.assertEqual(destination.read_bytes(), payload)
+            destination.write_bytes(b"existing")
+            with patch("launchpad_desktop.github_actions._github_get", side_effect=[(run, False), (meta, False)]), patch("launchpad_desktop.update_download.fetch_artifact", return_value="b"*64):
+                with self.assertRaisesRegex(ValueError, "SHA-256"):
+                    export_artifact(target, artifact, destination, self.cancel)
+            self.assertEqual(destination.read_bytes(), b"existing")
+            meta["expired"] = True
+            with patch("launchpad_desktop.github_actions._github_get", side_effect=[(run, False), (meta, False)]), patch("launchpad_desktop.update_download.fetch_artifact") as fetch:
+                with self.assertRaisesRegex(ValueError, "expired"):
+                    export_artifact(target, artifact, destination, self.cancel)
+                fetch.assert_not_called()
+            meta.update(expired=False, digest=None)
+            with patch("launchpad_desktop.github_actions._github_get", side_effect=[(run, False), (meta, False)]), patch("launchpad_desktop.update_download.fetch_artifact", side_effect=download):
+                result = export_artifact(target, (9, "build", 100, ""), destination, self.cancel)
+            self.assertFalse(result[3])

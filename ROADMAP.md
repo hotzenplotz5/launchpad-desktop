@@ -2727,3 +2727,7 @@ Android: nativer Rückweg auch außerhalb der API-Unterseiten; begrenzter Verlau
 
 ### LPD.WF.5.4 – Check Runs, Annotationen und Run-Artefakte (0.1.304, IN_PROGRESS)
 Checks im nativen GitHub-Quellbereich zum ausgewählten Commit, paginiert mit filter=all und tatsächlichen GitHub-Status-/Ergebnis-/Ausgabefeldern. Annotationen zum ausgewählten Check mit Datei, Zeilen, Spalten, Meldung und Details; Check-ID/Head-SHA vor Collection-Read verifiziert. Run-Artefakte über bestehende Actions-Ansicht mit Workflow-/Run-/Head-Identität, Größe, Ablauf, Digest; keine versuchsspezifische Zuordnung behauptet. Bestehende REST-/Credential-/Worker- und Navigationsowner. Fokusregression ergänzt, CI/Live-/Geräteabnahme offen. Nativer Artefaktdownload, Job-/Run-Vergleich, einzelner Job-Retry und mobile Parität folgen.
+
+
+### LPD.WF.5.4 – Nativer Artefaktexport (0.1.305, IN_PROGRESS)
+Aus ausgewähltem Workflow-Run das konkrete ZIP-Artefakt über Dateidialog speichern; Run/Workflow/Head und Artefakt-ID/Name/Größe/Digest vor Download erneut prüfen. Bestehenden HTTPS-Streaming-Owner wiederverwenden, temporäre Datei am Zielort, atomare Übernahme nach ZIP- und verfügbarer SHA-256-Prüfung. Ohne gelieferten Digest lokale Prüfsumme ausdrücklich als nicht gegen GitHub verifiziert kennzeichnen. Keine automatische Extraktion, Installation oder Ausführung. Regression für Digest-Abweichung, Ablauf und fehlenden Digest ergänzt; CI/Live/visuelle Abnahme offen. Nächster Slice: einzelner Job-Retry, Job-/Run-Vergleich, mobile Parität.

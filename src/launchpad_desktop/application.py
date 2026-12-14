@@ -285,6 +285,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "github_job_log":
             from .github_actions import read_job_log
             data = (target, read_job_log(target, cancelled))
+        elif mode == "github_artifact_export":
+            from .github_actions import export_artifact
+            data = export_artifact(*target, cancelled)
         elif mode == "github_job_log_export":
             from .github_actions import export_job_log
             data = export_job_log(*target, cancelled)
@@ -588,6 +591,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "github_archive": "github_repository_archived",
                     "repository_delete_preview": "repository_delete_preview", "repository_delete": "repository_deleted",
                     "github_job_log": "github_job_log", "github_job_log_export": "github_job_log_exported",
+                    "github_artifact_export": "github_artifact_exported",
                     "github_dispatch": "github_action_accepted",
                     "github_run_command": "github_action_accepted",
                     "project_assistant_inspect": "project_assistant_status",
@@ -632,7 +636,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                         message += " Pull requests: Write bzw. Contents: Write (Merge) prüfen."
                     elif mode in ("github_dispatch", "github_run_command"):
                         message += " Actions: Write für dieses Repository prüfen."
-                    elif mode.endswith(("_workflows", "_runs", "_jobs", "_artifacts")) or mode in ("github_job_log", "github_job_log_export"):
+                    elif mode.endswith(("_workflows", "_runs", "_jobs", "_artifacts")) or mode in ("github_job_log", "github_job_log_export", "github_artifact_export"):
                         message += " Actions: Read für dieses Repository prüfen."
                 elif status == 404:
                     message += " · Repository nicht gefunden oder für diesen Token nicht freigegeben."
@@ -642,6 +646,8 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     message += (" · GitHub hat die Eingaben abgelehnt. Workflow-Ref und Inputs bzw. Run-Zustand prüfen."
                                 if mode in ("github_dispatch", "github_run_command") else
                                 " · GitHub hat die Eingaben abgelehnt. Name oder Beschreibung prüfen.")
+                elif status == 410 and mode == "github_artifact_export":
+                    message += " · Artefakt nicht mehr verfügbar (abgelaufen oder entfernt)."
                 elif status == 429:
                     message += " · API-Limit erreicht."
             publish("source_error", message)

@@ -48,13 +48,14 @@ class HTTPSRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch_artifact(artifact_id, token, destination, limit, cancelled, *, https_context=None):
+def fetch_artifact(artifact_id, token, destination, limit, cancelled, *, https_context=None, repository_path=ROOT):
     check(cancelled)
-    request = Request("https://api.github.com" + ROOT + f"/actions/artifacts/{artifact_id}/zip",
+    request = Request("https://api.github.com" + repository_path + f"/actions/artifacts/{artifact_id}/zip",
                       headers={"Accept": "application/vnd.github+json",
                                "X-GitHub-Api-Version": "2022-11-28",
                                "User-Agent": "Launchpad-Desktop"})
-    request.add_unredirected_header("Authorization", "Bearer " + token)
+    if token:
+        request.add_unredirected_header("Authorization", "Bearer " + token)
     total = 0
     digest = hashlib.sha256()
     handlers = [HTTPSRedirect()]
@@ -72,7 +73,7 @@ def fetch_artifact(artifact_id, token, destination, limit, cancelled, *, https_c
                 if not chunk:
                     break
                 total += len(chunk)
-                if total > limit:
+                if limit is not None and total > limit:
                     raise ValueError("Artifact exceeds size limit")
                 digest.update(chunk)
                 stream.write(chunk)

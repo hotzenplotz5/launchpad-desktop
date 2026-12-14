@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.305
+
+- Nativer ZIP-Export ausgewählter GitHub-Actions-Artefakte mit erneuter Identitätsprüfung und SHA-256-Vergleich, sofern GitHub einen Digest liefert. Bestehende Zieldatei bleibt bei Fehlern erhalten.
+
 ## 0.1.304
 
 - Native Check Runs und Fehlerannotation-Details am ausgewählten Git-Commit; Workflow-Run-Artefakte mit Größe, Ablaufdatum und Digest. Pagination und Rücknavigation über vorhandene Owner. CI/Live-Abnahme offen.

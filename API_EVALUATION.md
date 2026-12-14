@@ -571,3 +571,7 @@ Offizielle GitHub-REST-Referenzen: https://docs.github.com/en/rest/pulls/pulls#c
 
 ### 0.1.304 – Checks und Artefakte
 Offizielle Referenzen: https://docs.github.com/en/rest/checks/runs?apiVersion=2022-11-28 (GET commits/{ref}/check-runs mit filter=all, GET check-runs/{id}, GET check-runs/{id}/annotations; Checks:read), https://docs.github.com/en/rest/actions/artifacts (GET actions/runs/{run_id}/artifacts; Actions:read). Paginierte Serverbeobachtungen, keine Vollständigkeitsbehauptung bei API-Grenzen. Artefaktstatus/digest aus API, keine Hashprüfung der Nutzdaten ohne Download; Artefakte runbezogen, nicht garantiert versuchsspezifisch. Live-Token-/Geräteabnahme NOT_VERIFIED.
+
+
+### 0.1.305 – Artefaktexport
+https://docs.github.com/en/rest/actions/artifacts?apiVersion=2022-11-28: GET actions/artifacts/{artifact_id} und GET actions/artifacts/{artifact_id}/zip (302, 410 bei abgelaufenem Artefakt). Actions:read; bestehende HTTPS-Weiterleitung ohne Weitergabe des Bearer-Headers. Digest nur bei vorhandener API-Angabe vergleichbar. ZIP-Export, keine Installationsfreigabe. Live-Download NOT_VERIFIED.

@@ -159,3 +159,49 @@ def export_job_log(target, destination, cancelled):
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def export_artifact(target, artifact, destination, cancelled):
+    """Save an explicitly selected run artifact; do not extract or execute it."""
+    import os
+    import re
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from zipfile import is_zipfile
+    from .packaging_draft import _sha
+    from .update_download import fetch_artifact
+    account, repository, workflow, run, head = target
+    identifier, name, size, observed_digest = artifact
+    head = _sha(head)
+    base = _repo_path(repository)
+    _check(cancelled)
+    token = _github_token(account) if account else None
+    current, _ = _github_get(base + f"/actions/runs/{_id(run)}", cancelled, token=token)
+    if (current.get("id"), current.get("workflow_id"), current.get("head_sha")) != (
+            run, _id(workflow), head):
+        raise ValueError("Artifact run identity changed")
+    metadata, _ = _github_get(base + f"/actions/artifacts/{_id(identifier)}", cancelled, token=token)
+    origin = metadata.get("workflow_run") or {}
+    if (metadata.get("id") != identifier or metadata.get("name") != name
+            or metadata.get("size_in_bytes") != size
+            or origin.get("id") != run or origin.get("head_sha") != head):
+        raise ValueError("Artifact identity changed; refresh the list")
+    if metadata.get("expired") is True:
+        raise ValueError("Artifact expired")
+    expected = metadata.get("digest") or ""
+    if observed_digest and expected != observed_digest:
+        raise ValueError("Artifact digest changed; refresh the list")
+    if expected and not re.fullmatch(r"sha256:[a-f0-9]{64}", expected):
+        raise ValueError("Unsupported artifact digest")
+    destination = Path(destination)
+    with TemporaryDirectory(prefix=".github-artifact-", dir=destination.parent) as directory:
+        partial = Path(directory) / "artifact.zip"
+        actual = fetch_artifact(identifier, token, partial, None, cancelled, repository_path=base)
+        if expected and expected != "sha256:" + actual:
+            raise ValueError("Artifact SHA-256 mismatch")
+        if not is_zipfile(partial):
+            raise ValueError("Artifact response is not a ZIP archive")
+        _check(cancelled)
+        total = partial.stat().st_size
+        os.replace(partial, destination)
+    return str(destination), total, actual, bool(expected)

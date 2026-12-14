@@ -1542,3 +1542,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.304: pinned GitHub source snapshots project paginated Check Runs and their annotations using existing source read owner and credential context. Annotation reads verify selected check identity and commit. Existing Actions page owner lists run-scoped artifact metadata after checking workflow/run/head identity; no automatic download, extraction or installation. Both use the existing asynchronous navigation. Artifact export, comparison and individual job retry remain open.
+
+
+0.1.305: the existing artifact streaming transport accepts a repository path for explicit Actions ZIP exports without changing installer-specific callers or installation policy. Actions export validates the selected run and fresh artifact metadata, streams into a temporary directory on the destination filesystem, compares a supplied SHA-256 and replaces the destination only after verification. Missing provider digest is reported separately from a verified match; no extraction or execution. Existing detail worker owns the transfer and cancellation.

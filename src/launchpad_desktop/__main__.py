@@ -716,6 +716,9 @@ class MainWindow(QMainWindow):
         self.actions_artifacts = QPushButton(tr("Artefakte anzeigen"))
         self.actions_artifacts.clicked.connect(self.open_actions_artifacts)
         row_actions.addWidget(self.actions_artifacts)
+        self.actions_artifact_export = QPushButton(tr("Artefakt herunterladen …"))
+        self.actions_artifact_export.clicked.connect(self.open_actions_artifact_export)
+        row_actions.addWidget(self.actions_artifact_export)
         self.actions_back = QPushButton(tr("Eine Ebene zurück"))
         self.actions_back.clicked.connect(self.back_actions)
         row_actions.addWidget(self.actions_back)
@@ -2567,6 +2570,7 @@ class MainWindow(QMainWindow):
         self.actions_command.setText(tr("Workflow starten") if action_kind == "workflows" else tr("Run-Aktion"))
         self.actions_attempt.setVisible(actions and action_kind == "runs")
         self.actions_artifacts.setVisible(actions and action_kind == "runs")
+        self.actions_artifact_export.setVisible(actions and action_kind == "artifacts")
         self.actions_back.setVisible(actions)
         self.actions_refresh.setVisible(actions)
         self.actions_steps.setVisible(actions and action_kind == "jobs")
@@ -3490,6 +3494,26 @@ class MainWindow(QMainWindow):
         mode, target = self.detail_query[:2]
         self.request_detail(mode.removesuffix("_runs") + "_artifacts",
                             (*target, row.action_id, row.cells[2]), 0)
+
+    @Slot()
+    def open_actions_artifact_export(self):
+        if self.write_in_progress() or not self.detail_query or not self.detail_query[0].endswith("_artifacts"):
+            return
+        row = self.selected_detail()
+        if row is None or not row.action_id or len(row.cells) != 6:
+            self.status.setText(tr("Bitte ein Artefakt auswählen."))
+            return
+        if row.cells[2] == "expired":
+            self.status.setText(tr("Das ausgewählte Artefakt ist abgelaufen."))
+            return
+        import re
+        query = self.detail_query
+        account = self.active_account
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", row.cells[0])[:120].strip(".") or "artifact"
+        path, _ = QFileDialog.getSaveFileName(self, tr("Artefakt speichern"), name + ".zip", tr("ZIP (*.zip)"))
+        if path and self.detail_query == query and self.active_account == account and not self.write_in_progress():
+            artifact = (row.action_id, row.cells[0], int(row.cells[1]), row.cells[5])
+            self.enqueue_detail("github_artifact_export", (query[1], artifact, path))
 
     @Slot()
     def back_actions(self):
@@ -6634,7 +6658,7 @@ class MainWindow(QMainWindow):
             self.status.setText(str(data))
             if self.job is not None and self.job.mode == "recipes" and not self.detail_rows:
                 self.detail_title.setText("Rezepte konnten nicht geladen werden · Rezepte aktualisieren")
-            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect", "github_dispatch", "github_run_command", "github_job_log_export", "github_pull_write"):
+            if self.job is not None and self.job.mode in ("github_description", "github_create", "github_connect", "github_dispatch", "github_run_command", "github_job_log_export", "github_artifact_export", "github_pull_write"):
                 QMessageBox.warning(self, "GitHub-Vorgang fehlgeschlagen", str(data))
             return
         if kind == "build_details":
@@ -6673,6 +6697,13 @@ class MainWindow(QMainWindow):
             if self.detail_query and self.detail_query[0] in ("dashboard", "dashboard_multi", "profile_ppa"):
                 self.filter_dashboard_rows()
             self.status.setText("Build-Zustand von Launchpad bestätigt: " + data.state)
+            return
+        if kind == "github_artifact_exported":
+            path, size, digest, verified = data
+            result = tr("SHA-256 bestätigt") if verified else tr("Kein GitHub-Digest verfügbar; SHA-256 nur lokal berechnet")
+            message = f"{path} · {size} Bytes\\n{result}\\nSHA-256: {digest}"
+            self.status.setText(result)
+            QMessageBox.information(self, tr("Artefakt gespeichert"), message)
             return
         if kind == "github_job_log_exported":
             self.status.setText(f"Vollständiger GitHub-Job-Log gespeichert: {data[0]} · {data[1]} Bytes")

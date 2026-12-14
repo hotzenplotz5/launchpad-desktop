@@ -567,3 +567,7 @@ GitHub REST 2022-11-28: https://docs.github.com/en/rest/pulls/pulls?apiVersion=2
 
 ### 0.1.299 – Ausgehende Upstream-PRs und Inline-Review-Kommentare
 Offizielle GitHub-REST-Referenzen: https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request (Cross-Fork head owner:branch, head_repo für gemeinsame Organisation), https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request (POST pulls/{number}/comments mit body, commit_id, path, line und side; GET pulls/comments/{id}; Pull requests:write). LEFT für Löschungen, RIGHT für Kontext und Ergänzungen. Nur tatsächlich gelieferte vollständige Diff-Hunks, keine Annahme eines vollständigen PR-Diffs. Einzeiliger Kommentar, kein veralteter position-Parameter. Upstream-Ziel aus frischer parent/source-Metadatenbeziehung; konkrete Token- und Live-Verfügbarkeit NOT_VERIFIED.
+
+
+### 0.1.304 – Checks und Artefakte
+Offizielle Referenzen: https://docs.github.com/en/rest/checks/runs?apiVersion=2022-11-28 (GET commits/{ref}/check-runs mit filter=all, GET check-runs/{id}, GET check-runs/{id}/annotations; Checks:read), https://docs.github.com/en/rest/actions/artifacts (GET actions/runs/{run_id}/artifacts; Actions:read). Paginierte Serverbeobachtungen, keine Vollständigkeitsbehauptung bei API-Grenzen. Artefaktstatus/digest aus API, keine Hashprüfung der Nutzdaten ohne Download; Artefakte runbezogen, nicht garantiert versuchsspezifisch. Live-Token-/Geräteabnahme NOT_VERIFIED.

@@ -2662,7 +2662,7 @@ Status: IN_PROGRESS. Bestehende LPD.WF.4–8, LPD.6, LPD.8 und LPD.AND erweitern
 | LPD.WF.5.1 | GitHub-Quellcodebrowser, Branch-/Tag-/Commit-Historie, Diffs und Vergleiche; vorhandene gepinnte Git- und Draft-Owner wiederverwenden | PLANNED |
 | LPD.WF.5.2 | Upstream/Forks: ahead/behind/diverged, Sync, verfügbare Änderungen und überholte Patches; Übernahme nur über bestehende bestätigte Schreibpfade | PLANNED |
 | LPD.WF.5.3 | Pull Requests, Reviews, Kommentare, Mergezustand; Launchpad Merge Proposals nach API-Evaluation | PLANNED |
-| LPD.WF.5.4 | Actions/Checks erweitern: Artefakte, Check Runs, Annotationen, Job-/Run-Vergleich und gezielter Retry, bestehende Owner | PLANNED |
+| LPD.WF.5.4 | Actions/Checks erweitern: Artefakte, Check Runs, Annotationen, Job-/Run-Vergleich und gezielter Retry, bestehende Owner | IN_PROGRESS |
 | LPD.WF.5.5 | GitHub Issues und Launchpad Bugs, Labels, Zuweisungen, Meilensteine, verknüpfte Fehler/Builds; Launchpad-Projekt-/Teamfunktionen | PLANNED |
 | LPD.WF.6 | Releases, Tags, Changelog/Release Notes, projektweite Versionen, Daily/Stable-Promotion und Publikationsnachweis | PLANNED |
 | LPD.STATS | PPA-Downloadzahlen je exakter Binärpublikation, Version/Zeitraum; Builder-/Warteschlangeninformationen und tatsächliche Abdeckung | PLANNED |
@@ -2723,3 +2723,7 @@ Begrenzter lokaler Navigationsverlauf für geladene Dateien, Quelle/Quilt, Serie
 
 ### LPD.8.0 – Android-Hauptnavigation und Build-Log-Rückweg (0.1.303, IN_PROGRESS)
 Android: nativer Rückweg auch außerhalb der API-Unterseiten; begrenzter Verlauf der Hauptbereiche, tatsächliche Herkunft einer neu geöffneten Remote-Ansicht und gemeinsamer Header-/System-Back. Vorhandener RemoteViews-Unterverlauf bleibt maßgeblich; bewusst durch Hauptnavigation verworfene Provider-Ansichten werden nicht wiederbelebt. Konten-/Projektkontextwechsel leert Verlauf. Desktop: eingebettete Build-Details bleiben beim Öffnen des Logs erhalten; eigenständiger Build-Log kann über die ursprüngliche Build-Identität frische Details laden. Fokusregression für mobile Hauptnavigation und Rückkehr zur Herkunft ergänzt. CI und Geräteabnahme offen; weitere eigenständige Dialogketten separat prüfen. WF.5.4 bleibt nächster funktionaler Slice.
+
+
+### LPD.WF.5.4 – Check Runs, Annotationen und Run-Artefakte (0.1.304, IN_PROGRESS)
+Checks im nativen GitHub-Quellbereich zum ausgewählten Commit, paginiert mit filter=all und tatsächlichen GitHub-Status-/Ergebnis-/Ausgabefeldern. Annotationen zum ausgewählten Check mit Datei, Zeilen, Spalten, Meldung und Details; Check-ID/Head-SHA vor Collection-Read verifiziert. Run-Artefakte über bestehende Actions-Ansicht mit Workflow-/Run-/Head-Identität, Größe, Ablauf, Digest; keine versuchsspezifische Zuordnung behauptet. Bestehende REST-/Credential-/Worker- und Navigationsowner. Fokusregression ergänzt, CI/Live-/Geräteabnahme offen. Nativer Artefaktdownload, Job-/Run-Vergleich, einzelner Job-Retry und mobile Parität folgen.

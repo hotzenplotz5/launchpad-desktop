@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.304
+
+- Native Check Runs und Fehlerannotation-Details am ausgewählten Git-Commit; Workflow-Run-Artefakte mit Größe, Ablaufdatum und Digest. Pagination und Rücknavigation über vorhandene Owner. CI/Live-Abnahme offen.
+
 ## 0.1.303
 
 - Android: gemeinsamer Zurück-Verlauf für Hauptbereiche und API-Ansichten mit tatsächlicher Herkunft. Desktop: Build-Details bleiben beim Öffnen eines Logs erhalten; eigenständige Logs erhalten einen Rückweg zu den Build-Details.

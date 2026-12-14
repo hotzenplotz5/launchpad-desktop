@@ -61,3 +61,23 @@ class ActionsTests(TestCase):
         response.read.assert_called_once_with(LOG_PREVIEW_BYTES + 1)
         self.assertTrue(preview.truncated)
         self.assertEqual(len(preview.text), LOG_PREVIEW_BYTES)
+
+
+    def test_artifacts_are_bound_to_run_and_report_expiry(self):
+        head = "a" * 40
+        run = {"id": 8, "workflow_id": 7, "head_sha": head}
+        payload = {"artifacts": [{"id": 9, "name": "build", "size_in_bytes": 100,
+                    "expired": False, "digest": "sha256:" + "b" * 64,
+                    "workflow_run": {"id": 8, "head_sha": head}},
+                   {"id": 10, "name": "old", "size_in_bytes": 0, "expired": True}]}
+        with patch("launchpad_desktop.github_actions._github_get", side_effect=[(run, False), (payload, True)]) as get:
+            page = actions_page("artifacts", (None, "owner/repo", 7, 8, head), 50, self.cancel)
+        self.assertTrue(page.has_next)
+        self.assertEqual(page.rows[0].cells[2], "available")
+        self.assertEqual(page.rows[1].cells[2], "expired")
+        self.assertEqual(get.call_args.args[0], "/repos/owner/repo/actions/runs/8/artifacts")
+        self.assertEqual(get.call_args.args[2], {"per_page": 50, "page": 2})
+        with patch("launchpad_desktop.github_actions._github_get", return_value=(dict(run, head_sha="c"*40), False)) as get:
+            with self.assertRaises(ValueError):
+                actions_page("artifacts", (None, "owner/repo", 7, 8, head), 0, self.cancel)
+            get.assert_called_once()

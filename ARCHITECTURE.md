@@ -1539,3 +1539,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.303: Android's persistent QML shell owns only bounded main-page history and the actual origin of a remote page; RemoteViews remains authoritative for provider request history. Header Back and existing system shortcut share one action, account/project changes clear the shell history. Desktop build-details-to-log navigation retains the embedded parent page and passes a scoped read-only return route for standalone logs; restoration reads fresh build details through the existing worker. No remote write on Back. No general modal history or complete device acceptance claimed.
+
+
+0.1.304: pinned GitHub source snapshots project paginated Check Runs and their annotations using existing source read owner and credential context. Annotation reads verify selected check identity and commit. Existing Actions page owner lists run-scoped artifact metadata after checking workflow/run/head identity; no automatic download, extraction or installation. Both use the existing asynchronous navigation. Artifact export, comparison and individual job retry remain open.

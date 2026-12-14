@@ -51,6 +51,30 @@ def actions_page(kind, target, offset, cancelled):
             return DetailRow(tuple(_text(v.get(k)) for k in ("display_title", "head_branch", "head_sha",
                              "event", "status", "conclusion", "run_attempt", "created_at")),
                              action_id=_id(v["id"]), action_attempt=attempt)
+    elif kind == "artifacts":
+        from .packaging_draft import _sha
+        workflow, run, head = ids
+        head = _sha(head)
+        token = _github_token(account) if account else None
+        observed, _ = _github_get(_repo_path(repository) + f"/actions/runs/{_id(run)}",
+                                  cancelled, token=token)
+        if (observed.get("id"), observed.get("workflow_id"), observed.get("head_sha")) != (
+                run, _id(workflow), head):
+            raise ValueError("Unexpected artifact run identity")
+        suffix, key = f"/actions/runs/{run}/artifacts", "artifacts"
+        headers = ("Artefakt", "Bytes", "Status", "Erstellt", "Läuft ab", "SHA-256")
+        def row(v):
+            origin = v.get("workflow_run") or {}
+            if origin and (origin.get("id") != run or origin.get("head_sha") != head):
+                raise ValueError("Unexpected artifact origin")
+            size = v.get("size_in_bytes")
+            if type(size) is not int or size < 0:
+                raise ValueError("Invalid artifact size")
+            expired = v.get("expired")
+            state = "expired" if expired is True else "available" if expired is False else "unknown"
+            return DetailRow((_text(v.get("name")), str(size), state, _text(v.get("created_at")),
+                              _text(v.get("expires_at")), _text(v.get("digest"))),
+                             action_id=_id(v["id"]))
     elif kind == "jobs":
         workflow, run, attempt = ids
         suffix = f"/actions/runs/{_id(run)}/attempts/{_id(attempt)}/jobs"
@@ -68,12 +92,15 @@ def actions_page(kind, target, offset, cancelled):
     for value in values:
         _check(cancelled)
         rows.append(row(value))
-    title = {"workflows": "Workflows", "runs": "Workflow-Runs", "jobs": "Jobs"}[kind]
+    title = {"workflows": "Workflows", "runs": "Workflow-Runs", "jobs": "Jobs",
+             "artifacts": "Run-Artefakte"}[kind]
     if kind == "jobs":
         title += f" · Versuch {attempt}"
     note = "GitHub Actions · " + ("angemeldeter Zugriff" if account else "öffentlicher Zugriff")
     if kind == "runs":
         note += " · HEAD-SHA des GitHub-Runs, kein Launchpad-Build-Nachweis"
+    if kind == "artifacts":
+        note += f" · Run {run} · {head} · Laufbezogen, nicht versuchsspezifisch; keine Installationsfreigabe"
     return DetailPage(repository + " · " + title, headers, tuple(rows), offset, more, note)
 
 

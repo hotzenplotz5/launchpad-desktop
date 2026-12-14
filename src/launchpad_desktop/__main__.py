@@ -713,6 +713,9 @@ class MainWindow(QMainWindow):
         self.actions_attempt = QPushButton(tr("Älterer Versuch"))
         self.actions_attempt.clicked.connect(self.open_actions_attempt)
         secondary_actions.addWidget(self.actions_attempt)
+        self.actions_artifacts = QPushButton(tr("Artefakte anzeigen"))
+        self.actions_artifacts.clicked.connect(self.open_actions_artifacts)
+        row_actions.addWidget(self.actions_artifacts)
         self.actions_back = QPushButton(tr("Eine Ebene zurück"))
         self.actions_back.clicked.connect(self.back_actions)
         row_actions.addWidget(self.actions_back)
@@ -1496,6 +1499,7 @@ class MainWindow(QMainWindow):
         button("Upstream", lambda: request("upstreams"))
         button("Pull Requests", lambda: request("pulls"))
         button("Commit-Historie", lambda: request("history"))
+        button("Checks", lambda: request("checks", head=data.path if data.kind == "commit" else data.head))
         button("Standardbranch neu laden", lambda: request("tree", head=""))
         if data.kind.startswith("pull_"):
             button("PR-Übersicht", lambda: request("pull_detail", data.path.split("@")[0]))
@@ -1507,7 +1511,7 @@ class MainWindow(QMainWindow):
             for label, state in (("Offen", "open"), ("Geschlossen", "closed"), ("Alle", "all")):
                 button(label, lambda state=state: request("pulls", state), data.path != state)
         if data.kind in ("history", "commit", "branches", "tags", "pulls", "pull_files",
-                         "pull_reviews", "pull_comments", "pull_inline"):
+                         "pull_reviews", "pull_comments", "pull_inline", "checks", "annotations"):
             step = 50 if data.kind == "commit" else PAGE_SIZE
             button("Vorherige Seite", lambda: request(data.kind, data.path, max(0, data.offset-step)), data.offset > 0)
             button("Nächste Seite", lambda: request(data.kind, data.path, data.offset+step), data.has_next)
@@ -1546,6 +1550,8 @@ class MainWindow(QMainWindow):
                        else ("Beziehung", "Repository", "Branch") if data.kind == "upstreams"
                        else ("PR", "Titel", "Status", "Autor", "Geändert", "Draft") if data.kind == "pulls"
                        else ("Autor", "Status / Datei", "Datum") if data.kind in ("pull_reviews", "pull_comments", "pull_inline")
+                       else ("ID", "Check", "Status", "Ergebnis", "Annotationen", "Beendet") if data.kind == "checks"
+                       else ("Stufe", "Datei", "Von Zeile", "Bis Zeile", "Titel") if data.kind == "annotations"
                        else ("Datei", "Status"))
             table.setColumnCount(len(headers))
             table.setHorizontalHeaderLabels([tr(label) for label in headers])
@@ -1566,6 +1572,35 @@ class MainWindow(QMainWindow):
                     else:
                         self.status.setText(tr("Keine reguläre Datei oder Verzeichnis."))
                 table.cellDoubleClicked.connect(activate)
+            elif data.kind in ("checks", "annotations"):
+                detail = QPlainTextEdit()
+                detail.setReadOnly(True)
+                layout.addWidget(detail, 1)
+                def show_check(index, *_):
+                    if index < 0:
+                        detail.clear()
+                        return
+                    row = data.rows[index]
+                    if data.kind == "checks":
+                        detail.setPlainText("\n\n".join(part for part in row[6:9] if part))
+                    else:
+                        columns = ("Spalten: " + row[7] + "–" + row[8] + "\n\n") if row[7] else ""
+                        detail.setPlainText(columns + "\n\n".join(part for part in row[4:7] if part))
+                table.currentCellChanged.connect(show_check)
+                if data.kind == "checks":
+                    def annotations():
+                        index = table.currentRow()
+                        if index >= 0:
+                            request("annotations", data.rows[index][0])
+                    table.cellDoubleClicked.connect(lambda *_: annotations())
+                    annotation_button = QPushButton(tr("Annotationen anzeigen"))
+                    annotation_button.setEnabled(bool(data.rows))
+                    annotation_button.clicked.connect(annotations)
+                    layout.addWidget(annotation_button)
+                if data.rows:
+                    table.setCurrentCell(0, 0)
+                else:
+                    detail.setPlainText(tr("Keine Einträge in der API-Antwort."))
             elif data.kind == "pulls":
                 table.cellDoubleClicked.connect(lambda index, _: request("pull_detail", data.rows[index][0]))
             elif data.kind in ("pull_files", "pull_reviews", "pull_comments", "pull_inline"):
@@ -2413,7 +2448,7 @@ class MainWindow(QMainWindow):
         self.package_status_details.hide()
         index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "team_archives": 0, "team_github": 7, "team_repositories": 6, "team_recipes": 2, "team_package_status": 2, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)
         action_kind = mode.replace("github_private_", "github_").removeprefix("github_")
-        actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs")
+        actions = mode.startswith("github_") and action_kind in ("workflows", "runs", "jobs", "artifacts")
         linked = mode in ("repository_recipes", "repository_recipe_project", "repository_refresh")
         if actions:
             index = 7
@@ -2531,6 +2566,7 @@ class MainWindow(QMainWindow):
         self.actions_command.setVisible(actions and action_kind in ("workflows", "runs"))
         self.actions_command.setText(tr("Workflow starten") if action_kind == "workflows" else tr("Run-Aktion"))
         self.actions_attempt.setVisible(actions and action_kind == "runs")
+        self.actions_artifacts.setVisible(actions and action_kind == "runs")
         self.actions_back.setVisible(actions)
         self.actions_refresh.setVisible(actions)
         self.actions_steps.setVisible(actions and action_kind == "jobs")
@@ -3444,12 +3480,24 @@ class MainWindow(QMainWindow):
             self.request_detail(mode.removesuffix("_runs") + "_jobs", (*target, row.action_id, attempt), 0)
 
     @Slot()
+    def open_actions_artifacts(self):
+        if not self.detail_query or not self.detail_query[0].endswith("_runs"):
+            return
+        row = self.selected_detail()
+        if row is None or not row.action_id or len(row.cells) < 3:
+            self.status.setText(tr("Bitte einen Run auswählen."))
+            return
+        mode, target = self.detail_query[:2]
+        self.request_detail(mode.removesuffix("_runs") + "_artifacts",
+                            (*target, row.action_id, row.cells[2]), 0)
+
+    @Slot()
     def back_actions(self):
         if not self.detail_query:
             return
         mode, target = self.detail_query[:2]
-        if mode.endswith("_jobs"):
-            self.request_detail(mode.removesuffix("_jobs") + "_runs", target[:-2], 0)
+        if mode.endswith(("_jobs", "_artifacts")):
+            self.request_detail(mode.rsplit("_", 1)[0] + "_runs", target[:-2], 0)
         elif mode.endswith("_runs"):
             self.request_detail(mode.removesuffix("_runs") + "_workflows", target[:-1], 0)
         elif mode.endswith("_workflows"):

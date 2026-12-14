@@ -540,6 +540,47 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
             raise RecipeChanged("GitHub-Branch stimmt nicht überein.")
         head = _sha(ref["commit"]["sha"])
     head = _sha(head)
+    if kind == "checks":
+        if offset < 0 or offset % PAGE_SIZE:
+            raise ValueError("Invalid page offset")
+        value, more = _github_get(base + "/commits/" + head + "/check-runs", cancelled,
+                                  {"per_page": PAGE_SIZE, "page": offset // PAGE_SIZE + 1,
+                                   "filter": "all"}, token)
+        if not isinstance(value, dict) or not isinstance(value.get("check_runs"), list):
+            raise ValueError("Invalid check run collection")
+        rows = []
+        for check in value["check_runs"]:
+            _check(cancelled)
+            identifier = check.get("id")
+            if type(identifier) is not int or identifier <= 0 or check.get("head_sha") != head:
+                raise RecipeChanged("Check run identity changed")
+            output = check.get("output") or {}
+            rows.append((str(identifier), str(check.get("name") or ""),
+                         str(check.get("status") or ""), str(check.get("conclusion") or ""),
+                         str(output.get("annotations_count", "?")), str(check.get("completed_at") or ""),
+                         str(output.get("title") or "")[:4000],
+                         str(output.get("summary") or "")[:65536],
+                         str(output.get("text") or "")[:65536]))
+        return GitHubSourcePage(repository, head, kind, "", tuple(rows),
+                                offset=offset, has_next=more)
+    if kind == "annotations":
+        if not re.fullmatch(r"[1-9][0-9]{0,19}", path):
+            raise ValueError("Invalid check run ID")
+        endpoint = base + "/check-runs/" + path
+        check, _ = get(endpoint, cancelled)
+        if check.get("id") != int(path) or check.get("head_sha") != head:
+            raise RecipeChanged("Check run does not belong to selected commit")
+        values, more = _github_page(endpoint + "/annotations", offset, cancelled, token=token)
+        rows = []
+        for item in values:
+            _check(cancelled)
+            rows.append((str(item.get("annotation_level") or ""), str(item.get("path") or ""),
+                         str(item.get("start_line") or ""), str(item.get("end_line") or ""),
+                         str(item.get("title") or "")[:4000], str(item.get("message") or "")[:65536],
+                         str(item.get("raw_details") or "")[:65536],
+                         str(item.get("start_column") or ""), str(item.get("end_column") or "")))
+        return GitHubSourcePage(repository, head, kind, path, tuple(rows),
+                                offset=offset, has_next=more)
     if kind == "pulls":
         state = path or "open"
         if state not in ("open", "closed", "all"):

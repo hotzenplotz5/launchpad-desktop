@@ -266,3 +266,29 @@ class GitHubSourceTests(TestCase):
                              (source, "upstream_created", ((target, "7"),)))
             write.assert_called_once_with("/repos/upstream/demo/pulls", event, "test", "POST",
                 {"title": "Fix", "body": "", "head": "owner:fix", "base": "main", "draft": False})
+
+
+    def test_check_runs_and_annotations_keep_commit_identity(self):
+        from launchpad_desktop.git_discovery import github_source_page
+        from launchpad_desktop.launchpad import RecipeChanged
+        head = "a" * 40
+        check = {"id": 7, "head_sha": head, "name": "CI", "status": "completed",
+                 "conclusion": "failure", "output": {"annotations_count": 1, "summary": "Build failed"}}
+        annotation = {"annotation_level": "failure", "path": "src/main.py",
+                      "start_line": 12, "end_line": 13, "message": "Test failed"}
+        event = Event()
+        with patch("launchpad_desktop.git_discovery._github_get", return_value=({"check_runs": [check]}, True)) as get:
+            page = github_source_page("owner/demo", head, "checks", "", 50, None, event)
+            self.assertEqual(page.rows[0][3:5], ("failure", "1"))
+            self.assertEqual(page.rows[0][7], "Build failed")
+            self.assertTrue(page.has_next)
+            self.assertEqual(get.call_args.args[2]["filter"], "all")
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=[(check, False), ([annotation], False)]) as get:
+            page = github_source_page("owner/demo", head, "annotations", "7", 0, None, event)
+            self.assertEqual(page.rows[0][:4], ("failure", "src/main.py", "12", "13"))
+            self.assertEqual(page.rows[0][5], "Test failed")
+            self.assertEqual(get.call_args.args[0], "/repos/owner/demo/check-runs/7/annotations")
+        with patch("launchpad_desktop.git_discovery._github_get", return_value=(dict(check, head_sha="b"*40), False)) as get:
+            with self.assertRaises(RecipeChanged):
+                github_source_page("owner/demo", head, "annotations", "7", 0, None, event)
+            get.assert_called_once()

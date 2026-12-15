@@ -61,6 +61,8 @@ class ProjectOverviewTests(TestCase):
         entry = lp.load(BASE+"import")
         recipe.daily_build_archive_link = BASE+"~owner/+archive/ubuntu/daily"
         recipe.recipe_text = "# git-build-recipe format 0.4 deb-version {git-commit}\nlp:~owner/project/+git/source feature/test"
+        # A historical build may target a series no longer configured.
+        recipe.builds[0].distro_series_link = BASE+"ubuntu/jammy"
         repo.self_link = BASE+"repo"
         repo.unique_name = "~owner/project/+git/source"
         entry.self_link = BASE+"import"

@@ -231,3 +231,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.339: selected recipe chain on desktop/mobile shows configured base branch and local target comparison. No inferred build proof; CI and runtime acceptance pending.
+
+
+0.1.340: recipe configuration comparison available from desktop and Android PPA mappings and GitHub associated recipes. CI/runtime acceptance pending.

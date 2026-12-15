@@ -3760,7 +3760,13 @@ class MainWindow(QMainWindow):
         if row is None or not row.recipe_link:
             self.status.setText("Bitte ein Rezept in der Rezeptliste auswählen.")
             return
-        self.request_detail("project_overview", row.recipe_link, 0)
+        target = row.recipe_link
+        if self.view_mode == "ppa_repository_links" and row.github_name:
+            from .project_profiles import planned_repository_targets
+            planned = planned_repository_targets(self.settings, self.active_account, row.github_name)
+            if planned:
+                target = (row.recipe_link, planned)
+        self.request_detail("project_overview", target, 0)
 
     @Slot()
     def refresh_project_overview(self):

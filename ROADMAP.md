@@ -2876,3 +2876,7 @@ Desktop/Android öffnen den bestehenden Soll-Editor aus dem ausgewählten beobac
 
 ### LPD.8.0.UX.5 – Soll/Ist-Abgleich der ausgewählten Rezeptkonfiguration (0.1.339, IN_PROGRESS)
 Aus GitHub-Rezeptzuordnung (Desktop/Android) und PPA-Rezeptzuordnung (Android) vorhandene Projektkette mit lokal erwarteten Zielen anreichern. Rezept-Basisbranch aus bestehendem recipe_branch-Parser; exakte Import-Rückreferenz, konfiguriertes Archiv und gelesene Ubuntu-Serien getrennt vergleichen, fehlende Nachweise offen. Übereinstimmung der Konfiguration ist kein Build-/Publikationsnachweis, dafür vorhandene Paketstatusprüfung. Keine zusätzlichen API-Abfragen oder Speicherung. Maintainer-Anweisung: UX-Umfang fertigstellen, danach systematische schrittweise Fehlerbereinigung/Abnahme in UX.7. Reale CI-Fehler weiterhin gezielt beheben. Fokusregression ergänzt, CI/Live/Geräteabnahme offen.
+
+
+### LPD.8.0.UX.5 – Soll/Ist auch aus Desktop-PPA-Zuordnung (0.1.340, IN_PROGRESS)
+Desktop-PPA-Zuordnungsansicht öffnet dieselbe Projektkette mit bestehenden lokalen Erwartungen wie GitHub-/Android-Einstieg; Refresh und Rückweg erhalten. Historische Build-Serie überschreibt nicht die gelesenen konfigurierten Zielserien. Fokusregression ergänzt. CI und Abnahme offen; keine Remote-Mutation.

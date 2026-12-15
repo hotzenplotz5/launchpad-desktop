@@ -139,8 +139,8 @@ def project_overview(recipe_link, cancelled, planned=()):
         for build in builds:
             _check(cancelled)
             target = _text(build.archive_link).rstrip("/").rsplit("/", 1)[-1]
-            series = _text(build.distro_series_link).rstrip("/").rsplit("/", 1)[-1]
-            add("Recipe-Build", " · ".join((_text(build.buildstate), series, target, _text(build.datebuilt or build.datecreated))), build.self_link)
+            build_series = _text(build.distro_series_link).rstrip("/").rsplit("/", 1)[-1]
+            add("Recipe-Build", " · ".join((_text(build.buildstate), build_series, target, _text(build.datebuilt or build.datecreated))), build.self_link)
     if planned:
         from .package_overview import archive_policy_name
         archive = archive_policy_name(_text(recipe.daily_build_archive_link))

@@ -262,6 +262,16 @@ class StartupNavigationTests(unittest.TestCase):
         w.request_detail("profile_ppa", ("other", "daily"), 0)
         w.open_ppa_repository_links()
         self.assertEqual(w.detail_query[1][:2], ("other", "daily"))
+        archive = "https://api.launchpad.net/devel/~other/+archive/ubuntu/daily"
+        recipe = "https://api.launchpad.net/devel/~other/+recipe/recipe"
+        w.selected_detail = lambda: DetailRow(("example/demo", "recipe"), github_name="example/demo",
+                                              recipe_link=recipe, archive_link=archive)
+        w.ppa_link_recipe_button.click()
+        self.assertEqual(w.detail_query[:2], ("project_overview", (recipe, (("Test", rule),))))
+        w.refresh_project_overview()
+        self.assertEqual(w.detail_query[:2], ("project_overview", (recipe, (("Test", rule),))))
+        w.navigate_back()
+        self.assertEqual(w.detail_query[0], "ppa_repository_links")
 
     def test_launchpad_project_workspace_restores_exact_project(self):
         w = self.window

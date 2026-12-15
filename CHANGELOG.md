@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.312
+
+- Desktop and Android: assign/remove existing labels and assignees, set/clear milestone via native paginated catalogs and verified targeted operations. Catalog CRUD and live acceptance remain open.
+
 ## 0.1.311
 
 - Android: native GitHub Issue creation, editing, state and comments through the same shared Core; verified detail readback and back navigation. CI/device/live acceptance pending.

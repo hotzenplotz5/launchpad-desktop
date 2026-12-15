@@ -367,3 +367,61 @@ class GitHubSourceTests(TestCase):
             with self.assertRaises(RecipeChanged):
                 invoke("state", ("open", "closed"))
             write.assert_not_called()
+
+
+    def test_issue_metadata_catalog_selection_and_confirmed_write(self):
+        from launchpad_desktop.git_discovery import write_github_issue
+        from launchpad_desktop.launchpad import RecipeChanged, WriteUnconfirmed
+        base = "/repos/owner/demo"
+        issue = {"number": 7, "repository_url": "https://api.github.com" + base,
+                 "title": "Issue", "labels": [], "assignees": [], "milestone": None}
+        label = {"id": 11, "name": "a/b, c"}
+        assignee = {"id": 12, "login": "dev"}
+        milestone = {"id": 13, "number": 2, "title": "Release", "state": "open"}
+        endpoint = base + "/issues/7"
+        event = Event()
+        def get(path, cancelled, params=None, token=None):
+            return {endpoint: (issue, False), base + "/labels": ([label], True),
+                    base + "/assignees": ([assignee], False),
+                    base + "/milestones": ([milestone], False)}[path]
+        def mutate(path, cancelled, token, method, body):
+            if path == endpoint + "/labels":
+                issue["labels"] = [label]
+            elif path == endpoint + "/labels/a%2Fb%2C%20c":
+                issue["labels"] = []
+            elif path == endpoint + "/assignees" and method == "POST":
+                issue["assignees"] = [assignee]
+            elif path == endpoint + "/assignees" and method == "DELETE":
+                issue["assignees"] = []
+            elif path == endpoint:
+                issue["milestone"] = milestone if body["milestone"] == 2 else None
+            return {}
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="token"), \
+             patch("launchpad_desktop.git_discovery._github_token", return_value="token"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=get), \
+             patch("launchpad_desktop.git_discovery._write", side_effect=mutate) as write:
+            def page(kind):
+                return github_source_page("owner/demo", "", kind, "7", 0, "owner", event)
+            def apply(kind, row):
+                return write_github_issue("owner/demo", "", "7", "owner", "metadata", (kind, 0, row), event)
+            labels = page("issue_labels")
+            self.assertTrue(labels.has_next)
+            apply("issue_labels", labels.rows[0])
+            write.assert_called_with(endpoint + "/labels", event, "token", "POST", {"labels": ["a/b, c"]})
+            write.reset_mock()
+            with self.assertRaises(RecipeChanged):
+                apply("issue_labels", labels.rows[0])
+            write.assert_not_called()
+            apply("issue_labels", page("issue_labels").rows[0])
+            write.assert_called_with(endpoint + "/labels/a%2Fb%2C%20c", event, "token", "DELETE", None)
+            apply("issue_assignees", page("issue_assignees").rows[0])
+            self.assertEqual(issue["assignees"], [assignee])
+            apply("issue_assignees", page("issue_assignees").rows[0])
+            self.assertEqual(issue["assignees"], [])
+            apply("issue_milestones", page("issue_milestones").rows[1])
+            self.assertEqual(issue["milestone"], milestone)
+            apply("issue_milestones", page("issue_milestones").rows[0])
+            self.assertIsNone(issue["milestone"])
+            write.side_effect = lambda *args: {}
+            with self.assertRaises(WriteUnconfirmed):
+                apply("issue_labels", page("issue_labels").rows[0])

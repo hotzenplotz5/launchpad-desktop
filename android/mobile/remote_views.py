@@ -297,6 +297,11 @@ class IssueCreateRow(DetailRow):
     pass
 
 
+@dataclass(frozen=True)
+class IssueMetadataRow(DetailRow):
+    reviewed: tuple = ()
+
+
 def command_actor(command, row, lp_actor, github_actor):
     if command in ("package_refresh", "advance_repair_followup", "use_existing_repair"):
         return lp_actor
@@ -338,6 +343,11 @@ def command_options(request, row, lp_actor="", github_actor=""):
     if request.kind == "github" and github_actor and github_actor == request.github_account:
         if request.view == "issues" and isinstance(row, IssueCreateRow):
             return ["issue_create"]
+        if (request.view in ("issue_labels", "issue_assignees", "issue_milestones")
+                and isinstance(row, IssueMetadataRow) and len(row.reviewed) == 6):
+            if request.view == "issue_milestones":
+                return ["issue_metadata_set"] if row.reviewed[1] == "no" else []
+            return ["issue_metadata_remove" if row.reviewed[1] == "yes" else "issue_metadata_add"]
         if (request.view == "issue_detail" and request.ids == (row.action_id,)
                 and row.action_id > 0 and len(row.cells) == 10 and len(row.action_steps) == 1):
             commands = ["issue_edit", "issue_comment"]
@@ -362,8 +372,12 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
     gh_actor = request.github_account if command == "use_existing_repair" else actor
     if command not in command_options(request, row, actor, gh_actor):
         raise ValueError("Invalid reviewed command")
-    if command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen"):
+    if command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen",
+                                "issue_metadata_add", "issue_metadata_remove", "issue_metadata_set"):
         from launchpad_desktop.git_discovery import write_github_issue
+        if command.startswith("issue_metadata_"):
+            return write_github_issue(request.value, "", str(request.ids[0]), actor, "metadata",
+                                      (request.view, request.offset, row.reviewed), cancelled)
         number = "" if command == "issue_create" else str(row.action_id)
         if command in ("issue_create", "issue_edit", "issue_comment"):
             payload = json.loads(inputs)
@@ -464,6 +478,10 @@ def issue_page(request, page):
     if page.repository != value or page.kind != view or (
             view != "issues" and request.ids != (int(path),)):
         raise ValueError("Unexpected issue page")
+    if view in ("issue_labels", "issue_assignees", "issue_milestones"):
+        headers = ("Name", "Zugeordnet", "Information")
+        rows = tuple(IssueMetadataRow(row[:3], reviewed=row) for row in page.rows)
+        return DetailPage(value + " · Issue #" + path, headers, rows, page.offset, page.has_next, "")
     if view == "issue_comments":
         headers = ("Autor", "Erstellt", "Geändert")
         rows = tuple(DetailRow(row[:3], action_steps=(row[3],)) for row in page.rows)
@@ -569,7 +587,7 @@ def read_page(request, cancelled, cache=None):
     if kind == "github" and view in ("workflows", "runs", "jobs", "artifacts"):
         ids = (*request.ids, request.github_head) if view == "artifacts" else request.ids
         return actions_page(view, (request.github_account or None, value, *ids), offset, cancelled)
-    if kind == "github" and view in ("issues", "issue_detail", "issue_comments"):
+    if kind == "github" and view in ("issues", "issue_detail", "issue_comments", "issue_labels", "issue_assignees", "issue_milestones"):
         from launchpad_desktop.git_discovery import github_source_page
         path = request.issue_state if view == "issues" else str(request.ids[0])
         page = github_source_page(value, "", view, path, offset, request.github_account or None, cancelled)
@@ -751,7 +769,8 @@ def child_requests(request, row):
     if kind == "github" and view == "issues" and row.action_id > 0:
         return {"issue_detail": Request(kind, value, "issue_detail", ids=(row.action_id,))}
     if kind == "github" and view == "issue_detail" and row.action_id > 0:
-        return {"issue_comments": Request(kind, value, "issue_comments", ids=(row.action_id,))}
+        return {target: Request(kind, value, target, ids=(row.action_id,))
+                for target in ("issue_comments", "issue_labels", "issue_assignees", "issue_milestones")}
     if kind == "github" and view == "checks" and row.action_id > 0:
         return {"annotations": Request(kind, value, "annotations", ids=(row.action_id,),
                                        github_head=request.github_head)}
@@ -950,7 +969,8 @@ class CommandJob(QThread):
         try:
             result = execute_command(self.request, self.row, self.command, self.actor,
                                      self.ref, self.inputs, self.cancelled, self.cache)
-            if self.command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen"):
+            if self.command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen",
+                                "issue_metadata_add", "issue_metadata_remove", "issue_metadata_set"):
                 self.issue_result = result
                 result = "Issue #" + result.path + " · confirmed / bestätigt"
             if isinstance(result, RepairReceipt):
@@ -3243,6 +3263,8 @@ class RemoteViews(QObject):
             return row.reviewed.name
         if isinstance(row, (CreateRow, IssueCreateRow)):
             return self._request.value
+        if action.startswith("issue_metadata_"):
+            return self._request.value + " · #" + str(self._request.ids[0]) + "\n" + row.cells[0]
         if action in ("issue_edit", "issue_comment", "issue_close", "issue_reopen"):
             return self._request.value + " · #" + str(row.action_id) + "\n" + row.cells[0] + "\n" + row.cells[2]
         if row.github_name:
@@ -3365,11 +3387,16 @@ class RemoteViews(QObject):
                 record_tracking(self.workspace.settings, scope, job.repair_receipt, "waiting", create=True)
         self._command_message = message if same_actor else ""
         if self._request == job.request and same_actor:
-            if job.command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen"):
+            if job.command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen",
+                                "issue_metadata_add", "issue_metadata_remove", "issue_metadata_set"):
                 if success and getattr(job, "issue_result", None):
                     result = job.issue_result
                     target = replace(self._request, view="issue_detail", offset=0, ids=(int(result.path),))
-                    if target != self._request:
+                    if job.command.startswith("issue_metadata_"):
+                        # The current metadata page was opened from the detail.
+                        if self._history and self._history[-1] == target:
+                            self._history.pop()
+                    elif target != self._request:
                         self._history.append(self._request)
                     self._submit(target, preserve=target == self._request,
                                  initial_page=issue_page(target, result))

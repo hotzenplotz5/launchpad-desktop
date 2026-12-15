@@ -1561,3 +1561,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.310: GitHub issue mutations reuse the authenticated GitHub transport and the existing desktop serialized detail worker. The repository-scoped issue detail DTO is the readback; text and state updates compare the observed fields, comments verify the returned comment identity, author and body. No new remote authority or cache. Android write UI remains open.
 
 0.1.311: mobile RemoteViews projects the same verified GitHubSourcePage issue DTO into DetailPage after a CommandJob mutation, using native command forms and existing navigation/revision/account context. Create opens confirmed issue detail with the original list in history; no new API owner or cache.
+
+0.1.312: issue metadata catalog pages use the same repository issue read/command owner and bounded pagination. Targeted add/remove operations preserve unrelated issue labels/assignees; the milestone assignment uses the observed number, not a title. The shared write owner validates the selected catalog row and confirms the specific association before returning fresh issue detail. No additional cache or provider.

@@ -147,3 +147,23 @@ class ParityReads(unittest.TestCase):
             execute_command(listing, create, "issue_create", "owner", "",
                             '{"title":"New","body":""}', event)
             adapter.assert_called_once_with("owner/demo", "", "", "owner", "create", ("New", ""), event)
+
+
+    def test_mobile_issue_metadata_commands_use_exact_catalog_row(self):
+        from remote_views import command_options, execute_command, issue_page
+        from launchpad_desktop.git_discovery import GitHubSourcePage
+        event = Event()
+        request = Request("github", "owner/demo", "issue_labels", ids=(7,), github_account="owner")
+        selected = ("a/b, c", "no", "", "42", "a/b, c", "")
+        result = GitHubSourcePage("owner/demo", "", "issue_labels", "7", (selected,))
+        row = issue_page(request, result).rows[0]
+        self.assertEqual(command_options(request, row, "", "owner"), ["issue_metadata_add"])
+        self.assertEqual(command_options(request, row, "", "other"), [])
+        with patch("launchpad_desktop.git_discovery.write_github_issue") as adapter:
+            execute_command(request, row, "issue_metadata_add", "owner", "", "", event)
+            adapter.assert_called_once_with("owner/demo", "", "7", "owner", "metadata",
+                                            ("issue_labels", 0, selected), event)
+            adapter.reset_mock()
+            with self.assertRaises(ValueError):
+                execute_command(request, row, "issue_metadata_remove", "owner", "", "", event)
+            adapter.assert_not_called()

@@ -2755,3 +2755,7 @@ Native Desktop-Issue-Liste (open/closed/all), Details, Labels, Zuweisungen, Meil
 
 ### LPD.WF.5.5 / LPD.AND – GitHub Issue-Schreibparität (0.1.311, IN_PROGRESS)
 Android nutzt dieselben Issue-Erstellungs-, Bearbeitungs-, Status- und Kommentaroperationen wie Desktop 0.1.310, bestehende kontogebundene CommandJobs und native Formularfelder. Erzeugtes Issue öffnet sich mit bestätigtem DTO; Rückweg zur Liste bleibt erhalten. Beobachtete Felder/Status werden vom gemeinsamen Core geprüft; kein erneuter Schreibversuch. Contract-Regression ergänzt; CI/Live/Geräteabnahme offen. Nächste Slices: Label-/Zuweisungs-/Meilensteinverwaltung, Launchpad Bugs und Verknüpfungen.
+
+
+### LPD.WF.5.5 – Issue-Metadatenzuordnung (0.1.312, IN_PROGRESS)
+Desktop und Android: native, paginierte Repository-Kataloge für Labels, zuweisbare Nutzer und Meilensteine (alle Zustände), tatsächliche aktuelle Zuordnung, gezieltes Hinzufügen/Entfernen und Setzen/Entfernen eines Meilensteins. Exakte beobachtete IDs/Namen und bisheriger Zustand vor dem Schreibauftrag geprüft; nur einzelne Zuordnung geändert, Readback, keine automatische Wiederholung. Contract-Regression ergänzt; CI/Live/Geräteabnahme offen. Repositoryweite Label-/Meilenstein-Erstellung/Bearbeitung, Launchpad Bugs und Verknüpfungen bleiben offen.

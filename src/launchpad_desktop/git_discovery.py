@@ -516,6 +516,45 @@ class GitHubSourcePage:
     has_next: bool = False
 
 
+ISSUE_METADATA_VIEWS = ("issue_labels", "issue_assignees", "issue_milestones")
+
+
+def _issue_metadata_value(item, kind):
+    if kind == "issue_milestones":
+        milestone = item.get("milestone") or {}
+        return str(milestone.get("number") or "")
+    field = "labels" if kind == "issue_labels" else "assignees"
+    return frozenset(str(entry["id"]) for entry in item.get(field) or ())
+
+
+def _issue_metadata_rows(kind, item, values, offset):
+    assigned = _issue_metadata_value(item, kind)
+    rows = []
+    if kind == "issue_milestones" and offset == 0:
+        rows.append(("Kein Meilenstein", "yes" if not assigned else "no", "", "0", "", assigned))
+    for value in values:
+        identifier = value.get("id")
+        if type(identifier) is not int or identifier <= 0:
+            raise ValueError("Invalid issue metadata identity")
+        if kind == "issue_milestones":
+            number = value.get("number")
+            if type(number) is not int or number <= 0:
+                raise ValueError("Invalid milestone number")
+            key = str(number)
+            name, info = value["title"], str(value.get("state") or "")
+            selected = key == assigned
+            previous = assigned
+        else:
+            key = value["name"] if kind == "issue_labels" else value["login"]
+            name, info = key, str(value.get("description") or "") if kind == "issue_labels" else ""
+            selected = str(identifier) in assigned
+            previous = ""
+        if not isinstance(name, str) or not name or not isinstance(key, str) or not key:
+            raise ValueError("Invalid issue metadata name")
+        rows.append((name, "yes" if selected else "no", info, str(identifier), key, previous))
+    return tuple(rows)
+
+
 def github_source_page(repository, head, kind, path, offset, actor, cancelled):
     """Read one immutable Git snapshot or one bounded commit page.
 
@@ -530,7 +569,7 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
     def get(api_path, event):
         return _github_get(api_path, event, token=token)
 
-    if kind in ("issues", "issue_detail", "issue_comments"):
+    if kind in ("issues", "issue_detail", "issue_comments", *ISSUE_METADATA_VIEWS):
         # Issues are repository resources, not immutable Git snapshots.
         # Keep head only for the caller's existing source-navigation context.
         if head:
@@ -572,6 +611,12 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
             raise RecipeChanged("Issue number changed")
         if kind == "issue_detail":
             return GitHubSourcePage(repository, head, kind, path, (row,), row[-1])
+        if kind in ISSUE_METADATA_VIEWS:
+            resource = kind.removeprefix("issue_")
+            values, more = _github_page(base + "/" + resource, offset, cancelled,
+                                        {"state": "all"} if resource == "milestones" else None, token)
+            rows = _issue_metadata_rows(kind, item, values, offset)
+            return GitHubSourcePage(repository, head, kind, path, rows, offset=offset, has_next=more)
         values, more = _github_page(endpoint + "/comments", offset, cancelled, token=token)
         rows = []
         for comment in values:
@@ -1084,8 +1129,42 @@ def write_github_issue(repository, snapshot, number, actor, action, values, canc
 
     if not isinstance(number, str) or not re.fullmatch(r"[1-9][0-9]{0,11}", number):
         raise ValueError("Select an issue first")
-    current = detail(number).rows[0]
     endpoint = issues + "/" + number
+    if action == "metadata":
+        kind, offset, selected = values
+        if kind not in ISSUE_METADATA_VIEWS or len(selected) != 6:
+            raise ValueError("Invalid issue metadata selection")
+        # Refresh exactly the observed catalog page; avoid stale names or IDs.
+        page = github_source_page(repository, snapshot, kind, number, offset, actor, cancelled)
+        if selected not in page.rows:
+            raise RecipeChanged("Issue metadata selection changed")
+        _, status, _, identifier, key, previous = selected
+        desired = status != "yes"
+        if kind == "issue_labels":
+            if desired:
+                _write(endpoint + "/labels", cancelled, token, "POST", {"labels": [key]})
+            else:
+                _write(endpoint + "/labels/" + quote(key, safe=""), cancelled, token, "DELETE", None)
+        elif kind == "issue_assignees":
+            _write(endpoint + "/assignees", cancelled, token, "POST" if desired else "DELETE",
+                   {"assignees": [key]})
+        else:
+            if not desired:
+                raise ValueError("Milestone already selected")
+            _write(endpoint, cancelled, token, "PATCH", {"milestone": int(key) if key else None})
+        try:
+            item = read(endpoint)
+            if ("pull_request" in item or item.get("number") != int(number)
+                    or item.get("repository_url", "").casefold() != ("https://api.github.com" + base).casefold()):
+                raise RecipeChanged("Issue identity changed")
+            observed = _issue_metadata_value(item, kind)
+            if (observed != key if kind == "issue_milestones" else (identifier in observed) != desired):
+                raise RecipeChanged("Issue metadata readback differs")
+            return detail(number)
+        except Exception as exc:
+            raise WriteUnconfirmed() from exc
+
+    current = detail(number).rows[0]
     if action == "edit":
         old_title, old_body, title, body = values
         if not title.strip():

@@ -225,3 +225,19 @@ class ParityReads(unittest.TestCase):
         with patch("launchpad_desktop.launchpad.write_launchpad_bug") as adapter:
             execute_command(request, row, "lp_bug_comment", "dev", "", '{"body":"Hello"}', event)
             adapter.assert_called_once_with("dev", row, "comment", {"body": "Hello"}, event)
+
+
+    def test_mobile_launchpad_project_bug_creation_scope(self):
+        from remote_views import command_options, execute_command, LaunchpadBugCreateRow
+        from threading import Event
+        from unittest.mock import patch
+        row = LaunchpadBugCreateRow(("New project bug",))
+        request = Request("project", "demo", "lp_bugs", lp_account="dev", bug_actor="dev")
+        self.assertEqual(command_options(request, row, "dev", ""), ["lp_bug_create"])
+        self.assertEqual(command_options(request, row, "other", ""), [])
+        event = Event()
+        fields = '{"title":"Bug","body":"Details","tags":"","information_type":"Public"}'
+        with patch("launchpad_desktop.launchpad.create_launchpad_bug") as adapter:
+            execute_command(request, row, "lp_bug_create", "dev", "", fields, event)
+            adapter.assert_called_once_with("dev", ("project", "demo"),
+                {"title":"Bug","body":"Details","tags":"","information_type":"Public"}, event)

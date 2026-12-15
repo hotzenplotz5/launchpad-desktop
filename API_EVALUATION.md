@@ -615,3 +615,7 @@ Official devel reference https://api.launchpad.net/devel/ documents project/arch
 
 ### 0.1.315 – Authenticated Launchpad bug edits
 Official devel reference https://api.launchpad.net/devel/ documents writable bug title/description/tags, writable bug_task status/importance/assignee_link and bug.newMessage(content=...). Server authorizes each operation. Existing OAuth session, separate readback. Bug creation and milestone assignment remain open; live evidence NOT_VERIFIED.
+
+
+### 0.1.316 – Launchpad project bug creation and milestone assignment
+Official devel reference https://api.launchpad.net/devel/ documents bugs.createBug(title, description, target, information_type, tags), bug.bug_tasks and project.getMilestone(name=...), bug_task.milestone_link. Project targets implemented; PPA creation via public API not confirmed by the generic createBug description, not offered as supported. Live evidence NOT_VERIFIED.

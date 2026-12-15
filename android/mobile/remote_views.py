@@ -309,6 +309,11 @@ class IssueCatalogRow(DetailRow):
     reviewed: tuple = ()
 
 
+@dataclass(frozen=True)
+class LaunchpadBugCreateRow(DetailRow):
+    pass
+
+
 def command_actor(command, row, lp_actor, github_actor):
     if command.startswith("lp_bug_"):
         return lp_actor
@@ -324,10 +329,12 @@ def command_actor(command, row, lp_actor, github_actor):
 
 
 def command_options(request, row, lp_actor="", github_actor=""):
-    from launchpad_desktop.launchpad import LaunchpadBugRow
+    from launchpad_desktop.launchpad import LaunchpadBugRow, project_bug_milestone_supported
+    if isinstance(row, LaunchpadBugCreateRow):
+        return ["lp_bug_create"] if request.kind == "project" and request.view == "lp_bugs" and lp_actor and lp_actor == request.lp_account == request.bug_actor else []
     if isinstance(row, LaunchpadBugRow):
         if request.view == "lp_bug_detail" and row.bug_identity == request.bug_identity and lp_actor and lp_actor == request.lp_account == request.bug_actor:
-            return ["lp_bug_edit", "lp_bug_task", "lp_bug_comment"]
+            return ["lp_bug_edit", "lp_bug_task", "lp_bug_comment"] + (["lp_bug_milestone"] if project_bug_milestone_supported(row) else [])
         return []
     if isinstance(row, RepairFollowupRow):
         return ["advance_repair_followup"] if (request.view == "repair_followup" and row.receipt == request.repair_receipt
@@ -388,7 +395,10 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
     gh_actor = request.github_account if command == "use_existing_repair" else actor
     if command not in command_options(request, row, actor, gh_actor):
         raise ValueError("Invalid reviewed command")
-    if command in ("lp_bug_edit", "lp_bug_task", "lp_bug_comment"):
+    if command == "lp_bug_create":
+        from launchpad_desktop.launchpad import create_launchpad_bug
+        return create_launchpad_bug(actor, (request.kind, request.value), json.loads(inputs), cancelled)
+    if command in ("lp_bug_edit", "lp_bug_task", "lp_bug_comment", "lp_bug_milestone"):
         from launchpad_desktop.launchpad import write_launchpad_bug
         return write_launchpad_bug(actor, row, command.removeprefix("lp_bug_"), json.loads(inputs), cancelled)
     if command in ("catalog_create", "catalog_edit"):
@@ -1019,7 +1029,7 @@ class CommandJob(QThread):
         try:
             result = execute_command(self.request, self.row, self.command, self.actor,
                                      self.ref, self.inputs, self.cancelled, self.cache)
-            if self.command in ("lp_bug_edit", "lp_bug_task", "lp_bug_comment"):
+            if self.command in ("lp_bug_edit", "lp_bug_task", "lp_bug_comment", "lp_bug_create", "lp_bug_milestone"):
                 self.bug_result = result
                 result = "Launchpad bug confirmed / Launchpad-Bug bestätigt"
             if self.command in ("catalog_create", "catalog_edit"):
@@ -1591,6 +1601,12 @@ class RemoteViews(QObject):
                     and r.github_account == self._actors()[1] and isinstance(self._page, DetailPage))
 
     @Property(bool, notify=changed)
+    def canCreateLaunchpadBug(self):
+        r = self._request
+        return bool(r and r.kind == "project" and r.view == "lp_bugs" and r.bug_actor
+                    and r.bug_actor == r.lp_account == self._actors()[0] and isinstance(self._page, DetailPage))
+
+    @Property(bool, notify=changed)
     def canCreateCatalog(self):
         r = self._request
         return bool(r and r.kind == "github" and r.view in ("repo_labels", "repo_milestones")
@@ -1625,6 +1641,8 @@ class RemoteViews(QObject):
         return actions
 
     def _command_row(self, index, action=""):
+        if index == -1 and action == "lp_bug_create" and self.canCreateLaunchpadBug:
+            return LaunchpadBugCreateRow(("New project bug",))
         if index == -1 and action == "catalog_create" and self.canCreateCatalog:
             return IssueCatalogRow(("New entry",))
         if index == -1 and action == "issue_create" and self.canCreateIssue:
@@ -3331,8 +3349,10 @@ class RemoteViews(QObject):
             return row.reviewed.name
         if isinstance(row, IssueCatalogRow):
             return self._request.value + (" · " + row.reviewed[0] if row.reviewed else "")
-        if isinstance(row, (CreateRow, IssueCreateRow)):
+        if isinstance(row, (CreateRow, IssueCreateRow, LaunchpadBugCreateRow)):
             return self._request.value
+        if action.startswith("lp_bug_"):
+            return "#" + row.cells[1] + " · " + row.cells[0] + "\n" + row.cells[2]
         if action.startswith("issue_metadata_"):
             return self._request.value + " · #" + str(self._request.ids[0]) + "\n" + row.cells[0]
         if action in ("issue_edit", "issue_comment", "issue_close", "issue_reopen"):
@@ -3356,6 +3376,14 @@ class RemoteViews(QObject):
         if action.startswith("lp_bug_"):
             from admin_forms import field
             from launchpad_desktop.launchpad import LAUNCHPAD_BUG_STATES, LAUNCHPAD_BUG_IMPORTANCES
+            if action == "lp_bug_create":
+                return [field("title", "Title", "Titel"),
+                        field("body", "Description", "Beschreibung", "multiline"),
+                        field("tags", "Tags (space separated)", "Tags (Leerzeichen)"),
+                        field("information_type", "Visibility", "Sichtbarkeit", "select", "Public",
+                              (("Public", "Public / Öffentlich"), ("Private", "Private / Privat")))]
+            if action == "lp_bug_milestone":
+                return [field("name", "Exact project milestone (blank: remove)", "Exakter Projekt-Meilenstein (leer: entfernen)", value=row.cells[6])]
             if action == "lp_bug_comment":
                 return [field("body", "Comment", "Kommentar", "multiline")]
             if action == "lp_bug_edit":
@@ -3482,9 +3510,14 @@ class RemoteViews(QObject):
                 record_tracking(self.workspace.settings, scope, job.repair_receipt, "waiting", create=True)
         self._command_message = message if same_actor else ""
         if self._request == job.request and same_actor:
-            if job.command in ("lp_bug_edit", "lp_bug_task", "lp_bug_comment"):
+            if job.command in ("lp_bug_edit", "lp_bug_task", "lp_bug_comment", "lp_bug_create", "lp_bug_milestone"):
                 if success and getattr(job, "bug_result", None):
-                    self._submit(self._request, preserve=True, initial_page=job.bug_result)
+                    target = self._request
+                    if job.command == "lp_bug_create":
+                        self._history.append(target)
+                        target = replace(target, view="lp_bug_detail", offset=0,
+                                         bug_identity=job.bug_result.rows[0].bug_identity)
+                    self._submit(target, preserve=target == self._request, initial_page=job.bug_result)
                 elif not self.busy:
                     self._submit(self._request, preserve=True)
             elif job.command in ("catalog_create", "catalog_edit"):

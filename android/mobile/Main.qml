@@ -728,6 +728,7 @@ ApplicationWindow {
             lp_bug_detail: tr("Bug details", "Bug-Details"), lp_bug_comments: tr("Bug comments", "Bug-Kommentare"),
             lp_bug_edit: tr("Edit bug", "Bug bearbeiten"), lp_bug_task: tr("Status / assignment", "Status / Zuweisung"),
             lp_bug_comment: tr("Write comment", "Kommentar verfassen"),
+            lp_bug_create: tr("Create project bug", "Projekt-Bug erstellen"), lp_bug_milestone: tr("Assign milestone", "Meilenstein zuweisen"),
             catalog_create: tr("Create entry", "Eintrag erstellen"), catalog_edit: tr("Edit entry", "Eintrag bearbeiten"),
             artifacts: tr("Artifacts", "Artefakte"),
             attempt_choices: tr("Attempts / compare", "Versuche / Vergleich"),
@@ -2885,6 +2886,20 @@ ApplicationWindow {
                             commandDialog.revision = remote.revision
                             commandDialog.action = "issue_create"
                             commandDialog.targetText = remote.commandTarget(-1, "issue_create", remote.revision)
+                            commandDialog.initialDescription = ""
+                            commandDialog.open()
+                        }
+                    }
+                    ActionButton {
+                        objectName: "createLaunchpadBug"
+                        visible: remote.canCreateLaunchpadBug
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.actionTitle("lp_bug_create")
+                        onClicked: {
+                            commandDialog.rowIndex = -1
+                            commandDialog.revision = remote.revision
+                            commandDialog.action = "lp_bug_create"
+                            commandDialog.targetText = remote.commandTarget(-1, "lp_bug_create", remote.revision)
                             commandDialog.initialDescription = ""
                             commandDialog.open()
                         }
@@ -5114,6 +5129,7 @@ ApplicationWindow {
                              String(commandDialog.formValues.title || "").trim() !== "")
                          && (!["catalog_create", "catalog_edit"].includes(commandDialog.action) ||
                              String(commandDialog.formValues.name || "").trim() !== "")
+                         && (commandDialog.action !== "lp_bug_create" || (String(commandDialog.formValues.title || "").trim() !== "" && String(commandDialog.formValues.body || "").trim() !== ""))
                          && (commandDialog.action !== "issue_comment" ||
                              String(commandDialog.formValues.body || "").trim() !== "")
                          && (commandDialog.action !== "delete_repo" || (consequences.checked && typedName.text === commandDialog.targetText))

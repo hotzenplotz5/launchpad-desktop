@@ -131,3 +131,40 @@ class LaunchpadBugWriteTests(unittest.TestCase):
                 write_launchpad_bug("dev", reviewed, "task",
                                     {"status": "In Progress", "importance": "Low", "assignee": ""}, event)
             task.lp_save.assert_called_once_with()
+
+
+class LaunchpadBugCreateTests(unittest.TestCase):
+    def test_create_project_bug_and_verify_target(self):
+        from contextlib import contextmanager
+        from types import SimpleNamespace
+        from threading import Event
+        from unittest.mock import patch, Mock
+        from launchpad_desktop.launchpad import create_launchpad_bug, WriteUnconfirmed
+        base = "https://api.launchpad.net/devel/"
+        target = SimpleNamespace(name="demo", self_link=base + "demo")
+        task = SimpleNamespace(self_link=base + "demo/+bug/7", bug_link=base + "bugs/7",
+                               target_link=target.self_link, title="Bug", bug_target_display_name="Demo",
+                               status="New", importance="Undecided", assignee_link=None, milestone_link=None)
+        bug = SimpleNamespace(self_link=task.bug_link, id=7, title="Bug", description="Details",
+                              tags=["test"], information_type="Public", owner_link=base + "~dev",
+                              date_last_updated="now", message_count=0, bug_tasks=[task])
+        lp = SimpleNamespace(projects={"demo": target}, bugs=SimpleNamespace(createBug=Mock(return_value=bug)),
+                             load=Mock(side_effect={task.self_link: task, bug.self_link: bug}.__getitem__))
+        @contextmanager
+        def factory(account):
+            self.assertEqual(account, "dev")
+            yield lp
+        fields = {"title": "Bug", "body": "Details", "tags": "test", "information_type": "Public"}
+        with patch("launchpad_desktop.auth.authenticated_session", side_effect=factory):
+            result = create_launchpad_bug("dev", ("project", "demo"), fields, Event())
+            self.assertEqual(result.rows[0].bug_identity, (task.self_link, bug.self_link, target.self_link))
+            lp.bugs.createBug.assert_called_once_with(target=target, title="Bug", description="Details",
+                                                       tags=["test"], information_type="Public")
+            lp.bugs.createBug.reset_mock()
+            with self.assertRaises(ValueError):
+                create_launchpad_bug("dev", ("ppa", "dev/testing"), fields, Event())
+            lp.bugs.createBug.assert_not_called()
+            bug.information_type = "Private"
+            with self.assertRaises(WriteUnconfirmed):
+                create_launchpad_bug("dev", ("project", "demo"), fields, Event())
+            lp.bugs.createBug.assert_called_once()

@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.316
+
+- Desktop and Android: create Launchpad project bugs with explicit visibility, assign/remove project milestones. PPA creation and milestone support remain open; CI and live/device acceptance pending.
+
 ## 0.1.315
 
 - Desktop and Android: authenticated Launchpad bug reads, report edits, task status/importance/assignee, comments with verified readback. Creation and milestone assignment remain open; CI and live/device acceptance pending.

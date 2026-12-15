@@ -2771,3 +2771,7 @@ Native öffentliche Projekt- und PPA-Buglisten (unaufgelöst/alle Status) über 
 
 ### LPD.WF.5.5 – Authentifizierte Launchpad-Bug-Bearbeitung (0.1.315, IN_PROGRESS)
 Desktop/Android: Konto-gebundene authentifizierte Bug-Reads, anonyme Reads bleiben möglich; native Bug-Text-/Tag-, Task-Status-/Wichtigkeits-/Zuweisungs- und Kommentarformulare. Gemeinsame Mutation mit separatem Task-/Bug-Readback und ohne Wiederholung. Contract-Regression ergänzt; CI/Live/Geräteabnahme offen. Bug-Erstellung, Meilensteinzuweisung, Watches/Build-/PR-Bezüge und Projekt-/Teamfunktionen folgen.
+
+
+### LPD.WF.5.5 – Projekt-Bug-Erstellung und Meilensteine (0.1.316, IN_PROGRESS)
+Native Desktop-/Android-Erstellung für Launchpad-Projekt-Bugs mit expliziter öffentlicher/privater Sichtbarkeit, Titel, Beschreibung, Tags; gemeinsame createBug-Operation und bestätigtes Task-/Bug-Readback. Projekt-Meilensteinname wird über getMilestone aufgelöst und die Task-Zuordnung bestätigt. PPA-Erstellung und PPA-Meilensteine nicht als verfügbar behauptet; API-Vertrag bzw. Live-Nachweis offen. Weitere Schritte: Bug-Watches, Build-/PR-Bezüge, Projekt-/Teamfunktionen. CI/Live/Geräteabnahme offen.

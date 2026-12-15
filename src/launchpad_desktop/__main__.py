@@ -713,6 +713,12 @@ class MainWindow(QMainWindow):
         self.lp_bug_comment = QPushButton(tr("Kommentar verfassen"))
         self.lp_bug_comment.clicked.connect(lambda: self.launchpad_bug_command("comment"))
         row_actions.addWidget(self.lp_bug_comment)
+        self.lp_bug_create = QPushButton(tr("Projekt-Bug erstellen"))
+        self.lp_bug_create.clicked.connect(self.create_launchpad_bug_dialog)
+        row_actions.addWidget(self.lp_bug_create)
+        self.lp_bug_milestone = QPushButton(tr("Meilenstein zuweisen"))
+        self.lp_bug_milestone.clicked.connect(lambda: self.launchpad_bug_command("milestone"))
+        row_actions.addWidget(self.lp_bug_milestone)
         self.github_branches = QPushButton(tr("Branches / Commits"))
         self.github_branches.clicked.connect(self.open_github_branches)
         row_actions.addWidget(self.github_branches)
@@ -2841,6 +2847,8 @@ class MainWindow(QMainWindow):
         self.lp_bug_action.setText(tr("Bug öffnen" if mode == "lp_bugs" else
                                      "Beschreibung" if mode == "lp_bug_detail" else
                                      "Kommentar lesen" if mode == "lp_bug_comments" else "Launchpad Bugs"))
+        self.lp_bug_create.setVisible(mode == "lp_bugs")
+        self.lp_bug_milestone.setVisible(mode == "lp_bug_detail")
         for control in (self.lp_bug_edit, self.lp_bug_task, self.lp_bug_comment):
             control.setVisible(mode == "lp_bug_detail")
         self.lp_bug_extra.setVisible(mode in ("lp_bugs", "lp_bug_detail"))
@@ -3049,7 +3057,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_issue_write", "lp_bug_write", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "github_job_rerun", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_issue_write", "lp_bug_write", "lp_bug_create", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "github_job_rerun", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -3997,8 +4005,55 @@ class MainWindow(QMainWindow):
             return
         self.request_detail("lp_bugs", scope, 0)
 
+    def create_launchpad_bug_dialog(self):
+        if self.write_in_progress() or not self.authenticated or not self.detail_query or self.detail_query[0] != "lp_bugs":
+            self.status.setText(tr("Bitte zuerst bei Launchpad anmelden und ein Projekt öffnen."))
+            return
+        kind, value, _ = self.detail_query[1]
+        if kind != "project":
+            self.status.setText(tr("PPA-Bug-Erstellung über die API noch nicht bestätigt."))
+            return
+        scope = (self.active_account, self.detail_query)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Projekt-Bug erstellen"))
+        dialog.resize(640, 430)
+        layout = QVBoxLayout(dialog)
+        target = QLabel(value)
+        target.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(target)
+        layout.addWidget(QLabel(tr("Titel")))
+        title = QLineEdit()
+        layout.addWidget(title)
+        layout.addWidget(QLabel(tr("Beschreibung")))
+        body = QPlainTextEdit()
+        layout.addWidget(body, 1)
+        layout.addWidget(QLabel(tr("Tags (Leerzeichen)")))
+        tags = QLineEdit()
+        layout.addWidget(tags)
+        layout.addWidget(QLabel(tr("Sichtbarkeit")))
+        visibility = QComboBox()
+        visibility.addItem(tr("Öffentlich"), "Public")
+        visibility.addItem(tr("Privat"), "Private")
+        layout.addWidget(visibility)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        submit = buttons.addButton(tr("Bug erstellen"), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        def update():
+            submit.setEnabled(bool(title.text().strip() and body.toPlainText().strip()))
+        title.textChanged.connect(update)
+        body.textChanged.connect(update)
+        update()
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        if scope != (self.active_account, self.detail_query) or not self.authenticated or self.write_in_progress():
+            return
+        self.enqueue_detail("lp_bug_create", ((kind, value),
+            {"title": title.text(), "body": body.toPlainText(), "tags": tags.text(), "information_type": visibility.currentData()}))
+
     def launchpad_bug_command(self, action):
-        from .launchpad import LaunchpadBugRow, LAUNCHPAD_BUG_STATES, LAUNCHPAD_BUG_IMPORTANCES
+        from .launchpad import LaunchpadBugRow, LAUNCHPAD_BUG_STATES, LAUNCHPAD_BUG_IMPORTANCES, project_bug_milestone_supported
         if self.write_in_progress() or not self.detail_query or self.detail_query[0] != "lp_bug_detail":
             return
         if not self.authenticated:
@@ -4007,9 +4062,12 @@ class MainWindow(QMainWindow):
         if len(self.detail_rows) != 1 or not isinstance(self.detail_rows[0], LaunchpadBugRow):
             return
         row = self.detail_rows[0]
+        if action == "milestone" and not project_bug_milestone_supported(row):
+            self.status.setText(tr("Meilensteinzuordnung nur für Projekt-Bug-Tasks verfügbar."))
+            return
         scope = (self.active_account, self.detail_query)
         dialog = QDialog(self)
-        dialog.setWindowTitle(tr({"edit": "Bug bearbeiten", "task": "Status / Zuweisung", "comment": "Kommentar verfassen"}[action]))
+        dialog.setWindowTitle(tr({"edit": "Bug bearbeiten", "task": "Status / Zuweisung", "comment": "Kommentar verfassen", "milestone": "Meilenstein zuweisen"}[action]))
         dialog.resize(640, 380)
         layout = QVBoxLayout(dialog)
         target = QLabel("#" + row.cells[1] + " · " + row.cells[0] + "\n" + row.cells[2])
@@ -4043,6 +4101,10 @@ class MainWindow(QMainWindow):
             layout.addWidget(QLabel(tr("Launchpad-Benutzername (leer: keine Zuweisung)")))
             assignee = QLineEdit(row.cells[5].removeprefix("~"))
             layout.addWidget(assignee)
+        if action == "milestone":
+            layout.addWidget(QLabel(tr("Exakter Projekt-Meilensteinname (leer: Zuordnung entfernen)")))
+            milestone = QLineEdit(row.cells[6])
+            layout.addWidget(milestone)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         submit = buttons.addButton(tr("Speichern"), QDialogButtonBox.ButtonRole.AcceptRole)
         buttons.accepted.connect(dialog.accept)
@@ -4062,6 +4124,8 @@ class MainWindow(QMainWindow):
         elif action == "task":
             fields = {"status": state.currentText(), "importance": importance.currentText(),
                       "assignee": assignee.text().strip()}
+        elif action == "milestone":
+            fields = {"name": milestone.text()}
         else:
             fields = {"body": body.toPlainText()}
         self.enqueue_detail("lp_bug_write", (row, action, fields))
@@ -7798,12 +7862,23 @@ class MainWindow(QMainWindow):
                 self.home_panel.render(data)
                 self.status.setText(tr("Übersicht geladen"))
             return
-        if kind == "lp_bug_written":
-            if not self.authenticated or not self.detail_query or self.detail_query[0] != "lp_bug_detail":
+        if kind in ("lp_bug_written", "lp_bug_created"):
+            if not self.authenticated or not self.detail_query or not data.rows:
                 return
-            if not data.rows or data.rows[0].bug_identity != self.detail_query[1]:
+            identity = data.rows[0].bug_identity
+            if kind == "lp_bug_created":
+                if self.detail_query[0] != "lp_bugs" or self.detail_query[1][0] != "project":
+                    return
+                self.remember_navigation()
+                self.set_view("lp_bug_detail")
+            elif self.detail_query[0] != "lp_bug_detail" or identity != self.detail_query[1]:
                 return
-            self.detail_query = ("lp_bug_detail", self.detail_query[1], "lp_authenticated", "")
+            self.detail_query = ("lp_bug_detail", identity, "lp_authenticated", "")
+            self.detail_offset = 0
+            self.detail_has_next = False
+            self.detail_title.setText(data.title)
+            self.description.clear()
+            self.description.hide()
             self.detail_rows = data.rows
             self.result_table.render("lp_bug_detail", data.headers, [r.cells for r in data.rows],
                                      [detail_identity("lp_bug_detail", r) for r in data.rows])

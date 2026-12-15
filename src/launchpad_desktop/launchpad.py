@@ -181,6 +181,7 @@ class LaunchpadBugRow(DetailRow):
     bug_link: str = ""
     target_link: str = ""
     assignee_link: str = ""
+    milestone_link: str = ""
     tags: tuple = ()
 
     @property
@@ -229,7 +230,8 @@ def _bug_task_row(task):
                             _text(task.status), _text(task.importance), _tail(task.assignee_link),
                             _tail(task.milestone_link)),
                            action_id=int(number), task_link=task_link, bug_link=bug_link,
-                           target_link=target_link, assignee_link=_text(task.assignee_link))
+                           target_link=target_link, assignee_link=_text(task.assignee_link),
+                           milestone_link=_text(task.milestone_link))
 
 
 def launchpad_bug_page(kind, value, state, offset, cancelled, account=""):
@@ -242,7 +244,7 @@ def launchpad_bug_page(kind, value, state, offset, cancelled, account=""):
         return _launchpad_bug_page(lp, kind, value, state, offset, cancelled)
 
 
-def _launchpad_bug_page(lp, kind, value, state, offset, cancelled):
+def _launchpad_bug_target(lp, kind, value):
     if kind == "project":
         if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", value):
             raise ValueError("Invalid Launchpad project")
@@ -258,6 +260,11 @@ def _launchpad_bug_page(lp, kind, value, state, offset, cancelled):
             raise RecipeChanged("PPA identity changed")
     else:
         raise ValueError("Invalid bug target")
+    return target
+
+
+def _launchpad_bug_page(lp, kind, value, state, offset, cancelled):
+    target = _launchpad_bug_target(lp, kind, value)
     # Omitting status uses Launchpad's unresolved-task default. Explicit
     # all states includes resolved tasks; returned targets may be more specific.
     tasks = target.searchTasks(**({"status": list(LAUNCHPAD_BUG_STATES)} if state == "all" else {}))
@@ -310,6 +317,52 @@ def _launchpad_bug_detail(lp, identity, view, offset, cancelled):
                       (detail,), 0, False)
 
 
+def project_bug_milestone_supported(row):
+    return bool(isinstance(row, LaunchpadBugRow) and re.fullmatch(
+        r"https://api\.launchpad\.net/devel/[a-z0-9][a-z0-9.+-]*", row.target_link))
+
+
+def create_launchpad_bug(account, scope, fields, cancelled):
+    """Create one project bug with an explicit information type; verify its exact task."""
+    kind, value = scope
+    if not account or kind != "project" or not isinstance(fields, dict) or set(fields) != {"title", "body", "tags", "information_type"}:
+        raise ValueError("Invalid project bug creation")
+    if not all(isinstance(v, str) for v in fields.values()) or not fields["title"].strip() or not fields["body"].strip():
+        raise ValueError("Title and description are required")
+    if fields["information_type"] not in ("Public", "Private"):
+        raise ValueError("Choose bug visibility")
+    if cancelled.is_set():
+        raise Cancelled()
+    with _bug_session(account) as lp:
+        target = _launchpad_bug_target(lp, kind, value)
+        target_link = _bug_api_link(target.self_link)
+        if cancelled.is_set():
+            raise Cancelled()
+        try:
+            created = lp.bugs.createBug(target=target, title=fields["title"].strip(),
+                                        description=fields["body"], tags=fields["tags"].split(),
+                                        information_type=fields["information_type"])
+            link = _bug_api_link(created.self_link)
+        except Exception as exc:
+            raise WriteUnconfirmed() from exc
+    try:
+        with _bug_session(account) as lp:
+            bug = lp.load(link)
+            if (_text(bug.self_link) != link or _text(bug.title) != fields["title"].strip()
+                    or _text(bug.description) != fields["body"]
+                    or frozenset(bug.tags or ()) != frozenset(fields["tags"].split())
+                    or bug.information_type != fields["information_type"]
+                    or _tail(bug.owner_link).removeprefix("~") != account):
+                raise RecipeChanged("Created bug readback differs")
+            rows = [_bug_task_row(task) for task in bug.bug_tasks[:PAGE_SIZE]]
+            matches = [row for row in rows if row.bug_link == link and row.target_link == target_link]
+            if len(matches) != 1:
+                raise RecipeChanged("Created bug target not confirmed")
+            return _launchpad_bug_detail(lp, matches[0].bug_identity, "lp_bug_detail", 0, cancelled)
+    except Exception as exc:
+        raise WriteUnconfirmed() from exc
+
+
 def write_launchpad_bug(account, reviewed, action, fields, cancelled):
     """One explicit bug or task mutation, with account-bound readback."""
     if not account or not isinstance(reviewed, LaunchpadBugRow) or not isinstance(fields, dict):
@@ -329,6 +382,9 @@ def write_launchpad_bug(account, reviewed, action, fields, cancelled):
             raise ValueError("Invalid bug task state")
         if fields["assignee"] and not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", fields["assignee"]):
             raise ValueError("Invalid Launchpad assignee")
+    elif action == "milestone":
+        if not project_bug_milestone_supported(reviewed) or set(fields) != {"name"} or not isinstance(fields["name"], str):
+            raise ValueError("Invalid project milestone command")
     else:
         raise ValueError("Unknown bug action")
     failure = None
@@ -356,6 +412,23 @@ def write_launchpad_bug(account, reviewed, action, fields, cancelled):
             desired = (fields["status"], fields["importance"], assignee)
             resource = task
             names = ("status", "importance", "assignee_link")
+        elif action == "milestone":
+            actual = (row.milestone_link,)
+            if actual != (reviewed.milestone_link,):
+                raise RecipeChanged("Bug milestone changed")
+            name = fields["name"].strip()
+            link = ""
+            if name:
+                project = _launchpad_bug_target(lp, "project", _tail(row.target_link))
+                if _bug_api_link(project.self_link) != row.target_link:
+                    raise RecipeChanged("Milestone project changed")
+                milestone = project.getMilestone(name=name)
+                if milestone is None or milestone.name != name:
+                    raise RecipeChanged("Milestone not found")
+                link = _bug_api_link(milestone.self_link)
+            desired = (link,)
+            resource = task
+            names = ("milestone_link",)
         else:
             if cancelled.is_set():
                 raise Cancelled()
@@ -367,7 +440,7 @@ def write_launchpad_bug(account, reviewed, action, fields, cancelled):
         if action != "comment":
             for name, old, new in zip(names, actual, desired):
                 if old != new:
-                    setattr(resource, name, sorted(new) if name == "tags" else (new or None) if name == "assignee_link" else new)
+                    setattr(resource, name, sorted(new) if name == "tags" else (new or None) if name in ("assignee_link", "milestone_link") else new)
             if cancelled.is_set():
                 raise Cancelled()
             if actual != desired:
@@ -382,6 +455,8 @@ def write_launchpad_bug(account, reviewed, action, fields, cancelled):
                 observed = (_text(bug.title), _text(bug.description), frozenset(bug.tags or ()))
             elif action == "task":
                 observed = (row.cells[3], row.cells[4], row.assignee_link)
+            elif action == "milestone":
+                observed = (row.milestone_link,)
             else:
                 message = lp.load(link)
                 if (_text(message.self_link) != link or _text(message.content) != fields["body"]

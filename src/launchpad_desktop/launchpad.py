@@ -175,6 +175,115 @@ class DetailPage:
     package_upload_rejections: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class LaunchpadBugRow(DetailRow):
+    task_link: str = ""
+    bug_link: str = ""
+    target_link: str = ""
+
+    @property
+    def bug_identity(self):
+        return self.task_link, self.bug_link, self.target_link
+
+
+LAUNCHPAD_BUG_STATES = ("New", "Incomplete", "Opinion", "Invalid", "Won't Fix", "Expired",
+                        "Confirmed", "Triaged", "In Progress", "Deferred", "Fix Committed",
+                        "Fix Released", "Does Not Exist", "Unknown")
+LAUNCHPAD_BUG_HEADERS = ("Titel", "Nr.", "Ziel", "Status", "Wichtigkeit", "Zuweisung", "Meilenstein")
+
+
+def _bug_api_link(value):
+    from urllib.parse import urlsplit
+    link = _text(value)
+    parsed = urlsplit(link)
+    if (parsed.scheme != "https" or parsed.netloc != "api.launchpad.net"
+            or not parsed.path.startswith("/" + API_VERSION + "/")
+            or parsed.query or parsed.fragment or any(part in (".", "..") for part in parsed.path.split("/"))):
+        raise ValueError("Invalid Launchpad bug resource link")
+    return link
+
+
+def _bug_task_row(task):
+    task_link = _bug_api_link(task.self_link)
+    bug_link = _bug_api_link(task.bug_link)
+    target_link = _bug_api_link(task.target_link)
+    number = _tail(bug_link)
+    if (not re.fullmatch(r"[1-9][0-9]*", number)
+            or bug_link != "https://api.launchpad.net/" + API_VERSION + "/bugs/" + number
+            or not task_link.endswith("/+bug/" + number)):
+        raise ValueError("Invalid bug/task identity")
+    return LaunchpadBugRow((_text(task.title), number, _text(task.bug_target_display_name),
+                            _text(task.status), _text(task.importance), _tail(task.assignee_link),
+                            _tail(task.milestone_link)),
+                           action_id=int(number), task_link=task_link, bug_link=bug_link,
+                           target_link=target_link)
+
+
+def launchpad_bug_page(kind, value, state, offset, cancelled):
+    """Use the selected project/archive search operation; do not fetch each bug."""
+    if offset < 0 or offset % PAGE_SIZE or state not in ("open", "all"):
+        raise ValueError("Invalid bug page")
+    if cancelled.is_set():
+        raise Cancelled()
+    lp = public_session()
+    if kind == "project":
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", value):
+            raise ValueError("Invalid Launchpad project")
+        target = lp.projects[value]
+        if target.name != value:
+            raise RecipeChanged("Project identity changed")
+    elif kind == "ppa":
+        owner, name = value.split("/", 1)
+        if not all(re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", part) for part in (owner, name)):
+            raise ValueError("Invalid PPA")
+        target = lp.people[owner].getPPAByName(name=name)
+        if target.name != name or _tail(target.owner_link).removeprefix("~") != owner:
+            raise RecipeChanged("PPA identity changed")
+    else:
+        raise ValueError("Invalid bug target")
+    # Omitting status uses Launchpad's unresolved-task default. Explicit
+    # all states includes resolved tasks; returned targets may be more specific.
+    tasks = target.searchTasks(**({"status": list(LAUNCHPAD_BUG_STATES)} if state == "all" else {}))
+    return _page(tasks, offset, cancelled, _bug_task_row,
+                 value + " · Launchpad Bugs", LAUNCHPAD_BUG_HEADERS)
+
+
+def launchpad_bug_detail(identity, view, offset, cancelled):
+    """Revalidate the selected task separately from its shared bug report."""
+    if view not in ("lp_bug_detail", "lp_bug_comments") or offset < 0 or offset % PAGE_SIZE:
+        raise ValueError("Invalid bug detail request")
+    if cancelled.is_set():
+        raise Cancelled()
+    task_link, bug_link, target_link = tuple(_bug_api_link(link) for link in identity)
+    lp = public_session()
+    task = lp.load(task_link)
+    row = _bug_task_row(task)
+    if row.bug_identity != (task_link, bug_link, target_link):
+        raise RecipeChanged("Bug target or identity changed")
+    if cancelled.is_set():
+        raise Cancelled()
+    bug = lp.load(bug_link)
+    if _text(bug.self_link) != bug_link or bug.id != row.action_id:
+        raise RecipeChanged("Bug identity changed")
+    if cancelled.is_set():
+        raise Cancelled()
+    if view == "lp_bug_comments":
+        def message_row(message):
+            # Keep deleted/hidden message bodies out of the public projection.
+            content = _text(message.content) if message.visible and not message.date_deleted else ""
+            return DetailRow((_tail(message.owner_link), _text(message.date_created), _text(message.subject)),
+                             action_steps=(content,))
+        return _page(bug.messages, offset, cancelled, message_row,
+                     "Launchpad Bug #" + str(bug.id) + " · Kommentare", ("Autor", "Erstellt", "Betreff"))
+    from dataclasses import replace
+    detail = replace(row, cells=(*row.cells, ", ".join(bug.tags or ()), _tail(bug.owner_link),
+                                 _text(bug.date_last_updated), _text(bug.message_count)),
+                     action_steps=(_text(bug.description),))
+    return DetailPage("Launchpad Bug #" + str(bug.id),
+                      (*LAUNCHPAD_BUG_HEADERS, "Tags", "Melder", "Geändert", "Kommentare"),
+                      (detail,), 0, False)
+
+
 BUILD_HEADERS = ("Paket / Build", "Version", "Ubuntu-Serie", "Architektur", "Build-Status", "Erstellt", "Ziel-PPA")
 
 

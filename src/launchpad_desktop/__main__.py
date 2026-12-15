@@ -698,6 +698,12 @@ class MainWindow(QMainWindow):
         self.git_open_project = QPushButton(tr("Projekt öffnen"))
         self.git_open_project.clicked.connect(self.open_selected_project)
         row_actions.addWidget(self.git_open_project)
+        self.lp_bug_action = QPushButton(tr("Launchpad Bugs"))
+        self.lp_bug_action.clicked.connect(self.open_launchpad_bugs)
+        row_actions.addWidget(self.lp_bug_action)
+        self.lp_bug_extra = QPushButton(tr("Alle Status"))
+        self.lp_bug_extra.clicked.connect(self.launchpad_bug_extra)
+        row_actions.addWidget(self.lp_bug_extra)
         self.github_branches = QPushButton(tr("Branches / Commits"))
         self.github_branches.clicked.connect(self.open_github_branches)
         row_actions.addWidget(self.github_branches)
@@ -2820,6 +2826,14 @@ class MainWindow(QMainWindow):
         self.git_load.setText(tr("Zurück zu Repositories") if mode in ("github_branches", "github_private_branches") else tr("Aktualisieren"))
         self.git_details.setVisible(mode in ("git_repositories", "personal_repositories"))
         self.git_open_project.setVisible(mode == "owned_projects")
+        self.lp_bug_action.setVisible(mode in ("owned_projects", "git_repositories", "sources",
+                                              "dashboard", "builds", "binaries", "profile_ppa",
+                                              "team_archives", "lp_bugs", "lp_bug_detail", "lp_bug_comments"))
+        self.lp_bug_action.setText(tr("Bug öffnen" if mode == "lp_bugs" else
+                                     "Beschreibung" if mode == "lp_bug_detail" else
+                                     "Kommentar lesen" if mode == "lp_bug_comments" else "Launchpad Bugs"))
+        self.lp_bug_extra.setVisible(mode in ("lp_bugs", "lp_bug_detail"))
+        self.lp_bug_extra.setText(tr("Alle / offene Bugs" if mode == "lp_bugs" else "Kommentare"))
         self.github_branches.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.github_actions.setVisible(mode in ("github_repositories", "github_private_repositories"))
         self.actions_next.setVisible(actions and action_kind in ("workflows", "runs"))
@@ -2884,6 +2898,12 @@ class MainWindow(QMainWindow):
                        self.actions_log if action_kind == "jobs" else
                        self.actions_steps if action_kind == "comparison" else
                        self.actions_artifact_export if action_kind == "artifacts" else self.actions_next)
+        if mode in ("lp_bugs", "lp_bug_detail", "lp_bug_comments"):
+            primary = (self.lp_bug_action, self.lp_bug_extra)
+        elif mode == "owned_projects":
+            primary = (*primary, self.lp_bug_action)
+        elif mode in ("profile_ppa", "team_archives", "dashboard"):
+            primary = (*primary, self.lp_bug_action)
         self.context_actions.configure(primary)
 
     @Slot(int)
@@ -3906,11 +3926,71 @@ class MainWindow(QMainWindow):
         target = self.detail_query[1]
         self.enqueue_detail("github_job_log", (target[0], target[1], row.action_id))
 
+    @Slot()
+    def open_launchpad_bugs(self):
+        from .launchpad import LaunchpadBugRow
+        if not self.detail_query or self.write_in_progress():
+            return
+        mode, target = self.detail_query[:2]
+        row = self.selected_detail()
+        if mode == "lp_bugs":
+            if isinstance(row, LaunchpadBugRow):
+                self.request_detail("lp_bug_detail", row.bug_identity, 0)
+            else:
+                self.status.setText(tr("Bitte einen Bug auswählen."))
+            return
+        if mode in ("lp_bug_detail", "lp_bug_comments"):
+            if row is None and mode == "lp_bug_detail" and len(self.detail_rows) == 1:
+                row = self.detail_rows[0]
+            if row is None or not row.action_steps:
+                self.status.setText(tr("Bitte einen Eintrag auswählen."))
+                return
+            dialog = QDialog(self)
+            dialog.setWindowTitle(tr("Beschreibung" if mode == "lp_bug_detail" else "Kommentar"))
+            dialog.resize(760, 500)
+            layout = QVBoxLayout(dialog)
+            text = QPlainTextEdit(row.action_steps[0])
+            text.setReadOnly(True)
+            layout.addWidget(text)
+            close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+            close.rejected.connect(dialog.reject)
+            layout.addWidget(close)
+            dialog.exec()
+            return
+        if mode == "owned_projects" and row and row.project_name:
+            scope = ("project", row.project_name, "open")
+        elif mode == "git_repositories" and target:
+            scope = ("project", target, "open")
+        elif mode == "team_archives" and row and row.cells:
+            scope = ("ppa", target + "/" + row.cells[0], "open")
+        elif mode == "profile_ppa" and isinstance(target, tuple) and len(target) == 2:
+            scope = ("ppa", "/".join(target), "open")
+        elif mode in ("sources", "dashboard", "builds", "binaries") and isinstance(target, str) and target:
+            scope = ("ppa", self.active_account + "/" + target, "open")
+        else:
+            self.status.setText(tr("Bitte ein Launchpad-Projekt oder eine PPA auswählen."))
+            return
+        self.request_detail("lp_bugs", scope, 0)
+
+    @Slot()
+    def launchpad_bug_extra(self):
+        if not self.detail_query or self.write_in_progress():
+            return
+        mode, target = self.detail_query[:2]
+        if mode == "lp_bugs":
+            kind, value, state = target
+            self.request_detail("lp_bugs", (kind, value, "all" if state == "open" else "open"), 0)
+        elif mode == "lp_bug_detail":
+            self.request_detail("lp_bug_comments", target, 0)
+
     @Slot(int, int)
     def open_git_selection(self, row, column):
         if not self.detail_query:
             return
         mode = self.detail_query[0]
+        if mode in ("lp_bugs", "lp_bug_detail", "lp_bug_comments"):
+            self.open_launchpad_bugs()
+            return
         if mode in ("team_archives", "team_github", "team_repositories", "team_recipes"):
             selected = self.selected_detail()
             if not selected:

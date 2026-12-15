@@ -342,6 +342,12 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode in ("project_overview", "repository_recipe_project"):
             from .project_overview import project_overview
             data = project_overview(target[0] if mode == "repository_recipe_project" else target, cancelled)
+        elif mode == "lp_bugs":
+            from .launchpad import launchpad_bug_page
+            data = launchpad_bug_page(*target, offset, cancelled)
+        elif mode in ("lp_bug_detail", "lp_bug_comments"):
+            from .launchpad import launchpad_bug_detail
+            data = launchpad_bug_detail(target, mode, offset, cancelled)
         elif mode == "owned_projects":
             data = owned_projects(account, offset, cancelled)
         elif mode == "personal_repositories":

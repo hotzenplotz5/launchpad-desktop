@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.314
+
+- Desktop and Android: native public Launchpad project/PPA bug lists, separate task target/state, details and paged comments. Authenticated reads, writes and live/device acceptance remain open.
+
 ## 0.1.313
 
 - Desktop and Android: create/edit repository labels and milestones using native paginated catalogs and verified readback; existing milestone due date may be retained or changed. Catalog deletion and date removal remain open.

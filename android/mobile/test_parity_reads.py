@@ -186,3 +186,25 @@ class ParityReads(unittest.TestCase):
             execute_command(request, row, "catalog_edit", "owner", "", json.dumps(fields), event)
             adapter.assert_called_once_with("owner/demo", "", "", "owner", "catalog",
                                             ("repo_milestones", 0, selected, fields), event)
+
+
+    def test_mobile_launchpad_bug_routes_share_read_owner(self):
+        from launchpad_desktop.launchpad import LaunchpadBugRow, DetailPage
+        base = "https://api.launchpad.net/devel/"
+        parent = Request("account", "owner", "archives")
+        routes = child_requests(parent, DetailRow(("testing", "Testing")))
+        self.assertEqual(routes["lp_bugs"].value, "owner/testing")
+        self.assertEqual(routes["lp_bugs_all"].filter_state, "all")
+        event = Event()
+        row = LaunchpadBugRow(("Bug", "7"), task_link=base + "demo/+bug/7",
+                             bug_link=base + "bugs/7", target_link=base + "demo")
+        request = routes["lp_bugs"]
+        page = DetailPage("Bugs", ("Title", "Nr."), (row,), 0, False)
+        with patch("launchpad_desktop.launchpad.launchpad_bug_page", return_value=page) as adapter:
+            read_page(request, event)
+            adapter.assert_called_once_with("ppa", "owner/testing", "open", 0, event)
+        detail = child_requests(request, row)["lp_bug_detail"]
+        self.assertEqual(detail.bug_identity, row.bug_identity)
+        with patch("launchpad_desktop.launchpad.launchpad_bug_detail", return_value=page) as adapter:
+            read_page(detail, event)
+            adapter.assert_called_once_with(row.bug_identity, "lp_bug_detail", 0, event)

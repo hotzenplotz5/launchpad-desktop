@@ -57,3 +57,43 @@ class SourcePageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LaunchpadBugPageTests(unittest.TestCase):
+    def test_project_and_ppa_bug_pages_are_bounded_and_scope_specific(self):
+        from types import SimpleNamespace
+        from threading import Event
+        from unittest.mock import patch, Mock
+        from launchpad_desktop.launchpad import launchpad_bug_page, launchpad_bug_detail, RecipeChanged
+        base = "https://api.launchpad.net/devel/"
+        event = Event()
+        target = base + "demo"
+        task = SimpleNamespace(self_link=target + "/+bug/7", bug_link=base + "bugs/7",
+                               target_link=target, title="Build fails", bug_target_display_name="Demo",
+                               status="New", importance="High", assignee_link=None, milestone_link=None)
+        project = SimpleNamespace(name="demo", searchTasks=Mock(return_value=[task]))
+        ppa = SimpleNamespace(name="testing", owner_link=base + "~owner",
+                              searchTasks=Mock(return_value=[task]))
+        person = SimpleNamespace(getPPAByName=Mock(return_value=ppa))
+        bug = SimpleNamespace(self_link=base + "bugs/7", id=7, tags=["build"],
+                              owner_link=base + "~dev", date_last_updated="now", message_count=1,
+                              description="Details", messages=[SimpleNamespace(visible=True, date_deleted=None,
+                              content="Comment", owner_link=base + "~dev", date_created="now", subject="Reply")])
+        lp = SimpleNamespace(projects={"demo": project}, people={"owner": person},
+                             load=Mock(side_effect={task.self_link: task, bug.self_link: bug}.__getitem__))
+        with patch("launchpad_desktop.launchpad.public_session", return_value=lp):
+            page = launchpad_bug_page("project", "demo", "open", 0, event)
+            self.assertEqual(page.rows[0].cells[:2], ("Build fails", "7"))
+            project.searchTasks.assert_called_once_with()
+            lp.load.assert_not_called()
+            launchpad_bug_page("ppa", "owner/testing", "all", 0, event)
+            person.getPPAByName.assert_called_once_with(name="testing")
+            self.assertIn("Fix Released", ppa.searchTasks.call_args.kwargs["status"])
+            identity = page.rows[0].bug_identity
+            detail = launchpad_bug_detail(identity, "lp_bug_detail", 0, event)
+            self.assertEqual(detail.rows[0].action_steps, ("Details",))
+            comments = launchpad_bug_detail(identity, "lp_bug_comments", 0, event)
+            self.assertEqual(comments.rows[0].action_steps, ("Comment",))
+            task.target_link = base + "other"
+            with self.assertRaises(RecipeChanged):
+                launchpad_bug_detail(identity, "lp_bug_detail", 0, event)

@@ -2763,3 +2763,7 @@ Desktop und Android: native, paginierte Repository-Kataloge für Labels, zuweisb
 
 ### LPD.WF.5.5 – Repository-Labels und Meilensteine (0.1.313, IN_PROGRESS)
 Native Desktop-/Android-Kataloge mit Pagination, Erstellung und Bearbeitung von Label-Name/Farbe/Beschreibung und Meilenstein-Titel/Beschreibung/Status/Fälligkeit. Gemeinsamer REST- und Command-Owner, exakte beobachtete IDs/Felder und GET-Readback nach POST/PATCH. Bestehende Fälligkeit kann unverändert bleiben oder durch ein neues Datum ersetzt werden; Entfernen einer vorhandenen Fälligkeit nicht als unterstützt behauptet. Keine repositoryweite Löschung in diesem Slice. Regression ergänzt; CI/Live/Geräteabnahme offen. Launchpad Bugs und Verknüpfungen folgen.
+
+
+### LPD.WF.5.5 – Launchpad Projekt-/PPA-Bugs, lesender Slice (0.1.314, IN_PROGRESS)
+Native öffentliche Projekt- und PPA-Buglisten (unaufgelöst/alle Status) über devel searchTasks, begrenzte Pagination ohne N+1, tatsächliche Ziel-/Status-/Wichtigkeits-/Zuweisungs-/Meilensteinfelder. Detail und Kommentare über beobachtete Task-/Bug-/Zielidentität; verschiedene betroffene Ziele nicht zu einem Status zusammenfassen. Desktop-Einstieg aus Projekt-/PPA-Ansichten, Android aus Projekt-/PPA-Karten. Gemeinsamer Launchpad-Read-Owner; keine Mutation und keine private Bug-Abdeckung behauptet. Contract-Regression ergänzt; CI/Live/Geräteabnahme offen. Authentifizierte Bug-Reads, Schreibaktionen, Watches/Build-/PR-Bezüge und Projekt-/Teamfunktionen folgen.

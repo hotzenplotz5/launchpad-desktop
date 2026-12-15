@@ -108,6 +108,7 @@ class Request:
     chain_german: bool = True
     github_head: str = ""
     issue_state: str = "open"
+    bug_identity: tuple[str, ...] = ()
     comparison_candidates: tuple = ()
     comparison_heads: tuple = ()
 
@@ -603,6 +604,12 @@ def read_page(request, cancelled, cache=None):
     if kind == "github" and view in ("workflows", "runs", "jobs", "artifacts"):
         ids = (*request.ids, request.github_head) if view == "artifacts" else request.ids
         return actions_page(view, (request.github_account or None, value, *ids), offset, cancelled)
+    if view == "lp_bugs" and kind in ("project", "ppa"):
+        from launchpad_desktop.launchpad import launchpad_bug_page
+        return launchpad_bug_page(kind, value, request.filter_state or "open", offset, cancelled)
+    if view in ("lp_bug_detail", "lp_bug_comments") and kind in ("project", "ppa"):
+        from launchpad_desktop.launchpad import launchpad_bug_detail
+        return launchpad_bug_detail(request.bug_identity, view, offset, cancelled)
     if kind == "github" and view in ("repo_labels", "repo_milestones"):
         from launchpad_desktop.git_discovery import github_source_page
         return issue_page(request, github_source_page(value, "", view, "", offset, request.github_account or None, cancelled))
@@ -797,9 +804,16 @@ def child_requests(request, row):
                                        github_head=request.github_head)}
     if kind == "github" and view == "jobs" and row.action_id > 0:
         return {"log": Request(kind, value, "job_log", ids=(row.action_id,))}
+    from launchpad_desktop.launchpad import LaunchpadBugRow
+    if isinstance(row, LaunchpadBugRow) and kind in ("project", "ppa"):
+        if view == "lp_bugs":
+            return {"lp_bug_detail": Request(kind, value, "lp_bug_detail", bug_identity=row.bug_identity)}
+        if view == "lp_bug_detail":
+            return {"lp_bug_comments": Request(kind, value, "lp_bug_comments", bug_identity=row.bug_identity)}
     if kind == "account" and view == "archives" and row.cells:
         target = value + "/" + row.cells[0]
-        return {v: Request("ppa", target, v) for v in ("dashboard", "builds", "packages", "binaries", "details", "architectures")}
+        return {**{v: Request("ppa", target, v) for v in ("dashboard", "builds", "packages", "binaries", "details", "architectures", "lp_bugs")},
+                "lp_bugs_all": Request("ppa", target, "lp_bugs", filter_state="all")}
     if kind == "ppa" and view == "packages" and isinstance(row, SourceRow) and row.source and row.source.link:
         return {v: Request("ppa", value, v, source=row.source) for v in (("source_builds", "source_binaries", "copy_review", "remove_source") if row.source.status == "Published" else ("source_builds", "source_binaries"))}
     if row.recipe_link:
@@ -809,7 +823,9 @@ def child_requests(request, row):
         return actions
     if row.project_name:
         return {"repositories": Request("project", row.project_name, "repositories"),
-                "import_create": Request("project", row.project_name, "import_create")}
+                "import_create": Request("project", row.project_name, "import_create"),
+                "lp_bugs": Request("project", row.project_name, "lp_bugs"),
+                "lp_bugs_all": Request("project", row.project_name, "lp_bugs", filter_state="all")}
     if row.repository_link:
         return {v: Request("repository", row.repository_link, v) for v in ("import_details", "repository_recipes", "delete_preview")}
     if view in ("builds", "dashboard", "multi_dashboard", "current_activity", "recipe_builds", "source_builds", "build_details", "repair_followup"):
@@ -3564,7 +3580,7 @@ class RemoteViews(QObject):
     @Slot(str, str, str, result=bool)
     def open(self, kind, value, view):
         allowed = {"github_owner": ("repositories",), "github": ("branches", "workflows"),
-                   "project": ("repositories", "import_create"), "ppa": ("packages", "builds", "dashboard", "binaries", "details", "architectures")}
+                   "project": ("repositories", "import_create", "lp_bugs"), "ppa": ("packages", "builds", "dashboard", "binaries", "details", "architectures", "lp_bugs")}
         if view not in allowed.get(kind, ()) or not any(
                 r["kind"] == kind and r["value"] == value for r in self.workspace.resources):
             return False

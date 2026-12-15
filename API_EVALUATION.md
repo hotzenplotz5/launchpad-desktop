@@ -607,3 +607,7 @@ REST API 2022-11-28: https://docs.github.com/en/rest/issues/labels?apiVersion=20
 
 ### 0.1.313 – Repository catalog write
 Official GitHub REST API: https://docs.github.com/en/rest/issues/labels?apiVersion=2022-11-28 (GET/POST repository labels, GET/PATCH by name, new_name, color, description); https://docs.github.com/en/rest/issues/milestones?apiVersion=2022-11-28 (GET/POST milestones, GET/PATCH by number, title, description, state, ISO 8601 due_on). Existing API version retained, Issues or Pull requests write permissions as documented, no new authority. Date removal and catalog deletion not implemented; live evidence NOT_VERIFIED.
+
+
+### 0.1.314 – Launchpad bug reads
+Official devel reference https://api.launchpad.net/devel/ documents project/archive searchTasks, bug_task self_link/target_link/bug_link, status, importance, assignee, milestone, bug description/tags/messages and message visibility. PPA bug tracking announced 2026-10-21 https://blog.launchpad.net/general/bug-tracking-for-ppas-is-now-available-in-launchpad/. Use unresolved default or documented explicit states; no per-task fetch on listing. Public data only, live evidence NOT_VERIFIED; authenticated/private reads and writes remain open.

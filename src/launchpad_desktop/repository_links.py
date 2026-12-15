@@ -6,7 +6,7 @@ from threading import Lock
 from contextvars import ContextVar
 from contextlib import contextmanager
 
-from .launchpad import Cancelled, DetailRow, PAGE_SIZE, _api_link, _page, _text, public_session
+from .launchpad import Cancelled, DetailPage, DetailRow, PAGE_SIZE, _api_link, _page, _text, public_session
 from .project_overview import github_source_name
 
 
@@ -253,6 +253,87 @@ def project_recipe_inventory(account, repositories, cancelled):
     if not repositories:
         return {}, True, ""
     return account_recipe_matches(account, repositories[0], cancelled, full_inventory=True, project_refs=repositories)
+
+
+def ppa_repository_links(owner, ppa, offset, cancelled, planned=()):
+    """One explicit owner recipe page, exact Daily target and bounded import reads.
+
+    A configured recipe/import is not a published package or built commit.
+    Local expectations are independent, never used to infer remote identities.
+    """
+    from .project_profiles import LP
+    if not re.fullmatch(LP, owner) or not re.fullmatch(LP, ppa) or offset < 0 or offset % PAGE_SIZE:
+        raise ValueError("Invalid PPA or page offset")
+    _check(cancelled)
+    archive = "https://api.launchpad.net/devel/~" + owner + "/+archive/ubuntu/" + ppa
+    lp = public_session()
+    person = lp.people[owner]
+    _check(cancelled)
+    batch = person.recipes[offset:offset + PAGE_SIZE + 1]
+    bases, rows = {}, []
+    deadline = monotonic() + _RECIPE_LOOKUP_SECONDS
+    unresolved = 0
+    for recipe in batch[:PAGE_SIZE]:
+        _check(cancelled)
+        if recipe.owner_link != person.self_link or _text(recipe.daily_build_archive_link) != archive:
+            continue
+        base = _text(recipe.base_git_repository_link)
+        if base and base not in bases:
+            if len(bases) >= _RECIPE_LOOKUP_BASE_LIMIT or monotonic() >= deadline:
+                github, evidence = "", "Importprüfung begrenzt"
+            else:
+                github, evidence = "", "Keine GitHub-Importquelle nachgewiesen"
+                try:
+                    repo = lp.load(_api_link(base))
+                    _check(cancelled)
+                    if repo.self_link != base:
+                        raise ValueError("Repository identity mismatch")
+                    if repo.code_import_link:
+                        if monotonic() >= deadline:
+                            evidence = "Importprüfung begrenzt"
+                        else:
+                            entry = lp.load(_api_link(repo.code_import_link))
+                            _check(cancelled)
+                            if entry.git_repository_link != base:
+                                raise ValueError("Import back-reference mismatch")
+                            github = github_source_name(entry.url)
+                            if github:
+                                evidence = "Import-URL und Rückreferenz bestätigt"
+                except Cancelled:
+                    raise
+                except Exception as exc:
+                    _check(cancelled)
+                    status = getattr(exc, "code", getattr(getattr(exc, "response", None), "status", None))
+                    evidence = "Import nicht geprüft: " + ("HTTP " + str(status) if str(status).isdigit() else type(exc).__name__)
+                bases[base] = (github, evidence)
+        elif base:
+            github, evidence = bases[base]
+        else:
+            github, evidence = "", "Kein Git-Basisrepository"
+        unresolved += not bool(github)
+        rows.append(DetailRow((github or "Nicht nachgewiesen", _text(recipe.name),
+                               "Rezeptziel beobachtet", "Aktiv" if recipe.build_daily else "Inaktiv",
+                               "", "", evidence),
+                              recipe_link=_api_link(recipe.self_link), repository_link=base,
+                              github_name=github, archive_link=archive))
+    _check(cancelled)
+    if offset == 0:
+        for project_name, rule in planned:
+            if rule.mode == "package" and rule.ppa == owner + "/" + ppa:
+                rows.append(DetailRow((rule.repository, rule.recipe, "Lokal geplant", "",
+                                       rule.series, rule.branch, project_name),
+                                      github_name=rule.repository))
+    note = ("Rezepte des PPA-Eigentümers · exaktes konfiguriertes Daily-Ziel · "
+            "keine Aussage über tatsächlich veröffentlichte Pakete, gebaute Commits oder Rezepte anderer Eigentümer. "
+            "Lokale Ziele nur auf der ersten Seite. Rezeptliste seitenweise, maximal acht verschiedene Basisimporte pro Seite.")
+    if unresolved:
+        note += " Nicht nachgewiesene Importquellen auf dieser Seite: " + str(unresolved) + "."
+    if len(batch) > PAGE_SIZE:
+        note += " Weitere Rezepte auf Folgeseiten möglich."
+    return DetailPage(owner + "/" + ppa + " · GitHub-Quellen und Ziele",
+                      ("GitHub-Repository", "Rezept", "Zuordnung", "Daily", "Ubuntu-Serie (Plan)",
+                       "Branch (Plan)", "Nachweis / lokales Projekt"),
+                      tuple(rows), offset, len(batch) > PAGE_SIZE, note)
 
 
 def repository_recipes(selection, offset, cancelled, account=""):

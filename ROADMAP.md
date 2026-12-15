@@ -2789,7 +2789,7 @@ Ziel: native Startseite ohne vorausgesetzte Projekt-/Paketkenntnis, direkte Anbi
 | UX.2 | Einheitliche Hauptnavigation, Objektlisten und Rückwege; Werkzeuge kontextbezogen | IN_PROGRESS |
 | UX.3 | GitHub-Einstieg nach Benutzer/Organisation mit Repository-Liste und Detailarbeitsbereich | IN_PROGRESS |
 | UX.4 | Launchpad-Einstieg nach Benutzer/Team mit PPA-/Projektliste und Detailarbeitsbereichen | IN_PROGRESS |
-| UX.5 | Bidirektionale Ressourcenverknüpfungen: GitHub-Repository/Branch → Launchpad-Ziel-PPA, Serie, Rezept; PPA → tatsächliche Paketquellen und gewünschte Zuordnungen | PLANNED |
+| UX.5 | Bidirektionale Ressourcenverknüpfungen: GitHub-Repository/Branch → Launchpad-Ziel-PPA, Serie, Rezept; PPA → tatsächliche Paketquellen und gewünschte Zuordnungen | IN_PROGRESS |
 | UX.6 | Android-/Tablet-Benutzerführung | IN_PROGRESS |
 | UX.7 | Visuelle und funktionale Abnahme | PLANNED |
 
@@ -2825,3 +2825,7 @@ Eigentümer-/Listenidentität bei Aktualisierung beibehalten, doppeltes öffentl
 
 ### LPD.8.0.UX – Windows-Regressionstest (0.1.326, IN_PROGRESS)
 0.1.325 (0e7075e): Linux Run 49539058867 und Android Run 49539058775 success. Windows Run 49539058785 failure: 665 Tests, ein AttributeError in test_late_github_probe_does_not_restart_completed_project, da das SimpleNamespace-Testobjekt update_start_provider_owners nicht enthält. Installerbau, Installed executable smoke test und Windows upgrade and automatic restart smoke test erfolgreich. Testfixture um Mock und Aufrufassertionen ergänzt; keine Änderung am produktiven Verhalten oder an CI-Gates, Versionsmarker aktualisiert. Neue CI ausstehend; UX.5 und visuelle/live Abnahme bleiben offen.
+
+
+### LPD.8.0.UX.5 – PPA → GitHub-Importquellen und lokale Ziele (0.1.327, IN_PROGRESS)
+Explizite Aktion in Desktop-PPA-Liste und PPA-Dashboard sowie Android-PPA-Liste. Exakte Daily-Ziel-PPA (Eigentümer/Name) in einer Seite der Rezepte des PPA-Eigentümers, Import-URL nur mit korrekter Repository-/Import-Rückreferenz; höchstens acht verschiedene Basisimporte und bestehendes Zeitbudget. Unaufgelöste Quellen bleiben sichtbar, leere Ergebnisse sind kein Beweis fehlender Pakete. Keine Aussage über publizierte Pakete oder historische Build-SHAs; andere Rezept-Eigentümer/manuelle Uploads nicht abgedeckt. Lokale Projekt-PackageExpectations separat als geplant dargestellt, auf erster Seite, keine neue Speicherung und keine automatische Zuordnung. Exaktes Rezept bzw. GitHub-Repository kann geöffnet werden. Fokusregressionen ergänzt; CI/Live/visuelle Abnahme offen. Weiter: geplante Ziele direkt aus GitHub konfigurieren und tatsächliche Publikationsnachweise, wo verfügbar, zuordnen.

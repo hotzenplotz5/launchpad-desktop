@@ -676,5 +676,7 @@
 <message><source>Eigentümer auswählen</source><translation>Choose owner</translation></message>
 <message><source>Eigentümer: </source><translation>Owner: </translation></message>
 <message><source>Launchpad-Zuordnungen</source><translation>Launchpad associations</translation></message>
+<message><source>GitHub-Quellen und Ziele</source><translation>GitHub sources and targets</translation></message>
+<message><source>Keine GitHub-Importquelle nachgewiesen</source><translation>No GitHub import source verified</translation></message>
 </context>
 </TS>

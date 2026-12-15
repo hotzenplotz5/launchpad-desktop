@@ -192,6 +192,10 @@ def scenario():
         if request.view == "repository_recipes":
             assert request.value == "example/source"
             return DetailPage("Associated recipes", ("Recipe",), (DetailRow(("example-recipe",), recipe_link="example-recipe"),), 0, False)
+        if request.view == "ppa_repository_links":
+            assert request.value == "other-team/test-ppa"
+            return DetailPage("GitHub sources and targets", ("Repository", "Recipe"),
+                              (DetailRow(("example/source", "recipe"), github_name="example/source", recipe_link="example-recipe"),), 0, False)
         if request.view == "owned_projects":
             return DetailPage(request.value + " projects", ("Project",), (DetailRow(("example-project",), project_name="example-project"),), 0, False)
         if request.view == "archives":
@@ -1032,6 +1036,14 @@ def scenario():
             assert remote.browseProviderOwner("launchpad", "other-team", "archives")
             wait(lambda: remote.loaded and not remote.busy)
             assert remote.providerListOwner == "other-team" and remote.providerListKind == "archives"
+            assert "ppa_repository_links" in remote.rows[0]["actions"]
+            assert remote.follow(0, "ppa_repository_links", remote.revision)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].value == "other-team/test-ppa"
+            assert "repository_workspace" in remote.rows[0]["actions"] and "project_overview" in remote.rows[0]["actions"]
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy)
+            assert remote.providerListOwner == "other-team"
             assert QMetaObject.invokeMethod(item("providerListSwitch"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].view == "owned_projects" and requests[-1].value == "other-team"

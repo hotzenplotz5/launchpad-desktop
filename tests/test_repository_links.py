@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
 from launchpad_desktop.launchpad import Cancelled
-from launchpad_desktop.repository_links import repository_recipes, account_recipe_matches, _recipe_index
+from launchpad_desktop.repository_links import repository_recipes, account_recipe_matches, ppa_repository_links, _recipe_index
 
 BASE = "https://api.launchpad.net/devel/"
 
@@ -26,6 +26,50 @@ class RepositoryLinksTests(TestCase):
         p = patch("launchpad_desktop.repository_links.public_session", return_value=self.lp)
         self.session = p.start()
         self.addCleanup(p.stop)
+
+    def test_ppa_links_keep_exact_archive_import_and_local_intent_separate(self):
+        from launchpad_desktop.project_profiles import PackageExpectation
+        self.recipe.owner_link = BASE + "~owner"
+        self.recipe.daily_build_archive_link = BASE + "~owner/+archive/ubuntu/daily"
+        duplicate = NS(**vars(self.recipe))
+        duplicate.self_link = BASE + "duplicate"
+        other = NS(**vars(self.recipe))
+        other.daily_build_archive_link = BASE + "~other/+archive/ubuntu/daily"
+        wrong_owner = NS(**vars(self.recipe))
+        wrong_owner.owner_link = BASE + "~other"
+        unresolved = NS(**vars(self.recipe))
+        unresolved.self_link = BASE + "unresolved"
+        unresolved.base_git_repository_link = ""
+        self.lp.people = {"owner": NS(self_link=self.recipe.owner_link,
+                                      recipes=[other, wrong_owner, self.recipe, duplicate, unresolved])}
+        planned = (("Project", PackageExpectation("owner/planned", "package", "future", "owner/daily", "noble", "main")),
+                   ("Other", PackageExpectation("owner/else", "package", "future", "other/daily", "noble", "main")))
+        page = ppa_repository_links("owner", "daily", 0, self.cancel, planned)
+        self.assertEqual([r.github_name for r in page.rows], ["Owner/Source", "Owner/Source", "", "owner/planned"])
+        self.assertEqual(self.lp.load.call_count, 2)
+        self.assertEqual(page.rows[-1].cells[2], "Lokal geplant")
+        self.assertFalse(page.rows[-1].recipe_link)
+        self.assertIn("keine Aussage über tatsächlich veröffentlichte Pakete", page.summary)
+        self.entry.git_repository_link = BASE + "other"
+        page = ppa_repository_links("owner", "daily", 0, self.cancel)
+        self.assertFalse(any(row.github_name for row in page.rows))
+        self.assertIn("ValueError", page.rows[0].cells[-1])
+
+    def test_ppa_links_pagination_does_not_repeat_local_targets(self):
+        from launchpad_desktop.project_profiles import PackageExpectation
+        self.recipe.owner_link = BASE + "~owner"
+        self.recipe.daily_build_archive_link = BASE + "~owner/+archive/ubuntu/daily"
+        other = NS(**vars(self.recipe))
+        other.daily_build_archive_link = BASE + "~other/+archive/ubuntu/daily"
+        self.lp.people = {"owner": NS(self_link=self.recipe.owner_link, recipes=[other]*50+[self.recipe])}
+        planned = (("P", PackageExpectation("owner/planned", "package", "future", "owner/daily", "noble")),)
+        page = ppa_repository_links("owner", "daily", 0, self.cancel, planned)
+        self.assertTrue(page.has_next)
+        self.assertEqual(len(page.rows), 1)
+        self.lp.load.assert_not_called()
+        page = ppa_repository_links("owner", "daily", 50, self.cancel, planned)
+        self.assertFalse(page.has_next)
+        self.assertEqual([r.github_name for r in page.rows], ["Owner/Source"])
 
     def test_exact_import_and_direct_recipe_collection(self):
         page = repository_recipes((self.repo.self_link, "owner/source"), 0, self.cancel)

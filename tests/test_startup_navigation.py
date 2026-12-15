@@ -168,6 +168,25 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(w.view_mode, "github_workspace")
         self.assertEqual(w.github_workspace_repository, "example/demo")
 
+    def test_ppa_links_use_exact_foreign_archive_and_local_expectations(self):
+        from launchpad_desktop.project_profiles import profile, save_profiles, save_package_expectations, PackageExpectation
+        from launchpad_desktop.launchpad import DetailRow
+        w = self.window
+        local = profile("Test", repositories=("example/demo",), ppas=("other/daily",))
+        save_profiles(self.settings, "example", (local,))
+        rule = PackageExpectation("example/demo", "package", "recipe", "other/daily", "noble", "main")
+        save_package_expectations(self.settings, "example", local, (rule,))
+        w.open_start()
+        w.browse_provider_owner("launchpad", "other")
+        w.selected_detail = lambda: DetailRow(("daily", "Daily"))
+        w.open_ppa_repository_links()
+        self.assertEqual(w.detail_query[:2], ("ppa_repository_links", ("other", "daily", (("Test", rule),))))
+        w.navigate_back()
+        self.assertEqual(w.detail_query[:2], ("team_archives", "other"))
+        w.request_detail("profile_ppa", ("other", "daily"), 0)
+        w.open_ppa_repository_links()
+        self.assertEqual(w.detail_query[1][:2], ("other", "daily"))
+
     def test_direct_recipe_navigation_keeps_bootstrap(self):
         from launchpad_desktop.cache import Snapshot
         from launchpad_desktop.launchpad import Archive, DetailPage, DetailRow

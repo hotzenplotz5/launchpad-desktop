@@ -1590,3 +1590,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.325: exact list refresh reuses the active query and page instead of resolving the default account again. The standalone GitHub workspace explicitly enters the existing repository_recipes read owner with the observed repository and local association; mobile follows its existing revision-scoped child request. Existing recipe/association evidence and back navigation remain authoritative; no additional mapping store or remote writer. Reverse PPA provenance and desired targets remain separate subsequent slices.
+
+
+0.1.327: repository_links.ppa_repository_links is an explicit bounded read over the selected archive owner's recipe metadata, exact daily_build_archive_link and verified base/import back-reference. The existing per-read base/time bounds apply; no archive-wide package scan, no inferred GitHub name. Local planned_ppa_targets projects the existing account-scoped project PackageExpectation store and never becomes observed evidence. Both desktop and mobile reuse existing detail/read navigation and typed recipe/repository actions. No new cache, provider, persistence or writer. Configured recipe sources do not prove actual publication provenance.

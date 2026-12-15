@@ -456,6 +456,16 @@ class MainWindow(QMainWindow):
         self.provider_refresh_button.setObjectName("providerRefresh")
         self.provider_refresh_button.clicked.connect(self.refresh_git_scope)
         page_header.addWidget(self.provider_refresh_button)
+        self.ppa_links_button = QPushButton(tr("GitHub-Quellen und Ziele"))
+        self.ppa_links_button.setObjectName("ppaRepositoryLinks")
+        self.ppa_links_button.clicked.connect(self.open_ppa_repository_links)
+        page_header.addWidget(self.ppa_links_button)
+        self.ppa_link_recipe_button = QPushButton(tr("Projektkette prüfen"))
+        self.ppa_link_recipe_button.clicked.connect(self.open_project_overview)
+        page_header.addWidget(self.ppa_link_recipe_button)
+        self.ppa_link_github_button = QPushButton(tr("GitHub-Repository öffnen"))
+        self.ppa_link_github_button.clicked.connect(self.open_ppa_link_github)
+        page_header.addWidget(self.ppa_link_github_button)
         self.project_resource_menu = QPushButton(tr("Projektressourcen …"))
         self.project_resource_menu.setMenu(QMenu(self.project_resource_menu))
         self.project_resource_menu.setToolTip(tr("Explizit verknüpfte Ressourcen des aktiven Projekts öffnen."))
@@ -3168,13 +3178,16 @@ class MainWindow(QMainWindow):
         provider_list = mode in ("github_repositories", "github_private_repositories", "team_archives", "owned_projects")
         self.provider_owner_button.setVisible(provider_list)
         self.provider_list_switch.setVisible(mode in ("team_archives", "owned_projects"))
-        self.provider_refresh_button.setVisible(mode == "team_archives")
+        self.provider_refresh_button.setVisible(mode in ("team_archives", "ppa_repository_links"))
+        self.ppa_links_button.setVisible(mode in ("team_archives", "profile_ppa"))
+        self.ppa_link_recipe_button.setVisible(mode == "ppa_repository_links")
+        self.ppa_link_github_button.setVisible(mode == "ppa_repository_links")
         if provider_list:
             current_owner = self.detail_query[1] if self.detail_query and self.detail_query[0] == mode else ""
             self.provider_owner_button.setText(tr("Eigentümer: ") + str(current_owner or self.active_account or ""))
         if mode in ("team_archives", "owned_projects"):
             self.provider_list_switch.setText(tr("Projekte" if mode == "team_archives" else "PPAs"))
-        self.page_heading.setText(tr(label))
+        self.page_heading.setText(tr("GitHub-Quellen und Ziele") if mode == "ppa_repository_links" else tr(label))
         set_help(self.page_heading, hint)
         new_label = {"sources": "+ PPA", "recipes": "+ Rezept", "owned_projects": "+ Git-Import",
                      "personal_repositories": "+ Git-Import", "git_repositories": "+ Git-Import",
@@ -4090,8 +4103,12 @@ class MainWindow(QMainWindow):
     @Slot()
     def refresh_git_scope(self):
         if self.detail_query and self.detail_query[0] == self.view_mode and self.view_mode in (
-                "github_repositories", "github_private_repositories", "team_archives", "owned_projects"):
+                "github_repositories", "github_private_repositories", "team_archives", "owned_projects", "ppa_repository_links"):
             mode, target, source_name, build_state = self.detail_query
+            if mode == "ppa_repository_links":
+                from .project_profiles import planned_ppa_targets
+                owner, ppa, _ = target
+                target = (owner, ppa, planned_ppa_targets(self.settings, self.active_account, owner + "/" + ppa))
             self.request_detail(mode, target, self.detail_offset, source_name, build_state)
         else:
             self.open_git_scope()
@@ -4409,6 +4426,35 @@ class MainWindow(QMainWindow):
         self.enqueue_detail("github_job_log", (target[0], target[1], row.action_id))
 
     @Slot()
+    def open_ppa_repository_links(self):
+        if not self.detail_query or self.write_in_progress():
+            return
+        mode, target = self.detail_query[:2]
+        if mode == "team_archives":
+            row = self.selected_detail()
+            if row is None or not row.cells:
+                self.status.setText(tr("Bitte eine PPA auswählen."))
+                return
+            owner, ppa = target, row.cells[0]
+        elif mode == "profile_ppa":
+            owner, ppa = target
+        else:
+            return
+        from .project_profiles import planned_ppa_targets
+        planned = planned_ppa_targets(self.settings, self.active_account, owner + "/" + ppa)
+        self.request_detail("ppa_repository_links", (owner, ppa, planned), 0)
+
+    @Slot()
+    def open_ppa_link_github(self):
+        if not self.detail_query or self.detail_query[0] != "ppa_repository_links":
+            return
+        row = self.selected_detail()
+        if row and row.github_name:
+            self.open_standalone_github(row.github_name)
+        else:
+            self.status.setText(tr("Keine GitHub-Importquelle nachgewiesen"))
+
+    @Slot()
     def open_selected_ppa_workspace(self):
         if not self.detail_query or self.detail_query[0] != "team_archives":
             return
@@ -4607,6 +4653,13 @@ class MainWindow(QMainWindow):
         mode = self.detail_query[0]
         if mode in ("lp_bugs", "lp_bug_detail", "lp_bug_comments"):
             self.open_launchpad_bugs()
+            return
+        if mode == "ppa_repository_links":
+            selected = self.selected_detail()
+            if selected and selected.github_name:
+                self.open_ppa_link_github()
+            elif selected and selected.recipe_link:
+                self.open_project_overview()
             return
         if mode in ("team_archives", "team_github", "team_repositories", "team_recipes"):
             selected = self.selected_detail()

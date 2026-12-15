@@ -92,6 +92,7 @@ class Request:
     package_owner: str = ""
     project_recipe_refs: tuple[str, ...] = ()
     project_ppas: tuple[str, ...] = ()
+    planned_ppa_targets: tuple = ()
     expected_archive: str = ""
     setup_inputs: tuple = ()
     setup_preferred: tuple = ()
@@ -783,6 +784,9 @@ def read_page(request, cancelled, cache=None):
                                       request.package_name, request.filter_state or "")
         if view == "dashboard":
             return dashboard(owner, ppa, offset, cancelled)
+        if view == "ppa_repository_links":
+            from launchpad_desktop.repository_links import ppa_repository_links
+            return ppa_repository_links(owner, ppa, offset, cancelled, request.planned_ppa_targets)
         if view == "binaries":
             return list_binary_publications(owner, ppa, offset, cancelled,
                                             request.package_name,
@@ -904,8 +908,15 @@ def child_requests(request, row):
             return {"lp_bug_comments": Request(kind, value, "lp_bug_comments", bug_identity=row.bug_identity)}
     if kind == "account" and view == "archives" and row.cells:
         target = value + "/" + row.cells[0]
-        return {**{v: Request("ppa", target, v) for v in ("dashboard", "builds", "packages", "binaries", "details", "architectures", "lp_bugs")},
+        return {**{v: Request("ppa", target, v) for v in ("dashboard", "builds", "packages", "binaries", "details", "architectures", "lp_bugs", "ppa_repository_links")},
                 "lp_bugs_all": Request("ppa", target, "lp_bugs", filter_state="all")}
+    if kind == "ppa" and view == "ppa_repository_links":
+        actions = {}
+        if row.github_name:
+            actions["repository_workspace"] = Request("github", row.github_name, "repository_workspace", repository_entry=row)
+        if row.recipe_link:
+            actions["project_overview"] = Request("recipe", row.recipe_link, "project_overview")
+        return actions
     if kind == "ppa" and view == "packages" and isinstance(row, SourceRow) and row.source and row.source.link:
         return {v: Request("ppa", value, v, source=row.source) for v in (("source_builds", "source_binaries", "copy_review", "remove_source") if row.source.status == "Published" else ("source_builds", "source_binaries"))}
     if row.recipe_link:
@@ -3702,6 +3713,10 @@ class RemoteViews(QObject):
         target = self._row_actions(self._page.rows[index]).get(action)
         if target is None:
             return False
+        if target.view == "ppa_repository_links":
+            from launchpad_desktop.project_profiles import planned_ppa_targets
+            target = replace(target, planned_ppa_targets=planned_ppa_targets(
+                self.workspace.settings, self._request.lp_account, target.value))
         self._history.append(self._request)
         self._submit(replace(target, github_account=self._request.github_account, lp_account=self._request.lp_account))
         return True
@@ -4158,7 +4173,12 @@ class RemoteViews(QObject):
         if self.isPackageChain and self._request.chain_plan:
             self.checkChain()
         elif self._request and not self.busy:
-            self._submit(self._request, preserve=True)
+            request = self._request
+            if request.view == "ppa_repository_links":
+                from launchpad_desktop.project_profiles import planned_ppa_targets
+                request = replace(request, planned_ppa_targets=planned_ppa_targets(
+                    self.workspace.settings, request.lp_account, request.value))
+            self._submit(request, preserve=True)
 
     @Slot(int)
     def turnPage(self, direction):

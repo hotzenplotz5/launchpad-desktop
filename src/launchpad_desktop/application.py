@@ -447,6 +447,10 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             actor, owner = target
             data = (github_repositories(owner, offset, cancelled, organization_actor=actor) if actor
                     else github_repositories(owner, offset, cancelled))
+        elif mode == "ppa_repository_links":
+            from .repository_links import ppa_repository_links
+            owner, ppa, planned = target
+            data = ppa_repository_links(owner, ppa, offset, cancelled, planned)
         elif mode == "profile_ppa":
             owner, ppa = target
             data = dashboard(owner, ppa, offset, cancelled, current=source_name != "history")

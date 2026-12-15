@@ -202,3 +202,10 @@ def save_package_expectations(settings, account, project, values):
     settings.setValue(POLICY_KEY + account.casefold() + "/" + project.id,
                       json.dumps([asdict(v) for v in rules], ensure_ascii=False))
     return rules
+
+
+def planned_ppa_targets(settings, account, ppa):
+    """Read only existing account-scoped expectations, not project co-membership."""
+    return tuple((project.name, rule) for project in load_profiles(settings, account)
+                 for rule in load_package_expectations(settings, account, project)
+                 if rule.mode == "package" and rule.ppa == ppa)

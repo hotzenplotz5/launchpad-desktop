@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.327
+
+- PPA-to-GitHub source and target view on desktop and Android: exact configured daily archive, bounded owner-recipe page and import back-reference checks, unresolved sources retained, separate existing local package expectations. No publication or built-commit claim; no remote mutation. CI and runtime acceptance pending.
+
 ## 0.1.326
 
 - Correct the desktop late GitHub-probe regression fixture to include the new start-page owner-label refresh method and assert both calls. No product behavior change apart from the version. Version 0.1.325: Linux and Android CI passed; Windows installer and both runtime smoke tests passed, with one fixture error among 665 regression tests. Retest pending.

@@ -1577,3 +1577,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.318: desktop and mobile primary navigation exposes direct provider entry independently of local projects. Existing provider/list routes and workers are reused; personal package tasks remain accessible explicitly. No change to persistent profiles or API ownership.
 
 0.1.319: the existing GitHub source-page presenter and commands accept either the original package/project selection or a standalone repository workspace context (account, GitHub actor, observed repository). The native main stack hosts the same source page without a package mapping; source history stays scoped, no new API transport or write authority.
+
+0.1.320: Android repository workspace is an explicit observed-row route, not a package check. Existing GitHub source-page owner provides pinned tree/blob and PR reads; Request carries the confirmed path/head. Native source and PR rows expose only observed navigation targets, existing detail/issue/action workers retained.

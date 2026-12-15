@@ -107,6 +107,8 @@ class Request:
     chain_plan: str = ""
     chain_german: bool = True
     github_head: str = ""
+    source_path: str = ""
+    repository_entry: DetailRow | None = None
     issue_state: str = "open"
     bug_identity: tuple[str, ...] = ()
     bug_actor: str = ""
@@ -551,6 +553,42 @@ def read_page(request, cancelled, cache=None):
     admin = admin_page(request, cancelled, cache)
     if admin is not None:
         return admin
+    if kind == "github" and view == "repository_workspace":
+        row = request.repository_entry
+        if row is None or row.github_name != value:
+            raise ValueError("Repository selection changed")
+        return DetailPage(value, ("Repository", "Description"), (replace(row, cells=row.cells[:2]),), 0, False, "")
+    if kind == "github" and view in ("source_tree", "source_blob", "pulls", "pull_detail", "pull_files", "pull_reviews", "pull_comments", "pull_inline"):
+        from launchpad_desktop.git_discovery import github_source_page
+        source_kind = {"source_tree": "tree", "source_blob": "blob"}.get(view, view)
+        page = github_source_page(value, request.github_head, source_kind, request.source_path, offset,
+                                  request.github_account or None, cancelled)
+        if page.repository != value or page.kind != source_kind:
+            raise ValueError("Repository response changed")
+        if source_kind == "tree":
+            rows = tuple(RepositorySourceRow((str(r[0]), str(r[1]), str(r[3] if r[3] is not None else "")),
+                         head=page.head, path="/".join(filter(None, (page.path, r[0]))), entry_kind=r[1]) for r in page.rows)
+            if page.path:
+                rows = (RepositorySourceRow(("..", "tree", ""), head=page.head,
+                        path=page.path.rpartition("/")[0], entry_kind="tree"), *rows)
+            return DetailPage(value + " · " + (page.path or "/"), ("Name", "Type", "Size"), rows, 0, False, "")
+        if source_kind == "blob":
+            return DetailPage(value + " · " + page.path, ("File",),
+                              (DetailRow((page.path,), action_steps=(page.text,)),), 0, False, "")
+        if source_kind == "pulls":
+            rows = tuple(RepositorySourceRow((r[1], r[0], *r[2:]), path=r[0]) for r in page.rows)
+            return DetailPage(value + " · Pull Requests", ("Title", "Nr.", "State", "Author", "Updated", "Draft"),
+                              rows, page.offset, page.has_next, "")
+        if source_kind == "pull_detail":
+            row = RepositorySourceRow(("#" + page.path.split("@")[0],), path=page.path, action_steps=(page.text,))
+            return DetailPage(value + " · Pull Request", ("Pull Request",), (row,), 0, False, "")
+        if source_kind == "pull_files":
+            rows = tuple(DetailRow((r[0], r[1]), action_steps=(r[2],)) for r in page.rows)
+            headers = ("File", "State")
+        else:
+            rows = tuple(DetailRow((r[0], r[1], r[2]), action_steps=(r[3],)) for r in page.rows)
+            headers = ("Author", "State", "Updated")
+        return DetailPage(value + " · Pull Request", headers, rows, page.offset, page.has_next, "")
     if kind == "github_owner" and view == "organizations":
         return github_organizations(value, offset, cancelled)
     if kind == "github_owner" and view == "repositories":
@@ -767,6 +805,13 @@ def batch_sources(page):
                                and row.source.link and row.source.status == "Published"))[:PAGE_SIZE]
 
 
+@dataclass(frozen=True)
+class RepositorySourceRow(DetailRow):
+    head: str = ""
+    path: str = ""
+    entry_kind: str = ""
+
+
 def child_requests(request, row):
     """Only drill down using the current adapter DTO, never arbitrary UI IDs."""
     kind, view, value = request.kind, request.view, request.value
@@ -779,8 +824,29 @@ def child_requests(request, row):
         return {"team_repositories": Request("account", row.project_name, "personal_repositories"),
                 "team_archives": Request("account", row.project_name, "archives"),
                 "team_recipes": Request("account", row.project_name, "recipes")}
+    if kind == "github" and view == "repository_workspace" and row.github_name == value:
+        return {"source_tree": Request(kind, value, "source_tree"),
+                "branches": Request(kind, value, "branches"),
+                "pulls": Request(kind, value, "pulls", source_path="open"),
+                "pulls_closed": Request(kind, value, "pulls", source_path="closed"),
+                "issues": Request(kind, value, "issues"),
+                "issues_closed": Request(kind, value, "issues", issue_state="closed"),
+                "workflows": Request(kind, value, "workflows"),
+                "repo_labels": Request(kind, value, "repo_labels"),
+                "repo_milestones": Request(kind, value, "repo_milestones"),
+                **({"package_refresh": Request(kind, value, "package_refresh")} if request.lp_account else {})}
+    if kind == "github" and view == "source_tree" and isinstance(row, RepositorySourceRow):
+        if row.entry_kind not in ("tree", "blob"):
+            return {}
+        target_view = "source_tree" if row.entry_kind == "tree" else "source_blob"
+        return {target_view: Request(kind, value, target_view, github_head=row.head, source_path=row.path)}
+    if kind == "github" and view == "pulls" and isinstance(row, RepositorySourceRow):
+        return {"pull_detail": Request(kind, value, "pull_detail", source_path=row.path)}
+    if kind == "github" and view == "pull_detail" and isinstance(row, RepositorySourceRow):
+        return {v: Request(kind, value, v, source_path=row.path)
+                for v in ("pull_files", "pull_reviews", "pull_comments", "pull_inline")}
     if kind == "github_owner" and view == "repositories" and row.github_name:
-        return {**({"package_refresh": Request("github", row.github_name, "package_refresh")} if request.lp_account and request.repository_scope not in ("organization", "team_public") else {}),
+        return {"repository_workspace": Request("github", row.github_name, "repository_workspace", repository_entry=row), **({"package_refresh": Request("github", row.github_name, "package_refresh")} if request.lp_account and request.repository_scope not in ("organization", "team_public") else {}),
                 "branches": Request("github", row.github_name, "branches"),
                 "workflows": Request("github", row.github_name, "workflows"),
                 "issues": Request("github", row.github_name, "issues"),

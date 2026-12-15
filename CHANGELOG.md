@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.320
+
+- Android: direct repository workspace, pinned source browsing and pull-request reads using existing shared adapters. Explicit package actions preserved; CI and visual acceptance pending.
+
 ## 0.1.319
 
 - Desktop: open repositories directly in a standalone GitHub workspace with source, branches, tags, commits, PRs, issues and Actions; reuse the existing source and command owner. Visual and CI acceptance pending.

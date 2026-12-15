@@ -754,6 +754,11 @@ ApplicationWindow {
             comparison: tr("Compare", "Vergleichen"),
             log: tr("Open log", "Log öffnen"), jobs: "Jobs", runs: "Runs",
             workflows: "Workflows", branches: "Branches", repositories: "Repositories",
+            repository_workspace: tr("Open repository", "Repository öffnen"),
+            source_tree: tr("Source code / folder", "Quellcode / Ordner"), source_blob: tr("Open file", "Datei öffnen"),
+            pulls: tr("Open pull requests", "Offene Pull Requests"), pulls_closed: tr("Closed pull requests", "Geschlossene Pull Requests"),
+            pull_detail: tr("Pull request details", "Pull-Request-Details"), pull_files: tr("Changed files", "Geänderte Dateien"),
+            pull_reviews: "Reviews", pull_comments: tr("Comments", "Kommentare"), pull_inline: tr("Inline comments", "Inline-Kommentare"),
             dashboard: tr("Dashboard", "Build-Übersicht"), builds: tr("Binary builds", "Binär-Builds"), packages: tr("Sources", "Quellpakete"),
             binaries: tr("Binaries", "Binärpakete"), details: tr("PPA details", "PPA-Details"),
             architectures: tr("Architectures", "Architekturen"), source_builds: tr("Source builds", "Builds der Quelle"),
@@ -3365,6 +3370,14 @@ ApplicationWindow {
                             color: root.statusColor(resultCard.rowData.packageState)
                         }
                     }
+                    ActionButton {
+                        objectName: "openRepository_" + resultCard.rowData.index
+                        visible: resultCard.rowData.actions.includes("repository_workspace")
+                        text: root.actionTitle("repository_workspace") + " ›"
+                        primaryAction: true
+                        enabled: !remote.busy && !remote.commandBusy
+                        onClicked: root.followResult(resultCard.rowData.index, "repository_workspace", resultCard.rowData.revision)
+                    }
                     ColumnLayout {
                         objectName: "setupProgress_" + resultCard.rowData.index
                         visible: resultCard.setupJobRow
@@ -3993,7 +4006,7 @@ ApplicationWindow {
                         columnSpacing: 6
                         rowSpacing: 6
                     Repeater {
-                        model: resultCard.rowData.actions
+                        model: resultCard.rowData.actions.filter(a => a !== "repository_workspace")
                         delegate: ActionButton {
                             required property string modelData
                             objectName: "readAction_" + modelData + "_" + resultCard.rowData.index

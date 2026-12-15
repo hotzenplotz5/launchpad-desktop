@@ -241,3 +241,29 @@ class ParityReads(unittest.TestCase):
             execute_command(request, row, "lp_bug_create", "dev", "", fields, event)
             adapter.assert_called_once_with("dev", ("project", "demo"),
                 {"title":"Bug","body":"Details","tags":"","information_type":"Public"}, event)
+
+
+    def test_mobile_repository_workspace_uses_observed_repository_without_package_lookup(self):
+        row = DetailRow(("owner/demo", "Description"), github_name="owner/demo")
+        parent = Request("github_owner", "owner", "repositories")
+        target = child_requests(parent, row)["repository_workspace"]
+        self.assertEqual(target.value, "owner/demo")
+        page = read_page(target, Event())
+        self.assertEqual(page.rows[0].github_name, target.value)
+        children = child_requests(target, page.rows[0])
+        self.assertIn("source_tree", children)
+        self.assertIn("pulls", children)
+        self.assertIn("issues", children)
+        self.assertNotIn("package_refresh", children)
+        from launchpad_desktop.git_discovery import GitHubSourcePage
+        head = "a" * 40
+        fixture = GitHubSourcePage(target.value, head, "tree", "", (("README.md", "blob", "100644", 8, "b"*40),))
+        with patch("launchpad_desktop.git_discovery.github_source_page", return_value=fixture) as adapter:
+            tree = read_page(children["source_tree"], Event())
+            file = child_requests(children["source_tree"], tree.rows[0])["source_blob"]
+            self.assertEqual((file.github_head, file.source_path), (head, "README.md"))
+            self.assertEqual(adapter.call_args.args[:5], ("owner/demo", "", "tree", "", 0))
+        fixture = GitHubSourcePage(target.value, "", "pulls", "open", (("7", "Fix", "open", "dev", "now", ""),))
+        with patch("launchpad_desktop.git_discovery.github_source_page", return_value=fixture):
+            pulls = read_page(children["pulls"], Event())
+            self.assertEqual(child_requests(children["pulls"], pulls.rows[0])["pull_detail"].source_path, "7")

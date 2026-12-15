@@ -2794,3 +2794,6 @@ Ziel: native Startseite ohne vorausgesetzte Projekt-/Paketkenntnis, direkte Anbi
 | UX.7 | Visuelle und funktionale Abnahme | PLANNED |
 
 0.1.317: eigenständige native Desktop-Startseite (Startzustand statt automatischer Projektprüfung) mit direkten GitHub-/Launchpad-Einstiegen, lokalen Projekten, Projektanlage, Auftragszentrum und Einstellungen. Android: Anbieter/Projekte zuerst, Paketstatus und Vorschauen nach expliziter Auswahl; Launchpad-Einstieg öffnet PPAs statt Paketprüfungen. Vorhandene Projekt-IDE, Rückwege und API-Owner erhalten. Erster Navigationsregressionstest ergänzt. CI und visuelle Geräteabnahme offen; providerbezogene Arbeitsbereiche und einheitliche Navigation folgen.
+
+### LPD.8.0.UX.2 / UX.6 – Direkte Hauptnavigation (0.1.318, IN_PROGRESS)
+Desktop: permanente direkte GitHub- und Launchpad-Einstiege zusätzlich zu Start und bestehenden Projektbaum-/Ressourcenaktionen. Android: Hauptnavigation Start, GitHub, Launchpad, Projekte und Setup; Aktivität und Paketaufgaben bleiben auf Start erreichbar. GitHub-Liste ohne automatische Paketprüfung, Launchpad öffnet eigene PPA-Liste; bisherige persönliche Paketansicht explizit in Paketaufgaben. QML-Regressionsabläufe auf neue Sichtbarkeit umgestellt, fachliche Paket- und Kontoprüfungen beibehalten. CI/visuelle Abnahme offen; aktive Bereichskennzeichnung und eigenständige Anbieterflächen folgen.

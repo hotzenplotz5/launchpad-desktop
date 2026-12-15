@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.318
+
+- Persistent direct GitHub and Launchpad navigation, mobile Projects and Settings entry; existing package-task actions retained under Start. Updated QML navigation regression expectations. Visual and CI acceptance pending.
+
 ## 0.1.317
 
 - New desktop start page and simplified Android entry: direct GitHub and Launchpad navigation, projects, activity and settings, with package tasks secondary. Existing project IDE and provider adapters retained. Visual acceptance pending.

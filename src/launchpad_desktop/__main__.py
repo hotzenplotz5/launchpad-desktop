@@ -230,6 +230,14 @@ class MainWindow(QMainWindow):
         self.home_button.setIcon(navigation_icon("M3 11L12 3L21 11 M5 10V21H10V15H14V21H19V10", nav_palette))
         self.home_button.clicked.connect(self.open_start)
         rail.addWidget(self.home_button)
+        self.github_area_button = QPushButton("GitHub")
+        self.github_area_button.setObjectName("githubAreaNavigation")
+        self.github_area_button.clicked.connect(self.open_start_github)
+        rail.addWidget(self.github_area_button)
+        self.launchpad_area_button = QPushButton("Launchpad")
+        self.launchpad_area_button.setObjectName("launchpadAreaNavigation")
+        self.launchpad_area_button.clicked.connect(self.open_start_launchpad)
+        rail.addWidget(self.launchpad_area_button)
         resources_heading = QLabel(tr("Ressourcen"))
         resources_heading.setObjectName("railHeading")
         rail.addWidget(resources_heading)
@@ -842,7 +850,7 @@ class MainWindow(QMainWindow):
         self.project_inventory = None
         self.project_profiles.request_launchpad_choices = self.load_project_launchpad_choices
         self.project_context.currentIndexChanged.connect(self.change_project_context)
-        self.rail_layout.insertWidget(1, self.project_profiles)
+        self.rail_layout.insertWidget(3, self.project_profiles)
         self.project_profiles.set_home_mode(True)
         self.dashboard_panel = DashboardPanel()
         layout.addWidget(self.dashboard_panel)

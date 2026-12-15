@@ -425,7 +425,21 @@ ApplicationWindow {
         chainConfirm.reviewed = reviewed
         chainConfirm.open()
     }
+    function openStartGithub() {
+        if (remote.openHomeOwnedRepositories()) {
+            remoteSearch = ""; packageFilter = "all"; page = 2; checkAfterOpen = 0
+        } else page = 3
+    }
+    function openStartLaunchpad() {
+        if (remote.openAccount("archives")) {
+            remoteSearch = ""; packageFilter = "all"; page = 2; checkAfterOpen = 0
+        } else page = 3
+    }
     function navigateMain(key) {
+        if (remote.commandBusy) return
+        if (key === "github") { openStartGithub(); return }
+        if (key === "launchpad") { openStartLaunchpad(); return }
+        if (key === "projects") { remote.clear(); page = 1; return }
         if (key === "packages") {
             if (workspace.selectedProject.id) openProjectPackages(workspace.selectedProject.id)
             else if (workspace.ownerContext.team && workspace.ownerContext.launchpad)
@@ -437,6 +451,8 @@ ApplicationWindow {
         }
     }
     function mainNavigationActive(key) {
+        if (key === "projects") return page === 1
+        if (key === "github" || key === "launchpad") return false
         if (key === "packages") return page === 1 || (page === 2 && remote.isPackageList)
         if (key === "home") return page === 0 || (page === 2 && remoteReturnPage === 0 && !remote.isPackageList)
         if (key === "builds") return page === 4 || (page === 2 && remoteReturnPage === 4 && !remote.isPackageList)
@@ -444,9 +460,10 @@ ApplicationWindow {
     }
     function mainNavigation() {
         return [{key: "home", glyph: "home", label: tr("Home", "Start")},
-                {key: "packages", glyph: "package", label: tr("Packages", "Pakete")},
-                {key: "builds", glyph: "build", label: tr("Activity", "Aktivität")},
-                {key: "accounts", glyph: "account", label: tr("Accounts", "Konten")}]
+                {key: "github", glyph: "git", label: "GitHub"},
+                {key: "launchpad", glyph: "package", label: "Launchpad"},
+                {key: "projects", glyph: "team", label: tr("Projects", "Projekte")},
+                {key: "accounts", glyph: "account", label: tr("Settings", "Setup")}]
     }
     function matchesPackageTask(row, category) {
         return category === "all" || row.packageTaskCategories.includes(category)
@@ -1662,11 +1679,11 @@ ApplicationWindow {
                                 }
                                 Label { text: "›"; color: root.ink; font.pixelSize: 19 }
                             }
-                            onClicked: { if (remote.openHomeOwnedRepositories()) { root.remoteSearch = ""; root.packageFilter = "all"; root.page = 2; root.checkAfterOpen = 0 } else root.page = 3 }
+                            onClicked: root.openStartGithub()
                         }
                         Button {
                             id: launchpadTile
-                            objectName: "homeAllOwnPackages"
+                            objectName: "startLaunchpad"
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             Layout.minimumHeight: 72
@@ -1694,7 +1711,7 @@ ApplicationWindow {
                                 }
                                 Label { text: "›"; color: root.ink; font.pixelSize: 19 }
                             }
-                            onClicked: { if (remote.openContextAccount("archives")) { root.remoteSearch = ""; root.packageFilter = "all"; root.page = 2 } else root.page = 3 }
+                            onClicked: root.openStartLaunchpad()
                         }
                     }
                     RowLayout {
@@ -1740,6 +1757,12 @@ ApplicationWindow {
                     ColumnLayout {
                         visible: root.showHomeActivity
                         Layout.fillWidth: true
+                        ActionButton {
+                            objectName: "homeAllOwnPackages"
+                            text: root.tr("My packages", "Meine Pakete")
+                            enabled: !!workspace.account && !remote.commandBusy
+                            onClicked: root.openPersonalRecipes(false)
+                        }
                         GridLayout {
                             objectName: "homeStatusGrid"
                             Layout.fillWidth: true

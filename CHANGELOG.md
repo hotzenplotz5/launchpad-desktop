@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.310
+
+- Desktop: GitHub Issues erstellen, bearbeiten, schließen, wieder öffnen und kommentieren; gezielter Readback. Android-Schreibparität und Metadatenverwaltung folgen. CI/Live-Abnahme offen.
+
 ## Launchpad Mobile (Entwicklung)
 
 - Logvorschau durchsuchen und kopieren; öffentliche Build-Log-Links kopieren. Gespeicherte GitHub-Anmeldung und Keystore erneut prüfen; gezieltere native Fehlerdiagnose.

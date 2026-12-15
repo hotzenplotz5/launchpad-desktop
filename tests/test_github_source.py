@@ -318,3 +318,52 @@ class GitHubSourceTests(TestCase):
         with patch("launchpad_desktop.git_discovery._github_get", return_value=(pr, False)):
             with self.assertRaises(RecipeChanged):
                 github_source_page("owner/demo", "", "issue_detail", "8", 0, None, Event())
+
+
+
+    def test_issue_mutations_confirm_readback_and_reject_stale_data(self):
+        from launchpad_desktop.git_discovery import write_github_issue
+        from launchpad_desktop.launchpad import RecipeChanged, WriteUnconfirmed
+        base = "/repos/owner/demo"
+        url = "https://api.github.com" + base
+        item = {"number": 7, "repository_url": url, "title": "Old", "body": "Details",
+                "state": "open", "user": {"login": "owner"}}
+        comment = {"id": 9, "issue_url": url + "/issues/7", "body": "Fix",
+                   "user": {"login": "owner"}}
+        def get(path, cancelled, params=None, token=None):
+            return {base: {"full_name": "owner/demo"}, base + "/issues/7": item,
+                    base + "/issues/comments/9": comment}[path], False
+        def mutate(path, cancelled, token, method, body):
+            if path.endswith("/comments"):
+                return {"id": 9}
+            item.update(body)
+            return {"number": 7}
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="token"), \
+             patch("launchpad_desktop.git_discovery._github_token", return_value="token"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=get), \
+             patch("launchpad_desktop.git_discovery._write", side_effect=mutate) as write:
+            event = Event()
+            def invoke(action, values, number="7"):
+                return write_github_issue("owner/demo", "", number, "owner", action, values, event)
+            with self.assertRaises(RecipeChanged):
+                invoke("edit", ("Stale", "Details", "New", "New body"))
+            write.assert_not_called()
+            self.assertEqual(invoke("edit", ("Old", "Details", "New", "New body")).text, "New body")
+            write.assert_called_once_with(base + "/issues/7", event, "token", "PATCH",
+                                          {"title": "New", "body": "New body"})
+            write.reset_mock()
+            self.assertEqual(invoke("state", ("open", "closed")).rows[0][2], "closed")
+            self.assertEqual(invoke("state", ("closed", "open")).rows[0][2], "open")
+            self.assertEqual(invoke("comment", ("Fix",)).path, "7")
+            write.assert_called_with(base + "/issues/7/comments", event, "token", "POST", {"body": "Fix"})
+            comment["body"] = "Different"
+            with self.assertRaises(WriteUnconfirmed):
+                invoke("comment", ("Fix",))
+            write.reset_mock()
+            self.assertEqual(invoke("create", ("Created", ""), "").rows[0][1], "Created")
+            write.assert_called_once_with(base + "/issues", event, "token", "POST", {"title": "Created", "body": ""})
+            write.reset_mock()
+            item["pull_request"] = {}
+            with self.assertRaises(RecipeChanged):
+                invoke("state", ("open", "closed"))
+            write.assert_not_called()

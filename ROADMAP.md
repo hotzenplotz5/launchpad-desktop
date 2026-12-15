@@ -2747,3 +2747,7 @@ Aus ausgewähltem Workflow-Run zwei konkrete Run-/Attempt-Identitäten der gelad
 
 ### LPD.WF.5.5 – GitHub Issues, lesender Slice (0.1.309, IN_PROGRESS)
 Native Desktop-Issue-Liste (open/closed/all), Details, Labels, Zuweisungen, Meilenstein, Statusgrund und paginierte Kommentare. GitHub-PRs aus der Issues-Collection ausgefiltert; leere gefilterte Seiten behalten API-Pagination. Issue-/Kommentar-Identität am Repository und der Issue-Nummer geprüft, nicht am Git-Snapshot. Android: offene/geschlossene Issues über Repository-Karten, Details und Kommentare im bestehenden Verlauf. Gemeinsamer REST-/Credential-/Worker-Owner, keine Mutation. Contract-Regression ergänzt; CI/Live/visuelle Abnahme offen. Schreiben (Erstellung/Bearbeitung/Kommentare/Status), Metadatenverwaltung, Launchpad Bugs und Verknüpfungen folgen.
+
+
+### LPD.WF.5.5 – GitHub Issue-Schreibfunktionen am Desktop (0.1.310, IN_PROGRESS)
+0.1.309 Head 796021bb6b8a3c2468d33aac511f84481fdbdcaa: Windows 49471211298, Linux 49471211330, Android 49471211534 success. Native Desktop-Erstellung, Textbearbeitung, Schließen/Wiederöffnen und Kommentare über bestehenden GitHub-Transport und Detail-Worker. Repository-/Issue-/Kontokontext, beobachtete Text- bzw. Statuswerte und gezielter Remote-Readback; keine automatische Wiederholung. Contract-Regression ergänzt; CI/Live/Geräteabnahme offen. Android-Schreibparität, Label-/Zuweisungs-/Meilensteinverwaltung, Launchpad Bugs und Verknüpfungen bleiben offen.

@@ -1039,3 +1039,94 @@ def write_github_pull(repository, snapshot, identity, actor, action, values, can
         return detail
     except Exception as exc:
         raise WriteUnconfirmed() from exc
+
+
+
+def write_github_issue(repository, snapshot, number, actor, action, values, cancelled):
+    """Perform one explicit issue mutation and return verified current details.
+
+    Issues are repository resources, not Git snapshots. Do not retry writes.
+    Compare only the fields being edited with the user's observed values.
+    """
+    if not actor:
+        raise GitHubLoginRequired()
+    token = _verified_token(actor, cancelled)
+    base = _repo_path(repository)
+    issues = base + "/issues"
+
+    def read(endpoint):
+        return _github_get(endpoint, cancelled, token=token)[0]
+
+    def detail(issue_number):
+        return github_source_page(repository, snapshot, "issue_detail",
+                                  str(issue_number), 0, actor, cancelled)
+
+    if action == "create":
+        title, body = values
+        if not title.strip():
+            raise ValueError("Issue title is required")
+        metadata = read(base)
+        if metadata.get("full_name", "").casefold() != repository.casefold():
+            raise RecipeChanged("Repository identity changed")
+        response = _write(issues, cancelled, token, "POST", {"title": title, "body": body})
+        try:
+            number = response["number"]
+            if type(number) is not int or number <= 0:
+                raise ValueError("Invalid issue number")
+            page = detail(number)
+            row = page.rows[0]
+            if (row[1] != title or row[10] != body or row[2] != "open"
+                    or row[3].casefold() != actor.casefold()):
+                raise RecipeChanged("Created issue differs from request")
+            return page
+        except Exception as exc:
+            raise WriteUnconfirmed() from exc
+
+    if not isinstance(number, str) or not re.fullmatch(r"[1-9][0-9]{0,11}", number):
+        raise ValueError("Select an issue first")
+    current = detail(number).rows[0]
+    endpoint = issues + "/" + number
+    if action == "edit":
+        old_title, old_body, title, body = values
+        if not title.strip():
+            raise ValueError("Issue title is required")
+        if (current[1], current[10]) != (old_title, old_body):
+            raise RecipeChanged("Issue text changed")
+        payload = {"title": title, "body": body}
+    elif action == "state":
+        previous, desired = values
+        if previous not in ("open", "closed") or desired not in ("open", "closed") or previous == desired:
+            raise ValueError("Invalid issue state transition")
+        if current[2] != previous:
+            raise RecipeChanged("Issue state changed")
+        payload = {"state": desired}
+    elif action == "comment":
+        body, = values
+        if not body.strip():
+            raise ValueError("Comment is empty")
+        response = _write(endpoint + "/comments", cancelled, token, "POST", {"body": body})
+        try:
+            identifier = response["id"]
+            if type(identifier) is not int or identifier <= 0:
+                raise ValueError("Invalid comment ID")
+            comment = read(issues + "/comments/" + str(identifier))
+            if (comment.get("id") != identifier or comment.get("body") != body
+                    or (comment.get("user") or {}).get("login", "").casefold() != actor.casefold()
+                    or comment.get("issue_url", "").casefold() != ("https://api.github.com" + endpoint).casefold()):
+                raise RecipeChanged("Comment readback differs")
+            return detail(number)
+        except Exception as exc:
+            raise WriteUnconfirmed() from exc
+    else:
+        raise ValueError("Unknown issue action")
+    _write(endpoint, cancelled, token, "PATCH", payload)
+    try:
+        page = detail(number)
+        row = page.rows[0]
+        if action == "edit" and (row[1], row[10]) != (title, body):
+            raise RecipeChanged("Issue text readback differs")
+        if action == "state" and row[2] != desired:
+            raise RecipeChanged("Issue state readback differs")
+        return page
+    except Exception as exc:
+        raise WriteUnconfirmed() from exc

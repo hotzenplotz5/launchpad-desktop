@@ -591,3 +591,7 @@ Android verwendet dieselben GitHub REST-Endpunkte und Berechtigungen wie 0.1.304
 
 ### 0.1.309 – GitHub Issues (read)
 Official API 2022-11-28: https://docs.github.com/en/rest/issues/issues?apiVersion=2022-11-28 (GET repos/{owner}/{repo}/issues with state=open/closed/all, sort=updated, direction=desc; GET issues/{issue_number}; PRs share collection and contain pull_request), https://docs.github.com/en/rest/issues/comments?apiVersion=2022-11-28 (GET issues/{issue_number}/comments; issue_url identifies parent). Issues:read for private repositories, public reads where allowed. Labels/assignees/milestone/status reason from observed DTOs. Live access NOT_VERIFIED; no write implemented in this slice.
+
+
+### 0.1.310 – GitHub Issues (desktop write)
+REST API 2022-11-28: https://docs.github.com/en/rest/issues/issues?apiVersion=2022-11-28 (POST repos/{owner}/{repo}/issues, PATCH issues/{issue_number} with title/body/state), https://docs.github.com/en/rest/issues/comments?apiVersion=2022-11-28 (POST issues/{issue_number}/comments and GET issues/comments/{comment_id}). Issues:write for fine-grained tokens, existing repository authorization. Confirm specific mutation by readback; no automatic retry. Android write UI and metadata management not implemented in this slice. Live access NOT_VERIFIED.

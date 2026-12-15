@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.322
+
+- Correct regression expectations for development-first navigation while retaining package actions; clear standalone repository observations on account/actor change. Return navigation correction included in 0.1.321. CI pending.
+
 ## 0.1.321
 
 - Dedicated Launchpad workspace landing page on desktop and Android, direct PPA/recipe/build/project/bug/import/copy navigation; retain package tools. CI and visual acceptance pending.

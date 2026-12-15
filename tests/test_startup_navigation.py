@@ -91,6 +91,17 @@ class StartupNavigationTests(unittest.TestCase):
         w.navigate_back()
         self.assertIn(w.view_mode, ("github_repositories", "github_private_repositories"))
 
+    def test_standalone_repository_view_clears_after_account_context_change(self):
+        w = self.window
+        w.open_start()
+        w.open_standalone_github("example/demo")
+        w.github_workspace_scope = ("other", "", ("github_workspace", "example/demo"))
+        w.home_identity_changed()
+        self.assertIsNone(w.github_workspace_scope)
+        self.assertIsNone(w.github_source_observation)
+        self.assertEqual(w.github_workspace_repository, "")
+        self.assertIsNone(w.github_source_context())
+
     def test_launchpad_workspace_opens_without_automatic_package_read(self):
         from PySide6.QtWidgets import QPushButton
         w = self.window

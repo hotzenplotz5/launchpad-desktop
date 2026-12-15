@@ -1335,6 +1335,20 @@ class MainWindow(QMainWindow):
         return (self.active_account, github, context.launchpad, verified)
 
     def home_identity_changed(self, *, probe=False):
+        if getattr(self, "view_mode", "") == "github_workspace" and self.github_workspace_scope is not None:
+            if self.github_source_context() is None:
+                self.github_source_history.clear()
+                self.github_source_observation = None
+                self.github_workspace_scope = None
+                self.github_workspace_repository = ""
+                self.clear_standalone_github()
+                label = QLabel(tr("GitHub-Konto geändert. Repository erneut auswählen."))
+                label.setWordWrap(True)
+                self.github_workspace_layout.addWidget(label)
+                button = QPushButton(tr("Zu GitHub-Repositories"))
+                button.clicked.connect(self.open_start_github)
+                self.github_workspace_layout.addWidget(button)
+                self.github_workspace_layout.addStretch(1)
         session = getattr(self, "job_chain_auto", None)
         if session is not None and session != self.job_chain_session_context(session[2]):
             self.stop_job_chain_auto()

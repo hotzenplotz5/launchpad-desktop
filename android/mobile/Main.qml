@@ -2488,6 +2488,18 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 16
                     SectionTitle { text: remote.setupView === "setup_jobs" ? root.tr("Package setup jobs", "Paketierungsaufträge") : remote.setupView === "setup_review" ? root.tr("Review package setup", "Paketierungsplan prüfen") : remote.setupView === "setup_options" ? root.tr("Package configuration", "Paket konfigurieren") : remote.repositoryScope !== "" && remote.providerListKind === "repositories" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + remote.providerListOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
+                    ActionButton {
+                        objectName: "repositoryTargetEdit"
+                        visible: remote.repositoryTargetName !== ""
+                        enabled: remote.loaded && !remote.busy && !remote.commandBusy
+                        text: root.tr("Packaging targets", "Paketierungsziele") + " ›"
+                        onClicked: {
+                            repositoryTargets.openedRevision = remote.revision
+                            repositoryTargets.repository = remote.repositoryTargetName
+                            repositoryTargets.projects = remote.repositoryTargetProjects(remote.revision)
+                            repositoryTargets.open()
+                        }
+                    }
                     ColumnLayout {
                         visible: remote.providerListKind !== ""
                         Layout.fillWidth: true
@@ -5424,7 +5436,171 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: repositoryTargets
+        objectName: "repositoryTargetsDialog"
+        title: root.tr("Packaging targets", "Paketierungsziele")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 500)
+        height: Math.min(root.height - 32, 720)
+        standardButtons: Dialog.Cancel
+        property int openedRevision: -1
+        property string repository: ""
+        property var projects: []
+        property bool dirty: false
+        property string errorText: ""
+        ListModel { id: repositoryTargetRows }
+        function loadProject(index) {
+            repositoryTargetRows.clear()
+            if (index >= 0 && index < projects.length) {
+                for (const rule of projects[index].rules)
+                    repositoryTargetRows.append({targetMode: rule.mode, recipeName: rule.recipe,
+                        archiveName: rule.ppa, seriesName: rule.series, branchName: rule.branch})
+            }
+            dirty = false
+            errorText = ""
+        }
+        onOpened: {
+            targetProject.currentIndex = projects.length ? 0 : -1
+            loadProject(targetProject.currentIndex)
+        }
+        contentItem: ScrollView {
+            clip: true
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: repositoryTargets.availableWidth
+                spacing: 8
+                SectionTitle { text: repositoryTargets.repository; textFormat: Text.PlainText; font.pixelSize: 17 }
+                Secondary {
+                    text: root.tr("Desired local targets, one row per Ubuntu series. No Launchpad change or build is requested.",
+                                  "Lokal gewünschte Ziele, eine Zeile pro Ubuntu-Serie. Keine Änderung auf Launchpad und kein Build.")
+                }
+                Secondary {
+                    visible: !repositoryTargets.projects.length
+                    text: root.tr("This repository is not in a local project yet. Add it to a project first.",
+                                  "Dieses Repository gehört noch zu keinem lokalen Projekt. Ordne es zuerst einem Projekt zu.")
+                }
+                ActionButton {
+                    visible: !repositoryTargets.projects.length
+                    text: root.tr("New local project", "Neues lokales Projekt")
+                    onClicked: {
+                        editor.editingId = ""
+                        editor.seedRepository = repositoryTargets.repository
+                        repositoryTargets.close()
+                        editor.open()
+                    }
+                }
+                ActionButton {
+                    visible: !repositoryTargets.projects.length
+                    text: root.tr("Manage local projects", "Lokale Projekte verwalten")
+                    onClicked: { repositoryTargets.close(); root.navigateMain("projects") }
+                }
+                ComboBox {
+                    id: targetProject
+                    Layout.fillWidth: true
+                    visible: repositoryTargets.projects.length > 0
+                    enabled: !repositoryTargets.dirty
+                    model: repositoryTargets.projects
+                    textRole: "name"
+                    onActivated: repositoryTargets.loadProject(currentIndex)
+                }
+                Repeater {
+                    model: repositoryTargetRows
+                    delegate: Panel {
+                        id: targetCard
+                        required property int index
+                        required property string targetMode
+                        required property string recipeName
+                        required property string archiveName
+                        required property string seriesName
+                        required property string branchName
+                        contentItem: ColumnLayout {
+                            spacing: 6
+                            ComboBox {
+                                Layout.fillWidth: true
+                                textRole: "label"
+                                valueRole: "key"
+                                model: [{key:"package", label:root.tr("Package expected", "Paket erwartet")},
+                                        {key:"github_only", label:root.tr("GitHub only", "Nur GitHub")}]
+                                currentIndex: indexOfValue(targetCard.targetMode)
+                                onActivated: { repositoryTargetRows.setProperty(targetCard.index, "targetMode", currentValue); repositoryTargets.dirty = true }
+                            }
+                            TextField {
+                                Layout.fillWidth: true
+                                visible: targetCard.targetMode === "package"
+                                placeholderText: root.tr("Recipe name", "Rezeptname")
+                                text: targetCard.recipeName
+                                onTextEdited: { repositoryTargetRows.setProperty(targetCard.index, "recipeName", text); repositoryTargets.dirty = true }
+                            }
+                            TextField {
+                                Layout.fillWidth: true
+                                visible: targetCard.targetMode === "package"
+                                placeholderText: "PPA: owner/name"
+                                text: targetCard.archiveName
+                                onTextEdited: { repositoryTargetRows.setProperty(targetCard.index, "archiveName", text); repositoryTargets.dirty = true }
+                            }
+                            TextField {
+                                Layout.fillWidth: true
+                                visible: targetCard.targetMode === "package"
+                                placeholderText: root.tr("Ubuntu series", "Ubuntu-Serie")
+                                text: targetCard.seriesName
+                                onTextEdited: { repositoryTargetRows.setProperty(targetCard.index, "seriesName", text); repositoryTargets.dirty = true }
+                            }
+                            TextField {
+                                Layout.fillWidth: true
+                                visible: targetCard.targetMode === "package"
+                                placeholderText: root.tr("Branch (optional)", "Branch (optional)")
+                                text: targetCard.branchName
+                                onTextEdited: { repositoryTargetRows.setProperty(targetCard.index, "branchName", text); repositoryTargets.dirty = true }
+                            }
+                            ToolButton {
+                                text: root.tr("Remove target", "Ziel entfernen")
+                                onClicked: { repositoryTargetRows.remove(targetCard.index); repositoryTargets.dirty = true }
+                            }
+                        }
+                    }
+                }
+                ActionButton {
+                    objectName: "repositoryTargetAdd"
+                    visible: targetProject.currentIndex >= 0
+                    text: root.tr("+ Target", "+ Ziel")
+                    onClicked: {
+                        const project = repositoryTargets.projects[targetProject.currentIndex]
+                        repositoryTargetRows.append({targetMode:"package", recipeName:"",
+                            archiveName: project.ppas.length === 1 ? project.ppas[0] : "", seriesName:"", branchName:""})
+                        repositoryTargets.dirty = true
+                    }
+                }
+                Secondary {
+                    visible: repositoryTargets.errorText !== ""
+                    color: root.dangerColor
+                    text: repositoryTargets.errorText
+                    textFormat: Text.PlainText
+                }
+                ActionButton {
+                    objectName: "repositoryTargetSave"
+                    visible: targetProject.currentIndex >= 0
+                    enabled: repositoryTargets.openedRevision === remote.revision && !remote.busy && !remote.commandBusy
+                    text: root.tr("Save targets", "Ziele speichern")
+                    primaryAction: true
+                    onClicked: {
+                        const values = []
+                        for (let i=0; i<repositoryTargetRows.count; ++i) {
+                            const row = repositoryTargetRows.get(i)
+                            values.push({mode:row.targetMode, recipe:row.recipeName, ppa:row.archiveName, series:row.seriesName, branch:row.branchName})
+                        }
+                        repositoryTargets.errorText = remote.saveRepositoryTargets(
+                            repositoryTargets.projects[targetProject.currentIndex].id, values, repositoryTargets.openedRevision)
+                        if (!repositoryTargets.errorText) repositoryTargets.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: editor
+        property string seedRepository: ""
         property string editingId: ""
         property string targetAccount: ""
         property url pendingLogo: ""
@@ -5443,8 +5619,9 @@ ApplicationWindow {
             pendingLogo = ""
             clearLogo = false
             originalLogo = p.logo || ""
-            projectName.text = p.name || ""
-            repos.text = p.repositories || ""
+            projectName.text = p.name || (seedRepository ? seedRepository.split("/").pop() : "")
+            repos.text = p.repositories || seedRepository
+            seedRepository = ""
             lpProjects.text = p.projects || ""
             ppas.text = p.ppas || ""
             recipeRefs.text = p.recipes || ""

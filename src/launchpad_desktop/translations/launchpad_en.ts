@@ -678,5 +678,8 @@
 <message><source>Launchpad-Zuordnungen</source><translation>Launchpad associations</translation></message>
 <message><source>GitHub-Quellen und Ziele</source><translation>GitHub sources and targets</translation></message>
 <message><source>Keine GitHub-Importquelle nachgewiesen</source><translation>No GitHub import source verified</translation></message>
+<message><source>Paketierungsziele</source><translation>Packaging targets</translation></message>
+<message><source>Lokales Projekt auswählen</source><translation>Choose local project</translation></message>
+<message><source>Dieses Repository gehört noch zu keinem lokalen Projekt. Neues lokales Projekt dafür anlegen?</source><translation>This repository does not belong to a local project yet. Create a local project for it?</translation></message>
 </context>
 </TS>

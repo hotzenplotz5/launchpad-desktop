@@ -209,3 +209,23 @@ def planned_ppa_targets(settings, account, ppa):
     return tuple((project.name, rule) for project in load_profiles(settings, account)
                  for rule in load_package_expectations(settings, account, project)
                  if rule.mode == "package" and rule.ppa == ppa)
+
+
+def repository_policy_projects(settings, account, repository):
+    """Exact repository membership; a wildcard alone is not target intent."""
+    return tuple(project for project in load_profiles(settings, account)
+                 if not repository.endswith("/*") and any(ref.casefold() == repository.casefold()
+                                                           for ref in project.repositories))
+
+
+def save_repository_expectations(settings, account, project_id, repository, values):
+    """Replace only this repository's rules in the existing project store."""
+    project = next((p for p in repository_policy_projects(settings, account, repository) if p.id == project_id), None)
+    if project is None:
+        raise ValueError("Repository ist nicht Teil dieses Projekts.")
+    values = tuple(values)
+    if any(v.repository.casefold() != repository.casefold() for v in values):
+        raise ValueError("Repository-Zuordnung hat sich geändert.")
+    remaining = tuple(v for v in load_package_expectations(settings, account, project)
+                      if v.repository.casefold() != repository.casefold())
+    return save_package_expectations(settings, account, project, (*remaining, *values))

@@ -127,6 +127,27 @@ class ProjectRepositoryReadTests(TestCase):
 
 
 class PackageExpectationTests(TestCase):
+    def test_repository_target_edit_preserves_other_project_rules(self):
+        from launchpad_desktop.project_profiles import (PackageExpectation, save_package_expectations, load_package_expectations,
+            repository_policy_projects, save_repository_expectations, planned_ppa_targets)
+        settings = Settings()
+        project = profile("Test", ["alice/core", "alice/tv"])
+        wildcard = profile("Group", ["alice/*"])
+        save_profiles(settings, "alice", (project, wildcard))
+        keep = PackageExpectation("alice/tv", "github_only")
+        old = PackageExpectation("alice/core", "package", "old", "alice/daily", "noble", "main")
+        save_package_expectations(settings, "alice", project, (old, keep))
+        self.assertEqual(repository_policy_projects(settings, "alice", "ALICE/core"), (project,))
+        new = PackageExpectation("alice/core", "package", "new", "alice/stable", "resolute", "stable")
+        self.assertEqual(save_repository_expectations(settings, "alice", project.id, "alice/core", (new,)), (keep, new))
+        self.assertEqual(planned_ppa_targets(settings, "alice", "alice/stable"), (("Test", new),))
+        with self.assertRaises(ValueError):
+            save_repository_expectations(settings, "alice", project.id, "alice/core", (keep,))
+        with self.assertRaises(ValueError):
+            save_repository_expectations(settings, "bob", project.id, "alice/core", (new,))
+        self.assertEqual(load_package_expectations(settings, "alice", project), (keep, new))
+        self.assertEqual(save_repository_expectations(settings, "alice", project.id, "alice/core", ()), (keep,))
+
     def test_local_policy_roundtrip_and_scope(self):
         from launchpad_desktop.project_profiles import PackageExpectation, save_package_expectations, load_package_expectations
         settings = Settings()

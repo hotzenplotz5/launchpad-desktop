@@ -1756,6 +1756,28 @@ class MainWindow(QMainWindow):
         self.github_workspace_layout.addStretch(1)
         self.request_github_source(self.github_workspace_scope, repository, repository, "", "tree", "", 0)
 
+    def open_standalone_target_editor(self, scope, key, repository):
+        if self.view_mode != "github_workspace" or not self.github_source_matches(scope, key, repository):
+            return
+        from .project_profiles import repository_policy_projects
+        choices = repository_policy_projects(self.settings, self.active_account, repository)
+        if not choices:
+            if QMessageBox.question(self, tr("Paketierungsziele"),
+                    tr("Dieses Repository gehört noch zu keinem lokalen Projekt. Neues lokales Projekt dafür anlegen?")) == QMessageBox.StandardButton.Yes:
+                if self.github_source_matches(scope, key, repository):
+                    self.project_profiles.edit_profile(None, seed_repository=repository)
+            return
+        project = choices[0]
+        if len(choices) > 1:
+            labels = [str(i + 1) + ". " + p.name for i, p in enumerate(choices)]
+            value, ok = QInputDialog.getItem(self, tr("Paketierungsziele"), tr("Lokales Projekt auswählen"), labels, 0, False)
+            if not ok:
+                return
+            project = choices[labels.index(value)]
+        if self.github_source_matches(scope, key, repository):
+            self.home_panel.edit_project_policy(project=project, repository=repository,
+                context_valid=lambda: self.view_mode == "github_workspace" and self.github_source_matches(scope, key, repository))
+
     def open_standalone_launchpad_links(self, scope, key, repository):
         if self.view_mode != "github_workspace" or not self.github_source_matches(scope, key, repository):
             return
@@ -2096,6 +2118,7 @@ class MainWindow(QMainWindow):
             button("Actions", lambda: self.request_detail("github_private_workflows" if scope[1] else "github_workflows",
                                                             (scope[1] or None, data.repository), 0))
             button("Launchpad-Zuordnungen", lambda: self.open_standalone_launchpad_links(scope, key, data.repository))
+            button("Paketierungsziele", lambda: self.open_standalone_target_editor(scope, key, data.repository))
         button("Commit-Historie", lambda: request("history"))
         button("Checks", lambda: request("checks", head=data.path if data.kind == "commit" else data.head))
         button("Standardbranch neu laden", lambda: request("tree", head=""))

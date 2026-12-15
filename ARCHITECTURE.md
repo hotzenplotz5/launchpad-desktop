@@ -1593,3 +1593,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.327: repository_links.ppa_repository_links is an explicit bounded read over the selected archive owner's recipe metadata, exact daily_build_archive_link and verified base/import back-reference. The existing per-read base/time bounds apply; no archive-wide package scan, no inferred GitHub name. Local planned_ppa_targets projects the existing account-scoped project PackageExpectation store and never becomes observed evidence. Both desktop and mobile reuse existing detail/read navigation and typed recipe/repository actions. No new cache, provider, persistence or writer. Configured recipe sources do not prove actual publication provenance.
+
+
+0.1.328: repository_policy_projects and save_repository_expectations project and update only one exact repository's local PackageExpectation rows through the existing project policy owner, preserving all other repository rules. Desktop reuses its project policy editor scoped to the current standalone repository; Android uses the same validated local contract with the existing request revision and account context. No new persistence, provider, credential, remote write or automatic build. A local project membership is required by the existing policy model; the existing project editor is offered with a prefilled repository.

@@ -2977,6 +2977,37 @@ class RemoteViews(QObject):
         return "github" if self._request.kind in ("github", "github_owner") else "launchpad"
 
     @Property(str, notify=changed)
+    def repositoryTargetName(self):
+        request = self._request
+        return request.value if request and request.kind == "github" and request.view == "repository_workspace" else ""
+
+    @Slot(int, result="QVariantList")
+    def repositoryTargetProjects(self, revision):
+        from launchpad_desktop.project_profiles import repository_policy_projects, load_package_expectations
+        name = self.repositoryTargetName
+        if not name or revision != self._revision or not self._request.lp_account or self._request.lp_account != self.workspace.account:
+            return []
+        return [{"id": p.id, "name": p.name, "ppas": list(p.ppas),
+                 "rules": [{"mode": v.mode, "recipe": v.recipe, "ppa": v.ppa, "series": v.series, "branch": v.branch}
+                           for v in load_package_expectations(self.workspace.settings, self.workspace.account, p)
+                           if v.repository.casefold() == name.casefold()]}
+                for p in repository_policy_projects(self.workspace.settings, self.workspace.account, name)]
+
+    @Slot(str, "QVariantList", int, result=str)
+    def saveRepositoryTargets(self, project_id, values, revision):
+        from launchpad_desktop.project_profiles import PackageExpectation, save_repository_expectations
+        name = self.repositoryTargetName
+        if (not name or revision != self._revision or self.busy or self.commandBusy or
+                not self._request.lp_account or self._request.lp_account != self.workspace.account):
+            return "Projektkontext hat sich geändert."
+        try:
+            rules = tuple(PackageExpectation(name, *(v[k] for k in ("mode", "recipe", "ppa", "series", "branch"))) for v in values)
+            save_repository_expectations(self.workspace.settings, self.workspace.account, project_id, name, rules)
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            return str(exc) if isinstance(exc, ValueError) else "Ungültige Paketierungsziele."
+        return ""
+
+    @Property(str, notify=changed)
     def providerListKind(self):
         if self._is_repository_list():
             return "repositories"

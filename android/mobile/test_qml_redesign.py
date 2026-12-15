@@ -1059,6 +1059,16 @@ def scenario():
             assert remote.follow(0, "repository_workspace", remote.revision)
             wait(lambda: remote.loaded and not remote.busy)
             assert "repository_recipes" in remote.rows[0]["actions"]
+            assert remote.repositoryTargetName == "example/source"
+            projects = remote.repositoryTargetProjects(remote.revision)
+            assert projects and all(p["name"] in ("Example", "Cross-owner") for p in projects)
+            target = {"mode": "package", "recipe": "source-daily", "ppa": "other/daily", "series": "noble", "branch": "main"}
+            selected = projects[0]["id"]
+            assert remote.saveRepositoryTargets(selected, [target], remote.revision) == ""
+            assert remote.repositoryTargetProjects(remote.revision)[0]["rules"] == [target]
+            assert remote.saveRepositoryTargets(selected, [], remote.revision - 1) != ""
+            from launchpad_desktop.project_profiles import planned_ppa_targets
+            assert any(r.recipe == "source-daily" for _, r in planned_ppa_targets(settings, "example", "other/daily"))
             assert remote.follow(0, "repository_recipes", remote.revision)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].view == "repository_recipes"

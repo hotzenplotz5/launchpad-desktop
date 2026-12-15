@@ -1648,13 +1648,15 @@ class PackageHome(QWidget):
             self.set_project_phase(message)
         self.render_project_packages()
 
-    def edit_project_policy(self):
-        from .project_profiles import PackageExpectation, load_package_expectations, save_package_expectations
+    def edit_project_policy(self, checked=False, *, project=None, repository="", context_valid=None):
+        from .project_profiles import (PackageExpectation, load_package_expectations, save_package_expectations,
+                                       save_repository_expectations)
         from .package_overview import project_package_rows, observed_package_expectations
-        project, account = self.project, self.window.active_account
+        project, account = project or self.project, self.window.active_account
         if not project or not account:
             return
-        members = tuple(r for r in project.repositories if not r.endswith("/*"))
+        members = tuple(r for r in project.repositories if not r.endswith("/*")
+                        and (not repository or r.casefold() == repository.casefold()))
         if not members:
             return
         dialog = QDialog(self)
@@ -1692,7 +1694,8 @@ class PackageHome(QWidget):
                     for i in range(table.rowCount())]
 
         for rule in load_package_expectations(self.window.settings, account, project):
-            append(rule)
+            if rule.repository in members:
+                append(rule)
         controls = QHBoxLayout()
         add = QPushButton(tr("+ Erwartung"))
         add.clicked.connect(lambda: append(PackageExpectation(members[0])))
@@ -1706,7 +1709,10 @@ class PackageHome(QWidget):
                            (r.recipe, r.ppa, r.series) == (rule.recipe, rule.ppa, rule.series)) for r in existing):
                     append(rule)
         adopt.clicked.connect(adopt_observed)
-        controls.addWidget(adopt)
+        if not repository:
+            controls.addWidget(adopt)
+        else:
+            adopt.hide()
         remove = QPushButton(tr("Zeile entfernen"))
         remove.clicked.connect(lambda: table.removeRow(table.currentRow()) if table.currentRow() >= 0 else None)
         controls.addWidget(remove)
@@ -1714,16 +1720,21 @@ class PackageHome(QWidget):
         layout.addLayout(controls)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         def save():
-            if self.window.active_account != account or self.project != project:
+            valid = context_valid() if repository and context_valid else self.project == project
+            if self.window.active_account != account or not valid:
                 QMessageBox.warning(dialog, tr("Soll-Konfiguration"), tr("Projektkontext hat sich geändert."))
                 return
             try:
-                save_package_expectations(self.window.settings, account, project, values())
+                if repository:
+                    save_repository_expectations(self.window.settings, account, project.id, repository, values())
+                else:
+                    save_package_expectations(self.window.settings, account, project, values())
             except ValueError as exc:
                 QMessageBox.warning(dialog, tr("Soll-Konfiguration"), str(exc))
                 return
             dialog.accept()
-            self.render_project_packages()
+            if self.project == project:
+                self.render_project_packages()
         buttons.accepted.connect(save)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)

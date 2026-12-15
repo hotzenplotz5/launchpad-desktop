@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.328
+
+- Edit desired per-repository packaging targets directly in desktop and Android GitHub repository workspaces, using the existing local project PackageExpectation storage. Preserve unrelated repository rules; offer existing project creation with repository prefilled if no exact membership exists. CI and runtime acceptance pending.
+
 ## 0.1.327
 
 - PPA-to-GitHub source and target view on desktop and Android: exact configured daily archive, bounded owner-recipe page and import back-reference checks, unresolved sources retained, separate existing local package expectations. No publication or built-commit claim; no remote mutation. CI and runtime acceptance pending.

@@ -368,13 +368,13 @@ class ProjectProfilesPanel(QWidget):
         self.render()
         self.selection_changed.emit(self.selected)
 
-    def edit_profile(self, existing):
+    def edit_profile(self, existing, *, seed_repository=""):
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Projekt bearbeiten") if existing else tr("Projekt hinzufügen"))
         dialog.resize(760, 760)
         form = QFormLayout(dialog)
-        name = QLineEdit(existing.name if existing else "")
-        repositories = QPlainTextEdit("\n".join(existing.repositories) if existing else "")
+        name = QLineEdit(existing.name if existing else seed_repository.rsplit("/", 1)[-1])
+        repositories = QPlainTextEdit("\n".join(existing.repositories) if existing else seed_repository)
         projects = QPlainTextEdit("\n".join(existing.projects) if existing else "")
         ppas = QPlainTextEdit("\n".join(existing.ppas) if existing else "")
         icon = QLineEdit(existing.icon if existing else "")

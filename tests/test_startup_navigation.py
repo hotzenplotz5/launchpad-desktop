@@ -168,6 +168,23 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(w.view_mode, "github_workspace")
         self.assertEqual(w.github_workspace_repository, "example/demo")
 
+    def test_standalone_target_editor_reuses_local_project_policy(self):
+        from launchpad_desktop.project_profiles import profile, save_profiles
+        w = self.window
+        local = profile("Test", repositories=("example/demo", "example/other"))
+        save_profiles(self.settings, "example", (local,))
+        w.open_start()
+        w.open_start_github()
+        w.open_standalone_github("example/demo")
+        scope, key, repo = w.github_source_context()
+        with patch.object(w.home_panel, "edit_project_policy") as edit:
+            w.open_standalone_target_editor(scope, key, repo)
+            edit.assert_called_once()
+            self.assertEqual(edit.call_args.kwargs["project"], local)
+            self.assertEqual(edit.call_args.kwargs["repository"], repo)
+            self.assertTrue(edit.call_args.kwargs["context_valid"]())
+        self.assertEqual(w.view_mode, "github_workspace")
+
     def test_ppa_links_use_exact_foreign_archive_and_local_expectations(self):
         from launchpad_desktop.project_profiles import profile, save_profiles, save_package_expectations, PackageExpectation
         from launchpad_desktop.launchpad import DetailRow

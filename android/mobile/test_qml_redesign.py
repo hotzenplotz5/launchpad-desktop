@@ -1060,6 +1060,23 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert "repository_recipes" in remote.rows[0]["actions"]
             assert remote.repositoryTargetName == "example/source"
+            root.setProperty("page", 2)
+            wait(lambda: item("repositoryMoreActions_0") is not None and item("repositoryMoreActions_0").isVisible())
+            assert not item("localPageFilter").isVisible()
+            assert item("readAction_source_tree_0").isVisible()
+            assert item("readAction_branches_0").isVisible()
+            assert item("readAction_workflows_0").isVisible()
+            assert item("repositoryPackagingActions_0").isVisible()
+            assert item("readAction_repository_recipes_0").isVisible()
+            assert item("repositoryTargetEdit").isVisible()
+            assert item("readAction_pulls_closed_0") is None
+            before_expand = len(requests)
+            assert QMetaObject.invokeMethod(item("repositoryMoreActions_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("readAction_pulls_closed_0") is not None and item("readAction_pulls_closed_0").isVisible())
+            assert item("readAction_repo_labels_0").isVisible()
+            assert len(requests) == before_expand
+            assert QMetaObject.invokeMethod(item("repositoryMoreActions_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("readAction_pulls_closed_0") is None)
             projects = remote.repositoryTargetProjects(remote.revision)
             assert projects and all(p["name"] in ("Example", "Cross-owner") for p in projects)
             target = {"mode": "package", "recipe": "source-daily", "ppa": "other/daily", "series": "noble", "branch": "main"}
@@ -1069,7 +1086,7 @@ def scenario():
             assert remote.saveRepositoryTargets(selected, [], remote.revision - 1) != ""
             from launchpad_desktop.project_profiles import planned_ppa_targets
             assert any(r.recipe == "source-daily" for _, r in planned_ppa_targets(settings, "example", "other/daily"))
-            assert remote.follow(0, "repository_recipes", remote.revision)
+            assert QMetaObject.invokeMethod(item("readAction_repository_recipes_0"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].view == "repository_recipes"
             assert remote.back()

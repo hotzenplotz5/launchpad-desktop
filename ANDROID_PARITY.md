@@ -204,3 +204,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.159: desktop presentation-only project tabs; Android setup device failure remains open. Windows observed recipe setup is not proof of Android setup or publication.
 
 0.1.160: first builds selected by default in both automatic setup forms, opt-out preserved; no change to shared write/readback or previously confirmed jobs. CI/device acceptance pending.
+
+
+0.1.331: compact repository overview separates GitHub navigation and Launchpad packaging, with explicit expansion of secondary GitHub actions. Existing scoped routes and target editor retained; QML regression added. CI and real-device visual acceptance pending.

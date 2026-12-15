@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.331
+
+- Compact Android repository overview: remove duplicate title and irrelevant single-row filter; separate GitHub navigation and Launchpad packaging, keep primary routes directly accessible and expose secondary GitHub functions through an explicit expandable control. Existing request and target contracts unchanged. QML interaction regression added; CI and device acceptance pending.
+
 ## 0.1.330
 
 - Open the existing package status and provenance review directly from observed PPA recipe mappings on desktop and Android. Preserve exact owner, recipe and archive; local plans do not imply an observed publication. No new reader, writer or automatic package scan. CI and device acceptance pending.

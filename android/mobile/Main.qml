@@ -2500,18 +2500,6 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 16
                     SectionTitle { text: remote.setupView === "setup_jobs" ? root.tr("Package setup jobs", "Paketierungsaufträge") : remote.setupView === "setup_review" ? root.tr("Review package setup", "Paketierungsplan prüfen") : remote.setupView === "setup_options" ? root.tr("Package configuration", "Paket konfigurieren") : remote.repositoryScope !== "" && remote.providerListKind === "repositories" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + remote.providerListOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
-                    ActionButton {
-                        objectName: "repositoryTargetEdit"
-                        visible: remote.repositoryTargetName !== ""
-                        enabled: remote.loaded && !remote.busy && !remote.commandBusy
-                        text: root.tr("Packaging targets", "Paketierungsziele") + " ›"
-                        onClicked: {
-                            repositoryTargets.openedRevision = remote.revision
-                            repositoryTargets.repository = remote.repositoryTargetName
-                            repositoryTargets.projects = remote.repositoryTargetProjects(remote.revision)
-                            repositoryTargets.open()
-                        }
-                    }
                     ColumnLayout {
                         visible: remote.providerListKind !== ""
                         Layout.fillWidth: true
@@ -2599,7 +2587,7 @@ ApplicationWindow {
                     TextField {
                         id: search
                         objectName: "localPageFilter"
-                        visible: !remote.isLog && !remote.isBuildDetails && remote.setupView === ""
+                        visible: !remote.isLog && !remote.isBuildDetails && remote.setupView === "" && remote.repositoryTargetName === ""
                         Layout.fillWidth: true
                         text: root.remoteSearch
                         onTextEdited: root.remoteSearch = text
@@ -3509,6 +3497,9 @@ ApplicationWindow {
                 readonly property var rowData: mainScroll.visibleRows[index] || mainScroll.emptyRow
                 readonly property string rowIdentity: remote.viewEpoch + ":" + (rowData.setupJob && rowData.setupJob.jobId ? "setup:" + rowData.setupJob.jobId : rowData.packageKey ? "package:" + rowData.packageKey : rowData.revision + ":" + rowData.index)
                 readonly property bool packageDetails: !!root.expandedDetailRows[rowIdentity]
+                readonly property bool repositoryOverview: remote.repositoryTargetName !== ""
+                readonly property var repositoryExtraActions: ["pulls_closed", "issues_closed", "repo_labels", "repo_milestones"]
+                readonly property var repositoryPackagingActions: ["package_refresh", "repository_recipes"]
                 property bool packageListRow: rowData.packageState !== ""
                 readonly property var sources: rowData.packageSourceStates || []
                 readonly property var statusCard: rowData.packageStatusCard || ({})
@@ -3522,7 +3513,7 @@ ApplicationWindow {
                 }
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16
-                padding: packageListRow ? 8 : 14
+                padding: packageListRow || repositoryOverview ? 8 : 14
                 height: implicitHeight
                 contentItem: ColumnLayout {
                     spacing: 3
@@ -3532,6 +3523,7 @@ ApplicationWindow {
                         Label {
                             objectName: "packageSourceTitle_" + resultCard.rowData.index
                             Layout.fillWidth: true
+                            visible: !resultCard.repositoryOverview
                             text: resultCard.setupJobRow ? resultCard.setup.github.split("/").pop() : resultCard.rowData.headingIsLabel ? remote.displayLabel(resultCard.rowData.heading, root.german)
                                 : resultCard.packageListRow && resultCard.rowData.teamPackage ? (resultCard.rowData.packageSourceName ? resultCard.rowData.packageSourceName.split("/").pop() : resultCard.rowData.heading)
                                 : resultCard.packageListRow ? resultCard.rowData.heading.split("/").pop()
@@ -4180,6 +4172,12 @@ ApplicationWindow {
                             artifactSaveDialog.open()
                         }
                     }
+                    Secondary {
+                        visible: resultCard.repositoryOverview
+                        text: "GitHub"
+                        font.weight: Font.DemiBold
+                        Layout.topMargin: 8
+                    }
                     GridLayout {
                         objectName: "resultActions_" + resultCard.rowData.index
                         visible: (!resultCard.packageListRow || resultCard.packageDetails) && (resultCard.rowData.actions.length > 0 || resultCard.rowData.writeActions.length > 0)
@@ -4188,12 +4186,19 @@ ApplicationWindow {
                         columnSpacing: 6
                         rowSpacing: 6
                     Repeater {
-                        model: resultCard.rowData.actions.filter(a => a !== "repository_workspace")
+                        model: resultCard.rowData.actions.filter(a => a !== "repository_workspace" &&
+                            (!resultCard.repositoryOverview ||
+                             (!resultCard.repositoryPackagingActions.includes(a) &&
+                              (resultCard.packageDetails || !resultCard.repositoryExtraActions.includes(a)))))
                         delegate: ActionButton {
                             required property string modelData
                             objectName: "readAction_" + modelData + "_" + resultCard.rowData.index
                             Layout.preferredWidth: 1
-                            text: modelData === "log" && resultCard.buildHistoryRow && root.fieldColor("State", resultCard.historyState) === root.dangerColor
+                            text: resultCard.repositoryOverview && modelData === "source_tree" ? root.tr("Code", "Quellcode")
+                                : resultCard.repositoryOverview && modelData === "pulls" ? "Pull Requests"
+                                : resultCard.repositoryOverview && modelData === "issues" ? "Issues"
+                                : resultCard.repositoryOverview && modelData === "workflows" ? "Actions"
+                                : modelData === "log" && resultCard.buildHistoryRow && root.fieldColor("State", resultCard.historyState) === root.dangerColor
                                 ? root.tr("View error cause", "Fehlerursache ansehen") : root.actionTitle(modelData)
                             primaryAction: modelData === "dashboard" || modelData === "log"
                             enabled: !remote.busy || resultCard.rowData.packageReadyDuringBatch
@@ -4229,6 +4234,55 @@ ApplicationWindow {
                             }
                         }
                     }
+                    }
+                    ToolButton {
+                        objectName: "repositoryMoreActions_" + resultCard.rowData.index
+                        visible: resultCard.repositoryOverview &&
+                            resultCard.rowData.actions.some(a => resultCard.repositoryExtraActions.includes(a))
+                        Layout.fillWidth: true
+                        text: resultCard.packageDetails ? root.tr("Fewer GitHub functions", "Weniger GitHub-Funktionen")
+                            : root.tr("More GitHub functions", "Weitere GitHub-Funktionen") + " (" +
+                              resultCard.rowData.actions.filter(a => resultCard.repositoryExtraActions.includes(a)).length + ") ›"
+                        onClicked: root.toggleRowDetails(resultCard.rowIdentity)
+                    }
+                    Secondary {
+                        visible: resultCard.repositoryOverview
+                        text: "Launchpad"
+                        font.weight: Font.DemiBold
+                        Layout.topMargin: 8
+                    }
+                    GridLayout {
+                        objectName: "repositoryPackagingActions_" + resultCard.rowData.index
+                        visible: resultCard.repositoryOverview
+                        Layout.fillWidth: true
+                        columns: root.width >= 650 ? 3 : 2
+                        columnSpacing: 6
+                        rowSpacing: 6
+                        Repeater {
+                            model: resultCard.repositoryOverview
+                                ? resultCard.rowData.actions.filter(a => resultCard.repositoryPackagingActions.includes(a)) : []
+                            delegate: ActionButton {
+                                required property string modelData
+                                objectName: "readAction_" + modelData + "_" + resultCard.rowData.index
+                                Layout.preferredWidth: 1
+                                text: root.actionTitle(modelData)
+                                enabled: !remote.busy || resultCard.rowData.packageReadyDuringBatch
+                                onClicked: root.followResult(resultCard.rowData.index, modelData, resultCard.rowData.revision)
+                            }
+                        }
+                        ActionButton {
+                            objectName: "repositoryTargetEdit"
+                            visible: resultCard.repositoryOverview
+                            Layout.preferredWidth: 1
+                            enabled: remote.loaded && !remote.busy && !remote.commandBusy
+                            text: root.tr("Packaging targets", "Paketierungsziele") + " ›"
+                            onClicked: {
+                                repositoryTargets.openedRevision = remote.revision
+                                repositoryTargets.repository = remote.repositoryTargetName
+                                repositoryTargets.projects = remote.repositoryTargetProjects(remote.revision)
+                                repositoryTargets.open()
+                            }
+                        }
                     }
                 }
             }

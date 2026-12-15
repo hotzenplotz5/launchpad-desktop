@@ -3007,6 +3007,10 @@ class RemoteViews(QObject):
             return str(exc) if isinstance(exc, ValueError) else "Ungültige Paketierungsziele."
         return ""
 
+    @Property(bool, notify=changed)
+    def isBranchList(self):
+        return bool(self._request and self._request.kind == "github" and self._request.view == "branches")
+
     @Property(str, notify=changed)
     def providerListKind(self):
         if self._is_repository_list():
@@ -3088,6 +3092,7 @@ class RemoteViews(QObject):
         if not isinstance(self._page, DetailPage) or self._request is None:
             return []
         return [{"heading": row.cells[0] if row.cells else "",
+                 "branchDate": row.cells[3] if self.isBranchList and len(row.cells) >= 4 else "",
                  "buildKind": row.build_kind,
                  "headingIsLabel": bool(self._page.headers and (
                      self._page.headers[0] in ("Stufe", "Group") or

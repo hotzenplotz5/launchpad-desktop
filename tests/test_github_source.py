@@ -51,7 +51,7 @@ class GitHubSourceTests(TestCase):
         with patch("launchpad_desktop.git_discovery._github_get", side_effect=get):
             for kind in ("branches", "tags"):
                 refs = github_source_page("owner/demo", head, kind, "", 0, "", Event())
-                self.assertEqual(refs.rows, (("other", other),))
+                self.assertEqual(refs.rows, (("other", other, ""),) if kind == "branches" else (("other", other),))
                 self.assertTrue(refs.has_next)
             comparison = github_source_page("owner/demo", head, "compare", other, 0, "", Event())
             self.assertEqual(comparison.rows, (("README", "modified", "+new"),))

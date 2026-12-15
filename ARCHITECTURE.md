@@ -1596,3 +1596,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.328: repository_policy_projects and save_repository_expectations project and update only one exact repository's local PackageExpectation rows through the existing project policy owner, preserving all other repository rules. Desktop reuses its project policy editor scoped to the current standalone repository; Android uses the same validated local contract with the existing request revision and account context. No new persistence, provider, credential, remote write or automatic build. A local project membership is required by the existing policy model; the existing project editor is offered with a prefilled repository.
+
+
+0.1.329: git_discovery._branch_page is the shared bounded branch metadata reader for REST detail and desktop source views. It retains REST pagination and branch identity, optionally obtains exact HEAD commit dates in a single read-only authenticated GraphQL query, normalizes UTC and treats missing dates as unknown. Local sort uses loaded data without extra requests; action targets stay bound to the displayed SHA. Public/GraphQL-failure lists remain available, with explicit missing-date indication. No full-inventory scan or new persistence/transport owner.

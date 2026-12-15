@@ -605,6 +605,13 @@ class MainWindow(QMainWindow):
         self.package_sort.currentIndexChanged.connect(self.sort_package_page)
         self.package_sort.hide()
         build_controls.addWidget(self.package_sort)
+        self.branch_sort = QComboBox()
+        self.branch_sort.setObjectName("branchSort")
+        for label, key in (("Neueste Commits zuerst", "newest"), ("Älteste Commits zuerst", "oldest"), ("Name A–Z", "name")):
+            self.branch_sort.addItem(tr(label), key)
+        self.branch_sort.currentIndexChanged.connect(self.sort_branch_page)
+        self.branch_sort.hide()
+        build_controls.addWidget(self.branch_sort)
         self.shared_repositories_button = QPushButton(tr("Freigegebene Repositories"))
         self.shared_repositories_button.clicked.connect(self.open_shared_repositories)
         self.shared_repositories_button.hide()
@@ -2207,7 +2214,8 @@ class MainWindow(QMainWindow):
             table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
             headers = (("Name", "Typ", "Modus", "Größe") if data.kind == "tree"
                        else ("Commit", "Datum", "Autor", "Nachricht") if data.kind == "history"
-                       else ("Name", "Commit") if data.kind in ("branches", "tags")
+                       else ("Name", "Commit", "Letzter Commit (UTC)") if data.kind == "branches"
+                       else ("Name", "Commit") if data.kind == "tags"
                        else ("Beziehung", "Repository", "Branch") if data.kind == "upstreams"
                        else ("PR", "Titel", "Status", "Autor", "Geändert", "Draft") if data.kind == "pulls"
                        else ("Autor", "Status / Datei", "Datum") if data.kind in ("pull_reviews", "pull_comments", "pull_inline")
@@ -2379,9 +2387,31 @@ class MainWindow(QMainWindow):
                 if data.rows:
                     table.setCurrentCell(0, 0)
             elif data.kind in ("branches", "tags"):
-                table.cellDoubleClicked.connect(lambda index, _: request("tree", head=data.rows[index][1]))
+                displayed_rows = list(data.rows)
+                if data.kind == "branches":
+                    from .git_discovery import sort_branch_rows
+                    sort = QComboBox()
+                    sort.setObjectName("sourceBranchSort")
+                    for label, order in (("Neueste Commits zuerst", "newest"), ("Älteste Commits zuerst", "oldest"), ("Name A–Z", "name")):
+                        sort.addItem(tr(label), order)
+                    layout.insertWidget(layout.indexOf(table), sort)
+                    note = QLabel("\n".join(tr(line) for line in data.text.splitlines()))
+                    note.setWordWrap(True)
+                    layout.insertWidget(layout.indexOf(table), note)
+                    def reorder(*_):
+                        selected = displayed_rows[table.currentRow()][:2] if table.currentRow() >= 0 else None
+                        displayed_rows[:] = sort_branch_rows(data.rows, sort.currentData())
+                        table.clearSelection()
+                        table.setCurrentCell(-1, -1)
+                        for i, row in enumerate(displayed_rows):
+                            for j, value in enumerate(row):
+                                table.setItem(i, j, QTableWidgetItem(str(value)))
+                            if row[:2] == selected:
+                                table.setCurrentCell(i, 0)
+                    sort.currentIndexChanged.connect(reorder)
+                table.cellDoubleClicked.connect(lambda index, _: request("tree", head=displayed_rows[index][1]))
                 compare = QPushButton(tr("Mit aktuellem Commit vergleichen"))
-                compare.clicked.connect(lambda: request("compare", data.rows[table.currentRow()][1])
+                compare.clicked.connect(lambda: request("compare", displayed_rows[table.currentRow()][1])
                                         if table.currentRow() >= 0 else None)
                 layout.addWidget(compare)
             elif data.kind == "history":
@@ -3280,6 +3310,7 @@ class MainWindow(QMainWindow):
         package_list = mode in ("github_repositories", "github_private_repositories", "team_recipes")
         self.package_filter.setVisible(package_list)
         self.package_sort.setVisible(package_list)
+        self.branch_sort.setVisible(mode in ("github_branches", "github_private_branches"))
         self.package_history_button.setVisible(package_list or mode in ("repository_refresh", "team_package_status"))
         self.git_search.setVisible(git or package_list or mode in ("sources", "recipes"))
         search_hint = {"sources": "Quellpakete dieser Seite suchen", "recipes": "Rezepte dieser Seite suchen"}.get(mode)
@@ -5011,6 +5042,19 @@ class MainWindow(QMainWindow):
                 self.clear_details()
                 self.set_view("github_repositories")
             self.enqueue_detail("github_disconnect", owner)
+
+    def sort_branch_page(self, *_):
+        if not self.detail_query or self.detail_query[0] not in ("github_branches", "github_private_branches"):
+            return
+        from .git_discovery import BRANCH_DATE_HEADER, sort_branch_rows
+        mode = self.detail_query[0]
+        if not self.detail_rows or any(len(row.cells) != 4 for row in self.detail_rows):
+            return
+        self.detail_rows = sort_branch_rows(self.detail_rows, self.branch_sort.currentData(), cells=lambda row: row.cells)
+        self.result_table.render(mode, ("Branch", "HEAD-Commit", "Geschützt", BRANCH_DATE_HEADER),
+                                 [row.cells for row in self.detail_rows],
+                                 [("branch", row.cells[0], row.cells[1]) for row in self.detail_rows])
+        self.filter_git_page()
 
     def sort_package_page(self, *_):
         if not self.detail_query or self.detail_query[0] not in ("github_repositories", "github_private_repositories", "team_recipes") or not self.package_page_headers:
@@ -8450,6 +8494,8 @@ class MainWindow(QMainWindow):
                 self.package_page_headers = data.headers
                 self.package_page_rows = data.rows
                 self.sort_package_page()
+            elif mode in ("github_branches", "github_private_branches") and data.rows and all(len(row.cells) == 4 for row in data.rows):
+                self.sort_branch_page()
             elif mode in BUILD_LOG_VIEWS:
                 self.result_table.render(mode, (*data.headers, "Aktion"),
                                          [(*r.cells, tr("Buildlog öffnen") if r.log_url else

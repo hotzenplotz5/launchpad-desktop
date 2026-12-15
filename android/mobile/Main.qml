@@ -263,6 +263,7 @@ ApplicationWindow {
     property string remoteSearch: ""
     property string packageFilter: "all"
     property int packageSort: 0
+    property int branchSort: 0
     readonly property var packageFilters: [
         {key: "all", label: tr("All packages", "Alle Pakete")},
         {key: "available", label: tr("Updates available", "Aktualisierbar")},
@@ -625,6 +626,17 @@ ApplicationWindow {
             : JSON.stringify(r).toLowerCase().includes(remoteSearch.toLowerCase()))
         if (remote.isPackageList && packageSort !== 0)
             rows.sort((a, b) => (packageSort === 1 ? 1 : -1) * (a.packageSourceName || a.heading).toLowerCase().localeCompare((b.packageSourceName || b.heading).toLowerCase()))
+        if (remote.isBranchList) {
+            rows.sort((a, b) => {
+                const nameOrder = a.heading.toLowerCase().localeCompare(b.heading.toLowerCase())
+                if (branchSort === 2) return nameOrder
+                if (!a.branchDate && b.branchDate) return 1
+                if (a.branchDate && !b.branchDate) return -1
+                if (a.branchDate !== b.branchDate)
+                    return (branchSort === 1 ? 1 : -1) * a.branchDate.localeCompare(b.branchDate)
+                return nameOrder
+            })
+        }
         return rows
     }
     function backRemote() {
@@ -2592,6 +2604,16 @@ ApplicationWindow {
                         text: root.remoteSearch
                         onTextEdited: root.remoteSearch = text
                         placeholderText: remote.isPackageList ? root.tr("Search package or repository", "Paket oder Repository suchen") : root.tr("Filter this page", "Diese Seite filtern")
+                    }
+                    ComboBox {
+                        objectName: "branchSort"
+                        visible: remote.isBranchList
+                        Layout.fillWidth: true
+                        model: [root.tr("Newest commits first", "Neueste Commits zuerst"),
+                                root.tr("Oldest commits first", "Älteste Commits zuerst"),
+                                root.tr("Name A–Z", "Name A–Z")]
+                        currentIndex: root.branchSort
+                        onActivated: { root.branchSort = currentIndex; root.resetScroll() }
                     }
                     RowLayout {
                         visible: remote.isPackageList

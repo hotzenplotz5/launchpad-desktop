@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.329
+
+- Show HEAD commit timestamps in branch lists, newest first by default, with oldest-first and alphabetical sorting on Android and desktop. One bounded read-only GraphQL request per authenticated REST branch page, deduplicated by exact SHA; no per-branch fan-out. Unknown dates remain available as branches and are sorted last. Pagination remains page-local; CI and runtime acceptance pending.
+
 ## 0.1.328
 
 - Edit desired per-repository packaging targets directly in desktop and Android GitHub repository workspaces, using the existing local project PackageExpectation storage. Preserve unrelated repository rules; offer existing project creation with repository prefilled if no exact membership exists. CI and runtime acceptance pending.

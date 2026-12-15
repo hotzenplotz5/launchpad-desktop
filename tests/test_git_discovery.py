@@ -147,9 +147,46 @@ class DiscoveryTests(unittest.TestCase):
         with patch("launchpad_desktop.git_discovery.urlopen", return_value=Response(
                 [dict(name="main", commit={"sha": "abc"}, protected=True)])) as network:
             page = github_branches("test/example", 0, Event())
-        self.assertEqual(page.rows[0].cells, ("main", "abc", "Ja"))
+        self.assertEqual(page.rows[0].cells, ("main", "abc", "Ja", ""))
+        self.assertIn("angemeldeten GitHub-Zugang", page.summary)
         self.assertEqual(urlsplit(network.call_args.args[0].full_url).path, "/repos/test/example/branches")
         network.assert_called_once()
+
+    def test_branch_dates_are_batched_sorted_and_sha_bound(self):
+        from launchpad_desktop.git_discovery import sort_branch_rows
+        a, b, c = "a"*40, "b"*40, "c"*40
+        values = [dict(name=name, commit={"sha": sha}, protected=False)
+                  for name, sha in (("alpha", a), ("new", b), ("same-head", b), ("unknown", c))]
+        response = {"data": {"repository": {"nameWithOwner": "test/example",
+                    "c0": {"oid": a, "committedDate": "2026-12-01T10:00:00Z"},
+                    "c1": {"oid": b, "committedDate": "2026-12-15T13:00:00+01:00"},
+                    "c2": {"oid": a, "committedDate": "2026-12-20T00:00:00Z"}}}}
+        with patch("launchpad_desktop.git_discovery._github_token", return_value="dummy"), patch(
+                "launchpad_desktop.git_discovery._github_get", side_effect=[(values, True), (response, False)]) as api:
+            page = github_branches("test/example", 0, Event(), account="test")
+        self.assertEqual(api.call_count, 2)
+        query = api.call_args.kwargs["body"]["query"]
+        self.assertEqual(query.count(b), 1)
+        self.assertEqual(api.call_args.args[0], "/graphql")
+        self.assertEqual(api.call_args.kwargs["method"], "POST")
+        self.assertEqual([r.cells[0] for r in page.rows], ["new", "same-head", "alpha", "unknown"])
+        self.assertEqual(page.rows[0].cells[-1], "2026-12-15T12:00:00Z")
+        self.assertEqual(page.rows[-1].cells[-1], "")
+        self.assertTrue(page.has_next)
+        self.assertIn("geladenen Seite", page.summary)
+        self.assertIn("unbekannte Daten", page.summary)
+        self.assertEqual([r.cells[0] for r in sort_branch_rows(page.rows, "oldest", cells=lambda r:r.cells)],
+                         ["alpha", "new", "same-head", "unknown"])
+        self.assertEqual([r.cells[0] for r in sort_branch_rows(page.rows, "name", cells=lambda r:r.cells)],
+                         ["alpha", "new", "same-head", "unknown"])
+
+    def test_branch_date_failure_preserves_rest_page(self):
+        values = [dict(name="main", commit={"sha": "a"*40}, protected=True)]
+        with patch("launchpad_desktop.git_discovery._github_token", return_value="dummy"), patch(
+                "launchpad_desktop.git_discovery._github_get", side_effect=[(values, False), OSError("offline")]):
+            page = github_branches("test/example", 0, Event(), account="test")
+        self.assertEqual(page.rows[0].cells, ("main", "a"*40, "Ja", ""))
+        self.assertIn("Nicht alle Commit-Daten verfügbar", page.summary)
 
     def test_credentials_not_forwarded_on_redirect(self):
         store = Mock()

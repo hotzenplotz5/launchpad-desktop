@@ -681,5 +681,11 @@
 <message><source>Paketierungsziele</source><translation>Packaging targets</translation></message>
 <message><source>Lokales Projekt auswählen</source><translation>Choose local project</translation></message>
 <message><source>Dieses Repository gehört noch zu keinem lokalen Projekt. Neues lokales Projekt dafür anlegen?</source><translation>This repository does not belong to a local project yet. Create a local project for it?</translation></message>
+<message><source>Letzter Commit (UTC)</source><translation>Last commit (UTC)</translation></message>
+<message><source>Neueste Commits zuerst</source><translation>Newest commits first</translation></message>
+<message><source>Älteste Commits zuerst</source><translation>Oldest commits first</translation></message>
+<message><source>Datum des HEAD-Commits; Sortierung der geladenen Seite.</source><translation>HEAD commit date; sorting the loaded page.</translation></message>
+<message><source>Commit-Daten benötigen einen angemeldeten GitHub-Zugang.</source><translation>Commit dates require a signed-in GitHub account.</translation></message>
+<message><source>Nicht alle Commit-Daten verfügbar; unbekannte Daten stehen am Ende.</source><translation>Some commit dates are unavailable; unknown dates are last.</translation></message>
 </context>
 </TS>

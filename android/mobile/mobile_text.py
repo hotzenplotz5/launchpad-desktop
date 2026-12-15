@@ -2,6 +2,12 @@
 import re
 
 _EXACT = (
+    ("Last commit (UTC)", "Letzter Commit (UTC)"),
+    ("Newest commits first", "Neueste Commits zuerst"),
+    ("Oldest commits first", "Älteste Commits zuerst"),
+    ("HEAD commit date; sorting the loaded page.", "Datum des HEAD-Commits; Sortierung der geladenen Seite."),
+    ("Commit dates require a signed-in GitHub account.", "Commit-Daten benötigen einen angemeldeten GitHub-Zugang."),
+    ("Some commit dates are unavailable; unknown dates are last.", "Nicht alle Commit-Daten verfügbar; unbekannte Daten stehen am Ende."),
     ("Project assistant", "Projektassistent"),
     ("Workflow runs", "Workflow-Runs"),
     ("Import details", "Importdetails"),

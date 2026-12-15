@@ -263,18 +263,82 @@ def project_repositories(owner, references, offset, cancelled, authenticated=Fal
                       "Ausgewählte Projekt-Repositories" + ("\n" + "\n".join(errors) if errors else ""))
 
 
-def github_branches(full_name, offset, cancelled, account=None):
+BRANCH_DATE_HEADER = "Letzter Commit (UTC)"
+BRANCH_SORT_NOTE = "Datum des HEAD-Commits; Sortierung der geladenen Seite."
+BRANCH_DATE_LOGIN = "Commit-Daten benötigen einen angemeldeten GitHub-Zugang."
+BRANCH_DATE_MISSING = "Nicht alle Commit-Daten verfügbar; unbekannte Daten stehen am Ende."
+
+
+def sort_branch_rows(rows, order="newest", date_index=-1, cells=lambda row: row):
+    """Stable local order. Missing dates always follow known dates."""
+    rows = sorted(rows, key=lambda row: (cells(row)[0].casefold(), cells(row)[0]))
+    if order == "name":
+        return tuple(rows)
+    known = [row for row in rows if cells(row)[date_index]]
+    missing = [row for row in rows if not cells(row)[date_index]]
+    return tuple(sorted(known, key=lambda row: cells(row)[date_index], reverse=order == "newest") + missing)
+
+
+def _branch_commit_dates(full_name, values, token, cancelled):
+    """One read-only GraphQL request for the exact, deduplicated REST HEAD SHAs."""
+    from datetime import datetime, timezone
+    shas = tuple(dict.fromkeys(value["commit"]["sha"] for value in values
+                               if re.fullmatch(r"[a-f0-9]{40}", value["commit"]["sha"])))
+    if not token or not shas:
+        return {}
     owner, name = full_name.split("/")
-    path = "/repos/" + quote(owner, safe="") + "/" + quote(name, safe="") + "/branches"
-    values, has_next = _github_page(path, offset, cancelled, token=_github_token(account) if account else None)
+    fields = " ".join(f'c{i}: object(oid: "{sha}") {{ ... on Commit {{ oid committedDate }} }}'
+                      for i, sha in enumerate(shas))
+    body = {"query": "query($owner:String!,$name:String!){ repository(owner:$owner,name:$name){ nameWithOwner "
+                     + fields + " } }", "variables": {"owner": owner, "name": name}}
+    try:
+        response, _ = _github_get("/graphql", cancelled, token=token, method="POST", body=body)
+    except Cancelled:
+        raise
+    except (OSError, ValueError):
+        _check(cancelled)
+        return {}
+    payload = response.get("data") if isinstance(response, dict) else None
+    repository = payload.get("repository") if isinstance(payload, dict) else None
+    if not isinstance(repository, dict) or str(repository.get("nameWithOwner", "")).casefold() != full_name.casefold():
+        return {}
+    dates = {}
+    for i, sha in enumerate(shas):
+        _check(cancelled)
+        commit = repository.get(f"c{i}")
+        if not isinstance(commit, dict) or commit.get("oid") != sha:
+            continue
+        try:
+            date = datetime.fromisoformat(commit["committedDate"].replace("Z", "+00:00"))
+            if date.tzinfo is not None:
+                dates[sha] = date.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+    return dates
+
+
+def _branch_page(full_name, offset, cancelled, token):
+    values, more = _github_page(_repo_path(full_name) + "/branches", offset, cancelled, token=token)
+    dates = _branch_commit_dates(full_name, values, token, cancelled)
     rows = []
     for value in values:
         _check(cancelled)
-        rows.append(DetailRow((value["name"], value["commit"]["sha"],
-                               "Ja" if value["protected"] else "Nein")))
+        sha = value["commit"]["sha"]
+        rows.append((value["name"], sha, "Ja" if value.get("protected") else "Nein", dates.get(sha, "")))
+    note = BRANCH_SORT_NOTE
+    if rows and not token:
+        note += "\n" + BRANCH_DATE_LOGIN
+    elif any(not row[-1] for row in rows):
+        note += "\n" + BRANCH_DATE_MISSING
+    return sort_branch_rows(rows), more, note
+
+
+def github_branches(full_name, offset, cancelled, account=None):
+    rows, has_next, note = _branch_page(full_name, offset, cancelled, _github_token(account) if account else None)
     return DetailPage(f"{full_name} · GitHub-Branches",
-                      ("Branch", "HEAD-Commit", "Geschützt"), tuple(rows), offset, has_next,
-                      "GitHub-Branch-HEADs; kein Nachweis des von Launchpad gebauten Commits.")
+                      ("Branch", "HEAD-Commit", "Geschützt", BRANCH_DATE_HEADER),
+                      tuple(DetailRow(row) for row in rows), offset, has_next,
+                      "GitHub-Branch-HEADs; kein Nachweis des von Launchpad gebauten Commits.\n" + note)
 
 
 class GitHubRepositoryExists(Exception):
@@ -843,7 +907,11 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
         if (pr_head, pr_base) != (after_head, after_base):
             raise RecipeChanged("Pull request changed during read")
         return GitHubSourcePage(repository, head, kind, identity, rows, offset=offset, has_next=more)
-    if kind in ("branches", "tags"):
+    if kind == "branches":
+        branches, more, note = _branch_page(repository, offset, cancelled, token)
+        rows = tuple((name, _sha(sha), date) for name, sha, protected, date in branches)
+        return GitHubSourcePage(repository, head, kind, "", rows, note, offset=offset, has_next=more)
+    if kind == "tags":
         values, more = _github_page(base + "/" + kind, offset, cancelled, token=token)
         rows = tuple((str(value["name"]), _sha(value["commit"]["sha"])) for value in values)
         return GitHubSourcePage(repository, head, kind, "", rows, offset=offset, has_next=more)

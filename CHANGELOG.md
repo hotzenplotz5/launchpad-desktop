@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.326
+
+- Correct the desktop late GitHub-probe regression fixture to include the new start-page owner-label refresh method and assert both calls. No product behavior change apart from the version. Version 0.1.325: Linux and Android CI passed; Windows installer and both runtime smoke tests passed, with one fixture error among 665 regression tests. Retest pending.
+
 ## 0.1.325
 
 - Preserve the exact browsed owner on refresh; remove duplicate desktop public-owner field. Open existing associated Launchpad recipes directly from GitHub repository workspaces on desktop and Android, with return navigation and existing import evidence. CI and runtime acceptance pending.

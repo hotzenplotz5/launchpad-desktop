@@ -2821,3 +2821,7 @@ Desktop/Android: direkter Wechsel zu Repositories eines Benutzers/einer Organisa
 
 ### LPD.8.0.UX.2–5 / UX.6 – Kontextbezogene Launchpad-Zuordnungen (0.1.325, IN_PROGRESS)
 Eigentümer-/Listenidentität bei Aktualisierung beibehalten, doppeltes öffentliches GitHub-Eingabefeld zugunsten der direkten Eigentümerwahl ausgeblendet. Desktop/Android: assoziierte Launchpad-Rezepte aus dem geöffneten GitHub-Repository direkt über vorhandenen repository_recipes-Reader, lokal gespeicherte Zuordnung optional wiederverwenden, Import-URL/Beobachtungsgrenzen und Rücknavigation erhalten. Keine neue Remote-Mutation, keine automatische Zielzuordnung und kein behaupteter Build-/Publikationsnachweis aus Recipe-Assoziation. Fokusregressionen ergänzt; CI/Live/visuelle Abnahme offen. UX.5 bleibt offen für PPA → tatsächliche Paketquellen und gewünschte Zielzuordnungen über vorhandene Projekt-/Paketierungsverträge.
+
+
+### LPD.8.0.UX – Windows-Regressionstest (0.1.326, IN_PROGRESS)
+0.1.325 (0e7075e): Linux Run 49539058867 und Android Run 49539058775 success. Windows Run 49539058785 failure: 665 Tests, ein AttributeError in test_late_github_probe_does_not_restart_completed_project, da das SimpleNamespace-Testobjekt update_start_provider_owners nicht enthält. Installerbau, Installed executable smoke test und Windows upgrade and automatic restart smoke test erfolgreich. Testfixture um Mock und Aufrufassertionen ergänzt; keine Änderung am produktiven Verhalten oder an CI-Gates, Versionsmarker aktualisiert. Neue CI ausstehend; UX.5 und visuelle/live Abnahme bleiben offen.

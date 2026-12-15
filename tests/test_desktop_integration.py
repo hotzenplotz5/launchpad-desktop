@@ -501,14 +501,17 @@ class DesktopTests(TestCase):
                                 begin=Mock(), sync_editor_context=Mock(), project_reviews={"alice/core": ("observed",)})
         window = SimpleNamespace(active_account="lp", home_preview_scope=lambda: new,
                                  home_panel=panel, view_mode="home", home_pending=False,
+                                 update_start_provider_owners=Mock(),
                                  project_profiles=SimpleNamespace(selected=project))
         MainWindow.home_identity_changed(window, probe=True)
+        window.update_start_provider_owners.assert_called_once_with()
         self.assertFalse(window.home_pending)
         self.assertEqual(panel.project_identity, (new, project.id, project.repositories))
         self.assertEqual(panel.project_reviews, {"alice/core": ("observed",)})
         panel.scope = new
         window.home_preview_scope = lambda: ("lp", "other", "lp", True)
         MainWindow.home_identity_changed(window, probe=True)
+        self.assertEqual(window.update_start_provider_owners.call_count, 2)
         self.assertTrue(window.home_pending)
 
     def test_reopening_observed_project_does_not_repeat_scan(self):

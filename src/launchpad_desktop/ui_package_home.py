@@ -1648,7 +1648,7 @@ class PackageHome(QWidget):
             self.set_project_phase(message)
         self.render_project_packages()
 
-    def edit_project_policy(self, checked=False, *, project=None, repository="", context_valid=None):
+    def edit_project_policy(self, checked=False, *, project=None, repository="", seed_branch="", context_valid=None):
         from .project_profiles import (PackageExpectation, load_package_expectations, save_package_expectations,
                                        save_repository_expectations)
         from .package_overview import project_package_rows, observed_package_expectations
@@ -1666,6 +1666,11 @@ class PackageHome(QWidget):
         hint = QLabel(tr("Optional: erwartete Ziele festlegen oder gefundene Ziele übernehmen. Nur GitHub = kein Paket vorgesehen. Eine Zeile pro Ubuntu-Ziel. Keine Änderung auf Launchpad."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
+        if seed_branch:
+            branch_hint = QLabel(tr("Ausgewählter Branch: ") + seed_branch)
+            branch_hint.setTextFormat(Qt.TextFormat.PlainText)
+            branch_hint.setWordWrap(True)
+            layout.addWidget(branch_hint)
         table = QTableWidget(0, 6)
         table.setHorizontalHeaderLabels([tr("Repository"), tr("Erwartung"), tr("Rezept"), "PPA (owner/name)", "Ubuntu", "Branch"])
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -1698,7 +1703,7 @@ class PackageHome(QWidget):
                 append(rule)
         controls = QHBoxLayout()
         add = QPushButton(tr("+ Erwartung"))
-        add.clicked.connect(lambda: append(PackageExpectation(members[0])))
+        add.clicked.connect(lambda: append(PackageExpectation(members[0], branch=seed_branch)))
         controls.addWidget(add)
         adopt = QPushButton(tr("Gefundene Ziele übernehmen"))
         def adopt_observed():

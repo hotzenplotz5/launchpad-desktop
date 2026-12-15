@@ -68,6 +68,8 @@
 <message><source>Rezept-Builds anzeigen</source><translation>Show recipe builds</translation></message>
 <message><source>Projektkette</source><translation>Project chain</translation></message>
 <message><source>Ziel-PPA öffnen</source><translation>Open target PPA</translation></message>
+<message><source>Paketierungsziele für Branch</source><translation>Packaging targets for branch</translation></message>
+<message><source>Ausgewählter Branch: </source><translation>Selected branch: </translation></message>
 <message><source>Paketstatus prüfen</source><translation>Check package status</translation></message>
 <message><source>Kein bestätigtes Rezeptziel ausgewählt.</source><translation>No confirmed recipe target selected.</translation></message>
 <message><source>Projektkette aktualisieren</source><translation>Refresh project chain</translation></message>

@@ -225,3 +225,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.337: associated recipe rows expose target PPA and explicit package-status navigation on desktop/mobile, with distinct owners and exact archive evidence. Focused regression added; CI/device acceptance pending.
+
+
+0.1.338: desktop and Android branch lists open existing local target editor with selected branch prefilled for new targets. Existing repository targets and explicit save semantics retained; CI/runtime acceptance pending.

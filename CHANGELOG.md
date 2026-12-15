@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.338
+
+- Open existing local packaging-target editor directly from a selected GitHub branch on desktop and Android. New target rows prefill that branch; existing repository rules remain visible and unchanged until explicitly saved. Exact observed branch and view context retained. No remote writes or automatic builds. Regression coverage added; CI/runtime acceptance pending.
+
 ## 0.1.337
 
 - Open the exact configured PPA and explicitly check package status directly from associated Launchpad recipes on desktop and Android. Preserve distinct recipe and archive owners, observed archive identity and navigation history. Reuse existing public readers and provenance checks; configured targets are not proof of publication. Focused regressions added; CI/runtime acceptance pending.

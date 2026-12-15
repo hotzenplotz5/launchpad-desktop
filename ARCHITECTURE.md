@@ -1622,3 +1622,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.337: associated-recipe rows retain the observed archive link. Shared observed_recipe_target validates the existing recipe/owner/archive DTO for explicit navigation; desktop/mobile route through existing profile PPA/dashboard and team_recipe_status(expected_archive) owners. Recipe and archive owners remain distinct. No implicit reads, new storage or remote mutations.
+
+
+0.1.338: branch-scoped entry seeds new rows in the existing repository-wide PackageExpectation editor. Selected branch comes from the current observed row, not a guessed default. Existing rules remain visible and unchanged until explicit save; no second store, extra provider reads or mutations.

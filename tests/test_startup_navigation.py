@@ -220,6 +220,30 @@ class StartupNavigationTests(unittest.TestCase):
             self.assertTrue(edit.call_args.kwargs["context_valid"]())
         self.assertEqual(w.view_mode, "github_workspace")
 
+    def test_branch_packaging_target_uses_selected_observed_branch(self):
+        from PySide6.QtWidgets import QPushButton, QTableWidget
+        from launchpad_desktop.git_discovery import GitHubSourcePage
+        from launchpad_desktop.project_profiles import profile, save_profiles
+        w = self.window
+        local = profile("Test", repositories=("example/demo",))
+        save_profiles(self.settings, "example", (local,))
+        w.open_standalone_github("example/demo")
+        scope, key, repo = w.github_source_context()
+        page = GitHubSourcePage(repo, "a" * 40, "branches", "",
+                                (("main", "b" * 40, "2026-12-15"), ("feature/test", "c" * 40, "2026-12-14")))
+        w.show_github_source(page, scope, key)
+        table = w.github_workspace.findChild(QTableWidget)
+        table.setCurrentCell(1, 0)
+        button = w.github_workspace.findChild(QPushButton, "branchPackagingTargets")
+        with patch.object(w.home_panel, "edit_project_policy") as edit:
+            button.click()
+            edit.assert_called_once()
+            self.assertEqual(edit.call_args.kwargs["seed_branch"], "feature/test")
+            self.assertEqual(edit.call_args.kwargs["repository"], repo)
+            self.assertTrue(edit.call_args.kwargs["context_valid"]())
+            w.github_source_observation = None
+            self.assertFalse(edit.call_args.kwargs["context_valid"]())
+
     def test_ppa_links_use_exact_foreign_archive_and_local_expectations(self):
         from launchpad_desktop.project_profiles import profile, save_profiles, save_package_expectations, PackageExpectation
         from launchpad_desktop.launchpad import DetailRow

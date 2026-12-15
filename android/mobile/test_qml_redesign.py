@@ -195,6 +195,10 @@ def scenario():
         if request.view == "repository_workspace":
             from remote_views import read_page
             return read_page(request, cancelled)
+        if request.kind == "github" and request.view == "branches":
+            assert request.value == "example/source"
+            return DetailPage("Branches", ("Branch", "Commit", "Protected", "Date"),
+                              (DetailRow(("feature/test", "a" * 40, "", "2026-12-15")),), 0, False)
         if request.view == "repository_recipes":
             assert request.value == "example/source"
             from launchpad_desktop.repository_links import HEADERS
@@ -1151,6 +1155,24 @@ def scenario():
             assert remote.saveRepositoryTargets(selected, [target], remote.revision) == ""
             assert remote.repositoryTargetProjects(remote.revision)[0]["rules"] == [target]
             assert remote.saveRepositoryTargets(selected, [], remote.revision - 1) != ""
+            assert QMetaObject.invokeMethod(item("readAction_branches_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy and remote.isBranchList)
+            assert remote.repositoryPolicyName == "example/source"
+            assert remote.repositoryTargetName == ""
+            assert remote.branchTargetName(0, remote.revision - 1) == ""
+            assert remote.branchTargetName(0, remote.revision) == "feature/test"
+            wait(lambda: item("branchTargetEdit_0") is not None and item("branchTargetEdit_0").isVisible())
+            assert QMetaObject.invokeMethod(item("branchTargetEdit_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("repositoryTargetsDialog").property("opened"))
+            assert item("repositoryTargetBranch").property("text").endswith("feature/test")
+            assert QMetaObject.invokeMethod(item("repositoryTargetAdd"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("repositoryTargetBranchField_1") is not None)
+            assert item("repositoryTargetBranchField_1").property("text") == "feature/test"
+            assert item("repositoryTargetBranchField_0").property("text") == "main"
+            item("repositoryTargetsDialog").close()
+            assert remote.repositoryTargetProjects(remote.revision)[0]["rules"] == [target]
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy and remote.repositoryTargetName == "example/source")
             from launchpad_desktop.project_profiles import planned_ppa_targets
             assert any(r.recipe == "source-daily" for _, r in planned_ppa_targets(settings, "example", "other/daily"))
             assert QMetaObject.invokeMethod(item("readAction_repository_recipes_0"), "clicked", Qt.ConnectionType.DirectConnection)

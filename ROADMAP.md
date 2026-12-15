@@ -2868,3 +2868,7 @@ Desktop markiert Start/GitHub/Launchpad anhand der sichtbaren Ansicht; Android/T
 
 ### LPD.8.0.UX.5 – Assoziiertes Rezept → exakte Ziel-PPA und Paketnachweise (0.1.337, IN_PROGRESS)
 GitHub-/Launchpad-Rezeptliste übernimmt beobachteten Daily-Archivlink in das bestehende DetailRow-DTO. Desktop/Android öffnen die exakte Ziel-PPA und prüfen auf ausdrückliche Aktion den Paketstatus des beobachteten Rezepts mit getrenntem Rezept- und Archiv-Eigentümer sowie expected_archive. Kein Rückschluss aus Paketnamen, lokaler Sollregel oder ungültiger Archividentität; Zielkonfiguration bleibt von Build-/Publikationsnachweis getrennt. Bestehende Reader, History und Statusprüfung wiederverwendet. Fokusregressionen ergänzt; CI/Live/Geräteabnahme offen. 0.1.336 CI Windows 49619983004, Linux 49619982963, Android 49619982745 success.
+
+
+### LPD.8.0.UX.5 / UX.6 – Paketierungsziele aus Branch-Liste (0.1.338, IN_PROGRESS)
+Desktop/Android öffnen den bestehenden Soll-Editor aus dem ausgewählten beobachteten Branch. Neue Zeilen übernehmen den Branchnamen, alle bestehenden Repository-Regeln bleiben sichtbar und bis explizitem Speichern unverändert. Desktop bindet an die sichtbare Branch-Beobachtung, Android an Zeile/Revision und Konto. Bestehende PackageExpectation-Validierung und Speicherung, keine automatische Zuordnung/Build-Auslösung oder Remote-Mutation. Fokusregressionen ergänzt; tatsächliche Recipe-Branch-/Build-Provenienz bleibt separater Nachweis, CI/Live/Geräteabnahme offen.

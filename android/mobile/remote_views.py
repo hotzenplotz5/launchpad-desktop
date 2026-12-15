@@ -3038,10 +3038,23 @@ class RemoteViews(QObject):
         request = self._request
         return request.value if request and request.kind == "github" and request.view == "repository_workspace" else ""
 
+    @Property(str, notify=changed)
+    def repositoryPolicyName(self):
+        request = self._request
+        return request.value if request and request.kind == "github" and request.view in ("repository_workspace", "branches") else ""
+
+    @Slot(int, int, result=str)
+    def branchTargetName(self, index, revision):
+        if (not self.isBranchList or revision != self._revision or self.busy or self.commandBusy
+                or not isinstance(self._page, DetailPage) or not 0 <= index < len(self._page.rows)):
+            return ""
+        row = self._page.rows[index]
+        return row.cells[0] if len(row.cells) >= 2 and re.fullmatch(r"[a-f0-9]{40}", row.cells[1]) else ""
+
     @Slot(int, result="QVariantList")
     def repositoryTargetProjects(self, revision):
         from launchpad_desktop.project_profiles import repository_policy_projects, load_package_expectations
-        name = self.repositoryTargetName
+        name = self.repositoryPolicyName
         if not name or revision != self._revision or not self._request.lp_account or self._request.lp_account != self.workspace.account:
             return []
         return [{"id": p.id, "name": p.name, "ppas": list(p.ppas),
@@ -3053,7 +3066,7 @@ class RemoteViews(QObject):
     @Slot(str, "QVariantList", int, result=str)
     def saveRepositoryTargets(self, project_id, values, revision):
         from launchpad_desktop.project_profiles import PackageExpectation, save_repository_expectations
-        name = self.repositoryTargetName
+        name = self.repositoryPolicyName
         if (not name or revision != self._revision or self.busy or self.commandBusy or
                 not self._request.lp_account or self._request.lp_account != self.workspace.account):
             return "Projektkontext hat sich geändert."

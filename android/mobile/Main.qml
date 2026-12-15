@@ -4323,6 +4323,22 @@ ApplicationWindow {
                         }
                     }
                     }
+                    ActionButton {
+                        objectName: "branchTargetEdit_" + resultCard.rowData.index
+                        visible: remote.isBranchList
+                        Layout.fillWidth: true
+                        enabled: remote.loaded && !remote.busy && !remote.commandBusy
+                        text: root.tr("Packaging targets", "Paketierungsziele") + " ›"
+                        onClicked: {
+                            const branch = remote.branchTargetName(resultCard.rowData.index, resultCard.rowData.revision)
+                            if (!branch) return
+                            repositoryTargets.openedRevision = remote.revision
+                            repositoryTargets.repository = remote.repositoryPolicyName
+                            repositoryTargets.seedBranch = branch
+                            repositoryTargets.projects = remote.repositoryTargetProjects(remote.revision)
+                            repositoryTargets.open()
+                        }
+                    }
                     ToolButton {
                         objectName: (resultCard.projectListRow ? "projectMoreActions_" : "ppaMoreActions_") + resultCard.rowData.index
                         visible: (resultCard.ppaListRow || resultCard.projectListRow) &&
@@ -4379,6 +4395,7 @@ ApplicationWindow {
                             onClicked: {
                                 repositoryTargets.openedRevision = remote.revision
                                 repositoryTargets.repository = remote.repositoryTargetName
+                                repositoryTargets.seedBranch = ""
                                 repositoryTargets.projects = remote.repositoryTargetProjects(remote.revision)
                                 repositoryTargets.open()
                             }
@@ -5623,6 +5640,7 @@ ApplicationWindow {
         standardButtons: Dialog.Cancel
         property int openedRevision: -1
         property string repository: ""
+        property string seedBranch: ""
         property var projects: []
         property bool dirty: false
         property string errorText: ""
@@ -5648,6 +5666,12 @@ ApplicationWindow {
                 width: repositoryTargets.availableWidth
                 spacing: 8
                 SectionTitle { text: repositoryTargets.repository; textFormat: Text.PlainText; font.pixelSize: 17 }
+                Secondary {
+                    objectName: "repositoryTargetBranch"
+                    visible: repositoryTargets.seedBranch !== ""
+                    text: root.tr("Selected branch: ", "Ausgewählter Branch: ") + repositoryTargets.seedBranch
+                    textFormat: Text.PlainText
+                }
                 Secondary {
                     text: root.tr("Desired local targets, one row per Ubuntu series. No Launchpad change or build is requested.",
                                   "Lokal gewünschte Ziele, eine Zeile pro Ubuntu-Serie. Keine Änderung auf Launchpad und kein Build.")
@@ -5726,6 +5750,7 @@ ApplicationWindow {
                             TextField {
                                 Layout.fillWidth: true
                                 visible: targetCard.targetMode === "package"
+                                objectName: "repositoryTargetBranchField_" + targetCard.index
                                 placeholderText: root.tr("Branch (optional)", "Branch (optional)")
                                 text: targetCard.branchName
                                 onTextEdited: { repositoryTargetRows.setProperty(targetCard.index, "branchName", text); repositoryTargets.dirty = true }
@@ -5744,7 +5769,7 @@ ApplicationWindow {
                     onClicked: {
                         const project = repositoryTargets.projects[targetProject.currentIndex]
                         repositoryTargetRows.append({targetMode:"package", recipeName:"",
-                            archiveName: project.ppas.length === 1 ? project.ppas[0] : "", seriesName:"", branchName:""})
+                            archiveName: project.ppas.length === 1 ? project.ppas[0] : "", seriesName:"", branchName:repositoryTargets.seedBranch})
                         repositoryTargets.dirty = true
                     }
                 }

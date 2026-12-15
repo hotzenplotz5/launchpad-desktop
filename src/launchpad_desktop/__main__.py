@@ -1797,15 +1797,18 @@ class MainWindow(QMainWindow):
         self.github_workspace_layout.addStretch(1)
         self.request_github_source(self.github_workspace_scope, repository, repository, "", "tree", "", 0)
 
-    def open_standalone_target_editor(self, scope, key, repository):
-        if self.view_mode != "github_workspace" or not self.github_source_matches(scope, key, repository):
+    def open_standalone_target_editor(self, scope, key, repository, *, branch="", observation=None):
+        def valid():
+            return (self.view_mode == "github_workspace" and self.github_source_matches(scope, key, repository)
+                    and (observation is None or self.github_source_observation == (scope, key, observation)))
+        if not valid():
             return
         from .project_profiles import repository_policy_projects
         choices = repository_policy_projects(self.settings, self.active_account, repository)
         if not choices:
             if QMessageBox.question(self, tr("Paketierungsziele"),
                     tr("Dieses Repository gehört noch zu keinem lokalen Projekt. Neues lokales Projekt dafür anlegen?")) == QMessageBox.StandardButton.Yes:
-                if self.github_source_matches(scope, key, repository):
+                if valid():
                     self.project_profiles.edit_profile(None, seed_repository=repository)
             return
         project = choices[0]
@@ -1815,9 +1818,9 @@ class MainWindow(QMainWindow):
             if not ok:
                 return
             project = choices[labels.index(value)]
-        if self.github_source_matches(scope, key, repository):
+        if valid():
             self.home_panel.edit_project_policy(project=project, repository=repository,
-                context_valid=lambda: self.view_mode == "github_workspace" and self.github_source_matches(scope, key, repository))
+                seed_branch=branch, context_valid=valid)
 
     def open_standalone_launchpad_links(self, scope, key, repository):
         if self.view_mode != "github_workspace" or not self.github_source_matches(scope, key, repository):
@@ -2477,6 +2480,20 @@ class MainWindow(QMainWindow):
                 compare.clicked.connect(lambda: request("compare", displayed_rows[table.currentRow()][1])
                                         if table.currentRow() >= 0 else None)
                 layout.addWidget(compare)
+                if standalone and data.kind == "branches":
+                    targets = QPushButton(tr("Paketierungsziele für Branch"))
+                    targets.setObjectName("branchPackagingTargets")
+                    def update_targets(*_):
+                        targets.setEnabled(0 <= table.currentRow() < len(displayed_rows))
+                    def open_targets():
+                        index = table.currentRow()
+                        if 0 <= index < len(displayed_rows):
+                            self.open_standalone_target_editor(scope, key, data.repository,
+                                branch=displayed_rows[index][0], observation=data)
+                    table.currentCellChanged.connect(update_targets)
+                    targets.clicked.connect(open_targets)
+                    update_targets()
+                    layout.addWidget(targets)
             elif data.kind == "history":
                 table.cellDoubleClicked.connect(lambda index, _: request("commit", data.rows[index][0]))
                 snapshot = QPushButton(tr("Ausgewählten Commit durchsuchen"))

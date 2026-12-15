@@ -1163,13 +1163,17 @@ def scenario():
             assert remote.branchTargetName(0, remote.revision) == "feature/test"
             wait(lambda: item("branchTargetEdit_0") is not None and item("branchTargetEdit_0").isVisible())
             assert QMetaObject.invokeMethod(item("branchTargetEdit_0"), "clicked", Qt.ConnectionType.DirectConnection)
-            wait(lambda: item("repositoryTargetsDialog").property("opened"))
-            assert item("repositoryTargetBranch").property("text").endswith("feature/test")
-            assert QMetaObject.invokeMethod(item("repositoryTargetAdd"), "clicked", Qt.ConnectionType.DirectConnection)
-            wait(lambda: item("repositoryTargetBranchField_1") is not None)
-            assert item("repositoryTargetBranchField_1").property("text") == "feature/test"
-            assert item("repositoryTargetBranchField_0").property("text") == "main"
-            item("repositoryTargetsDialog").close()
+            target_dialog = root.findChild(QObject, "repositoryTargetsDialog")
+            assert target_dialog is not None
+            wait(lambda: target_dialog.property("opened"))
+            # Popup content is reparented to the Qt Quick overlay.
+            target_item = lambda name: find(target_dialog.property("contentItem"), name)
+            assert target_item("repositoryTargetBranch").property("text").endswith("feature/test")
+            assert QMetaObject.invokeMethod(target_item("repositoryTargetAdd"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: target_item("repositoryTargetBranchField_1") is not None)
+            assert target_item("repositoryTargetBranchField_1").property("text") == "feature/test"
+            assert target_item("repositoryTargetBranchField_0").property("text") == "main"
+            target_dialog.close()
             assert remote.repositoryTargetProjects(remote.revision)[0]["rules"] == [target]
             assert remote.back()
             wait(lambda: remote.loaded and not remote.busy and remote.repositoryTargetName == "example/source")

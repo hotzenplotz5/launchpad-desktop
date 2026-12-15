@@ -2884,3 +2884,7 @@ Desktop-PPA-Zuordnungsansicht öffnet dieselbe Projektkette mit bestehenden loka
 
 ### LPD.8.0.UX.4 / UX.5 – Quellpublikation aus Desktop-PPA öffnen (0.1.341, IN_PROGRESS)
 Quellpaketansicht einer expliziten PPA behält SourcePublication-Identität, direkte Paketkette (Button/Doppelklick), Umschalten Binär-Builds/Binärpublikationen und Rückweg zur exakten Eigentümer/PPA/Seite. Bestehender publication_chain-Reader prüft unverändert API-Referenz und Paketidentität; keine Mutation oder Rezeptprovenienz aus Paketname. Android besitzt diesen Pfad bereits. Fokusregressionen ergänzt; CI/Live/Geräteabnahme offen.
+
+
+### LPD.8.0.UX – Branch-Zieldialog-Testkorrektur (0.1.342)
+0.1.338 Linux 49632762207 und Windows 49632762265 erfolgreich. Android 49632762219: mobile-workspace 152858286344 scheitert im neuen Regressionstest beim Lookup des Popup-Objekts im Seitenbaum (NoneType); ARM64 152858285504 erfolgreich, x86_64 152858286181 Buildozer-Build fehlgeschlagen, Emulator übersprungen. Popup wie vorhandene Dialogtests über QObject und contentItem lokalisieren, alle fachlichen Assertions unverändert. Kein Eingriff in Produktlogik oder CI-Gates. Aktuelle CI/Live/Geräteabnahme offen. Maintainer meldet zahlreiche Laufzeitprobleme; diese werden nicht als behoben behauptet. Funktionsumfang fertigstellen, danach UX.7 schrittweise anhand tatsächlicher Nutzerabläufe.

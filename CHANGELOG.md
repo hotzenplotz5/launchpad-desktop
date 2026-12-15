@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.342
+
+- Correct Android branch-target regression fixture to find the native popup and its content through the Qt Quick overlay, as existing dialog tests do. Retain all behavioral assertions. No product behavior change; CI pending.
+
 ## 0.1.341
 
 - Desktop scoped PPA source list retains the exact source publication and opens its existing binary build/publication chain, preserving archive owner and originating page. No inferred recipe provenance or mutation. Regression coverage added; runtime acceptance pending.

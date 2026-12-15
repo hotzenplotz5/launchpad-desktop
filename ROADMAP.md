@@ -12,6 +12,8 @@ Maintainer-Entscheidung 2026-12-11: klassische Paketentwicklungsumgebung mit opt
 
 ### Aktuelle Prioritäten
 
+- **Vorrang ab 2026-12-15: LPD.8.0.UX – grundlegende Benutzerführung vor weiterem API-Ausbau.** Maintainer bestätigt getrennten Einstieg GitHub, Launchpad und Projekte; WF.5.5 am vorhandenen Stand fortsetzen, sobald die neue Navigation und Startansicht fachlich tragfähig sind. Keine Entfernung bestehender Funktionen oder Änderung der Backend-Autoritäten.
+
 - Paketverwaltung zuerst: aktueller Stand 0.1.206 (ba67ada7acc142b0f998ea8026159f54fb5ff65a), klassische Reparatur, Rezeptwechsel und optionaler GitHub-Kontext für Codex vorhanden. Regression Windows/Linux und Mobile-Host nachgewiesen; Live-Abnahme und tatsächlicher Codex-Tool-Call offen. Nächster Slice LPD.WF.0: sichtbare Trennung klassischer und optionaler KI-Aktionen, danach LPD.WF.1–8. Historische DND-/Refresh-Abnahmen weiterführen.
 
 - Gemeinsame Produktbezeichnung Launchpad App; sichtbare Namen vereinheitlichen, bestehende Installations-, Paket-, Update- und Credential-Identitäten erhalten. Repository und interne Modulnamen vorerst unverändert. Keine Änderung der AGENTS-Regeln.
@@ -2775,3 +2777,20 @@ Desktop/Android: Konto-gebundene authentifizierte Bug-Reads, anonyme Reads bleib
 
 ### LPD.WF.5.5 – Projekt-Bug-Erstellung und Meilensteine (0.1.316, IN_PROGRESS)
 Native Desktop-/Android-Erstellung für Launchpad-Projekt-Bugs mit expliziter öffentlicher/privater Sichtbarkeit, Titel, Beschreibung, Tags; gemeinsame createBug-Operation und bestätigtes Task-/Bug-Readback. Projekt-Meilensteinname wird über getMilestone aufgelöst und die Task-Zuordnung bestätigt. PPA-Erstellung und PPA-Meilensteine nicht als verfügbar behauptet; API-Vertrag bzw. Live-Nachweis offen. Weitere Schritte: Bug-Watches, Build-/PR-Bezüge, Projekt-/Teamfunktionen. CI/Live/Geräteabnahme offen.
+
+
+## LPD.8.0.UX – Neue Benutzerführung (beauftragt 2026-12-15)
+
+Ziel: native Startseite ohne vorausgesetzte Projekt-/Paketkenntnis, direkte Anbieterbereiche und getrennte projektbezogene IDE. Bestehende Funktionen, Konten, Daten, Adapter und bestätigte Arbeitsabläufe erhalten. Reihenfolge:
+
+| Slice | Inhalt | Status |
+| --- | --- | --- |
+| UX.1 | Startseite mit GitHub, Launchpad, Projekten, Aktivität und Einstellungen | IN_PROGRESS |
+| UX.2 | Einheitliche Hauptnavigation und Rückwege | PLANNED |
+| UX.3 | Eigenständiger GitHub-Arbeitsbereich | PLANNED |
+| UX.4 | Eigenständiger Launchpad-Arbeitsbereich | PLANNED |
+| UX.5 | Projektarbeitsbereich und Ressourcenverknüpfungen | PLANNED |
+| UX.6 | Android-/Tablet-Benutzerführung | IN_PROGRESS |
+| UX.7 | Visuelle und funktionale Abnahme | PLANNED |
+
+0.1.317: eigenständige native Desktop-Startseite (Startzustand statt automatischer Projektprüfung) mit direkten GitHub-/Launchpad-Einstiegen, lokalen Projekten, Projektanlage, Auftragszentrum und Einstellungen. Android: Anbieter/Projekte zuerst, Paketstatus und Vorschauen nach expliziter Auswahl; Launchpad-Einstieg öffnet PPAs statt Paketprüfungen. Vorhandene Projekt-IDE, Rückwege und API-Owner erhalten. Erster Navigationsregressionstest ergänzt. CI und visuelle Geräteabnahme offen; providerbezogene Arbeitsbereiche und einheitliche Navigation folgen.

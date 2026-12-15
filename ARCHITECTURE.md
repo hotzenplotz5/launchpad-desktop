@@ -1571,3 +1571,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.315: Launchpad bug reads optionally use the existing authenticated session; desktop and mobile command workers call the same bug mutation owner. Report-level title/description/tags and task-level status/importance/assignee are separate edits. Fresh authenticated readback confirms changes, with no automatic retry. No new persistent private cache.
 
 0.1.316: native project bug creation uses the common authenticated bug owner and explicit visibility; the returned bug is reloaded and its exact project task verified. Project milestone assignment uses the documented project lookup and task field, not a synthesized URL. Both clients navigate to the confirmed detail without duplicating remote mutation logic.
+
+0.1.317: the native startup page is separate from the existing project IDE and does not request project package checks. Provider actions route through the existing detail workers, project tiles through ProjectProfilesPanel. Android prioritizes provider and project entry points, with package tasks explicitly expanded. No new cache, provider, or mutation owner.

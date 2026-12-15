@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.317
+
+- New desktop start page and simplified Android entry: direct GitHub and Launchpad navigation, projects, activity and settings, with package tasks secondary. Existing project IDE and provider adapters retained. Visual acceptance pending.
+
 ## 0.1.316
 
 - Desktop and Android: create Launchpad project bugs with explicit visibility, assign/remove project milestones. PPA creation and milestone support remain open; CI and live/device acceptance pending.

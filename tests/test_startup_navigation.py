@@ -61,6 +61,23 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertFalse(isValid(self.window), "navigation fixture leaked its MainWindow")
         self.app.processEvents()
 
+    def test_start_is_separate_from_project_and_provider_navigation(self):
+        from PySide6.QtWidgets import QPushButton
+        w = self.window
+        before = list(self.started)
+        w.open_start()
+        self.assertEqual(w.view_mode, "start")
+        self.assertIs(w.content_stack.currentWidget(), w.start_panel)
+        self.assertFalse(w.home_pending)
+        self.assertEqual(self.started, before)
+        self.assertIsNotNone(w.start_panel.findChild(QPushButton, "startProvider_github"))
+        self.assertIsNotNone(w.start_panel.findChild(QPushButton, "startProvider_launchpad"))
+        w.open_start_github()
+        self.assertIn(w.detail_query[0], ("github_repositories", "github_private_repositories"))
+        w.navigate_back()
+        self.assertEqual(w.view_mode, "start")
+        self.assertIs(w.content_stack.currentWidget(), w.start_panel)
+
     def test_direct_recipe_navigation_keeps_bootstrap(self):
         from launchpad_desktop.cache import Snapshot
         from launchpad_desktop.launchpad import Archive, DetailPage, DetailRow

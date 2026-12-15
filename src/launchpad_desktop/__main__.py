@@ -224,11 +224,11 @@ class MainWindow(QMainWindow):
         rail = self.rail_layout = QVBoxLayout(navigation_rail)
         rail.setContentsMargins(10, 12, 10, 10)
         rail.setSpacing(6)
-        self.home_button = QPushButton(tr("Projektzentrale"))
+        self.home_button = QPushButton(tr("Start"))
         self.home_button.setCheckable(True)
         self.home_button.setObjectName("packageHomeNavigation")
         self.home_button.setIcon(navigation_icon("M3 11L12 3L21 11 M5 10V21H10V15H14V21H19V10", nav_palette))
-        self.home_button.clicked.connect(self.open_home)
+        self.home_button.clicked.connect(self.open_start)
         rail.addWidget(self.home_button)
         resources_heading = QLabel(tr("Ressourcen"))
         resources_heading.setObjectName("railHeading")
@@ -241,6 +241,10 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(content)
         self.home_panel = PackageHome(self)
         self.content_stack.addWidget(self.home_panel)
+        self.start_panel = QWidget()
+        self.start_panel.setObjectName("workspaceStart")
+        self.content_stack.addWidget(self.start_panel)
+        self.build_start_page()
         self.home_pending = False
         self.home_check_pending = False
         self.home_auto_checked = set()
@@ -829,6 +833,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.package_status_details)
         self.project_profiles = ProjectProfilesPanel(settings, self.open_profile_resource, self)
         self.project_profiles.selection_changed.connect(self.sync_project_context)
+        self.project_profiles.selection_changed.connect(self.render_start_projects)
         self.project_profiles.project_opened.connect(self.open_workspace_project)
         self.project_profiles.sources_requested.connect(self.open_project_picker)
         self.project_profiles.inventory_changed.connect(self.home_panel.receive_project_choices)
@@ -960,6 +965,141 @@ class MainWindow(QMainWindow):
         if self.account.text().strip():
             # Initialize the account and queue I/O before the first navigation event.
             self.refresh(startup_home=startup_home)
+        if startup_home:
+            self.open_start()
+
+    def build_start_page(self):
+        layout = QVBoxLayout(self.start_panel)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(18)
+        header = QHBoxLayout()
+        heading = QLabel("Launchpad App")
+        font = heading.font()
+        font.setPointSize(23)
+        font.setBold(True)
+        heading.setFont(font)
+        header.addWidget(heading, 1)
+        settings = QPushButton(tr("Einstellungen"))
+        settings.clicked.connect(self.open_settings)
+        header.addWidget(settings)
+        layout.addLayout(header)
+        welcome = QLabel(tr("Womit möchtest du arbeiten?"))
+        font = welcome.font()
+        font.setPointSize(16)
+        welcome.setFont(font)
+        layout.addWidget(welcome)
+        providers = QHBoxLayout()
+        for name, description, label, callback, key in (
+            ("GitHub", "Repositories, Quellcode, Issues, Pull Requests und Actions",
+             "GitHub öffnen", self.open_start_github, "github"),
+            ("Launchpad", "PPAs, Pakete, Rezepte, Builds und Bugs",
+             "Launchpad öffnen", self.open_start_launchpad, "launchpad"),
+        ):
+            card = QFrame()
+            card.setObjectName("overviewCard")
+            column = QVBoxLayout(card)
+            column.setContentsMargins(18, 18, 18, 18)
+            title = QLabel(name)
+            font = title.font()
+            font.setPointSize(19)
+            font.setBold(True)
+            title.setFont(font)
+            column.addWidget(title)
+            detail = QLabel(tr(description))
+            detail.setWordWrap(True)
+            column.addWidget(detail)
+            column.addStretch(1)
+            button = QPushButton(tr(label) + " →")
+            button.setObjectName("startProvider_" + key)
+            button.setMinimumHeight(40)
+            button.clicked.connect(callback)
+            column.addWidget(button)
+            providers.addWidget(card, 1)
+        layout.addLayout(providers)
+        project_header = QHBoxLayout()
+        title = QLabel(tr("Meine Projekte"))
+        font = title.font()
+        font.setPointSize(16)
+        font.setBold(True)
+        title.setFont(font)
+        project_header.addWidget(title, 1)
+        create = QPushButton(tr("+ Neues Projekt"))
+        create.setObjectName("startNewProject")
+        create.clicked.connect(self.create_start_project)
+        project_header.addWidget(create)
+        layout.addLayout(project_header)
+        self.start_projects = QVBoxLayout()
+        layout.addLayout(self.start_projects)
+        activity = QPushButton(tr("Aufgaben und laufende Builds") + " →")
+        activity.setObjectName("startActivity")
+        activity.setMinimumHeight(40)
+        activity.clicked.connect(self.open_job_center)
+        layout.addWidget(activity)
+        layout.addStretch(1)
+
+    def render_start_projects(self, *_):
+        while self.start_projects.count():
+            item = self.start_projects.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        for project in self.project_profiles.profiles:
+            button = QPushButton(project.name + "  ›")
+            button.setObjectName("startProject_" + project.id)
+            button.setMinimumHeight(44)
+            button.setToolTip(tr("Projektarbeitsbereich öffnen"))
+            button.clicked.connect(lambda checked=False, p=project: self.project_profiles.open_project(p))
+            self.start_projects.addWidget(button)
+        if not self.project_profiles.profiles:
+            hint = QLabel(tr("Noch keine Projekte. GitHub und Launchpad können auch direkt geöffnet werden."))
+            hint.setWordWrap(True)
+            self.start_projects.addWidget(hint)
+
+    def create_start_project(self):
+        if not self.active_account:
+            self.open_settings()
+            return
+        self.project_profiles.create_project()
+
+    def open_start_github(self):
+        if self.write_in_progress():
+            return
+        if not self.active_account:
+            self.open_settings()
+            return
+        actor = self.github_connection.owner()
+        connected = bool(actor and self.github_connection.state.state == "connected")
+        owner = actor if connected else self.github_owner.text().strip() or self.active_account
+        self.request_detail("github_private_repositories" if connected else "github_repositories", owner, 0)
+
+    def open_start_launchpad(self):
+        if self.write_in_progress():
+            return
+        if not self.active_account:
+            self.open_settings()
+            return
+        self.remember_navigation()
+        self.set_view("sources")
+        if self.table.currentRow() >= 0:
+            self.open_packages()
+        elif not self.load_deferred_archives():
+            self.status.setText(tr("Bitte eine PPA auswählen."))
+
+    @Slot()
+    def open_start(self):
+        if self.write_in_progress():
+            return
+        if self.view_mode != "start":
+            self.remember_navigation()
+        self.home_pending = False
+        self.home_check_pending = False
+        self.view_mode = "start"
+        self.home_button.setChecked(True)
+        blocked = self.navigation.blockSignals(True)
+        self.navigation.setCurrentRow(-1)
+        self.navigation.blockSignals(blocked)
+        self.content_stack.setCurrentWidget(self.start_panel)
+        self.render_start_projects()
+        self.home_panel.sync_workspace_tree()
 
     def open_workspace_project(self, selected):
         if not self.active_account or self.write_in_progress():
@@ -977,7 +1117,9 @@ class MainWindow(QMainWindow):
         if self.navigation_restoring or not self.active_account:
             return
         scope = self.home_preview_scope()
-        if self.view_mode == "home":
+        if self.view_mode == "start":
+            route = ("start", None, 0)
+        elif self.view_mode == "home":
             route = ("home", None, 0)
         elif self.detail_query and self.detail_query[0] == self.view_mode:
             route = ("resource", self.detail_query, self.detail_offset)
@@ -999,13 +1141,15 @@ class MainWindow(QMainWindow):
             recorded_scope, (kind, query, offset) = self.navigation_history.pop()
             if recorded_scope != scope:
                 continue
-            if (kind == "home" and self.view_mode == "home") or (
+            if (kind == "start" and self.view_mode == "start") or (kind == "home" and self.view_mode == "home") or (
                     kind == "resource" and self.view_mode != "home" and
                     query == self.detail_query and offset == self.detail_offset):
                 continue
             self.navigation_restoring = True
             try:
-                if kind == "home":
+                if kind == "start":
+                    self.open_start()
+                elif kind == "home":
                     self.open_home()
                 else:
                     mode, target, source_name, build_state = query
@@ -2473,7 +2617,7 @@ class MainWindow(QMainWindow):
         self.set_view("sources")
         self.cache_warning = None
         project = self.project_profiles.selected
-        defer = bool(startup_home and project and any(not r.endswith("/*") for r in project.repositories))
+        defer = bool(startup_home)
         self.deferred_archives = account if defer else None
         mode = "resume" if defer else "archives"
         self.status.setText(tr("Launchpad-Anmeldung wird überprüft …" if defer else "Aktualisiere öffentliche PPA-Daten …"))
@@ -3011,7 +3155,7 @@ class MainWindow(QMainWindow):
         if mode in ("lp_bugs", "lp_bug_detail", "lp_bug_comments"):
             source_name = "lp_authenticated" if self.authenticated else ""
         query = (mode, target, source_name, build_state)
-        if self.view_mode == "home" or query != self.detail_query:
+        if self.view_mode in ("home", "start") or query != self.detail_query:
             self.remember_navigation()
         self.set_view(mode)
         if query != self.detail_query:
@@ -8185,7 +8329,6 @@ def main():
     window.show()
     QTimer.singleShot(0, window.window_layout.ensure_visible)
     window.github_connection.request()
-    window.open_home()
     return app.exec()
 
 

@@ -245,6 +245,7 @@ ApplicationWindow {
         }
         return labels[key] || key
     }
+    property bool showHomeActivity: false
     property bool showHomeTools: false
     property bool showHomeTeams: false
     property bool showActivityTools: false
@@ -338,7 +339,7 @@ ApplicationWindow {
         }
         expandedDetailRows = ({})
         if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = 0 }
-        if (page === 0) remote.refreshTeamPreview()
+        if (page === 0) { showHomeActivity = false; showHomeTeams = false; showHomeTools = false }
         showRepositoryTools = false
         Qt.callLater(root.resetScroll)
     }
@@ -1620,88 +1621,21 @@ ApplicationWindow {
                     spacing: 8
                     SectionTitle {
                         objectName: "homeHero"
-                        text: root.tr("What needs attention?", "Was ist zu tun?")
+                        text: root.tr("Welcome", "Willkommen")
                         font.pixelSize: 22
                     }
-                    Secondary { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.tr("Choose a task or check the current status of your packages.", "Wähle eine Aufgabe oder prüfe den aktuellen Stand deiner Pakete."); font.pixelSize: 13 }
-                    GridLayout {
-                        objectName: "homeStatusGrid"
-                        Layout.fillWidth: true
-                        columns: 2
-                        columnSpacing: 5
-                        rowSpacing: 5
-                        Repeater {
-                            model: [{key: "failed", label: root.tr("Review problems", "Probleme prüfen")},
-                                    {key: "available", label: root.tr("Update packages", "Pakete aktualisieren")},
-                                    {key: "building", label: root.tr("Running builds", "Laufende Builds")},
-                                    {key: "unknown", label: root.tr("Check package status", "Paketstände prüfen")},
-                                    {key: "package_current", label: root.tr("Current packages", "Aktuelle Pakete")}]
-                            delegate: Button {
-                                id: statusTile
-                                required property var modelData
-                                objectName: modelData.key === "available" ? "homePackageUpdates" : "homeStatus_" + modelData.key
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                Layout.minimumHeight: 64
-                                padding: 8
-                                enabled: !!workspace.account && !remote.commandBusy
-                                background: Rectangle {
-                                    radius: 10
-                                    color: statusTile.down ? root.subtleColor : root.surfaceColor
-                                    border.color: root.outline
-                                }
-                                contentItem: ColumnLayout {
-                                    spacing: 3
-                                    Label {
-                                        text: remote.personalSummary.loaded ? String(remote.personalSummary[statusTile.modelData.key]) : "—"
-                                        font.pixelSize: 22
-                                        font.weight: Font.DemiBold
-                                        color: root.statusColor(statusTile.modelData.key)
-                                    }
-                                    Secondary { Layout.fillWidth: true; text: statusTile.modelData.label; font.pixelSize: 13; wrapMode: Text.Wrap }
-                                }
-                                onClicked: root.openPersonalRecipes(false, statusTile.modelData.key)
-                            }
-                        }
-                    }
-                    Secondary {
-                        objectName: "homeInventoryStatus"
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        font.pixelSize: 12
-                        text: !remote.personalSummary.loaded
-                            ? (remote.personalSummary.busy ? root.tr("Loading package inventory…", "Paketbestand wird geladen …")
-                                : root.tr("Package status not loaded yet.", "Paketstände noch nicht geladen."))
-                            : root.tr("Own recipes loaded: ", "Eigene Rezepte geladen: ") + remote.personalSummary.total
-                              + (remote.personalSummary.partial ? root.tr(" · partial inventory", " · Teilbestand") : "")
-                              + root.tr(". Counts reflect saved observations, not a complete error check. Problems and running builds may be last-known states. Tasks can overlap.", ". Zähler beruhen auf bisherigen Prüfungen, nicht auf einer vollständigen Fehlerprüfung. Probleme und laufende Builds können zuletzt bekannte Zustände sein. Aufgaben können sich überschneiden.")
-                    }
-                    ActionButton {
-                        objectName: "homeCheckOwnPackages"
-                        text: root.tr("Check my packages", "Meine Pakete prüfen")
-                        primaryAction: true
-                        enabled: !!workspace.account && !remote.commandBusy
-                        onClicked: root.openPersonalRecipes(true)
-                    }
-                    ActionButton {
-                        objectName: "homeFullInventory"
-                        visible: remote.personalSummary.loaded && remote.personalSummary.partial
-                        enabled: !remote.personalSummary.busy
-                        text: root.tr("Load more recipes", "Weitere Rezepte laden")
-                        onClicked: remote.loadPersonalInventory()
-                    }
-                    SectionTitle { text: root.tr("Browse", "Durchsuchen"); font.pixelSize: 19 }
+                    Secondary { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.tr("What would you like to work on?", "Womit möchtest du arbeiten?"); font.pixelSize: 14 }
                     GridLayout {
                         objectName: "homeProviderTiles"
                         Layout.fillWidth: true
-                        columns: 2
+                        columns: root.tabletLayout ? 2 : 1
                         columnSpacing: 8
                         Button {
                             id: githubTile
                             objectName: "personalOwnerContext"
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
-                            Layout.minimumHeight: 72
+                            Layout.minimumHeight: 86
                             padding: 8
                             text: "GitHub · " + root.personalGithubOwner
                             enabled: !remote.commandBusy
@@ -1728,7 +1662,7 @@ ApplicationWindow {
                                 }
                                 Label { text: "›"; color: root.ink; font.pixelSize: 19 }
                             }
-                            onClicked: root.openOwnedGithubRepositories()
+                            onClicked: { if (remote.openHomeOwnedRepositories()) { root.remoteSearch = ""; root.packageFilter = "all"; root.page = 2; root.checkAfterOpen = 0 } else root.page = 3 }
                         }
                         Button {
                             id: launchpadTile
@@ -1760,7 +1694,7 @@ ApplicationWindow {
                                 }
                                 Label { text: "›"; color: root.ink; font.pixelSize: 19 }
                             }
-                            onClicked: root.openPersonalRecipes(false)
+                            onClicked: { if (remote.openContextAccount("archives")) { root.remoteSearch = ""; root.packageFilter = "all"; root.page = 2 } else root.page = 3 }
                         }
                     }
                     RowLayout {
@@ -1768,12 +1702,12 @@ ApplicationWindow {
                         SectionTitle { text: root.tr("My projects", "Meine Projekte"); font.pixelSize: 19 }
                         ToolButton {
                             objectName: "homeAllProjects"
-                            text: root.tr("All projects ›", "Alle Projekte ›")
+                            text: root.tr("Manage / new ›", "Verwalten / neu ›")
                             onClicked: root.page = 1
                         }
                     }
                     Repeater {
-                        model: workspace.projects.slice(0, 3)
+                        model: workspace.projects
                         delegate: ActionButton {
                             required property var modelData
                             objectName: "homeProject_" + modelData.id
@@ -1793,97 +1727,183 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }
-                    SectionTitle { text: root.tr("Recent resources", "Zuletzt geladene Ressourcen"); font.pixelSize: 16 }
-                    Repeater {
-                        model: root.homePreviewEntries()
-                        delegate: Button {
-                            id: homeEntry
-                            required property var modelData
-                            objectName: "homeEntry_" + modelData.key
+                    ActionButton {
+                        objectName: "startActivity"
+                        text: root.tr("Activity and running builds", "Aufgaben und laufende Builds") + " ›"
+                        onClicked: root.page = 4
+                    }
+                    ToolButton {
+                        objectName: "homeActivityToggle"
+                        text: root.showHomeActivity ? root.tr("Hide package tasks", "Paketaufgaben ausblenden") : root.tr("Package tasks ›", "Paketaufgaben ›")
+                        onClicked: root.showHomeActivity = !root.showHomeActivity
+                    }
+                    ColumnLayout {
+                        visible: root.showHomeActivity
+                        Layout.fillWidth: true
+                        GridLayout {
+                            objectName: "homeStatusGrid"
                             Layout.fillWidth: true
-                            Layout.minimumHeight: 54
-                            padding: 7
-                            enabled: !remote.commandBusy
-                            background: Rectangle {
-                                radius: 10
-                                color: homeEntry.down ? root.subtleColor : root.surfaceColor
-                                border.color: root.outline
-                            }
-                            contentItem: RowLayout {
-                                spacing: 7
-                                OverviewGlyph {
-                                    kind: homeEntry.modelData.provider === "github" ? "git" : "package"
-                                    strokeColor: homeEntry.modelData.provider === "github" ? root.ink : root.warningColor
-                                    Layout.preferredWidth: 22
-                                    Layout.preferredHeight: 22
-                                }
-                                ColumnLayout {
+                            columns: 2
+                            columnSpacing: 5
+                            rowSpacing: 5
+                            Repeater {
+                                model: [{key: "failed", label: root.tr("Review problems", "Probleme prüfen")},
+                                        {key: "available", label: root.tr("Update packages", "Pakete aktualisieren")},
+                                        {key: "building", label: root.tr("Running builds", "Laufende Builds")},
+                                        {key: "unknown", label: root.tr("Check package status", "Paketstände prüfen")},
+                                        {key: "package_current", label: root.tr("Current packages", "Aktuelle Pakete")}]
+                                delegate: Button {
+                                    id: statusTile
+                                    required property var modelData
+                                    objectName: modelData.key === "available" ? "homePackageUpdates" : "homeStatus_" + modelData.key
                                     Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    spacing: 1
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: homeEntry.modelData.name.split("/").pop()
-                                        font.pixelSize: 14
-                                        font.weight: Font.DemiBold
-                                        color: root.ink
-                                        textFormat: Text.PlainText
-                                        wrapMode: Text.WrapAnywhere
-                                    }
-                                    Secondary {
-                                        text: homeEntry.modelData.provider === "github" ? "GitHub" + (homeEntry.modelData.private ? root.tr(" · private", " · privat") : "") : "Launchpad" + (homeEntry.modelData.ppa ? " · " + homeEntry.modelData.ppa : "")
-                                        font.pixelSize: 11
-                                        wrapMode: Text.WrapAnywhere
-                                    }
-                                }
-                                ColumnLayout {
-                                    Layout.preferredWidth: root.tabletLayout ? 150 : 96
-                                    spacing: 2
-                                    Rectangle {
-                                        Layout.fillWidth: true
-                                        implicitHeight: homeState.implicitHeight + 8
+                                    Layout.preferredWidth: 1
+                                    Layout.minimumHeight: 64
+                                    padding: 8
+                                    enabled: !!workspace.account && !remote.commandBusy
+                                    background: Rectangle {
                                         radius: 10
-                                        color: Qt.rgba(homeState.color.r, homeState.color.g, homeState.color.b, 0.13)
+                                        color: statusTile.down ? root.subtleColor : root.surfaceColor
+                                        border.color: root.outline
+                                    }
+                                    contentItem: ColumnLayout {
+                                        spacing: 3
                                         Label {
-                                            id: homeState
-                                            anchors.fill: parent
-                                            anchors.margins: 4
-                                            text: root.statusText(homeEntry.modelData.state) + (homeEntry.modelData.stale ? root.tr(" · stale", " · veraltet") : "")
-                                            color: root.statusColor(homeEntry.modelData.stale ? "unknown" : homeEntry.modelData.state)
-                                            font.pixelSize: 11
+                                            text: remote.personalSummary.loaded ? String(remote.personalSummary[statusTile.modelData.key]) : "—"
+                                            font.pixelSize: 22
                                             font.weight: Font.DemiBold
-                                            horizontalAlignment: Text.AlignHCenter
-                                            wrapMode: Text.Wrap
+                                            color: root.statusColor(statusTile.modelData.key)
+                                        }
+                                        Secondary { Layout.fillWidth: true; text: statusTile.modelData.label; font.pixelSize: 13; wrapMode: Text.Wrap }
+                                    }
+                                    onClicked: root.openPersonalRecipes(false, statusTile.modelData.key)
+                                }
+                            }
+                        }
+                        Secondary {
+                            objectName: "homeInventoryStatus"
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            font.pixelSize: 12
+                            text: !remote.personalSummary.loaded
+                                ? (remote.personalSummary.busy ? root.tr("Loading package inventory…", "Paketbestand wird geladen …")
+                                    : root.tr("Package status not loaded yet.", "Paketstände noch nicht geladen."))
+                                : root.tr("Own recipes loaded: ", "Eigene Rezepte geladen: ") + remote.personalSummary.total
+                                  + (remote.personalSummary.partial ? root.tr(" · partial inventory", " · Teilbestand") : "")
+                                  + root.tr(". Counts reflect saved observations, not a complete error check. Problems and running builds may be last-known states. Tasks can overlap.", ". Zähler beruhen auf bisherigen Prüfungen, nicht auf einer vollständigen Fehlerprüfung. Probleme und laufende Builds können zuletzt bekannte Zustände sein. Aufgaben können sich überschneiden.")
+                        }
+                        ActionButton {
+                            objectName: "homeCheckOwnPackages"
+                            text: root.tr("Check my packages", "Meine Pakete prüfen")
+                            primaryAction: true
+                            enabled: !!workspace.account && !remote.commandBusy
+                            onClicked: root.openPersonalRecipes(true)
+                        }
+                        ActionButton {
+                            objectName: "homeFullInventory"
+                            visible: remote.personalSummary.loaded && remote.personalSummary.partial
+                            enabled: !remote.personalSummary.busy
+                            text: root.tr("Load more recipes", "Weitere Rezepte laden")
+                            onClicked: remote.loadPersonalInventory()
+                        }
+    
+                    }
+                    ColumnLayout {
+                        visible: root.showHomeTools
+                        Layout.fillWidth: true
+                        SectionTitle { text: root.tr("Recent resources", "Zuletzt geladene Ressourcen"); font.pixelSize: 16 }
+                        Repeater {
+                            model: root.homePreviewEntries()
+                            delegate: Button {
+                                id: homeEntry
+                                required property var modelData
+                                objectName: "homeEntry_" + modelData.key
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: 54
+                                padding: 7
+                                enabled: !remote.commandBusy
+                                background: Rectangle {
+                                    radius: 10
+                                    color: homeEntry.down ? root.subtleColor : root.surfaceColor
+                                    border.color: root.outline
+                                }
+                                contentItem: RowLayout {
+                                    spacing: 7
+                                    OverviewGlyph {
+                                        kind: homeEntry.modelData.provider === "github" ? "git" : "package"
+                                        strokeColor: homeEntry.modelData.provider === "github" ? root.ink : root.warningColor
+                                        Layout.preferredWidth: 22
+                                        Layout.preferredHeight: 22
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 1
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: homeEntry.modelData.name.split("/").pop()
+                                            font.pixelSize: 14
+                                            font.weight: Font.DemiBold
+                                            color: root.ink
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.WrapAnywhere
+                                        }
+                                        Secondary {
+                                            text: homeEntry.modelData.provider === "github" ? "GitHub" + (homeEntry.modelData.private ? root.tr(" · private", " · privat") : "") : "Launchpad" + (homeEntry.modelData.ppa ? " · " + homeEntry.modelData.ppa : "")
+                                            font.pixelSize: 11
+                                            wrapMode: Text.WrapAnywhere
                                         }
                                     }
-                                    Secondary {
-                                        visible: !!homeEntry.modelData.checked
-                                        text: homeEntry.modelData.checked.replace("T", " ").slice(0, 16)
-                                        font.pixelSize: 10
-                                        wrapMode: Text.WrapAnywhere
+                                    ColumnLayout {
+                                        Layout.preferredWidth: root.tabletLayout ? 150 : 96
+                                        spacing: 2
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: homeState.implicitHeight + 8
+                                            radius: 10
+                                            color: Qt.rgba(homeState.color.r, homeState.color.g, homeState.color.b, 0.13)
+                                            Label {
+                                                id: homeState
+                                                anchors.fill: parent
+                                                anchors.margins: 4
+                                                text: root.statusText(homeEntry.modelData.state) + (homeEntry.modelData.stale ? root.tr(" · stale", " · veraltet") : "")
+                                                color: root.statusColor(homeEntry.modelData.stale ? "unknown" : homeEntry.modelData.state)
+                                                font.pixelSize: 11
+                                                font.weight: Font.DemiBold
+                                                horizontalAlignment: Text.AlignHCenter
+                                                wrapMode: Text.Wrap
+                                            }
+                                        }
+                                        Secondary {
+                                            visible: !!homeEntry.modelData.checked
+                                            text: homeEntry.modelData.checked.replace("T", " ").slice(0, 16)
+                                            font.pixelSize: 10
+                                            wrapMode: Text.WrapAnywhere
+                                        }
                                     }
+                                    Label { text: "›"; color: root.muted; font.pixelSize: 19 }
                                 }
-                                Label { text: "›"; color: root.muted; font.pixelSize: 19 }
+                                onClicked: root.openHomeEntry(homeEntry.modelData.provider, homeEntry.modelData.key)
                             }
-                            onClicked: root.openHomeEntry(homeEntry.modelData.provider, homeEntry.modelData.key)
                         }
-                    }
-                    Secondary {
-                        visible: root.homePreviewEntries().length === 0
-                        text: root.tr("No recent entries loaded.", "Noch keine Einträge geladen.")
-                    }
-                    Repeater {
-                        model: remote.personalResources.filter(g => !!g.error)
-                        delegate: Secondary {
-                            required property var modelData
-                            color: root.dangerColor
-                            text: modelData.provider + ": " + remote.displayError(modelData.error, root.german)
+                        Secondary {
+                            visible: root.homePreviewEntries().length === 0
+                            text: root.tr("No recent entries loaded.", "Noch keine Einträge geladen.")
                         }
+                        Repeater {
+                            model: remote.personalResources.filter(g => !!g.error)
+                            delegate: Secondary {
+                                required property var modelData
+                                color: root.dangerColor
+                                text: modelData.provider + ": " + remote.displayError(modelData.error, root.german)
+                            }
+                        }
+    
                     }
                     ToolButton {
                         objectName: "homeTeamsToggle"
                         text: root.showHomeTeams ? root.tr("Hide teams", "Teams ausblenden") : root.tr("Teams ›", "Teams ›")
-                        onClicked: root.showHomeTeams = !root.showHomeTeams
+                        onClicked: { root.showHomeTeams = !root.showHomeTeams; if (root.showHomeTeams) remote.refreshTeamPreview() }
                     }
                     GridLayout {
                         visible: root.showHomeTeams

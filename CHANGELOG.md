@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.330
+
+- Open the existing package status and provenance review directly from observed PPA recipe mappings on desktop and Android. Preserve exact owner, recipe and archive; local plans do not imply an observed publication. No new reader, writer or automatic package scan. CI and device acceptance pending.
+
 ## 0.1.329
 
 - Show HEAD commit timestamps in branch lists, newest first by default, with oldest-first and alphabetical sorting on Android and desktop. One bounded read-only GraphQL request per authenticated REST branch page, deduplicated by exact SHA; no per-branch fan-out. Unknown dates remain available as branches and are sorted last. Pagination remains page-local; CI and runtime acceptance pending.

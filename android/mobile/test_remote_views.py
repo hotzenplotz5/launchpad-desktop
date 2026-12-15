@@ -161,6 +161,22 @@ class PublicReadTests(unittest.TestCase):
             read_page(target, cancel)
             reader.assert_called_once_with("team", "team-recipe", cancel, cache=None)
 
+    def test_ppa_links_status_targets_exact_observed_archive_not_local_plan(self):
+        event = Event()
+        archive = "https://api.launchpad.net/devel/~team/+archive/ubuntu/daily"
+        recipe = "https://api.launchpad.net/devel/~team/+recipe/demo"
+        request = Request("ppa", "team/daily", "ppa_repository_links", lp_account="alice")
+        planned = DetailRow(("owner/demo",), github_name="owner/demo")
+        wrong = DetailRow(("owner/demo",), recipe_link=recipe, archive_link=archive + "-other")
+        self.assertNotIn("team_package_status", child_requests(request, planned))
+        self.assertNotIn("team_package_status", child_requests(request, wrong))
+        observed = DetailRow(("owner/demo",), recipe_link=recipe, archive_link=archive)
+        target = child_requests(request, observed)["team_package_status"]
+        self.assertEqual((target.value, target.package_owner, target.expected_archive), (recipe, "team", archive))
+        with patch("remote_views.team_recipe_status") as reader:
+            read_page(target, event)
+            reader.assert_called_once_with("team", recipe, event, cache=None, expected_archive=archive)
+
     def test_team_package_list_and_comparison_keep_recipe_identity(self):
         cancel = Event()
         team = Request("account", "team", "team_packages", lp_account="alice", package_owner="team")

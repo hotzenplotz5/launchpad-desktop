@@ -916,6 +916,11 @@ def child_requests(request, row):
             actions["repository_workspace"] = Request("github", row.github_name, "repository_workspace", repository_entry=row)
         if row.recipe_link:
             actions["project_overview"] = Request("recipe", row.recipe_link, "project_overview")
+            owner, ppa = value.split("/", 1)
+            archive = "https://api.launchpad.net/devel/~" + owner + "/+archive/ubuntu/" + ppa
+            if row.archive_link == archive:
+                actions["team_package_status"] = Request("recipe", row.recipe_link, "team_package_status",
+                                                         package_owner=owner, expected_archive=archive)
         return actions
     if kind == "ppa" and view == "packages" and isinstance(row, SourceRow) and row.source and row.source.link:
         return {v: Request("ppa", value, v, source=row.source) for v in (("source_builds", "source_binaries", "copy_review", "remove_source") if row.source.status == "Published" else ("source_builds", "source_binaries"))}

@@ -204,6 +204,24 @@ class StartupNavigationTests(unittest.TestCase):
         w.open_ppa_repository_links()
         self.assertEqual(w.detail_query[1][:2], ("other", "daily"))
 
+    def test_ppa_link_package_status_uses_observed_recipe_and_exact_archive(self):
+        from launchpad_desktop.launchpad import DetailRow
+        w = self.window
+        archive = "https://api.launchpad.net/devel/~other/+archive/ubuntu/daily"
+        recipe = "https://api.launchpad.net/devel/~other/+recipe/example"
+        w.request_detail("ppa_repository_links", ("other", "daily", ()), 0)
+        for row in (DetailRow(("example/demo",), github_name="example/demo"),
+                    DetailRow(("example/demo",), recipe_link=recipe, archive_link=archive + "-other")):
+            w.selected_detail = lambda row=row: row
+            w.open_ppa_link_package_status()
+            self.assertEqual(w.detail_query[0], "ppa_repository_links")
+        w.selected_detail = lambda: DetailRow(("example/demo",), recipe_link=recipe, archive_link=archive)
+        w.open_ppa_link_package_status()
+        self.assertEqual(w.detail_query[:2], ("team_package_status", ("other", recipe, archive)))
+        self.assertEqual(w.active_account, "example")
+        w.navigate_back()
+        self.assertEqual(w.detail_query[:2], ("ppa_repository_links", ("other", "daily", ())))
+
     def test_direct_recipe_navigation_keeps_bootstrap(self):
         from launchpad_desktop.cache import Snapshot
         from launchpad_desktop.launchpad import Archive, DetailPage, DetailRow

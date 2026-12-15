@@ -463,6 +463,10 @@ class MainWindow(QMainWindow):
         self.ppa_link_recipe_button = QPushButton(tr("Projektkette prüfen"))
         self.ppa_link_recipe_button.clicked.connect(self.open_project_overview)
         page_header.addWidget(self.ppa_link_recipe_button)
+        self.ppa_link_status_button = QPushButton(tr("Paketstatus prüfen"))
+        self.ppa_link_status_button.setObjectName("ppaLinkPackageStatus")
+        self.ppa_link_status_button.clicked.connect(self.open_ppa_link_package_status)
+        page_header.addWidget(self.ppa_link_status_button)
         self.ppa_link_github_button = QPushButton(tr("GitHub-Repository öffnen"))
         self.ppa_link_github_button.clicked.connect(self.open_ppa_link_github)
         page_header.addWidget(self.ppa_link_github_button)
@@ -3234,6 +3238,7 @@ class MainWindow(QMainWindow):
         self.provider_refresh_button.setVisible(mode in ("team_archives", "ppa_repository_links"))
         self.ppa_links_button.setVisible(mode in ("team_archives", "profile_ppa"))
         self.ppa_link_recipe_button.setVisible(mode == "ppa_repository_links")
+        self.ppa_link_status_button.setVisible(mode == "ppa_repository_links")
         self.ppa_link_github_button.setVisible(mode == "ppa_repository_links")
         if provider_list:
             current_owner = self.detail_query[1] if self.detail_query and self.detail_query[0] == mode else ""
@@ -4497,6 +4502,18 @@ class MainWindow(QMainWindow):
         from .project_profiles import planned_ppa_targets
         planned = planned_ppa_targets(self.settings, self.active_account, owner + "/" + ppa)
         self.request_detail("ppa_repository_links", (owner, ppa, planned), 0)
+
+    @Slot()
+    def open_ppa_link_package_status(self):
+        if self.write_in_progress() or not self.detail_query or self.detail_query[0] != "ppa_repository_links":
+            return
+        owner, ppa, _ = self.detail_query[1]
+        archive = "https://api.launchpad.net/devel/~" + owner + "/+archive/ubuntu/" + ppa
+        row = self.selected_detail()
+        if not row or not row.recipe_link or row.archive_link != archive:
+            self.status.setText(tr("Bitte ein Rezept auswählen."))
+            return
+        self.request_detail("team_package_status", (owner, row.recipe_link, archive), 0)
 
     @Slot()
     def open_ppa_link_github(self):

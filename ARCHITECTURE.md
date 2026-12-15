@@ -1599,3 +1599,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.329: git_discovery._branch_page is the shared bounded branch metadata reader for REST detail and desktop source views. It retains REST pagination and branch identity, optionally obtains exact HEAD commit dates in a single read-only authenticated GraphQL query, normalizes UTC and treats missing dates as unknown. Local sort uses loaded data without extra requests; action targets stay bound to the displayed SHA. Public/GraphQL-failure lists remain available, with explicit missing-date indication. No full-inventory scan or new persistence/transport owner.
+
+
+0.1.330: PPA recipe mapping navigation delegates the explicitly selected observed recipe and exact archive to the existing team_recipe_status owner, which revalidates recipe/owner/target and uses the established package and source-publication evidence chain. A local policy row or mismatching archive cannot enter this review. No automatic inventory scan, new authority, or remote mutation on opening the view.\n

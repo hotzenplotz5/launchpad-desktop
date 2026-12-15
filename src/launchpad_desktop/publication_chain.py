@@ -43,7 +43,9 @@ def publication_chain(account, target, kind, offset, cancelled):
             return DetailRow((_text(binary.binary_package_name), _text(binary.binary_package_version),
                               _tail(binary.distro_arch_series_link), _text(binary.status),
                               _text(binary.source_package_name), _text(binary.source_package_version),
-                              _text(binary.build_link), _text(binary.self_link)))
+                              _text(binary.build_link), _text(binary.self_link)),
+                             build_link=_text(binary.build_link),
+                             build_kind="binary" if binary.build_link else "")
         page = _page(record.getPublishedBinaries(active_binaries_only=False), offset, cancelled,
                      row, title, ("Binärpaket", "Version", "Architektur", "Publikationsstatus",
                                   "Quellpaket", "Quellversion", "Erzeugender Build (API)", "Publikation (API)"))

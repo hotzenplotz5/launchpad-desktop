@@ -231,6 +231,15 @@ class PublicationChainTests(TestCase):
         self.assertEqual(page.rows[0].cells[0], "different-binary")
         self.assertEqual(page.rows[0].cells[3], "Superseded")
         self.assertEqual(page.rows[0].cells[6], BASE + "build")
+        self.assertEqual(page.rows[0].build_link, BASE + "build")
+        self.assertEqual(page.rows[0].build_kind, "binary")
+        self.assertFalse(page.rows[0].log_url)
+
+    def test_binary_without_build_reference_has_no_build_action(self):
+        self.binary.build_link = None
+        page = publication_chain("owner", self.target, "Binärpublikationen", 0, self.cancel)
+        self.assertEqual(page.rows[0].build_link, "")
+        self.assertEqual(page.rows[0].build_kind, "")
 
     def test_pagination(self):
         self.record.getBuilds.return_value = [self.build] * 51

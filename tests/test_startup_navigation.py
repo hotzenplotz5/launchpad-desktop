@@ -329,6 +329,12 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(w.detail_query[:2], ("source_chain_builds", target))
         w.switch_publication_chain()
         self.assertEqual(w.detail_query[:2], ("source_chain_binaries", target))
+        self.assertFalse(w.build_details.isHidden())
+        from launchpad_desktop.launchpad import DetailRow
+        w.selected_detail = lambda: DetailRow(("bin",), build_link="observed-build", build_kind="binary")
+        with patch.object(w, "enqueue_detail") as enqueue:
+            w.open_build_details()
+            enqueue.assert_called_once_with("build_details", ("observed-build", "binary"))
         w.back_publication_chain()
         self.assertEqual(w.detail_query[:2], ("profile_ppa_sources", ("other", "daily")))
         self.assertEqual(w.pending[3], 50)

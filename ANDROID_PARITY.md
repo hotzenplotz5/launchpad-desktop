@@ -240,3 +240,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.342: Android branch-target dialog regression uses existing Qt Quick popup lookup pattern; no product behavior change. 0.1.338 ARM64 build succeeded, mobile-workspace regression and x86_64 build failed, emulator skipped. New CI/runtime acceptance pending.
+
+
+0.1.343: source binary-publication rows expose the exact observed producing build through the existing build details action; missing reference exposes no action. Host regression added; CI/device acceptance pending.

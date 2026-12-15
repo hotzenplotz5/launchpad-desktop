@@ -1634,3 +1634,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.341: scoped desktop source page retains SourcePublication in SourceDetailRow; explicit source chain request passes the selected archive owner to the existing publication_chain reader, preserving exact source identity and parent offset. Existing personal source actions remain unchanged.
+
+
+0.1.343: source-publication binary rows retain the observed producing build reference in the existing DetailRow. Desktop and mobile delegate explicit build detail navigation to the existing reader and preserve source-chain context; no additional automatic read, recipe inference or mutation.

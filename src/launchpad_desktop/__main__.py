@@ -3378,7 +3378,7 @@ class MainWindow(QMainWindow):
         self.chain_refresh.setVisible(chain)
         for widget in self.log_actions:
             widget.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds"))
-        self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds"))
+        self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds", "source_chain_binaries"))
         self.build_refresh.setVisible(mode == "recipe_builds")
 
         self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
@@ -3500,7 +3500,7 @@ class MainWindow(QMainWindow):
             "copies": (self.order_refresh, self.order_details),
             "project_overview": (self.project_refresh,),
             "source_chain_builds": (self.chain_back, self.chain_switch),
-            "source_chain_binaries": (self.chain_back, self.chain_switch),
+            "source_chain_binaries": (self.chain_back, self.chain_switch, self.build_details),
             "owned_projects": (self.git_open_project,),
             "personal_repositories": (self.git_details, self.repo_recipes),
             "git_repositories": (self.git_details, self.repo_recipes),

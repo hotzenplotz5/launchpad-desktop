@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.343
+
+- Open the exact producing build from a source publication’s binary-publication list on desktop and Android using the existing build details reader. Missing build references remain unavailable; no inferred provenance or remote mutation. Regression tests added; CI/runtime acceptance pending.
+
 ## 0.1.342
 
 - Correct Android branch-target regression fixture to find the native popup and its content through the Qt Quick overlay, as existing dialog tests do. Retain all behavioral assertions. No product behavior change; CI pending.

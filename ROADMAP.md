@@ -2888,3 +2888,7 @@ Quellpaketansicht einer expliziten PPA behält SourcePublication-Identität, dir
 
 ### LPD.8.0.UX – Branch-Zieldialog-Testkorrektur (0.1.342)
 0.1.338 Linux 49632762207 und Windows 49632762265 erfolgreich. Android 49632762219: mobile-workspace 152858286344 scheitert im neuen Regressionstest beim Lookup des Popup-Objekts im Seitenbaum (NoneType); ARM64 152858285504 erfolgreich, x86_64 152858286181 Buildozer-Build fehlgeschlagen, Emulator übersprungen. Popup wie vorhandene Dialogtests über QObject und contentItem lokalisieren, alle fachlichen Assertions unverändert. Kein Eingriff in Produktlogik oder CI-Gates. Aktuelle CI/Live/Geräteabnahme offen. Maintainer meldet zahlreiche Laufzeitprobleme; diese werden nicht als behoben behauptet. Funktionsumfang fertigstellen, danach UX.7 schrittweise anhand tatsächlicher Nutzerabläufe.
+
+
+### LPD.8.0.UX.5 / UX.6 – Binärpublikation → erzeugender Build (0.1.343, IN_PROGRESS)
+Die explizite Binärpublikationskette übernimmt den beobachteten Build-Link in DetailRow. Desktop und Android öffnen die vorhandene Build-Detailansicht mit exakt diesem Link; ohne Referenz keine Navigation. Kein zusätzlicher automatischer Read, kein Rückschluss auf Rezept/Commit und keine Remote-Mutation. Fokusregressionen ergänzt. 0.1.342 CI Windows 49636543015, Linux 49636543125, Android 49636543024 success; neue CI und Laufzeitabnahme offen.

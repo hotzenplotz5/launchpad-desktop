@@ -1521,6 +1521,67 @@ class MainWindow(QMainWindow):
                             (data.repository, data.head, data.path, scope[1], action, values),
                             source_name=("github_source_page", scope, key))
 
+    def github_catalog_command(self, data, scope, key, previous=()):
+        def same_context():
+            row, _, _ = self.home_panel.package_navigation_context()
+            return (row is not None and self.view_mode == "home"
+                    and scope == self.debian_editor_context()
+                    and self.home_panel.package_row_key(row) == key and row[0] == data.repository
+                    and not self.write_in_progress())
+        if not same_context() or (previous and previous not in data.rows):
+            return
+        if not scope[1]:
+            self.status.setText(tr("Bitte zuerst GitHub verbinden."))
+            return
+        label = data.kind == "repo_labels"
+        dialog = QDialog(self)
+        heading = ("Label bearbeiten" if previous else "Label erstellen") if label else (
+            "Meilenstein bearbeiten" if previous else "Meilenstein erstellen")
+        dialog.setWindowTitle(tr(heading))
+        dialog.resize(560, 340)
+        layout = QVBoxLayout(dialog)
+        target = QLabel(data.repository + (" · " + previous[0] if previous else ""))
+        target.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(target)
+        layout.addWidget(QLabel(tr("Name" if label else "Titel")))
+        name = QLineEdit(previous[0] if previous else "")
+        layout.addWidget(name)
+        layout.addWidget(QLabel(tr("Beschreibung")))
+        description = QPlainTextEdit()
+        description.setPlainText(previous[1] if previous else "")
+        layout.addWidget(description, 1)
+        if label:
+            layout.addWidget(QLabel(tr("Farbe (HEX, sechs Stellen)")))
+            color = QLineEdit(previous[2] if previous else "ededed")
+            layout.addWidget(color)
+        else:
+            layout.addWidget(QLabel(tr("Status")))
+            state = QComboBox()
+            state.addItem(tr("Offen"), "open")
+            state.addItem(tr("Geschlossen"), "closed")
+            if previous:
+                state.setCurrentIndex(state.findData(previous[2]))
+            layout.addWidget(state)
+            layout.addWidget(QLabel(tr("Fällig am (JJJJ-MM-TT, vorhandenen Wert unverändert lassen oder neues Datum eingeben)")))
+            due = QLineEdit(previous[3] if previous else "")
+            layout.addWidget(due)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        submit = buttons.addButton(tr(heading), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        name.textChanged.connect(lambda value: submit.setEnabled(bool(value.strip())))
+        submit.setEnabled(bool(name.text().strip()))
+        if dialog.exec() != QDialog.DialogCode.Accepted or not same_context():
+            return
+        fields = {"name": name.text().strip(), "description": description.toPlainText()}
+        if label:
+            fields["color"] = color.text()
+        else:
+            fields.update(state=state.currentData(), due=due.text())
+        self.enqueue_detail("github_issue_write", (data.repository, data.head, "", scope[1], "catalog",
+                            (data.kind, data.offset, previous, fields)), source_name=("github_source_page", scope, key))
+
     def back_github_source(self):
         current = self.github_source_observation
         row, _, _ = self.home_panel.package_navigation_context()
@@ -1556,8 +1617,8 @@ class MainWindow(QMainWindow):
         dialog = QDialog(self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         layout = QVBoxLayout(dialog)
-        from .git_discovery import ISSUE_METADATA_VIEWS
-        issue_view = data.kind in ("issues", "issue_detail", "issue_comments", *ISSUE_METADATA_VIEWS)
+        from .git_discovery import ISSUE_METADATA_VIEWS, ISSUE_CATALOG_VIEWS
+        issue_view = data.kind in ("issues", "issue_detail", "issue_comments", *ISSUE_METADATA_VIEWS, *ISSUE_CATALOG_VIEWS)
         title = QLabel(data.repository + (" · Issues" if issue_view else "\n" + data.head)
                        + ("\n" + data.path if data.path else ""))
         title.setTextFormat(Qt.TextFormat.PlainText)
@@ -1597,12 +1658,17 @@ class MainWindow(QMainWindow):
         if data.kind in ("pulls", "issues"):
             for label, state in (("Offen", "open"), ("Geschlossen", "closed"), ("Alle", "all")):
                 button(label, lambda state=state: request(data.kind, state), data.path != state)
+        if data.kind in ("issues", *ISSUE_CATALOG_VIEWS):
+            button("Repository-Labels", lambda: request("repo_labels"), data.kind != "repo_labels")
+            button("Repository-Meilensteine", lambda: request("repo_milestones"), data.kind != "repo_milestones")
+        if data.kind in ISSUE_CATALOG_VIEWS:
+            button("Aktualisieren", lambda: request(data.kind, "", data.offset))
         if data.kind in ("issue_detail", "issue_comments", *ISSUE_METADATA_VIEWS):
             button("Issue-Details", lambda: request("issue_detail", data.path), data.kind != "issue_detail")
             button("Kommentare", lambda: request("issue_comments", data.path), data.kind != "issue_comments")
             button("Aktualisieren", lambda: request(data.kind, data.path, data.offset))
         if data.kind in ("history", "commit", "branches", "tags", "pulls", "pull_files",
-                         "pull_reviews", "pull_comments", "pull_inline", "checks", "annotations", "issues", "issue_comments", *ISSUE_METADATA_VIEWS):
+                         "pull_reviews", "pull_comments", "pull_inline", "checks", "annotations", "issues", "issue_comments", *ISSUE_METADATA_VIEWS, *ISSUE_CATALOG_VIEWS):
             step = 50 if data.kind == "commit" else PAGE_SIZE
             button("Vorherige Seite", lambda: request(data.kind, data.path, max(0, data.offset-step)), data.offset > 0)
             button("Nächste Seite", lambda: request(data.kind, data.path, data.offset+step), data.has_next)
@@ -1675,6 +1741,8 @@ class MainWindow(QMainWindow):
                        else ("ID", "Check", "Status", "Ergebnis", "Annotationen", "Beendet") if data.kind == "checks"
                        else ("Stufe", "Datei", "Von Zeile", "Bis Zeile", "Titel") if data.kind == "annotations"
                        else ("Nr.", "Titel", "Status", "Autor", "Labels", "Zuweisungen", "Meilenstein", "Geändert", "Kommentare", "Statusgrund") if data.kind == "issues"
+                       else ("Name", "Beschreibung", "Farbe") if data.kind == "repo_labels"
+                       else ("Titel", "Beschreibung", "Status", "Fällig am") if data.kind == "repo_milestones"
                        else ("Name", "Zugeordnet", "Information") if data.kind in ISSUE_METADATA_VIEWS
                        else ("Autor", "Erstellt", "Geändert") if data.kind == "issue_comments"
                        else ("Datei", "Status"))
@@ -1726,6 +1794,22 @@ class MainWindow(QMainWindow):
                     table.setCurrentCell(0, 0)
                 else:
                     detail.setPlainText(tr("Keine Einträge in der API-Antwort."))
+            elif data.kind in ISSUE_CATALOG_VIEWS:
+                actions = QHBoxLayout()
+                layout.addLayout(actions)
+                create = QPushButton(tr("Label erstellen" if data.kind == "repo_labels" else "Meilenstein erstellen"))
+                edit = QPushButton(tr("Bearbeiten"))
+                create.clicked.connect(lambda: self.github_catalog_command(data, scope, key))
+                edit.clicked.connect(lambda: self.github_catalog_command(data, scope, key, data.rows[table.currentRow()])
+                                     if table.currentRow() >= 0 else None)
+                table.currentCellChanged.connect(lambda index, *_: edit.setEnabled(index >= 0))
+                table.cellDoubleClicked.connect(lambda index, _: self.github_catalog_command(data, scope, key, data.rows[index]))
+                actions.addWidget(create)
+                actions.addWidget(edit)
+                actions.addStretch(1)
+                edit.setEnabled(bool(data.rows))
+                if data.rows:
+                    table.setCurrentCell(0, 0)
             elif data.kind in ISSUE_METADATA_VIEWS:
                 apply_metadata = QPushButton()
                 def selection_changed(index, *_):

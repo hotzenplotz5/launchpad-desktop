@@ -302,6 +302,11 @@ class IssueMetadataRow(DetailRow):
     reviewed: tuple = ()
 
 
+@dataclass(frozen=True)
+class IssueCatalogRow(DetailRow):
+    reviewed: tuple = ()
+
+
 def command_actor(command, row, lp_actor, github_actor):
     if command in ("package_refresh", "advance_repair_followup", "use_existing_repair"):
         return lp_actor
@@ -341,6 +346,8 @@ def command_options(request, row, lp_actor="", github_actor=""):
     if isinstance(row, BuildRow) and row.reviewed and lp_actor and lp_actor == request.lp_account:
         return (["retry_build"] if row.reviewed.can_retry else []) + (["cancel_build"] if row.reviewed.can_cancel else [])
     if request.kind == "github" and github_actor and github_actor == request.github_account:
+        if request.view in ("repo_labels", "repo_milestones") and isinstance(row, IssueCatalogRow):
+            return ["catalog_edit" if row.reviewed else "catalog_create"]
         if request.view == "issues" and isinstance(row, IssueCreateRow):
             return ["issue_create"]
         if (request.view in ("issue_labels", "issue_assignees", "issue_milestones")
@@ -372,6 +379,10 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
     gh_actor = request.github_account if command == "use_existing_repair" else actor
     if command not in command_options(request, row, actor, gh_actor):
         raise ValueError("Invalid reviewed command")
+    if command in ("catalog_create", "catalog_edit"):
+        from launchpad_desktop.git_discovery import write_github_issue
+        return write_github_issue(request.value, "", "", actor, "catalog",
+                                  (request.view, request.offset, row.reviewed, json.loads(inputs)), cancelled)
     if command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen",
                                 "issue_metadata_add", "issue_metadata_remove", "issue_metadata_set"):
         from launchpad_desktop.git_discovery import write_github_issue
@@ -476,8 +487,13 @@ def issue_page(request, page):
     """Project a verified repository issue DTO without another remote read."""
     value, view, path = request.value, request.view, page.path
     if page.repository != value or page.kind != view or (
-            view != "issues" and request.ids != (int(path),)):
+            view not in ("issues", "repo_labels", "repo_milestones") and request.ids != (int(path),)):
         raise ValueError("Unexpected issue page")
+    if view in ("repo_labels", "repo_milestones"):
+        label = view == "repo_labels"
+        headers = ("Name", "Beschreibung", "Farbe") if label else ("Titel", "Beschreibung", "Status", "Fällig am")
+        rows = tuple(IssueCatalogRow(row[:len(headers)], reviewed=row) for row in page.rows)
+        return DetailPage(value + (" · Labels" if label else " · Milestones"), headers, rows, page.offset, page.has_next, "")
     if view in ("issue_labels", "issue_assignees", "issue_milestones"):
         headers = ("Name", "Zugeordnet", "Information")
         rows = tuple(IssueMetadataRow(row[:3], reviewed=row) for row in page.rows)
@@ -587,6 +603,9 @@ def read_page(request, cancelled, cache=None):
     if kind == "github" and view in ("workflows", "runs", "jobs", "artifacts"):
         ids = (*request.ids, request.github_head) if view == "artifacts" else request.ids
         return actions_page(view, (request.github_account or None, value, *ids), offset, cancelled)
+    if kind == "github" and view in ("repo_labels", "repo_milestones"):
+        from launchpad_desktop.git_discovery import github_source_page
+        return issue_page(request, github_source_page(value, "", view, "", offset, request.github_account or None, cancelled))
     if kind == "github" and view in ("issues", "issue_detail", "issue_comments", "issue_labels", "issue_assignees", "issue_milestones"):
         from launchpad_desktop.git_discovery import github_source_page
         path = request.issue_state if view == "issues" else str(request.ids[0])
@@ -736,6 +755,8 @@ def child_requests(request, row):
                 "workflows": Request("github", row.github_name, "workflows"),
                 "issues": Request("github", row.github_name, "issues"),
                 "issues_closed": Request("github", row.github_name, "issues", issue_state="closed"),
+                "repo_labels": Request("github", row.github_name, "repo_labels"),
+                "repo_milestones": Request("github", row.github_name, "repo_milestones"),
                 **({"delete_preview": Request("github", row.github_name, "delete_preview")} if request.github_account and request.github_account.casefold() == request.value.casefold() else {})}
     if kind == "github" and view == "package_refresh":
         if isinstance(row, RefreshRow):
@@ -969,6 +990,9 @@ class CommandJob(QThread):
         try:
             result = execute_command(self.request, self.row, self.command, self.actor,
                                      self.ref, self.inputs, self.cancelled, self.cache)
+            if self.command in ("catalog_create", "catalog_edit"):
+                self.catalog_result = result
+                result = "Repository metadata confirmed / Repository-Metadaten bestätigt"
             if self.command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen",
                                 "issue_metadata_add", "issue_metadata_remove", "issue_metadata_set"):
                 self.issue_result = result
@@ -1534,6 +1558,16 @@ class RemoteViews(QObject):
         return bool(r and r.kind == "github" and r.view == "issues" and r.github_account
                     and r.github_account == self._actors()[1] and isinstance(self._page, DetailPage))
 
+    @Property(bool, notify=changed)
+    def canCreateCatalog(self):
+        r = self._request
+        return bool(r and r.kind == "github" and r.view in ("repo_labels", "repo_milestones")
+                    and r.github_account and r.github_account == self._actors()[1] and isinstance(self._page, DetailPage))
+
+    @Property(str, notify=changed)
+    def catalogCreateLabel(self):
+        return "label" if self._request and self._request.view == "repo_labels" else "milestone"
+
     def _row_actions(self, row):
         actions = child_requests(self._request, row)
         if (self._request.kind == "github" and self._request.view == "runs"
@@ -1559,6 +1593,8 @@ class RemoteViews(QObject):
         return actions
 
     def _command_row(self, index, action=""):
+        if index == -1 and action == "catalog_create" and self.canCreateCatalog:
+            return IssueCatalogRow(("New entry",))
         if index == -1 and action == "issue_create" and self.canCreateIssue:
             return IssueCreateRow(("New issue",))
         if index == -1 and self.canCreateRepository:
@@ -3261,6 +3297,8 @@ class RemoteViews(QObject):
             return row.target
         if isinstance(row, DeleteRow):
             return row.reviewed.name
+        if isinstance(row, IssueCatalogRow):
+            return self._request.value + (" · " + row.reviewed[0] if row.reviewed else "")
         if isinstance(row, (CreateRow, IssueCreateRow)):
             return self._request.value
         if action.startswith("issue_metadata_"):
@@ -3283,6 +3321,18 @@ class RemoteViews(QObject):
         if not self.commandTarget(index, action, revision):
             return []
         row = self._command_row(index, action)
+        if action in ("catalog_create", "catalog_edit"):
+            from admin_forms import field
+            previous = row.reviewed or ("", "", "", "", "", "")
+            label = self._request.view == "repo_labels"
+            fields = [field("name", "Name" if label else "Title", "Name" if label else "Titel", value=previous[0]),
+                      field("description", "Description", "Beschreibung", "multiline", previous[1])]
+            if label:
+                return fields + [field("color", "Color (HEX)", "Farbe (HEX)", value=previous[2] or "ededed")]
+            return fields + [field("state", "State", "Status", "select", previous[2] or "open",
+                                  (("open", "open"), ("closed", "closed"))),
+                             field("due", "Due date (YYYY-MM-DD or keep current value)",
+                                   "Fällig am (JJJJ-MM-TT oder bestehenden Wert belassen)", value=previous[3])]
         if action in ("issue_create", "issue_edit", "issue_comment"):
             from admin_forms import field
             if action == "issue_comment":
@@ -3387,7 +3437,12 @@ class RemoteViews(QObject):
                 record_tracking(self.workspace.settings, scope, job.repair_receipt, "waiting", create=True)
         self._command_message = message if same_actor else ""
         if self._request == job.request and same_actor:
-            if job.command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen",
+            if job.command in ("catalog_create", "catalog_edit"):
+                if success and getattr(job, "catalog_result", None):
+                    self._submit(self._request, preserve=True, initial_page=issue_page(self._request, job.catalog_result))
+                elif not self.busy:
+                    self._submit(self._request, preserve=True)
+            elif job.command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen",
                                 "issue_metadata_add", "issue_metadata_remove", "issue_metadata_set"):
                 if success and getattr(job, "issue_result", None):
                     result = job.issue_result

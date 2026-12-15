@@ -2759,3 +2759,7 @@ Android nutzt dieselben Issue-Erstellungs-, Bearbeitungs-, Status- und Kommentar
 
 ### LPD.WF.5.5 – Issue-Metadatenzuordnung (0.1.312, IN_PROGRESS)
 Desktop und Android: native, paginierte Repository-Kataloge für Labels, zuweisbare Nutzer und Meilensteine (alle Zustände), tatsächliche aktuelle Zuordnung, gezieltes Hinzufügen/Entfernen und Setzen/Entfernen eines Meilensteins. Exakte beobachtete IDs/Namen und bisheriger Zustand vor dem Schreibauftrag geprüft; nur einzelne Zuordnung geändert, Readback, keine automatische Wiederholung. Contract-Regression ergänzt; CI/Live/Geräteabnahme offen. Repositoryweite Label-/Meilenstein-Erstellung/Bearbeitung, Launchpad Bugs und Verknüpfungen bleiben offen.
+
+
+### LPD.WF.5.5 – Repository-Labels und Meilensteine (0.1.313, IN_PROGRESS)
+Native Desktop-/Android-Kataloge mit Pagination, Erstellung und Bearbeitung von Label-Name/Farbe/Beschreibung und Meilenstein-Titel/Beschreibung/Status/Fälligkeit. Gemeinsamer REST- und Command-Owner, exakte beobachtete IDs/Felder und GET-Readback nach POST/PATCH. Bestehende Fälligkeit kann unverändert bleiben oder durch ein neues Datum ersetzt werden; Entfernen einer vorhandenen Fälligkeit nicht als unterstützt behauptet. Keine repositoryweite Löschung in diesem Slice. Regression ergänzt; CI/Live/Geräteabnahme offen. Launchpad Bugs und Verknüpfungen folgen.

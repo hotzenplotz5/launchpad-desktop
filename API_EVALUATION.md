@@ -603,3 +603,7 @@ Android uses exactly the 0.1.310 REST endpoints, authentication and readback. No
 
 ### 0.1.312 – GitHub Issue metadata associations
 REST API 2022-11-28: https://docs.github.com/en/rest/issues/labels?apiVersion=2022-11-28 (GET repository labels, POST issue labels, DELETE named issue label); https://docs.github.com/en/rest/issues/assignees?apiVersion=2022-11-28 (GET repository assignees, POST/DELETE issue assignees); https://docs.github.com/en/rest/issues/milestones?apiVersion=2022-11-28 (GET repository milestones with state=all), PATCH issue milestone number or null. Existing Issues permissions and repository authorization; mutation readback required. Repository-wide catalog CRUD and live evidence remain open.
+
+
+### 0.1.313 – Repository catalog write
+Official GitHub REST API: https://docs.github.com/en/rest/issues/labels?apiVersion=2022-11-28 (GET/POST repository labels, GET/PATCH by name, new_name, color, description); https://docs.github.com/en/rest/issues/milestones?apiVersion=2022-11-28 (GET/POST milestones, GET/PATCH by number, title, description, state, ISO 8601 due_on). Existing API version retained, Issues or Pull requests write permissions as documented, no new authority. Date removal and catalog deletion not implemented; live evidence NOT_VERIFIED.

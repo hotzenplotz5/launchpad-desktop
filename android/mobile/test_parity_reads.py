@@ -167,3 +167,22 @@ class ParityReads(unittest.TestCase):
             with self.assertRaises(ValueError):
                 execute_command(request, row, "issue_metadata_remove", "owner", "", "", event)
             adapter.assert_not_called()
+
+
+    def test_mobile_repository_catalog_uses_shared_write_owner(self):
+        from remote_views import command_options, execute_command, issue_page, IssueCatalogRow
+        from launchpad_desktop.git_discovery import GitHubSourcePage
+        event = Event()
+        request = Request("github", "owner/demo", "repo_milestones", github_account="owner")
+        selected = ("Release", "", "open", "", "13", "2")
+        page = GitHubSourcePage("owner/demo", "", "repo_milestones", "", (selected,))
+        row = issue_page(request, page).rows[0]
+        self.assertEqual(command_options(request, row, "", "owner"), ["catalog_edit"])
+        self.assertEqual(command_options(request, row, "", "other"), [])
+        self.assertEqual(command_options(request, IssueCatalogRow(("New",)), "", "owner"), ["catalog_create"])
+        fields = {"name": "Release", "description": "", "state": "closed", "due": ""}
+        import json
+        with patch("launchpad_desktop.git_discovery.write_github_issue", return_value=page) as adapter:
+            execute_command(request, row, "catalog_edit", "owner", "", json.dumps(fields), event)
+            adapter.assert_called_once_with("owner/demo", "", "", "owner", "catalog",
+                                            ("repo_milestones", 0, selected, fields), event)

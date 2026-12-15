@@ -425,3 +425,43 @@ class GitHubSourceTests(TestCase):
             write.side_effect = lambda *args: {}
             with self.assertRaises(WriteUnconfirmed):
                 apply("issue_labels", page("issue_labels").rows[0])
+
+
+    def test_repository_catalog_writes_confirm_identity_and_reject_stale_edits(self):
+        from launchpad_desktop.git_discovery import write_github_issue
+        from launchpad_desktop.launchpad import RecipeChanged
+        base = "/repos/owner/demo"
+        event = Event()
+        item = {"id": 11, "name": "bug", "description": "Old", "color": "aabbcc"}
+        def get(path, cancelled, params=None, token=None):
+            if path == base:
+                return {"full_name": "owner/demo"}, False
+            if path == base + "/labels":
+                return [item], False
+            if path == base + "/labels/" + item["name"]:
+                return item, False
+            raise AssertionError(path)
+        def mutate(path, cancelled, token, method, body):
+            item.update(name=body.get("new_name", body.get("name")), description=body["description"], color=body["color"])
+            return dict(item)
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="token"), \
+             patch("launchpad_desktop.git_discovery._github_token", return_value="token"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=get), \
+             patch("launchpad_desktop.git_discovery._write", side_effect=mutate) as write:
+            def invoke(previous, fields):
+                return write_github_issue("owner/demo", "", "", "owner", "catalog",
+                                          ("repo_labels", 0, previous, fields), event)
+            old = github_source_page("owner/demo", "", "repo_labels", "", 0, "owner", event).rows[0]
+            fields = {"name": "fixed", "description": "New", "color": "#123456"}
+            result = invoke(old, fields)
+            self.assertEqual(result.rows[0][:3], ("fixed", "New", "123456"))
+            write.assert_called_once_with(base + "/labels/bug", event, "token", "PATCH",
+                                          {"new_name": "fixed", "description": "New", "color": "123456"})
+            write.reset_mock()
+            item["description"] = "Changed"
+            with self.assertRaises(RecipeChanged):
+                invoke(result.rows[0], fields)
+            write.assert_not_called()
+            self.assertEqual(invoke((), fields).rows[0][0], "fixed")
+            write.assert_called_once_with(base + "/labels", event, "token", "POST",
+                                          {"name": "fixed", "description": "New", "color": "123456"})

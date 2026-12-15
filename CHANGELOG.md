@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.313
+
+- Desktop and Android: create/edit repository labels and milestones using native paginated catalogs and verified readback; existing milestone due date may be retained or changed. Catalog deletion and date removal remain open.
+
 ## 0.1.312
 
 - Desktop and Android: assign/remove existing labels and assignees, set/clear milestone via native paginated catalogs and verified targeted operations. Catalog CRUD and live acceptance remain open.

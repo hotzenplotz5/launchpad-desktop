@@ -723,6 +723,8 @@ ApplicationWindow {
             issue_milestones: tr("Milestones", "Meilensteine"),
             issue_metadata_add: tr("Add", "Hinzufügen"), issue_metadata_remove: tr("Remove", "Entfernen"),
             issue_metadata_set: tr("Set milestone", "Meilenstein übernehmen"),
+            repo_labels: tr("Repository labels", "Repository-Labels"), repo_milestones: tr("Repository milestones", "Repository-Meilensteine"),
+            catalog_create: tr("Create entry", "Eintrag erstellen"), catalog_edit: tr("Edit entry", "Eintrag bearbeiten"),
             artifacts: tr("Artifacts", "Artefakte"),
             attempt_choices: tr("Attempts / compare", "Versuche / Vergleich"),
             comparison_choices: tr("Compare with", "Vergleichen mit"),
@@ -2879,6 +2881,20 @@ ApplicationWindow {
                             commandDialog.revision = remote.revision
                             commandDialog.action = "issue_create"
                             commandDialog.targetText = remote.commandTarget(-1, "issue_create", remote.revision)
+                            commandDialog.initialDescription = ""
+                            commandDialog.open()
+                        }
+                    }
+                    ActionButton {
+                        objectName: "createIssueCatalog"
+                        visible: remote.canCreateCatalog
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: remote.catalogCreateLabel === "label" ? root.tr("Create label", "Label erstellen") : root.tr("Create milestone", "Meilenstein erstellen")
+                        onClicked: {
+                            commandDialog.rowIndex = -1
+                            commandDialog.revision = remote.revision
+                            commandDialog.action = "catalog_create"
+                            commandDialog.targetText = remote.commandTarget(-1, "catalog_create", remote.revision)
                             commandDialog.initialDescription = ""
                             commandDialog.open()
                         }
@@ -5092,6 +5108,8 @@ ApplicationWindow {
                          && (commandDialog.action !== "create_repo" || repositoryName.text.trim() !== "")
                          && (!["issue_create", "issue_edit"].includes(commandDialog.action) ||
                              String(commandDialog.formValues.title || "").trim() !== "")
+                         && (!["catalog_create", "catalog_edit"].includes(commandDialog.action) ||
+                             String(commandDialog.formValues.name || "").trim() !== "")
                          && (commandDialog.action !== "issue_comment" ||
                              String(commandDialog.formValues.body || "").trim() !== "")
                          && (commandDialog.action !== "delete_repo" || (consequences.checked && typedName.text === commandDialog.targetText))

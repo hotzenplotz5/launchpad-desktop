@@ -517,6 +517,94 @@ class GitHubSourcePage:
 
 
 ISSUE_METADATA_VIEWS = ("issue_labels", "issue_assignees", "issue_milestones")
+ISSUE_CATALOG_VIEWS = ("repo_labels", "repo_milestones")
+
+
+def _catalog_row(kind, item):
+    identifier = item.get("id")
+    if type(identifier) is not int or identifier <= 0:
+        raise ValueError("Invalid catalog ID")
+    if kind == "repo_labels":
+        name = item["name"]
+        color = item["color"].lower()
+        if not re.fullmatch(r"[0-9a-f]{6}", color):
+            raise ValueError("Invalid label color")
+        return (name, str(item.get("description") or ""), color, "", str(identifier), name)
+    if kind == "repo_milestones":
+        number = item.get("number")
+        if type(number) is not int or number <= 0 or item.get("state") not in ("open", "closed"):
+            raise ValueError("Invalid milestone identity")
+        return (item["title"], str(item.get("description") or ""), item["state"],
+                str(item.get("due_on") or ""), str(identifier), str(number))
+    raise ValueError("Invalid catalog kind")
+
+
+def _write_issue_catalog(repository, snapshot, actor, token, values, cancelled):
+    from datetime import date
+    kind, offset, previous, fields = values
+    if kind not in ISSUE_CATALOG_VIEWS or not isinstance(fields, dict):
+        raise ValueError("Invalid catalog command")
+    base = _repo_path(repository)
+    collection = base + "/" + kind.removeprefix("repo_")
+    label = kind == "repo_labels"
+    keys = {"name", "description", "color"} if label else {"name", "description", "state", "due"}
+    if set(fields) != keys or any(not isinstance(value, str) for value in fields.values()):
+        raise ValueError("Invalid catalog fields")
+    name = fields["name"].strip()
+    description = fields["description"]
+    if not name:
+        raise ValueError("Name or title is required")
+    if label:
+        color = fields["color"].strip().removeprefix("#").lower()
+        if not re.fullmatch(r"[0-9a-f]{6}", color):
+            raise ValueError("Label color must be six hexadecimal digits")
+        expected = (name, description, color, "")
+        payload = {"new_name" if previous else "name": name, "description": description, "color": color}
+    else:
+        state, due = fields["state"], fields["due"].strip()
+        if state not in ("open", "closed"):
+            raise ValueError("Invalid milestone state")
+        old_due = previous[3] if previous else ""
+        if due == old_due:
+            desired_due = old_due
+        elif due:
+            desired_due = date.fromisoformat(due).isoformat() + "T00:00:00Z"
+        elif old_due:
+            raise ValueError("Removing an existing due date is not supported by this form")
+        else:
+            desired_due = ""
+        expected = (name, description, state, desired_due)
+        payload = {"title": name, "description": description, "state": state}
+        if desired_due and desired_due != old_due:
+            payload["due_on"] = desired_due
+
+    def read(endpoint):
+        return _github_get(endpoint, cancelled, token=token)[0]
+
+    metadata = read(base)
+    if metadata.get("full_name", "").casefold() != repository.casefold():
+        raise RecipeChanged("Repository identity changed")
+    if previous:
+        if len(previous) != 6:
+            raise ValueError("Invalid catalog selection")
+        endpoint = collection + "/" + quote(previous[5], safe="")
+        if _catalog_row(kind, read(endpoint)) != previous:
+            raise RecipeChanged("Catalog entry changed")
+        method = "PATCH"
+    else:
+        endpoint, method = collection, "POST"
+    response = _write(endpoint, cancelled, token, method, payload)
+    try:
+        reported = _catalog_row(kind, response)
+        if previous and reported[4] != previous[4]:
+            raise RecipeChanged("Catalog identity changed")
+        observed = _catalog_row(kind, read(collection + "/" + quote(reported[5], safe="")))
+        if observed != reported or observed[:4] != expected:
+            raise RecipeChanged("Catalog readback differs")
+        page = github_source_page(repository, snapshot, kind, "", offset, actor, cancelled)
+        return page
+    except Exception as exc:
+        raise WriteUnconfirmed() from exc
 
 
 def _issue_metadata_value(item, kind):
@@ -568,6 +656,15 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
 
     def get(api_path, event):
         return _github_get(api_path, event, token=token)
+
+    if kind in ISSUE_CATALOG_VIEWS:
+        if head:
+            head = _sha(head)
+        resource = kind.removeprefix("repo_")
+        values, more = _github_page(base + "/" + resource, offset, cancelled,
+                                    {"state": "all"} if resource == "milestones" else None, token)
+        rows = tuple(_catalog_row(kind, value) for value in values)
+        return GitHubSourcePage(repository, head, kind, "", rows, offset=offset, has_next=more)
 
     if kind in ("issues", "issue_detail", "issue_comments", *ISSUE_METADATA_VIEWS):
         # Issues are repository resources, not immutable Git snapshots.
@@ -1098,6 +1195,8 @@ def write_github_issue(repository, snapshot, number, actor, action, values, canc
     token = _verified_token(actor, cancelled)
     base = _repo_path(repository)
     issues = base + "/issues"
+    if action == "catalog":
+        return _write_issue_catalog(repository, snapshot, actor, token, values, cancelled)
 
     def read(endpoint):
         return _github_get(endpoint, cancelled, token=token)[0]

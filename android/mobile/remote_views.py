@@ -16,7 +16,7 @@ from launchpad_desktop.git_discovery import (github_branches, github_repositorie
                                              update_github_description, create_github_repository, change_github_archived,
                                              launchpad_teams, github_organizations)
 from launchpad_desktop.repository_delete import DeletePreview, preview_repository, delete_repository
-from launchpad_desktop.github_actions import actions_page, read_job_log, export_job_log
+from launchpad_desktop.github_actions import actions_page, read_job_log, export_job_log, export_artifact
 from launchpad_desktop.launchpad import (Cancelled, DetailPage, DetailRow, LogPreview, PAGE_SIZE,
                                          list_public_sources, list_public_builds, read_public_log, export_public_log,
                                          list_public_archives, list_public_recipes, list_public_recipe_builds,
@@ -26,7 +26,7 @@ from launchpad_desktop.dashboard_metrics import COUNTERS
 from launchpad_desktop.ui_state import BUILD_STATES, PUBLICATION_STATES
 from launchpad_desktop.multi_dashboard import multi_dashboard
 from launchpad_desktop.build_management import BuildDetails, FAILED_BUILD_STATES, dashboard, read_build, change_build
-from launchpad_desktop.actions_commands import dispatch_workflow, change_run
+from launchpad_desktop.actions_commands import dispatch_workflow, change_run, rerun_job
 from launchpad_desktop.launchpad import (WriteUnconfirmed, format_build_log_findings,
                                          format_build_log_repair_hints, build_log_search_needle, upload_collision_summary,
                                          build_log_problem_summary)
@@ -106,6 +106,9 @@ class Request:
     home_inventory: bool = False
     chain_plan: str = ""
     chain_german: bool = True
+    github_head: str = ""
+    comparison_candidates: tuple = ()
+    comparison_heads: tuple = ()
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -334,6 +337,8 @@ def command_options(request, row, lp_actor="", github_actor=""):
                 return ["cancel_run"]
             if row.cells[5] == "failure":
                 return ["rerun_failed"]
+        if request.view == "jobs" and row.action_id > 0 and len(row.cells) >= 3 and row.cells[1] == "completed":
+            return ["rerun_job"]
     return []
 
 
@@ -389,6 +394,9 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
     if command == "dispatch":
         payload = json.loads(inputs) if inputs.strip() else {}
         return dispatch_workflow((actor, request.value, row.action_id, ref, payload), cancelled)
+    if command == "rerun_job":
+        return rerun_job((actor, request.value, *request.ids, row.action_id,
+                          request.offset, *row.cells[:3]), cancelled)
     return change_run((actor, request.value, request.ids[0], row.action_id, row.action_attempt,
                        row.cells[4], row.cells[5], "cancel" if command == "cancel_run" else "rerun-failed-jobs"), cancelled)
 
@@ -483,8 +491,45 @@ def read_page(request, cancelled, cache=None):
     if kind == "github" and view == "branches":
         return (github_branches(value, offset, cancelled, account=request.github_account)
                 if request.github_account else github_branches(value, offset, cancelled))
-    if kind == "github" and view in ("workflows", "runs", "jobs"):
-        return actions_page(view, (request.github_account or None, value, *request.ids), offset, cancelled)
+    if kind == "github" and view == "attempt_choices":
+        workflow, run, latest = request.ids
+        rows = tuple(DetailRow((str(attempt), str(run), request.github_head),
+                               action_id=run, action_attempt=attempt)
+                     for attempt in range(latest, 0, -1))
+        return DetailPage(value + " · Attempts", ("Attempt", "Run", "Commit"), rows, 0, False,
+                          "Attempt numbers inferred from observed latest attempt; availability checked on selection.")
+    if kind == "github" and view == "comparison_choices":
+        rows = tuple(DetailRow((title, str(run), str(attempt), head),
+                               action_id=run, action_attempt=attempt)
+                     for run, latest, head, title in request.comparison_candidates
+                     for attempt in range(latest, 0, -1))
+        return DetailPage(value + " · Compare with", ("Run", "ID", "Attempt", "Commit"), rows, 0, False,
+                          "Candidates from the previously observed run page; attempt availability checked on selection.")
+    if kind == "github" and view == "comparison":
+        workflow, run_a, attempt_a, run_b, attempt_b = request.ids
+        head_a, head_b = request.comparison_heads
+        return actions_page(view, (request.github_account or None, value, workflow,
+                            run_a, attempt_a, head_a, run_b, attempt_b, head_b), offset, cancelled)
+    if kind == "github" and view in ("workflows", "runs", "jobs", "artifacts"):
+        ids = (*request.ids, request.github_head) if view == "artifacts" else request.ids
+        return actions_page(view, (request.github_account or None, value, *ids), offset, cancelled)
+    if kind == "github" and view in ("checks", "annotations"):
+        from launchpad_desktop.git_discovery import github_source_page
+        path = str(request.ids[0]) if view == "annotations" else ""
+        page = github_source_page(value, request.github_head, view, path, offset,
+                                  request.github_account or None, cancelled)
+        if view == "checks":
+            headers = ("Check", "ID", "Status", "Ergebnis", "Annotationen", "Beendet")
+            rows = tuple(DetailRow((row[1], row[0], *row[2:6]), action_id=int(row[0]),
+                                   action_steps=tuple(part for part in row[6:9] if part))
+                         for row in page.rows)
+        else:
+            headers = ("Datei", "Stufe", "Von Zeile", "Bis Zeile", "Titel", "Von Spalte", "Bis Spalte")
+            rows = tuple(DetailRow((row[1], row[0], *row[2:5], *row[7:9]),
+                                   action_steps=tuple(part for part in row[5:7] if part))
+                         for row in page.rows)
+        return DetailPage(value + " · " + ("Checks" if view == "checks" else "Annotations"),
+                          headers, rows, page.offset, page.has_next, "HEAD: " + page.head)
     if kind == "github" and view == "job_log":
         return read_job_log((request.github_account or None, value, *request.ids), cancelled)
     if view == "repair_followup" and kind == "build" and request.repair_receipt:
@@ -619,9 +664,30 @@ def child_requests(request, row):
         return {}
     if kind == "github" and view == "workflows" and row.action_id > 0:
         return {"runs": Request(kind, value, "runs", ids=(row.action_id,))}
+    if kind == "github" and view == "branches" and len(row.cells) >= 2 and re.fullmatch(r"[a-f0-9]{40}", row.cells[1]):
+        return {"checks": Request(kind, value, "checks", github_head=row.cells[1])}
     if kind == "github" and view == "runs" and row.action_id > 0 and row.action_attempt > 0:
-        return {"jobs": Request(kind, value, "jobs",
-                                ids=(*request.ids, row.action_id, row.action_attempt))}
+        actions = {"jobs": Request(kind, value, "jobs",
+                                   ids=(*request.ids, row.action_id, row.action_attempt))}
+        if len(row.cells) >= 3 and re.fullmatch(r"[a-f0-9]{40}", row.cells[2]):
+            actions["checks"] = Request(kind, value, "checks", github_head=row.cells[2])
+            actions["artifacts"] = Request(kind, value, "artifacts",
+                                           ids=(*request.ids, row.action_id), github_head=row.cells[2])
+        return actions
+    if kind == "github" and view == "attempt_choices" and row.action_id > 0 and row.action_attempt > 0:
+        workflow, run, _ = request.ids
+        return {"jobs": Request(kind, value, "jobs", ids=(workflow, run, row.action_attempt)),
+                "comparison_choices": Request(kind, value, "comparison_choices",
+                    ids=(workflow, run, row.action_attempt), github_head=request.github_head,
+                    comparison_candidates=request.comparison_candidates)}
+    if kind == "github" and view == "comparison_choices" and row.action_id > 0 and row.action_attempt > 0:
+        if len(row.cells) == 4 and re.fullmatch(r"[a-f0-9]{40}", row.cells[3]):
+            return {"comparison": Request(kind, value, "comparison",
+                        ids=(*request.ids, row.action_id, row.action_attempt),
+                        comparison_heads=(request.github_head, row.cells[3]))}
+    if kind == "github" and view == "checks" and row.action_id > 0:
+        return {"annotations": Request(kind, value, "annotations", ids=(row.action_id,),
+                                       github_head=request.github_head)}
     if kind == "github" and view == "jobs" and row.action_id > 0:
         return {"log": Request(kind, value, "job_log", ids=(row.action_id,))}
     if kind == "account" and view == "archives" and row.cells:
@@ -710,18 +776,46 @@ def export_log(request, destination, cancelled):
         return size
 
 
+def export_artifact_document(request, artifact, destination, cancelled):
+    target = (request.github_account or None, request.value, *request.ids, request.github_head)
+    if cancelled.is_set():
+        raise Cancelled()
+    if destination.isLocalFile() and destination.toLocalFile():
+        return export_artifact(target, artifact, destination.toLocalFile(), cancelled)
+    if destination.scheme() != "content":
+        raise ValueError("Unsupported document URI")
+    cache = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.CacheLocation)
+    if not cache:
+        raise OSError("Private cache unavailable")
+    Path(cache).mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="lpd-artifact-", dir=cache) as directory:
+        staged = Path(directory) / "artifact.zip"
+        _, size, digest, verified = export_artifact(target, artifact, staged, cancelled)
+        if cancelled.is_set():
+            raise Cancelled()
+        _copy_document(staged, destination.toString())
+        return destination.toString(), size, digest, verified
+
+
 class ExportJob(QThread):
     completed = Signal(object, str, str)
 
-    def __init__(self, request, destination, revision, parent):
+    def __init__(self, request, destination, revision, parent, artifact=None):
         super().__init__(parent)
         self.request, self.destination, self.revision = request, destination, revision
+        self.artifact = artifact
         self.cancelled = Event()
 
     def run(self):
         try:
-            size = export_log(self.request, self.destination, self.cancelled)
-            self.completed.emit(self, "success", str(size))
+            if self.artifact is not None:
+                _, size, digest, verified = export_artifact_document(self.request, self.artifact,
+                                                                     self.destination, self.cancelled)
+                self.completed.emit(self, "artifact-verified" if verified else "artifact-local",
+                                    str(size) + " B · SHA-256: " + digest)
+            else:
+                size = export_log(self.request, self.destination, self.cancelled)
+                self.completed.emit(self, "success", str(size))
         except Cancelled:
             self.completed.emit(self, "cancelled", "")
         except DocumentWriteError:
@@ -1346,6 +1440,15 @@ class RemoteViews(QObject):
 
     def _row_actions(self, row):
         actions = child_requests(self._request, row)
+        if (self._request.kind == "github" and self._request.view == "runs"
+                and "artifacts" in actions and isinstance(self._page, DetailPage)):
+            candidates = tuple((item.action_id, item.action_attempt, item.cells[2], item.cells[0])
+                               for item in self._page.rows
+                               if item.action_id > 0 and item.action_attempt > 0 and len(item.cells) >= 3
+                               and re.fullmatch(r"[a-f0-9]{40}", item.cells[2]))
+            actions["attempt_choices"] = Request("github", self._request.value, "attempt_choices",
+                ids=(*self._request.ids, row.action_id, row.action_attempt),
+                github_head=row.cells[2], comparison_candidates=candidates)
         if self._is_repository_list() and self._request.repository_scope not in ("organization", "team_public"):
             targets = package_history_targets(row, self._package_reviews.get(self._package_key(row)))
             if len(targets) == 1:
@@ -2652,6 +2755,8 @@ class RemoteViews(QObject):
                  "fields": [{"label": label, "value": cell}
                             for label, cell in zip(self._page.headers[1:], row.cells[1:])],
                  "steps": list(row.action_steps),
+                 "canExportArtifact": self._request.view == "artifacts" and row.action_id > 0
+                     and len(row.cells) == 6 and row.cells[2] != "expired",
                  "analysisCandidateDiff": bool(self._request.view == "packaging_analysis"
                     and len(row.cells) == 3 and row.cells[0] == "Candidate diff (not applied)"),
                  "analysisEvidenceLink": bool(self._request.view in ("packaging_analysis", "repair_followup")
@@ -2989,6 +3094,31 @@ class RemoteViews(QObject):
         self.changed.emit()
         return True
 
+    @Property(bool, notify=changed)
+    def isArtifactList(self):
+        return bool(self._request and self._request.kind == "github" and self._request.view == "artifacts")
+
+    @Slot(int, int, QUrl, result=bool)
+    def exportArtifact(self, index, revision, destination):
+        if (self.busy or self.exportBusy or revision != self._revision
+                or not self.isArtifactList or not isinstance(self._page, DetailPage)
+                or not 0 <= index < len(self._page.rows)
+                or destination.scheme() not in ("file", "content")):
+            return False
+        row = self._page.rows[index]
+        if not row.action_id or len(row.cells) != 6 or row.cells[2] == "expired":
+            return False
+        if self._request.github_account and self._request.github_account != self._actors()[1]:
+            return False
+        artifact = (row.action_id, row.cells[0], int(row.cells[1]), row.cells[5])
+        self._export_status, self._export_detail = "running", ""
+        self._export = ExportJob(self._request, QUrl(destination), revision, self, artifact)
+        self._export.completed.connect(self._export_received)
+        self._export.finished.connect(self._export_finished)
+        self._export.start()
+        self.changed.emit()
+        return True
+
     @Slot(object, str, str)
     def _export_received(self, job, status, detail):
         if job is self._export and job.revision == self._revision:
@@ -3039,6 +3169,10 @@ class RemoteViews(QObject):
             return row.github_name
         if isinstance(row, BuildRow):
             return row.reviewed.title + "\n" + row.reviewed.link + "\n" + row.reviewed.state
+        if action == "rerun_job":
+            _, run, attempt = self._request.ids
+            return (f"{self._request.value}\nRun {run} · Attempt {attempt} · Job {row.action_id}\n"
+                    + row.cells[0] + "\nDependent jobs may also rerun. / Abhängige Jobs können ebenfalls erneut starten.")
         return self._request.value + "\n" + row.cells[0] + " · ID " + str(row.action_id) + (
             " · attempt " + str(row.action_attempt) if row.action_attempt else "")
 

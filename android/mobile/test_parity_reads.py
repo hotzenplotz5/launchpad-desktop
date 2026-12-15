@@ -36,3 +36,66 @@ class ParityReads(unittest.TestCase):
             cancel = Event()
             read_page(Request("ppa", "alice/test", "dashboard", 50), cancel)
             adapter.assert_called_once_with("alice", "test", 50, cancel)
+
+
+    def test_mobile_checks_annotations_and_artifacts_reuse_core(self):
+        from launchpad_desktop.git_discovery import GitHubSourcePage
+        head = "a"*40
+        request = Request("github", "owner/repo", "runs", ids=(7,), github_account="owner")
+        row = DetailRow(("Run", "main", head), action_id=8, action_attempt=2)
+        children = child_requests(request, row)
+        self.assertEqual(children["artifacts"].ids, (7, 8))
+        from dataclasses import replace
+        artifacts = replace(children["artifacts"], github_account="owner")
+        with patch("remote_views.actions_page") as adapter:
+            read_page(artifacts, Event())
+            self.assertEqual(adapter.call_args.args[:3], ("artifacts", ("owner", "owner/repo", 7, 8, head), 0))
+        checks = replace(children["checks"], github_account="owner")
+        fixture = GitHubSourcePage("owner/repo", head, "checks", "",
+                   (("9", "CI", "completed", "failure", "1", "", "", "Failed", ""),))
+        with patch("launchpad_desktop.git_discovery.github_source_page", return_value=fixture) as adapter:
+            page = read_page(checks, Event())
+            self.assertEqual(adapter.call_args.args[:6], ("owner/repo", head, "checks", "", 0, "owner"))
+        self.assertEqual(page.rows[0].action_steps, ("Failed",))
+        annotation = child_requests(checks, page.rows[0])["annotations"]
+        self.assertEqual(annotation.ids, (9,))
+        self.assertEqual(annotation.github_head, head)
+
+    def test_mobile_job_rerun_uses_selected_attempt_and_page(self):
+        from remote_views import command_options, execute_command
+        request = Request("github", "owner/repo", "jobs", offset=50, ids=(7, 8, 2), github_account="owner")
+        row = DetailRow(("Build", "completed", "failure"), action_id=9)
+        self.assertEqual(command_options(request, row, "", "owner"), ["rerun_job"])
+        self.assertEqual(command_options(request, row, "", "other"), [])
+        with patch("remote_views.rerun_job") as adapter:
+            cancel = Event()
+            execute_command(request, row, "rerun_job", "owner", "", "", cancel)
+            adapter.assert_called_once_with(("owner", "owner/repo", 7, 8, 2, 9, 50, "Build", "completed", "failure"), cancel)
+
+
+    def test_mobile_comparison_and_older_attempts_use_exact_core_identity(self):
+        head, other = "a"*40, "b"*40
+        request = Request("github", "owner/repo", "attempt_choices", ids=(7, 8, 2),
+                          github_head=head, comparison_candidates=((8, 2, head, "A"), (9, 3, other, "B")))
+        attempts = read_page(request, Event())
+        self.assertEqual([row.action_attempt for row in attempts.rows], [2, 1])
+        choices = child_requests(request, attempts.rows[1])
+        self.assertEqual(choices["jobs"].ids, (7, 8, 1))
+        candidates = read_page(choices["comparison_choices"], Event())
+        target = child_requests(choices["comparison_choices"], candidates.rows[-1])["comparison"]
+        with patch("remote_views.actions_page") as adapter:
+            read_page(target, Event())
+            self.assertEqual(adapter.call_args.args[:3],
+                             ("comparison", (None, "owner/repo", 7, 8, 1, head, 9, 1, other), 0))
+
+    def test_mobile_artifact_export_reuses_verified_core(self):
+        from remote_views import export_artifact_document
+        from PySide6.QtCore import QUrl
+        head = "a"*40
+        request = Request("github", "owner/repo", "artifacts", ids=(7, 8), github_head=head)
+        artifact = (9, "test", 42, "")
+        with patch("remote_views.export_artifact", return_value=("target.zip", 42, "b"*64, True)) as adapter:
+            cancel = Event()
+            result = export_artifact_document(request, artifact, QUrl.fromLocalFile("/tmp/target.zip"), cancel)
+            self.assertTrue(result[3])
+            adapter.assert_called_once_with((None, "owner/repo", 7, 8, head), artifact, "/tmp/target.zip", cancel)

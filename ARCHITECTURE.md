@@ -1551,3 +1551,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.307: the Actions read owner compares two explicit workflow run attempts by verified run/workflow/attempt/head identity and bounded paginated job observations. Unique job names are presentation-level matching keys only; ambiguous or incomplete inventories are not paired. Run status, per-job duration/delta and step evidence remain separate. Existing resource navigation and detail worker present the comparison; no new persistent cache or write path.
+
+
+0.1.308: Mobile RemoteViews projects commit-pinned check/annotation DTOs and run-scoped artifact rows from the shared GitHub source and Actions adapters. Attempt/candidate selection is local presentation of the observed run page, with the shared comparison adapter revalidating both attempts. Targeted retry uses the existing command worker and confirmation with dependent-job effects disclosed. Artifact export uses the shared verified ZIP exporter and existing ExportJob; content URIs are copied from a fully staged archive using the existing Android document adapter (external provider replacement is not guaranteed atomic). Revision and account scope prevent stale UI exports. No second remote adapter or mutation owner.

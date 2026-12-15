@@ -583,3 +583,7 @@ https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28: POS
 
 ### 0.1.307 – Run-/Attempt-Vergleich
 https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28 (GET actions/runs/{run_id}/attempts/{attempt_number}) und https://docs.github.com/en/rest/actions/workflow-jobs?apiVersion=2022-11-28 (GET actions/runs/{run_id}/attempts/{attempt_number}/jobs, Actions:read). Job-ID, run_id, head_sha und Status aus API; Dauer nur bei vorhandenen gültigen Start-/Endzeiten abgeschlossener Jobs, Vergleichsschlüssel Jobname nicht als Identitätsbeweis. Live/visuelle Abnahme NOT_VERIFIED.
+
+
+### 0.1.308 – Mobile Actions-/Checks-Parität
+Android verwendet dieselben GitHub REST-Endpunkte und Berechtigungen wie 0.1.304–0.1.307; keine zusätzliche API-Autorität. ZIP-Export über file:/content:-Ziel, Digestvergleich vor Dokumentkopie. Geräte-/Live-Abnahme NOT_VERIFIED; externes Dokument bei Schreibfehler prüfen.

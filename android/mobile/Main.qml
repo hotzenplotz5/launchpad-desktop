@@ -712,6 +712,12 @@ ApplicationWindow {
             retry_build: tr("Retry build", "Build wiederholen"), cancel_build: tr("Cancel build", "Build abbrechen"),
             dispatch: tr("Start workflow", "Workflow starten"), cancel_run: tr("Cancel run", "Run abbrechen"),
             rerun_failed: tr("Rerun failed jobs", "Fehlgeschlagene Jobs wiederholen"),
+            rerun_job: tr("Rerun job", "Job wiederholen"),
+            checks: tr("Check runs", "Check Runs"), annotations: tr("Annotations", "Annotationen"),
+            artifacts: tr("Artifacts", "Artefakte"),
+            attempt_choices: tr("Attempts / compare", "Versuche / Vergleich"),
+            comparison_choices: tr("Compare with", "Vergleichen mit"),
+            comparison: tr("Compare", "Vergleichen"),
             log: tr("Open log", "Log öffnen"), jobs: "Jobs", runs: "Runs",
             workflows: "Workflows", branches: "Branches", repositories: "Repositories",
             dashboard: tr("Dashboard", "Build-Übersicht"), builds: tr("Binary builds", "Binär-Builds"), packages: tr("Sources", "Quellpakete"),
@@ -2952,6 +2958,23 @@ ApplicationWindow {
                         text: root.tr("Show all packages", "Alle Pakete anzeigen")
                         onClicked: { root.packageFilter = "all"; root.remoteSearch = "" }
                     }
+                    Secondary {
+                        visible: remote.isArtifactList && remote.exportStatus !== ""
+                        Layout.fillWidth: true
+                        wrapMode: Text.WrapAnywhere
+                        textFormat: Text.PlainText
+                        text: {
+                            switch (remote.exportStatus) {
+                            case "running": return root.tr("Downloading artifact…", "Artefakt wird geladen…")
+                            case "artifact-verified": return root.tr("GitHub SHA-256 verified", "GitHub-SHA-256 bestätigt") + " · " + remote.exportDetail
+                            case "artifact-local": return root.tr("Local SHA-256 only; no GitHub digest", "Nur lokale SHA-256; kein GitHub-Digest") + " · " + remote.exportDetail
+                            case "cancelled": return root.tr("Export cancelled", "Export abgebrochen")
+                            case "document-error": return root.tr("Document write failed; check destination", "Dokument konnte nicht vollständig gespeichert werden; Zieldatei prüfen")
+                            case "failed": return root.tr("Export failed", "Export fehlgeschlagen") + ": " + remote.displayError(remote.exportDetail, root.german)
+                            default: return ""
+                            }
+                        }
+                    }
                     Label {
                         visible: remote.isLog && remote.logTruncated
                         text: root.tr("Preview limited to 2 MiB. Save the complete log or copy its link.", "Vorschau auf 2 MiB begrenzt. Vollständigen Log speichern oder Link kopieren.")
@@ -3849,6 +3872,17 @@ ApplicationWindow {
                         visible: resultCard.buildHistoryRow
                         text: resultCard.packageDetails ? root.tr("Less", "Weniger") : root.tr("Technical details", "Technische Details")
                         onClicked: root.toggleRowDetails(resultCard.rowIdentity)
+                    }
+                    ActionButton {
+                        objectName: "artifactExport_" + resultCard.rowData.index
+                        visible: !!resultCard.rowData.canExportArtifact
+                        enabled: !remote.busy && !remote.exportBusy
+                        text: root.tr("Save ZIP artifact", "ZIP-Artefakt speichern")
+                        onClicked: {
+                            artifactSaveDialog.rowIndex = resultCard.rowData.index
+                            artifactSaveDialog.revision = resultCard.rowData.revision
+                            artifactSaveDialog.open()
+                        }
                     }
                     GridLayout {
                         objectName: "resultActions_" + resultCard.rowData.index
@@ -5306,6 +5340,16 @@ ApplicationWindow {
             }
             }
         }
+    }
+    FileDialog {
+        id: artifactSaveDialog
+        property int rowIndex: -1
+        property int revision: -1
+        title: root.tr("Save ZIP artifact", "ZIP-Artefakt speichern")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "zip"
+        nameFilters: ["ZIP (*.zip)"]
+        onAccepted: remote.exportArtifact(rowIndex, revision, selectedFile)
     }
     FileDialog {
         id: logSaveDialog

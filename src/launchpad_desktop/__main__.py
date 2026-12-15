@@ -871,6 +871,14 @@ class MainWindow(QMainWindow):
         self.repo_recipe_chain = QPushButton(tr("Projektkette"))
         self.repo_recipe_chain.clicked.connect(self.open_repository_recipe_chain)
         row_actions.addWidget(self.repo_recipe_chain)
+        self.repo_recipe_ppa = QPushButton(tr("Ziel-PPA öffnen"))
+        self.repo_recipe_ppa.setObjectName("repositoryRecipePpa")
+        self.repo_recipe_ppa.clicked.connect(self.open_repository_recipe_ppa)
+        row_actions.addWidget(self.repo_recipe_ppa)
+        self.repo_recipe_status = QPushButton(tr("Paketstatus prüfen"))
+        self.repo_recipe_status.setObjectName("repositoryRecipeStatus")
+        self.repo_recipe_status.clicked.connect(lambda: self.open_repository_recipe_ppa(status=True))
+        row_actions.addWidget(self.repo_recipe_status)
         self.repo_recipe_back = QPushButton(tr("Eine Ebene zurück"))
         self.repo_recipe_back.clicked.connect(self.back_repository_recipes)
         row_actions.addWidget(self.repo_recipe_back)
@@ -3398,6 +3406,8 @@ class MainWindow(QMainWindow):
         self.repo_mapping_edit.setVisible(mode in ("github_repositories", "github_private_repositories", "repository_recipes"))
         self.repo_mapping_save.setVisible(mode == "repository_recipes")
         self.repo_recipe_chain.setVisible(mode == "repository_recipes")
+        self.repo_recipe_ppa.setVisible(mode == "repository_recipes")
+        self.repo_recipe_status.setVisible(mode == "repository_recipes")
         self.repo_recipe_back.setVisible(linked)
         self.repo_recipe_refresh.setVisible(linked)
         self.git_project.setVisible(mode == "git_repositories")
@@ -3480,7 +3490,7 @@ class MainWindow(QMainWindow):
             "repository_refresh": (self.repo_package_refresh, self.package_history_button),
             "team_recipes": (self.repo_package_refresh, self.package_history_button),
             "team_package_status": (self.repo_package_refresh, self.package_history_button),
-            "repository_recipes": (self.repo_recipe_back, self.repo_recipe_chain),
+            "repository_recipes": (self.repo_recipe_back, self.repo_recipe_chain, self.repo_recipe_ppa, self.repo_recipe_status),
             "repository_recipe_project": (self.repo_recipe_back, self.repo_recipe_refresh),
         }.get(mode, ())
         if actions:
@@ -5644,6 +5654,23 @@ class MainWindow(QMainWindow):
             self.status.setText("Lokale Zuordnung konnte nicht gespeichert werden: " + type(exc).__name__)
             return
         self.status.setText("Lokale Auswahl gespeichert. Import-URL wird bei jedem Aufruf erneut geprüft.")
+
+    @Slot()
+    def open_repository_recipe_ppa(self, *, status=False):
+        if (self.write_in_progress() or not self.detail_query
+                or self.view_mode != "repository_recipes" or self.detail_query[0] != "repository_recipes"):
+            return
+        from .repository_links import observed_recipe_target
+        row = self.selected_detail()
+        target = observed_recipe_target(row) if row else None
+        if target is None:
+            self.status.setText(tr("Kein bestätigtes Rezeptziel ausgewählt."))
+            return
+        owner, ppa, recipe_owner = target
+        if status:
+            self.request_detail("team_package_status", (recipe_owner, row.recipe_link, row.archive_link), 0)
+        else:
+            self.request_detail("profile_ppa", (owner, ppa), 0)
 
     @Slot()
     def open_repository_recipe_chain(self):

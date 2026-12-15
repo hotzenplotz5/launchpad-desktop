@@ -80,6 +80,20 @@ class RepositoryLinksTests(TestCase):
         self.assertEqual(self.lp.load.call_count, 2)
         self.lp.git_repositories.getByPath.assert_not_called()
 
+    def test_associated_recipe_target_preserves_distinct_owners(self):
+        from dataclasses import replace
+        from launchpad_desktop.repository_links import observed_recipe_target
+        self.recipe.daily_build_archive_link = BASE + "~archive-owner/+archive/ubuntu/daily"
+        page = repository_recipes((self.repo.self_link, "owner/source"), 0, self.cancel)
+        row = page.rows[0]
+        self.assertEqual(row.archive_link, self.recipe.daily_build_archive_link)
+        self.assertEqual(observed_recipe_target(row), ("archive-owner", "daily", "other"))
+        self.assertEqual(self.lp.load.call_count, 2)
+        for link in ("", "https://example.test/other", BASE + "~other/+archive/ubuntu/daily?x=1", BASE + "~other/+archive/ubuntu/"):
+            self.assertIsNone(observed_recipe_target(replace(row, archive_link=link)))
+        self.assertIsNone(observed_recipe_target(replace(row, recipe_link="")))
+        self.assertIsNone(observed_recipe_target(replace(row, cells=("local",))))
+
     def test_manual_path_different_names_and_other_base(self):
         self.recipe.base_git_repository_link = BASE+"other"
         page = repository_recipes(("lp:~owner/project/+git/source", "owner/different"), 0, self.cancel)

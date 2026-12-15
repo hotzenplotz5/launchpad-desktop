@@ -197,7 +197,9 @@ def scenario():
             return read_page(request, cancelled)
         if request.view == "repository_recipes":
             assert request.value == "example/source"
-            return DetailPage("Associated recipes", ("Recipe",), (DetailRow(("example-recipe",), recipe_link="example-recipe"),), 0, False)
+            from launchpad_desktop.repository_links import HEADERS
+            archive = "https://api.launchpad.net/devel/~other-team/+archive/ubuntu/test-ppa"
+            return DetailPage("Associated recipes", HEADERS, (DetailRow(("example-recipe", "https://api.launchpad.net/devel/~recipe-owner", "Basisrepository", archive, "Ja", "{git-commit}"), recipe_link="https://api.launchpad.net/devel/~recipe-owner/+recipe/example-recipe", archive_link=archive),), 0, False)
         if request.view == "ppa_repository_links":
             assert request.value == "other-team/test-ppa"
             return DetailPage("GitHub sources and targets", ("Repository", "Recipe"),
@@ -1154,6 +1156,13 @@ def scenario():
             assert QMetaObject.invokeMethod(item("readAction_repository_recipes_0"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].view == "repository_recipes"
+            assert "team_package_status" in remote.rows[0]["actions"]
+            wait(lambda: item("readAction_recipe_target_ppa_0") is not None and item("readAction_recipe_target_ppa_0").isVisible())
+            assert QMetaObject.invokeMethod(item("readAction_recipe_target_ppa_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy and remote.ppaWorkspaceName == "other-team/test-ppa")
+            assert requests[-1].view == "dashboard"
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy and requests[-1].view == "repository_recipes")
             assert remote.back()
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].view == "repository_workspace"

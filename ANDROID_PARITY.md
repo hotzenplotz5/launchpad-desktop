@@ -222,3 +222,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.336: phone and tablet main navigation share one derived active area, including cross-provider back navigation; desktop marks the visible provider. CI/runtime acceptance pending.
+
+
+0.1.337: associated recipe rows expose target PPA and explicit package-status navigation on desktop/mobile, with distinct owners and exact archive evidence. Focused regression added; CI/device acceptance pending.

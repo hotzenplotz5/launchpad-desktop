@@ -2864,3 +2864,7 @@ Android-Projektliste mit direktem Öffnen und Bugs, weitere Projektfunktionen au
 
 ### LPD.8.0.UX.2 / UX.6 – Aktive Hauptnavigation und Anbieter-Rückwege (0.1.336, IN_PROGRESS)
 Desktop markiert Start/GitHub/Launchpad anhand der sichtbaren Ansicht; Android/Tablet leiten genau einen aktiven Hauptbereich aus Seite, Projekt-Scope und tatsächlichem Request-Anbieter ab, nicht aus einem veralteten Einstiegsflag. Anbieterwechsel und Rückweg aktualisieren die Kennzeichnung. Bestehende Navigation/History und Reader unverändert; Fokusregressionen ergänzt. CI und visuelle/live Abnahme offen. UX.1 laut Roadmap weiterhin IN_PROGRESS bis Abnahme.
+
+
+### LPD.8.0.UX.5 – Assoziiertes Rezept → exakte Ziel-PPA und Paketnachweise (0.1.337, IN_PROGRESS)
+GitHub-/Launchpad-Rezeptliste übernimmt beobachteten Daily-Archivlink in das bestehende DetailRow-DTO. Desktop/Android öffnen die exakte Ziel-PPA und prüfen auf ausdrückliche Aktion den Paketstatus des beobachteten Rezepts mit getrenntem Rezept- und Archiv-Eigentümer sowie expected_archive. Kein Rückschluss aus Paketnamen, lokaler Sollregel oder ungültiger Archividentität; Zielkonfiguration bleibt von Build-/Publikationsnachweis getrennt. Bestehende Reader, History und Statusprüfung wiederverwendet. Fokusregressionen ergänzt; CI/Live/Geräteabnahme offen. 0.1.336 CI Windows 49619983004, Linux 49619982963, Android 49619982745 success.

@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.337
+
+- Open the exact configured PPA and explicitly check package status directly from associated Launchpad recipes on desktop and Android. Preserve distinct recipe and archive owners, observed archive identity and navigation history. Reuse existing public readers and provenance checks; configured targets are not proof of publication. Focused regressions added; CI/runtime acceptance pending.
+
 ## 0.1.336
 
 - Synchronize active main navigation with the visible provider/workspace on desktop, phone and tablet. Cross-provider detail navigation and back restore the active area from existing request/view state rather than a stale entry flag. Local project and home/setting states remain explicit. Regression assertions added; CI/runtime acceptance pending.

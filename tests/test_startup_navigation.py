@@ -283,6 +283,28 @@ class StartupNavigationTests(unittest.TestCase):
         w.navigate_back()
         self.assertEqual(w.ppa_workspace_identity.text(), "other/daily")
 
+    def test_associated_recipe_opens_exact_target_and_status_with_distinct_owners(self):
+        from launchpad_desktop.launchpad import DetailRow
+        from launchpad_desktop.repository_links import HEADERS
+        w = self.window
+        archive = "https://api.launchpad.net/devel/~other/+archive/ubuntu/daily"
+        recipe = "https://api.launchpad.net/devel/~recipe-owner/+recipe/demo"
+        target = (("import", "example/demo"), ("github_repositories", "example", 0))
+        w.request_detail("repository_recipes", target, 0)
+        w.selected_detail = lambda: DetailRow(("demo", "https://api.launchpad.net/devel/~recipe-owner", "Basisrepository", archive, "Ja", "{git-commit}"),
+                                              recipe_link=recipe, archive_link=archive)
+        w.repo_recipe_ppa.click()
+        self.assertEqual(w.detail_query[:2], ("profile_ppa", ("other", "daily")))
+        w.navigate_back()
+        self.assertEqual(w.detail_query[:2], ("repository_recipes", target))
+        w.repo_recipe_status.click()
+        self.assertEqual(w.detail_query[:2], ("team_package_status", ("recipe-owner", recipe, archive)))
+        self.assertEqual(w.active_account, "example")
+        w.navigate_back()
+        w.selected_detail = lambda: DetailRow(("unverified",), recipe_link=recipe)
+        w.open_repository_recipe_ppa()
+        self.assertEqual(w.detail_query[:2], ("repository_recipes", target))
+
     def test_ppa_link_package_status_uses_observed_recipe_and_exact_archive(self):
         from launchpad_desktop.launchpad import DetailRow
         w = self.window

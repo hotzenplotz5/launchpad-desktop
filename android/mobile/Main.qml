@@ -798,6 +798,7 @@ ApplicationWindow {
             recipe_details: tr("Recipe details", "Rezeptdetails"), recipe_builds: tr("Recipe builds", "Rezept-Builds"),
             project_overview: tr("Project chain", "Projektkette"), import_details: tr("Import details", "Importdetails"),
             repository_recipes: tr("Associated recipes", "Zugeordnete Rezepte"),
+            recipe_target_ppa: tr("Open target PPA", "Ziel-PPA öffnen"),
             ppa_repository_links: tr("GitHub sources and targets", "GitHub-Quellen und Ziele"), build_details: tr("Build details", "Build-Details")
         }
         return labels[action] || action

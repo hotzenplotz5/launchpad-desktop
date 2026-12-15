@@ -1619,3 +1619,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.336: active main-area presentation derives from desktop view mode or mobile page/provider/project scope. The existing navigation history and request owners remain authoritative; active styling adds no data fetch or persisted selection.
+
+
+0.1.337: associated-recipe rows retain the observed archive link. Shared observed_recipe_target validates the existing recipe/owner/archive DTO for explicit navigation; desktop/mobile route through existing profile PPA/dashboard and team_recipe_status(expected_archive) owners. Recipe and archive owners remain distinct. No implicit reads, new storage or remote mutations.

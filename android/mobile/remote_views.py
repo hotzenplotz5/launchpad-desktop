@@ -926,6 +926,14 @@ def child_requests(request, row):
         return {v: Request("ppa", value, v, source=row.source) for v in (("source_builds", "source_binaries", "copy_review", "remove_source") if row.source.status == "Published" else ("source_builds", "source_binaries"))}
     if row.recipe_link:
         actions = {v: Request("recipe", row.recipe_link, v) for v in ("recipe_details", "recipe_builds", "project_overview")}
+        if view == "repository_recipes":
+            from launchpad_desktop.repository_links import observed_recipe_target
+            target = observed_recipe_target(row)
+            if target:
+                owner, ppa, recipe_owner = target
+                actions["recipe_target_ppa"] = Request("ppa", owner + "/" + ppa, "dashboard")
+                actions["team_package_status"] = Request("recipe", row.recipe_link, "team_package_status",
+                                                         package_owner=recipe_owner, expected_archive=row.archive_link)
         if kind == "account" and view in ("recipes", "team_packages") and request.lp_account and value != request.lp_account:
             actions = {"team_package_status": Request("recipe", row.recipe_link, "team_package_status", package_owner=value), **actions}
         return actions

@@ -336,6 +336,26 @@ def ppa_repository_links(owner, ppa, offset, cancelled, planned=()):
                       tuple(rows), offset, len(batch) > PAGE_SIZE, note)
 
 
+def observed_recipe_target(row):
+    """Return exact configured archive and recipe owner, not publication proof."""
+    from .package_overview import archive_policy_name
+    from .project_profiles import LP
+    if not row.recipe_link or len(row.cells) != len(HEADERS):
+        return None
+    archive = archive_policy_name(row.archive_link)
+    if not re.fullmatch(LP + "/" + LP, archive):
+        return None
+    prefix = "https://api.launchpad.net/devel/~"
+    owner_link = row.cells[1]
+    if not owner_link.startswith(prefix):
+        return None
+    recipe_owner = owner_link[len(prefix):]
+    if not re.fullmatch(LP, recipe_owner):
+        return None
+    owner, ppa = archive.split("/", 1)
+    return owner, ppa, recipe_owner
+
+
 def repository_recipes(selection, offset, cancelled, account=""):
     """One repository, one optional import, one bounded recipe page; no scans."""
     source, expected_github = selection
@@ -399,9 +419,11 @@ def repository_recipes(selection, offset, cancelled, account=""):
     def row(recipe):
         base = _text(recipe.base_git_repository_link)
         relation = "Basisrepository" if base == link else "Assoziiert (nicht als Basis belegt)"
+        archive = _text(recipe.daily_build_archive_link)
         return DetailRow((_text(recipe.name), _text(recipe.owner_link), relation,
-                          _text(recipe.daily_build_archive_link), "Ja" if recipe.build_daily else "Nein",
-                          _text(recipe.deb_version_template)), recipe_link=_api_link(recipe.self_link))
+                          archive, "Ja" if recipe.build_daily else "Nein",
+                          _text(recipe.deb_version_template)), recipe_link=_api_link(recipe.self_link),
+                         archive_link=archive)
 
     page = _page(repo.recipes, offset, cancelled, row, name + " · Assoziierte Rezepte",
                  HEADERS)

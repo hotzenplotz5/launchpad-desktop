@@ -619,6 +619,7 @@ ApplicationWindow {
         } else { page = 3 }
     }
     function filteredRemoteRows() {
+        if (remote.repositoryTargetName !== "") return remote.rows
         if (remote.isBuildDetails && !showBuildTechnical) return []
         let rows = remote.rows.filter(r => remote.isPackageList
             ? matchesPackageTask(r, packageFilter) &&

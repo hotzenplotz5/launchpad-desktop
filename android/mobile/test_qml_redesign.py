@@ -1061,6 +1061,7 @@ def scenario():
             assert "repository_recipes" in remote.rows[0]["actions"]
             assert remote.repositoryTargetName == "example/source"
             root.setProperty("page", 2)
+            root.setProperty("remoteSearch", "nonmatching-list-filter")
             wait(lambda: item("repositoryMoreActions_0") is not None and item("repositoryMoreActions_0").isVisible())
             assert not item("localPageFilter").isVisible()
             assert item("readAction_source_tree_0").isVisible()

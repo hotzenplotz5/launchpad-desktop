@@ -2109,30 +2109,59 @@ class MainWindow(QMainWindow):
         def request(kind, path="", offset=0, head=data.head):
             self.request_github_source(scope, key, data.repository, head, kind, path, offset)
 
+        def add_nav(control):
+            position = nav.count()
+            nav.addWidget(control, position // 4, position % 4)
+
         def button(label, callback, enabled=True):
             control = QPushButton(tr(label))
             control.setEnabled(enabled)
             control.clicked.connect(lambda _: callback())
-            position = nav.count()
-            nav.addWidget(control, position // 4, position % 4)
+            add_nav(control)
 
+        def menu_button(label, name, entries):
+            control = QPushButton(tr(label))
+            control.setObjectName(name)
+            menu = QMenu(control)
+            for entry, callback in entries:
+                action = menu.addAction(tr(entry))
+                action.triggered.connect(lambda _checked=False, callback=callback: callback())
+            control.setMenu(menu)
+            add_nav(control)
+
+        standalone = self.view_mode == "github_workspace"
         button("← Zurück", self.navigate_back)
         button("Repository-Wurzel", lambda: request("tree"))
-        button("Übergeordnet", lambda: request("tree", data.path.rpartition("/")[0]),
-               bool(data.path) and data.kind in ("tree", "blob"))
+        can_go_up = bool(data.path) and data.kind in ("tree", "blob")
+        if not standalone or can_go_up:
+            button("Übergeordnet", lambda: request("tree", data.path.rpartition("/")[0]), can_go_up)
         button("Branches", lambda: request("branches"))
-        button("Tags", lambda: request("tags"))
-        button("Upstream", lambda: request("upstreams"))
+        if not standalone:
+            button("Tags", lambda: request("tags"))
+            button("Upstream", lambda: request("upstreams"))
         button("Pull Requests", lambda: request("pulls"))
         button("Issues", lambda: request("issues"))
-        if self.view_mode == "github_workspace":
+        if standalone:
             button("Actions", lambda: self.request_detail("github_private_workflows" if scope[1] else "github_workflows",
                                                             (scope[1] or None, data.repository), 0))
-            button("Launchpad-Zuordnungen", lambda: self.open_standalone_launchpad_links(scope, key, data.repository))
-            button("Paketierungsziele", lambda: self.open_standalone_target_editor(scope, key, data.repository))
         button("Commit-Historie", lambda: request("history"))
-        button("Checks", lambda: request("checks", head=data.path if data.kind == "commit" else data.head))
-        button("Standardbranch neu laden", lambda: request("tree", head=""))
+        check_entries = (
+            ("Checks", lambda: request("checks", head=data.path if data.kind == "commit" else data.head)),
+            ("Standardbranch neu laden", lambda: request("tree", head="")),
+        )
+        if standalone:
+            menu_button("Weitere GitHub-Funktionen …", "repositoryMoreFunctions", (
+                ("Tags", lambda: request("tags")),
+                ("Upstream", lambda: request("upstreams")),
+                *check_entries,
+            ))
+            menu_button("Launchpad …", "repositoryLaunchpadMenu", (
+                ("Launchpad-Zuordnungen", lambda: self.open_standalone_launchpad_links(scope, key, data.repository)),
+                ("Paketierungsziele", lambda: self.open_standalone_target_editor(scope, key, data.repository)),
+            ))
+        else:
+            for label, callback in check_entries:
+                button(label, callback)
         if data.kind.startswith("pull_"):
             button("PR-Übersicht", lambda: request("pull_detail", data.path.split("@")[0]))
             button("Dateien", lambda: request("pull_files", data.path))
@@ -2156,10 +2185,10 @@ class MainWindow(QMainWindow):
             step = 50 if data.kind == "commit" else PAGE_SIZE
             button("Vorherige Seite", lambda: request(data.kind, data.path, max(0, data.offset-step)), data.offset > 0)
             button("Nächste Seite", lambda: request(data.kind, data.path, data.offset+step), data.has_next)
-        nav.addStretch(1)
-        close = QPushButton(tr("Schließen"))
-        close.clicked.connect(dialog.reject)
-        nav.addWidget(close)
+        if not standalone:
+            close = QPushButton(tr("Schließen"))
+            close.clicked.connect(dialog.reject)
+            add_nav(close)
 
         if data.kind in ("issues", "issue_detail"):
             actions = QHBoxLayout()

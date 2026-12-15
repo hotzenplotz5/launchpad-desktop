@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.332
+
+- Compact native desktop repository workspace: primary source/branch/history/PR/issue/Actions navigation remains direct, secondary GitHub functions and Launchpad destinations use explicit menus. Keep the existing source table and scoped callbacks; correct grid-only layout insertion. Android single-row overview ignores any previously entered list filter. Desktop and mobile regression coverage added; CI/runtime acceptance pending.
+
 ## 0.1.331
 
 - Compact Android repository overview: remove duplicate title and irrelevant single-row filter; separate GitHub navigation and Launchpad packaging, keep primary routes directly accessible and expose secondary GitHub functions through an explicit expandable control. Existing request and target contracts unchanged. QML interaction regression added; CI and device acceptance pending.

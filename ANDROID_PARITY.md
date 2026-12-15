@@ -207,3 +207,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.331: compact repository overview separates GitHub navigation and Launchpad packaging, with explicit expansion of secondary GitHub actions. Existing scoped routes and target editor retained; QML regression added. CI and real-device visual acceptance pending.
+
+
+0.1.332: Android singleton repository overview is independent of previously entered list filters. Desktop compact menus preserve existing source table and callbacks. Focused regression extended; CI and runtime acceptance pending.

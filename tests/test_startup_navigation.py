@@ -91,6 +91,35 @@ class StartupNavigationTests(unittest.TestCase):
         w.navigate_back()
         self.assertIn(w.view_mode, ("github_repositories", "github_private_repositories"))
 
+    def test_standalone_repository_compact_menus_keep_existing_routes(self):
+        from PySide6.QtWidgets import QPushButton, QTableWidget
+        from launchpad_desktop.git_discovery import GitHubSourcePage
+        w = self.window
+        w.open_start()
+        w.open_standalone_github("example/demo")
+        scope, key, repo = w.github_source_context()
+        head = "a" * 40
+        page = GitHubSourcePage(repo, head, "tree", "", (("README.md", "blob", "100644", 30, "b" * 40),))
+        w.show_github_source(page, scope, key)
+        workspace = w.github_workspace
+        table = workspace.findChild(QTableWidget)
+        self.assertEqual(table.item(0, 0).text(), "README.md")
+        more = workspace.findChild(QPushButton, "repositoryMoreFunctions")
+        lp = workspace.findChild(QPushButton, "repositoryLaunchpadMenu")
+        self.assertIsNotNone(more)
+        self.assertIsNotNone(lp)
+        self.assertEqual(len(more.menu().actions()), 4)
+        self.assertEqual(len(lp.menu().actions()), 2)
+        with patch.object(w, "request_github_source") as request:
+            more.menu().actions()[0].trigger()
+            request.assert_called_once_with(scope, key, repo, head, "tags", "", 0)
+        with patch.object(w, "open_standalone_launchpad_links") as links:
+            lp.menu().actions()[0].trigger()
+            links.assert_called_once_with(scope, key, repo)
+        with patch.object(w, "open_standalone_target_editor") as targets:
+            lp.menu().actions()[1].trigger()
+            targets.assert_called_once_with(scope, key, repo)
+
     def test_standalone_repository_view_clears_after_account_context_change(self):
         w = self.window
         w.open_start()

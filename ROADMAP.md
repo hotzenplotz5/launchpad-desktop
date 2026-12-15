@@ -2844,3 +2844,7 @@ Aus beobachtetem PPA-Rezeptziel direkt vorhandenen Paketstatus prüfen (Desktop/
 
 ### LPD.8.0.UX.3 / UX.6 – Kompakte Repository-Übersicht Android (0.1.331, IN_PROGRESS)
 Repository-Einstieg ohne doppelte Überschrift und Ein-Zeilen-Filter. GitHub-Kernnavigation (Quellcode, Branches, Pull Requests, Issues, Actions) direkt, geschlossene Vorgänge und Kataloge explizit aufklappbar; Launchpad-Rezepte, Paketprüfung und gewünschte Ziele in eigenem Bereich. Bestehende Aktionsidentität, Revision, Rücknavigation und lokale Sollregeln unverändert. QML-Interaktionsregression ergänzt, CI/Live/Geräteabnahme offen. Desktop-Detailgestaltung folgt separat. 0.1.330 CI: Windows 49559607043, Linux 49559607330, Android 49559607172 success.
+
+
+### LPD.8.0.UX.3 / UX.6 – Kompakter Repository-Arbeitsbereich Desktop (0.1.332, IN_PROGRESS)
+Eigenständiger Repository-Arbeitsbereich: Quellbaum, Branches, Historie, PRs, Issues und Actions direkt; Tags, Upstream, Checks und Standardbranch-Refresh in explizitem GitHub-Menü, Launchpad-Zuordnungen und lokale Paketierungsziele in eigenem Menü. Kontextaktionen und projektbezogene IDE erhalten, Repository-Rückweg statt doppeltem Schließen. Qt-Grid-Insertion korrigiert. Android-Einzelübersicht ignoriert vorherigen Listenfilter. Desktop-/QML-Regressionen ergänzt; CI/Live/visuelle Abnahme offen. PPA-Detailgestaltung folgt.

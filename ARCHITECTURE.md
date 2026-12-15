@@ -1604,3 +1604,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.330: PPA recipe mapping navigation delegates the explicitly selected observed recipe and exact archive to the existing team_recipe_status owner, which revalidates recipe/owner/target and uses the established package and source-publication evidence chain. A local policy row or mismatching archive cannot enter this review. No automatic inventory scan, new authority, or remote mutation on opening the view.\n
 
 0.1.331: Android repository overview groups the existing row actions locally into GitHub navigation and Launchpad packaging. Secondary GitHub actions expand through the existing view-scoped row presentation state; no extra request, reader, writer, or persistent setting. Target editor and row actions retain existing observed row/revision scope. The single-row overview does not expose a list filter.
+
+
+0.1.332: native standalone GitHub source-page navigation groups existing callbacks in explicit GitHub and Launchpad menus without additional reads or changing the existing source table, scope, or project IDE. Android singleton repository overview ignores list filter presentation state; all request identities remain unchanged.

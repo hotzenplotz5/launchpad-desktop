@@ -342,13 +342,15 @@ class PublicReadTests(unittest.TestCase):
         self.assertEqual(children["log"].log_url, "https://launchpad.net/log")
 
     def test_source_binary_publication_opens_observed_build_only(self):
-        request = Request("ppa", "other/daily", "source_binaries")
-        row = DetailRow(("binary",), build_link="observed-build", build_kind="binary")
-        children = child_requests(request, row)
-        self.assertEqual(set(children), {"build_details"})
-        self.assertEqual((children["build_details"].value, children["build_details"].build_kind),
-                         ("observed-build", "binary"))
-        self.assertEqual(child_requests(request, DetailRow(("binary",))), {})
+        for view in ("source_binaries", "binaries"):
+            with self.subTest(view=view):
+                request = Request("ppa", "other/daily", view)
+                row = DetailRow(("binary",), build_link="observed-build", build_kind="binary")
+                children = child_requests(request, row)
+                self.assertEqual(set(children), {"build_details"})
+                self.assertEqual((children["build_details"].value, children["build_details"].build_kind),
+                                 ("observed-build", "binary"))
+                self.assertEqual(child_requests(request, DetailRow(("binary",))), {})
 
     def test_multi_dashboard_preserves_explicit_selection_and_filter(self):
         event = Event()

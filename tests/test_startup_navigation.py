@@ -317,6 +317,21 @@ class StartupNavigationTests(unittest.TestCase):
         w.navigate_back()
         self.assertEqual(w.ppa_workspace_identity.text(), "other/daily")
 
+    def test_scoped_ppa_binary_list_opens_observed_build(self):
+        from launchpad_desktop.launchpad import DetailRow
+        w = self.window
+        w.request_detail("profile_ppa_binaries", ("other", "daily"), 50)
+        self.assertFalse(w.build_details.isHidden())
+        w.selected_detail = lambda: DetailRow(("bin",), build_link="observed-build", build_kind="binary")
+        with patch.object(w, "enqueue_detail") as enqueue:
+            w.open_build_details()
+            enqueue.assert_called_once_with("build_details", ("observed-build", "binary"))
+        self.assertEqual(w.detail_query[:2], ("profile_ppa_binaries", ("other", "daily")))
+        w.selected_detail = lambda: DetailRow(("bin",))
+        with patch.object(w, "enqueue_detail") as enqueue:
+            w.open_build_details()
+            enqueue.assert_not_called()
+
     def test_scoped_ppa_source_chain_keeps_owner_publication_and_page(self):
         from launchpad_desktop.launchpad import SourcePublication, SourceDetailRow
         w = self.window

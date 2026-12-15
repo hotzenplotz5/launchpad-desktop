@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.344
+
+- Expose the producing build directly in PPA binary-package lists, including standalone/foreign PPA workspaces and Android. Preserve existing status and name filters, pagination and observed references; no automatic build reads. Regression coverage added; CI/runtime acceptance pending.
+
 ## 0.1.343
 
 - Open the exact producing build from a source publication’s binary-publication list on desktop and Android using the existing build details reader. Missing build references remain unavailable; no inferred provenance or remote mutation. Regression tests added; CI/runtime acceptance pending.

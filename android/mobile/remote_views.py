@@ -945,7 +945,7 @@ def child_requests(request, row):
                 "lp_bugs_all": Request("project", row.project_name, "lp_bugs", filter_state="all")}
     if row.repository_link:
         return {v: Request("repository", row.repository_link, v) for v in ("import_details", "repository_recipes", "delete_preview")}
-    if view in ("builds", "dashboard", "multi_dashboard", "current_activity", "recipe_builds", "source_builds", "source_binaries", "build_details", "repair_followup"):
+    if view in ("builds", "dashboard", "multi_dashboard", "current_activity", "recipe_builds", "source_builds", "source_binaries", "binaries", "build_details", "repair_followup"):
         actions = {}
         if row.log_url:
             details = row.reviewed if isinstance(row, BuildRow) and isinstance(row.reviewed, BuildDetails) else None

@@ -2892,3 +2892,7 @@ Quellpaketansicht einer expliziten PPA behält SourcePublication-Identität, dir
 
 ### LPD.8.0.UX.5 / UX.6 – Binärpublikation → erzeugender Build (0.1.343, IN_PROGRESS)
 Die explizite Binärpublikationskette übernimmt den beobachteten Build-Link in DetailRow. Desktop und Android öffnen die vorhandene Build-Detailansicht mit exakt diesem Link; ohne Referenz keine Navigation. Kein zusätzlicher automatischer Read, kein Rückschluss auf Rezept/Commit und keine Remote-Mutation. Fokusregressionen ergänzt. 0.1.342 CI Windows 49636543015, Linux 49636543125, Android 49636543024 success; neue CI und Laufzeitabnahme offen.
+
+
+### LPD.8.0.UX.4 / UX.5 / UX.6 – PPA-Binärpaketliste → erzeugender Build (0.1.344, IN_PROGRESS)
+Auch die direkte Binärpaketliste einer PPA übernimmt den beobachteten Build-Link. Persönliche und eigenständige Desktop-PPA-Ansicht sowie Android verwenden die bestehende Build-Detailaktion. Status-/Namensfilter, Pagination und PPA-Kontext bleiben unverändert. Kein automatischer Build-Read, keine Zuordnung aus Paketnamen, keine neue Schreiboperation. Fokusregressionen ergänzt; CI/Live/Geräteabnahme offen.

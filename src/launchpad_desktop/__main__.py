@@ -3378,7 +3378,7 @@ class MainWindow(QMainWindow):
         self.chain_refresh.setVisible(chain)
         for widget in self.log_actions:
             widget.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds"))
-        self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds", "source_chain_binaries"))
+        self.build_details.setVisible(mode in ("dashboard", "dashboard_multi", "profile_ppa", "builds", "recipe_builds", "source_chain_builds", "source_chain_binaries", "binaries", "profile_ppa_binaries"))
         self.build_refresh.setVisible(mode == "recipe_builds")
 
         self.recipes_button.setVisible(mode in ("recipes", "recipe_builds", "project_overview"))
@@ -3496,7 +3496,8 @@ class MainWindow(QMainWindow):
             "profile_ppa": (),
             "builds": (self.build_details, self.log_actions[0]),
             "recipe_builds": (self.build_details, self.log_actions[0]),
-            "binaries": (),
+            "binaries": (self.build_details,),
+            "profile_ppa_binaries": (self.build_details,),
             "copies": (self.order_refresh, self.order_details),
             "project_overview": (self.project_refresh,),
             "source_chain_builds": (self.chain_back, self.chain_switch),

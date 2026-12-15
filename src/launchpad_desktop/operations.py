@@ -2,7 +2,7 @@
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
-from .launchpad import Cancelled, RecipeChanged, WriteUnconfirmed, _api_link, public_session, DetailRow, _page
+from .launchpad import Cancelled, RecipeChanged, WriteUnconfirmed, _api_link, public_session, DetailRow, _page, _text
 
 
 @dataclass(frozen=True)
@@ -226,8 +226,10 @@ def list_binary_publications(account, ppa, offset, cancelled, binary_name="", st
 
     def row(record):
         parts = record.distro_arch_series_link.rstrip("/").split("/")
+        build_link = _text(getattr(record, "build_link", ""))
         return DetailRow((record.binary_package_name, record.binary_package_version,
-                          parts[-2], parts[-1], record.pocket, record.status))
+                          parts[-2], parts[-1], record.pocket, record.status),
+                         build_link=build_link, build_kind="binary" if build_link else "")
 
     return _page(records, offset, cancelled, row, f"{ppa} · Binärpublikationen ({status or 'alle'})",
                  ("Binärpaket", "Version", "Ubuntu-Serie", "Architektur", "Pocket", "Status"))

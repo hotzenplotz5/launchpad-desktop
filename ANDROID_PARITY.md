@@ -243,3 +243,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.343: source binary-publication rows expose the exact observed producing build through the existing build details action; missing reference exposes no action. Host regression added; CI/device acceptance pending.
+
+
+0.1.344: direct PPA binary lists expose the same observed producing-build action as source binary-publication lists. Existing filters and navigation scope retained; CI/device acceptance pending.

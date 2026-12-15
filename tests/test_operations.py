@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 from launchpad_desktop.launchpad import RecipeChanged, WriteUnconfirmed
 from launchpad_desktop.operations import (
     CopyRequest, CopyResult, check_copy, copy_package, read_choices,
-    request_recipe_build, save_recipe_text,
+    request_recipe_build, save_recipe_text, list_binary_publications,
 )
 
 LINK = "https://api.launchpad.net/devel/~test/+recipe/plugin"
@@ -106,6 +106,27 @@ class CopyTests(unittest.TestCase):
         with self.assertRaises(RecipeChanged):
             copy_package("test", REQUEST, Event(), factory_for(first))
         target.copyPackage.assert_not_called()
+
+
+class BinaryPublicationTests(unittest.TestCase):
+    def test_observed_build_reference_preserves_filters_and_pagination(self):
+        lp, _, archive, _ = client([], [])
+        fields = dict(binary_package_name="plugin", binary_package_version="1.0",
+                      distro_arch_series_link="https://api.launchpad.net/devel/ubuntu/noble/amd64",
+                      pocket="Release", status="Published")
+        build_link = "https://api.launchpad.net/devel/~test/+archive/ubuntu/daily/+build/42"
+        row = SimpleNamespace(**fields, build_link=build_link)
+        archive.getPublishedBinaries.return_value = [row] * 51 + [SimpleNamespace(**fields)]
+        with patch("launchpad_desktop.operations.public_session", return_value=lp):
+            page = list_binary_publications("test", "daily", 50, Event(), "plugin", "Published")
+        archive.getPublishedBinaries.assert_called_once_with(status="Published", binary_name="plugin", exact_match=True)
+        self.assertEqual(page.offset, 50)
+        self.assertFalse(page.has_next)
+        self.assertEqual(page.rows[0].build_link, build_link)
+        self.assertEqual(page.rows[0].build_kind, "binary")
+        self.assertEqual(page.rows[0].cells, ("plugin", "1.0", "noble", "amd64", "Release", "Published"))
+        self.assertEqual((page.rows[1].build_link, page.rows[1].build_kind), ("", ""))
+        lp.load.assert_not_called()
 
 
 class RecipeTests(unittest.TestCase):

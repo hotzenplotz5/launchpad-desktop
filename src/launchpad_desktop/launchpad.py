@@ -161,6 +161,11 @@ class DetailRow:
 
 
 @dataclass(frozen=True)
+class SourceDetailRow(DetailRow):
+    source: SourcePublication | None = None
+
+
+@dataclass(frozen=True)
 class DetailPage:
     title: str
     headers: tuple[str, ...]

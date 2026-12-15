@@ -234,3 +234,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.340: recipe configuration comparison available from desktop and Android PPA mappings and GitHub associated recipes. CI/runtime acceptance pending.
+
+
+0.1.341: desktop scoped PPA source rows now expose the existing exact source publication chain as Android does; CI/runtime acceptance pending.

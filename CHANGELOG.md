@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.341
+
+- Desktop scoped PPA source list retains the exact source publication and opens its existing binary build/publication chain, preserving archive owner and originating page. No inferred recipe provenance or mutation. Regression coverage added; runtime acceptance pending.
+
 ## 0.1.340
 
 - Desktop PPA mappings now open the same planned/observed recipe configuration comparison as repository mappings and Android. Keep configured Ubuntu series separate from historical build series. Regression coverage extended; CI/runtime acceptance pending.

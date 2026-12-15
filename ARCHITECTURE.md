@@ -1631,3 +1631,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.340: desktop PPA mapping passes existing local policy to the same explicit recipe-chain owner; configured series and historical build series remain independent. No extra reads or persistence.
+
+
+0.1.341: scoped desktop source page retains SourcePublication in SourceDetailRow; explicit source chain request passes the selected archive owner to the existing publication_chain reader, preserving exact source identity and parent offset. Existing personal source actions remain unchanged.

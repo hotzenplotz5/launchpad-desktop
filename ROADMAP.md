@@ -2880,3 +2880,7 @@ Aus GitHub-Rezeptzuordnung (Desktop/Android) und PPA-Rezeptzuordnung (Android) v
 
 ### LPD.8.0.UX.5 – Soll/Ist auch aus Desktop-PPA-Zuordnung (0.1.340, IN_PROGRESS)
 Desktop-PPA-Zuordnungsansicht öffnet dieselbe Projektkette mit bestehenden lokalen Erwartungen wie GitHub-/Android-Einstieg; Refresh und Rückweg erhalten. Historische Build-Serie überschreibt nicht die gelesenen konfigurierten Zielserien. Fokusregression ergänzt. CI und Abnahme offen; keine Remote-Mutation.
+
+
+### LPD.8.0.UX.4 / UX.5 – Quellpublikation aus Desktop-PPA öffnen (0.1.341, IN_PROGRESS)
+Quellpaketansicht einer expliziten PPA behält SourcePublication-Identität, direkte Paketkette (Button/Doppelklick), Umschalten Binär-Builds/Binärpublikationen und Rückweg zur exakten Eigentümer/PPA/Seite. Bestehender publication_chain-Reader prüft unverändert API-Referenz und Paketidentität; keine Mutation oder Rezeptprovenienz aus Paketname. Android besitzt diesen Pfad bereits. Fokusregressionen ergänzt; CI/Live/Geräteabnahme offen.

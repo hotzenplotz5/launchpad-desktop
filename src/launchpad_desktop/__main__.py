@@ -3368,6 +3368,7 @@ class MainWindow(QMainWindow):
             widget.setVisible(mode == "recipes")
         for widget in self.package_actions:
             widget.setVisible(mode == "sources")
+        self.package_actions[5].setVisible(mode in ("sources", "profile_ppa_sources"))
         for widget in self.build_filters:
             widget.setVisible(mode == "builds")
         chain = mode in ("source_chain_builds", "source_chain_binaries")
@@ -3488,6 +3489,7 @@ class MainWindow(QMainWindow):
             widget.setVisible(mode == "copies")
         primary = {
             "sources": (self.package_actions[5], self.package_actions[1]),
+            "profile_ppa_sources": (self.package_actions[5],),
             "recipes": (self.recipe_actions[0], self.recipe_actions[5]),
             "dashboard": (),
             "dashboard_multi": (),
@@ -3885,6 +3887,16 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def open_publication_chain(self):
+        if self.view_mode == "profile_ppa_sources":
+            from .launchpad import SourceDetailRow
+            target = self.ppa_workspace_target()
+            row = self.selected_detail()
+            if not target or not isinstance(row, SourceDetailRow) or not row.source or not row.source.link:
+                self.status.setText("Bitte ein Quellpaket mit eindeutiger Publikationsreferenz auswählen.")
+                return
+            owner, ppa = target
+            self.request_detail("source_chain_builds", (ppa, row.source, self.detail_offset, owner), 0)
+            return
         row = self.sources.currentRow()
         if self.detail_ppa is None or not 0 <= row < len(self.source_rows):
             self.status.setText("Bitte ein veröffentlichtes Quellpaket auswählen.")
@@ -3904,8 +3916,12 @@ class MainWindow(QMainWindow):
     @Slot()
     def back_publication_chain(self):
         if self.detail_query and self.detail_query[0] in ("source_chain_builds", "source_chain_binaries"):
-            ppa, _, offset = self.detail_query[1]
-            self.request_sources(ppa, offset)
+            target = self.detail_query[1]
+            ppa, _, offset = target[:3]
+            if len(target) == 4:
+                self.request_detail("profile_ppa_sources", (target[3], ppa), offset)
+            else:
+                self.request_sources(ppa, offset)
 
     @Slot()
     def refresh_publication_chain(self):
@@ -4842,6 +4858,9 @@ class MainWindow(QMainWindow):
         if not self.detail_query:
             return
         mode = self.detail_query[0]
+        if mode == "profile_ppa_sources":
+            self.open_publication_chain()
+            return
         if mode in ("lp_bugs", "lp_bug_detail", "lp_bug_comments"):
             self.open_launchpad_bugs()
             return

@@ -62,7 +62,7 @@ class PpaWorkflowTests(unittest.TestCase):
         from launchpad_desktop.application import fetch_detail
         from launchpad_desktop.launchpad import SourcePage, SourcePublication, DetailPage, DetailRow
         from launchpad_desktop.ppa_admin import PPAInfo, PPASettings
-        source = SourcePage((SourcePublication("pkg", "1", "noble", "Release", "Published"),), 50, True, "Archive")
+        source = SourcePage((SourcePublication("pkg", "1", "noble", "Release", "Published", "https://api.launchpad.net/devel/source"),), 50, True, "Archive")
         binary = DetailPage("daily · binaries", ("Name",), (DetailRow(("pkg",)),), 50, True)
         info = PPAInfo("daily", "archive-link", PPASettings("Daily", "Description", True, False, False), "Active", ("amd64",))
         with patch("launchpad_desktop.application.list_public_sources", return_value=source) as read:
@@ -71,6 +71,7 @@ class PpaWorkflowTests(unittest.TestCase):
             kind, page = self.events[-1]
             self.assertEqual(kind, "detail")
             self.assertEqual(page.rows[0].cells, ("pkg", "1", "noble", "Release", "Published"))
+            self.assertEqual(page.rows[0].source, source.rows[0])
             self.assertTrue(page.has_next)
         with patch("launchpad_desktop.operations.list_binary_publications", return_value=binary) as read:
             fetch_detail("profile_ppa_binaries", "example", ("other", "daily"), 50, "", "", self.cancelled, self.publish)
@@ -81,6 +82,18 @@ class PpaWorkflowTests(unittest.TestCase):
             read.assert_called_once_with("other", "daily", self.cancelled)
             self.assertEqual(self.events[-1][0], "detail")
             self.assertIn(("Architekturen", "amd64"), [r.cells for r in self.events[-1][1].rows])
+
+    def test_scoped_source_chain_uses_archive_owner_and_exact_publication(self):
+        from launchpad_desktop.application import fetch_detail
+        from launchpad_desktop.launchpad import SourcePublication, DetailPage
+        source = SourcePublication("pkg", "1", "noble", "Release", "Published", "https://api.launchpad.net/devel/source")
+        result = DetailPage("chain", (), (), 0, False)
+        with patch("launchpad_desktop.publication_chain.publication_chain", return_value=result) as read:
+            fetch_detail("source_chain_builds", "example", ("daily", source, 50, "other"), 0, "", "", self.cancelled, self.publish)
+            read.assert_called_once_with("other", ("daily", source, 50), "Binär-Builds", 0, self.cancelled)
+            self.assertEqual(self.events[-1], ("detail", result))
+            fetch_detail("source_chain_binaries", "example", ("daily", source, 50, "other"), 0, "", "", self.cancelled, self.publish)
+            read.assert_called_with("other", ("daily", source, 50), "Binärpublikationen", 0, self.cancelled)
 
     def test_permission_error_has_safe_numeric_diagnostics(self):
         exc = PermissionError(13, "private token or path", "private filename")

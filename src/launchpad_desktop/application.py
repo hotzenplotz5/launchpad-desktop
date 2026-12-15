@@ -301,7 +301,11 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode in ("source_chain_builds", "source_chain_binaries"):
             from .publication_chain import publication_chain
             kind = "Binär-Builds" if mode == "source_chain_builds" else "Binärpublikationen"
-            data = publication_chain(account, target, kind, offset, cancelled)
+            if len(target) == 4:
+                ppa, selected, parent_offset, owner = target
+                data = publication_chain(owner, (ppa, selected, parent_offset), kind, offset, cancelled)
+            else:
+                data = publication_chain(account, target, kind, offset, cancelled)
         elif mode == "repository_compare_batch":
             from .package_refresh import compare_repository, iter_repository_comparisons
             for result in iter_repository_comparisons(
@@ -461,9 +465,10 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             owner, ppa = target
             archive = owner + "/" + ppa
             if mode == "profile_ppa_sources":
+                from .launchpad import SourceDetailRow
                 page = list_public_sources(owner, ppa, offset, cancelled)
                 data = DetailPage(archive + " · Quellpakete", ("Quellpaket", "Version", "Ubuntu-Serie", "Pocket", "Status"),
-                                  tuple(DetailRow((r.name, r.version, r.series, r.pocket, r.status)) for r in page.rows),
+                                  tuple(SourceDetailRow((r.name, r.version, r.series, r.pocket, r.status), source=r) for r in page.rows),
                                   page.offset, page.has_next, page.description)
             elif mode == "profile_ppa_binaries":
                 from dataclasses import replace

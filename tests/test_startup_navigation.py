@@ -317,6 +317,22 @@ class StartupNavigationTests(unittest.TestCase):
         w.navigate_back()
         self.assertEqual(w.ppa_workspace_identity.text(), "other/daily")
 
+    def test_scoped_ppa_source_chain_keeps_owner_publication_and_page(self):
+        from launchpad_desktop.launchpad import SourcePublication, SourceDetailRow
+        w = self.window
+        source = SourcePublication("pkg", "1", "noble", "Release", "Published", "https://api.launchpad.net/devel/source")
+        w.request_detail("profile_ppa_sources", ("other", "daily"), 50)
+        w.detail_offset = 50
+        w.selected_detail = lambda: SourceDetailRow(("pkg", "1", "noble", "Release", "Published"), source=source)
+        w.open_publication_chain()
+        target = ("daily", source, 50, "other")
+        self.assertEqual(w.detail_query[:2], ("source_chain_builds", target))
+        w.switch_publication_chain()
+        self.assertEqual(w.detail_query[:2], ("source_chain_binaries", target))
+        w.back_publication_chain()
+        self.assertEqual(w.detail_query[:2], ("profile_ppa_sources", ("other", "daily")))
+        self.assertEqual(w.pending[3], 50)
+
     def test_associated_recipe_opens_exact_target_and_status_with_distinct_owners(self):
         from launchpad_desktop.launchpad import DetailRow
         from launchpad_desktop.repository_links import HEADERS

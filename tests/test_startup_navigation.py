@@ -91,6 +91,21 @@ class StartupNavigationTests(unittest.TestCase):
         w.navigate_back()
         self.assertIn(w.view_mode, ("github_repositories", "github_private_repositories"))
 
+    def test_launchpad_workspace_opens_without_automatic_package_read(self):
+        from PySide6.QtWidgets import QPushButton
+        w = self.window
+        w.open_start()
+        before = list(self.started)
+        w.open_start_launchpad()
+        self.assertEqual(w.view_mode, "launchpad_workspace")
+        self.assertIs(w.content_stack.currentWidget(), w.launchpad_workspace)
+        self.assertEqual(self.started, before)
+        self.assertIsNotNone(w.launchpad_workspace.findChild(QPushButton, "launchpadSection_ppas"))
+        w.open_launchpad_section("ppas")
+        self.assertEqual(w.detail_query[:2], ("team_archives", "example"))
+        w.navigate_back()
+        self.assertEqual(w.view_mode, "launchpad_workspace")
+
     def test_direct_recipe_navigation_keeps_bootstrap(self):
         from launchpad_desktop.cache import Snapshot
         from launchpad_desktop.launchpad import Archive, DetailPage, DetailRow

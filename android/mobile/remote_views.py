@@ -2953,6 +2953,12 @@ class RemoteViews(QObject):
                     and isinstance(self._page, DetailPage) and self._page.rows
                     and all(isinstance(row, RefreshRow) and row.reviewed for row in self._page.rows))
 
+    @Property(str, notify=changed)
+    def providerArea(self):
+        if self._request is None:
+            return ""
+        return "github" if self._request.kind in ("github", "github_owner") else "launchpad"
+
     @Property(bool, notify=changed)
     def isPackageList(self):
         return self._is_package_list()

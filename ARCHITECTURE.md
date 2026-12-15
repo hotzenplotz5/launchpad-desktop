@@ -1579,3 +1579,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.319: the existing GitHub source-page presenter and commands accept either the original package/project selection or a standalone repository workspace context (account, GitHub actor, observed repository). The native main stack hosts the same source page without a package mapping; source history stays scoped, no new API transport or write authority.
 
 0.1.320: Android repository workspace is an explicit observed-row route, not a package check. Existing GitHub source-page owner provides pinned tree/blob and PR reads; Request carries the confirmed path/head. Native source and PR rows expose only observed navigation targets, existing detail/issue/action workers retained.
+
+0.1.321: native Launchpad landing pages on desktop/mobile route to existing explicit account/PPA/recipe/project operations and preserve the originating navigation entry. No API read is required merely to enter the landing page. Existing workers, account authority and package-management routes remain unchanged.

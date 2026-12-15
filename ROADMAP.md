@@ -2788,7 +2788,7 @@ Ziel: native Startseite ohne vorausgesetzte Projekt-/Paketkenntnis, direkte Anbi
 | UX.1 | Startseite mit GitHub, Launchpad, Projekten, Aktivität und Einstellungen | IN_PROGRESS |
 | UX.2 | Einheitliche Hauptnavigation und Rückwege | PLANNED |
 | UX.3 | Eigenständiger GitHub-Arbeitsbereich | IN_PROGRESS |
-| UX.4 | Eigenständiger Launchpad-Arbeitsbereich | PLANNED |
+| UX.4 | Eigenständiger Launchpad-Arbeitsbereich | IN_PROGRESS |
 | UX.5 | Projektarbeitsbereich und Ressourcenverknüpfungen | PLANNED |
 | UX.6 | Android-/Tablet-Benutzerführung | IN_PROGRESS |
 | UX.7 | Visuelle und funktionale Abnahme | PLANNED |
@@ -2803,3 +2803,6 @@ GitHub-Repository-Liste öffnet ausgewähltes Repository direkt im nativen Haupt
 
 ### LPD.8.0.UX.3 / UX.6 – GitHub-Repository-Arbeitsbereich Android (0.1.320, IN_PROGRESS)
 Repository-Karten mit direktem Öffnen, lokale Übersichtsseite aus beobachtetem Repository-DTO, Quellbaum und Textdateien auf bestätigtem SHA, lesende PR-Übersicht/Detail/Dateien/Reviews/Kommentare sowie vorhandene Branches, Issues und Actions als direkte Bereiche. Kein Paket-Read beim Öffnen, Paketierung bleibt explizit erreichbar. Gemeinsamer GitHubSourcePage-Owner, bestehende Request-Historie und Actor-Bindung. Regression ergänzt; PR-Schreibparität, Anbieterlisten, visuelle Abnahme offen. 0.1.319 Android ARM64-Build scheiterte mit Netzwerk-Timeout, mobile-workspace und x86_64 APK erfolgreich.
+
+### LPD.8.0.UX.4 / UX.6 – Eigenständiger Launchpad-Einstieg (0.1.321, IN_PROGRESS)
+Desktop und Android: eigene native Launchpad-Bereichsseite mit direkten Einstiegen in PPAs, Rezepte, Builds, Projekte/Bugs, Git-Importe und Kopieraufträge; PPA-Erstellung explizit erreichbar. Keine implizite Paket-/PPA-Auswahl beim Einstieg. Desktop PPA-Liste mit explizitem Öffnen und Bugs, vorhandene Paketverwaltung und Dashboard-Worker erhalten. Android Rückwege und aktive Anbieterkennzeichnung, bestehende Paketaufgaben separat erreichbar. Navigationsregressionen ergänzt; PPA-Detailgestaltung, vollständige Provider-Trennung und visuelle Abnahme offen.

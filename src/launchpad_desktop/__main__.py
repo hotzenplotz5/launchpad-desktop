@@ -260,6 +260,10 @@ class MainWindow(QMainWindow):
         self.github_workspace_repository = ""
         self.github_workspace_scope = None
         self.content_stack.addWidget(self.github_workspace)
+        self.launchpad_workspace = QWidget()
+        self.launchpad_workspace.setObjectName("standaloneLaunchpadWorkspace")
+        self.content_stack.addWidget(self.launchpad_workspace)
+        self.build_launchpad_workspace()
         self.home_pending = False
         self.home_check_pending = False
         self.home_auto_checked = set()
@@ -717,6 +721,9 @@ class MainWindow(QMainWindow):
         self.git_open_project = QPushButton(tr("Projekt öffnen"))
         self.git_open_project.clicked.connect(self.open_selected_project)
         row_actions.addWidget(self.git_open_project)
+        self.open_ppa_workspace_button = QPushButton(tr("PPA öffnen"))
+        self.open_ppa_workspace_button.clicked.connect(self.open_selected_ppa_workspace)
+        row_actions.addWidget(self.open_ppa_workspace_button)
         self.lp_bug_action = QPushButton(tr("Launchpad Bugs"))
         self.lp_bug_action.clicked.connect(self.open_launchpad_bugs)
         row_actions.addWidget(self.lp_bug_action)
@@ -1087,18 +1094,101 @@ class MainWindow(QMainWindow):
         owner = actor if connected else self.github_owner.text().strip() or self.active_account
         self.request_detail("github_private_repositories" if connected else "github_repositories", owner, 0)
 
-    def open_start_launchpad(self):
+    def build_launchpad_workspace(self):
+        layout = QVBoxLayout(self.launchpad_workspace)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(16)
+        heading = QHBoxLayout()
+        back = QPushButton(tr("← Zurück"))
+        back.clicked.connect(self.navigate_back)
+        heading.addWidget(back)
+        title = QLabel("Launchpad")
+        font = title.font()
+        font.setPointSize(23)
+        font.setBold(True)
+        title.setFont(font)
+        heading.addWidget(title, 1)
+        layout.addLayout(heading)
+        self.launchpad_workspace_owner = QLabel()
+        self.launchpad_workspace_owner.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.launchpad_workspace_owner)
+        grid = QGridLayout()
+        for index, (key, name, description) in enumerate((
+            ("ppas", "PPAs", "Archive öffnen, veröffentlichte Pakete und PPA-Bugs ansehen"),
+            ("recipes", "Rezepte", "Build-Rezepte bearbeiten und Rezept-Builds öffnen"),
+            ("builds", "Builds", "Build-Status, Verlauf und Logs einer PPA"),
+            ("projects", "Projekte und Bugs", "Launchpad-Projekte und ihre Bug-Tracker öffnen"),
+            ("packages", "Paketverwaltung", "Quellpakete, Binärpakete und PPA-Konfiguration"),
+            ("imports", "Git-Importe", "Launchpad-Repositories und ihre Importe verwalten"),
+            ("copies", "Kopieraufträge", "Paketkopien und deren Status verfolgen"),
+            ("create", "Neue PPA", "Öffentliches Paketarchiv anlegen"),
+        )):
+            card = QFrame()
+            card.setObjectName("overviewCard")
+            column = QVBoxLayout(card)
+            label = QLabel(tr(name))
+            font = label.font()
+            font.setPointSize(15)
+            font.setBold(True)
+            label.setFont(font)
+            column.addWidget(label)
+            detail = QLabel(tr(description))
+            detail.setWordWrap(True)
+            column.addWidget(detail)
+            column.addStretch(1)
+            button = QPushButton(tr("Öffnen") + " →")
+            button.setObjectName("launchpadSection_" + key)
+            button.setMinimumHeight(36)
+            button.clicked.connect(lambda checked=False, k=key: self.open_launchpad_section(k))
+            column.addWidget(button)
+            grid.addWidget(card, index // 2, index % 2)
+        layout.addLayout(grid)
+        layout.addStretch(1)
+
+    def open_launchpad_section(self, key):
         if self.write_in_progress():
             return
         if not self.active_account:
             self.open_settings()
             return
-        self.remember_navigation()
-        self.set_view("sources")
-        if self.table.currentRow() >= 0:
-            self.open_packages()
-        elif not self.load_deferred_archives():
-            self.status.setText(tr("Bitte eine PPA auswählen."))
+        if key == "ppas":
+            self.request_detail("team_archives", self.active_account, 0)
+        elif key == "recipes":
+            self.request_detail("recipes", None, 0)
+        elif key == "projects":
+            self.request_detail("owned_projects", None, 0)
+        elif key == "imports":
+            self.request_detail("personal_repositories", None, 0)
+        elif key == "copies":
+            self.open_orders()
+        elif key == "create":
+            self.open_ppa_creation()
+        elif key in ("packages", "builds"):
+            self.remember_navigation()
+            self.clear_details()
+            self.set_view("sources" if key == "packages" else "dashboard")
+            if self.table.currentRow() >= 0:
+                self.open_selected_ppa()
+            elif not self.load_deferred_archives():
+                self.status.setText(tr("Bitte eine PPA auswählen."))
+
+    def open_start_launchpad(self):
+        if self.write_in_progress():
+            return
+        if self.view_mode != "launchpad_workspace":
+            self.remember_navigation()
+        if self.view_mode == "github_workspace":
+            self.clear_standalone_github()
+        self.home_pending = False
+        self.home_check_pending = False
+        self.view_mode = "launchpad_workspace"
+        self.home_button.setChecked(False)
+        previous = self.navigation.blockSignals(True)
+        self.navigation.setCurrentRow(-1)
+        self.navigation.blockSignals(previous)
+        self.launchpad_workspace_owner.setText(self.active_account or tr("Konto in Einstellungen auswählen"))
+        self.content_stack.setCurrentWidget(self.launchpad_workspace)
+        self.home_panel.sync_workspace_tree()
 
     @Slot()
     def open_start(self):
@@ -1137,6 +1227,8 @@ class MainWindow(QMainWindow):
         scope = self.home_preview_scope()
         if self.view_mode == "start":
             route = ("start", None, 0)
+        elif self.view_mode == "launchpad_workspace":
+            route = ("launchpad_workspace", None, 0)
         elif self.view_mode == "github_workspace" and self.github_workspace_repository:
             route = ("github_workspace", self.github_workspace_repository, 0)
         elif self.view_mode == "home":
@@ -1163,8 +1255,8 @@ class MainWindow(QMainWindow):
             recorded_scope, (kind, query, offset) = self.navigation_history.pop()
             if recorded_scope != scope:
                 continue
-            if (kind == "start" and self.view_mode == "start") or (kind == "home" and self.view_mode == "home") or (
-                    kind == "resource" and self.view_mode != "home" and
+            if (kind in ("start", "home", "launchpad_workspace") and self.view_mode == kind) or (
+                    kind == "resource" and query[0] == self.view_mode and
                     query == self.detail_query and offset == self.detail_offset):
                 continue
             self.navigation_restoring = True
@@ -1173,6 +1265,8 @@ class MainWindow(QMainWindow):
                     self.open_start()
                 elif kind == "home":
                     self.open_home()
+                elif kind == "launchpad_workspace":
+                    self.open_start_launchpad()
                 elif kind == "github_workspace":
                     self.open_standalone_github(query)
                 else:
@@ -3062,6 +3156,7 @@ class MainWindow(QMainWindow):
         self.git_load.setText(tr("Zurück zu Repositories") if mode in ("github_branches", "github_private_branches") else tr("Aktualisieren"))
         self.git_details.setVisible(mode in ("git_repositories", "personal_repositories"))
         self.git_open_project.setVisible(mode == "owned_projects")
+        self.open_ppa_workspace_button.setVisible(mode == "team_archives")
         self.lp_bug_action.setVisible(mode in ("owned_projects", "git_repositories", "sources",
                                               "dashboard", "builds", "binaries", "profile_ppa",
                                               "team_archives", "lp_bugs", "lp_bug_detail", "lp_bug_comments"))
@@ -3142,7 +3237,9 @@ class MainWindow(QMainWindow):
             primary = (self.lp_bug_action, self.lp_bug_extra)
         elif mode == "owned_projects":
             primary = (*primary, self.lp_bug_action)
-        elif mode in ("profile_ppa", "team_archives", "dashboard"):
+        elif mode == "team_archives":
+            primary = (self.open_ppa_workspace_button, self.lp_bug_action)
+        elif mode in ("profile_ppa", "dashboard"):
             primary = (*primary, self.lp_bug_action)
         self.context_actions.configure(primary)
 
@@ -3232,7 +3329,7 @@ class MainWindow(QMainWindow):
         if mode in ("lp_bugs", "lp_bug_detail", "lp_bug_comments"):
             source_name = "lp_authenticated" if self.authenticated else ""
         query = (mode, target, source_name, build_state)
-        if self.view_mode in ("home", "start", "github_workspace") or query != self.detail_query:
+        if self.view_mode in ("home", "start", "github_workspace", "launchpad_workspace") or query != self.detail_query:
             self.remember_navigation()
         self.set_view(mode)
         if query != self.detail_query:
@@ -4179,6 +4276,16 @@ class MainWindow(QMainWindow):
             return
         target = self.detail_query[1]
         self.enqueue_detail("github_job_log", (target[0], target[1], row.action_id))
+
+    @Slot()
+    def open_selected_ppa_workspace(self):
+        if not self.detail_query or self.detail_query[0] != "team_archives":
+            return
+        row = self.selected_detail()
+        if row and row.cells:
+            self.request_detail("profile_ppa", (self.detail_query[1], row.cells[0]), 0)
+        else:
+            self.status.setText(tr("Bitte eine PPA auswählen."))
 
     @Slot()
     def open_launchpad_bugs(self):

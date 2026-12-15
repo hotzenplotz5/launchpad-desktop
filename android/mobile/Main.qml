@@ -431,7 +431,14 @@ ApplicationWindow {
         } else page = 3
     }
     function openStartLaunchpad() {
-        if (remote.openAccount("archives")) {
+        if (remote.commandBusy) return
+        remote.clear()
+        page = 5
+    }
+    function openLaunchpadSection(view) {
+        if (remote.commandBusy) return
+        if (view === "activity") { page = 4; return }
+        if (remote.openAccount(view)) {
             remoteSearch = ""; packageFilter = "all"; page = 2; checkAfterOpen = 0
         } else page = 3
     }
@@ -452,9 +459,10 @@ ApplicationWindow {
     }
     function mainNavigationActive(key) {
         if (key === "projects") return page === 1
-        if (key === "github" || key === "launchpad") return false
+        if (key === "github") return page === 2 && remote.providerArea === "github"
+        if (key === "launchpad") return page === 5 || (page === 2 && remoteReturnPage === 5)
         if (key === "packages") return page === 1 || (page === 2 && remote.isPackageList)
-        if (key === "home") return page === 0 || (page === 2 && remoteReturnPage === 0 && !remote.isPackageList)
+        if (key === "home") return page === 0 || (page === 2 && remoteReturnPage === 0 && remote.providerArea !== "github" && !remote.isPackageList)
         if (key === "builds") return page === 4 || (page === 2 && remoteReturnPage === 4 && !remote.isPackageList)
         return page === 3
     }
@@ -1693,7 +1701,7 @@ ApplicationWindow {
                             Layout.preferredWidth: 1
                             Layout.minimumHeight: 72
                             padding: 8
-                            enabled: !!workspace.account && !remote.commandBusy
+                            enabled: !remote.commandBusy
                             background: Rectangle {
                                 radius: 11
                                 color: root.darkMode ? "#352d27" : "#fbf1e4"
@@ -2161,6 +2169,63 @@ ApplicationWindow {
                     }
 
 
+                }
+
+                ColumnLayout {
+                    objectName: "launchpadWorkspacePage"
+                    visible: root.page === 5
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    spacing: 12
+                    SectionTitle { text: "Launchpad" }
+                    Secondary { text: workspace.account || root.tr("Choose an account in Settings", "Konto in Einstellungen auswählen"); textFormat: Text.PlainText }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: root.tabletLayout ? 2 : 1
+                        columnSpacing: 10
+                        rowSpacing: 10
+                        Repeater {
+                            model: [
+                                {key: "archives", glyph: "package", title: root.tr("PPAs", "PPAs"), desc: root.tr("Archives, packages and PPA bugs", "Archive, Pakete und PPA-Bugs")},
+                                {key: "recipes", glyph: "git", title: root.tr("Recipes", "Rezepte"), desc: root.tr("Build recipes and history", "Build-Rezepte und Verlauf")},
+                                {key: "activity", glyph: "build", title: root.tr("Builds", "Builds"), desc: root.tr("Current builds and logs", "Laufende Builds und Logs")},
+                                {key: "owned_projects", glyph: "team", title: root.tr("Projects and bugs", "Projekte und Bugs"), desc: root.tr("Launchpad projects and issue tracking", "Launchpad-Projekte und Bugtracking")},
+                                {key: "personal_repositories", glyph: "git", title: root.tr("Git imports", "Git-Importe"), desc: root.tr("Repositories and imports", "Repositories und Importe")},
+                                {key: "copy_history", glyph: "clock", title: root.tr("Package copies", "Kopieraufträge"), desc: root.tr("Track publication copies", "Paketkopien verfolgen")},
+                                {key: "ppa_create", glyph: "package", title: root.tr("New PPA", "Neue PPA"), desc: root.tr("Create a public archive", "Öffentliches Archiv erstellen")}
+                            ]
+                            delegate: Button {
+                                id: launchpadSection
+                                required property var modelData
+                                objectName: "launchpadSection_" + modelData.key
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: 76
+                                padding: 12
+                                enabled: !remote.commandBusy
+                                background: Rectangle {
+                                    radius: 12
+                                    color: launchpadSection.down ? root.subtleColor : root.surfaceColor
+                                    border.color: launchpadSection.activeFocus ? root.accent : root.outline
+                                }
+                                contentItem: RowLayout {
+                                    spacing: 12
+                                    OverviewGlyph { kind: launchpadSection.modelData.glyph; strokeColor: root.warningColor }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Label { text: launchpadSection.modelData.title; color: root.ink; font.weight: Font.DemiBold; font.pixelSize: 16 }
+                                        Secondary { text: launchpadSection.modelData.desc }
+                                    }
+                                    Label { text: "›"; color: root.muted; font.pixelSize: 22 }
+                                }
+                                onClicked: root.openLaunchpadSection(modelData.key)
+                            }
+                        }
+                    }
+                    ActionButton {
+                        objectName: "launchpadOwnPackages"
+                        text: root.tr("My package tasks", "Meine Paketaufgaben")
+                        onClicked: root.openPersonalRecipes(false)
+                    }
                 }
 
                 ColumnLayout {

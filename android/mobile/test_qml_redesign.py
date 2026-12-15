@@ -279,6 +279,11 @@ def scenario():
             assert item("homeProviderTiles").isVisible()
             assert item("homeStatusGrid").property("columns") == 2
             assert item("startLaunchpad").isVisible()
+            assert QMetaObject.invokeMethod(item("startLaunchpad"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("launchpadWorkspacePage").isVisible())
+            assert root.property("page") == 5
+            assert QMetaObject.invokeMethod(item("mobileBackButton"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert root.property("page") == 0
             assert not item("homeStatusGrid").isVisible()
             assert not item("homeCheckOwnPackages").isVisible()
             assert QMetaObject.invokeMethod(item("homeActivityToggle"), "clicked", Qt.ConnectionType.DirectConnection)

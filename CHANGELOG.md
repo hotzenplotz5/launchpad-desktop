@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.321
+
+- Dedicated Launchpad workspace landing page on desktop and Android, direct PPA/recipe/build/project/bug/import/copy navigation; retain package tools. CI and visual acceptance pending.
+
 ## 0.1.320
 
 - Android: direct repository workspace, pinned source browsing and pull-request reads using existing shared adapters. Explicit package actions preserved; CI and visual acceptance pending.

@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.323
+
+- Account-oriented Start on desktop and Android: open repositories and PPAs directly, expose Launchpad projects separately, keep existing tools available as secondary actions. Clarify local projects and account context; navigation regressions added. CI and visual acceptance pending.
+
 ## 0.1.322
 
 - Correct regression expectations for development-first navigation while retaining package actions; clear standalone repository observations on account/actor change. Return navigation correction included in 0.1.321. CI pending.

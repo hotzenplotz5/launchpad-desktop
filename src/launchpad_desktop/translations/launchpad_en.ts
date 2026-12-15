@@ -662,5 +662,14 @@
 <message><source>Repository-Übersicht öffnen</source><translation>Open repository overview</translation></message>
 <message><source>Repository-Übersicht</source><translation>Repository overview</translation></message>
 <message><source>Repositorys</source><translation>Repositories</translation></message>
+<message><source>Repositories des Benutzers oder der Organisation</source><translation>User or organization repositories</translation></message>
+<message><source>PPAs und Projekte des Launchpad-Kontos</source><translation>Launchpad account PPAs and projects</translation></message>
+<message><source>Repositories öffnen</source><translation>Open repositories</translation></message>
+<message><source>PPAs öffnen</source><translation>Open PPAs</translation></message>
+<message><source>Launchpad-Projekte öffnen</source><translation>Open Launchpad projects</translation></message>
+<message><source>Weitere Launchpad-Werkzeuge</source><translation>More Launchpad tools</translation></message>
+<message><source>Lokale Projekte</source><translation>Local projects</translation></message>
+<message><source>GitHub- und Launchpad-Ressourcen in gemeinsamen Projekten organisieren.</source><translation>Organize GitHub and Launchpad resources in shared projects.</translation></message>
+<message><source>Konto in Einstellungen auswählen</source><translation>Choose an account in Settings</translation></message>
 </context>
 </TS>

@@ -107,7 +107,7 @@ class StartupNavigationTests(unittest.TestCase):
         w = self.window
         w.open_start()
         before = list(self.started)
-        w.open_start_launchpad()
+        w.open_launchpad_tools()
         self.assertEqual(w.view_mode, "launchpad_workspace")
         self.assertIs(w.content_stack.currentWidget(), w.launchpad_workspace)
         self.assertEqual(self.started, before)
@@ -115,6 +115,22 @@ class StartupNavigationTests(unittest.TestCase):
         w.open_launchpad_section("ppas")
         self.assertEqual(w.detail_query[:2], ("team_archives", "example"))
         w.navigate_back()
+        self.assertEqual(w.view_mode, "launchpad_workspace")
+
+    def test_start_launchpad_selects_account_resources_directly(self):
+        from PySide6.QtWidgets import QPushButton, QLabel
+        w = self.window
+        w.open_start()
+        self.assertEqual(w.start_panel.findChild(QLabel, "startOwner_launchpad").text(), "example")
+        w.start_panel.findChild(QPushButton, "startProvider_launchpad").click()
+        self.assertEqual(w.detail_query[:2], ("team_archives", "example"))
+        w.navigate_back()
+        self.assertEqual(w.view_mode, "start")
+        w.start_panel.findChild(QPushButton, "startLaunchpadProjects").click()
+        self.assertEqual(w.detail_query[0], "owned_projects")
+        w.navigate_back()
+        self.assertEqual(w.view_mode, "start")
+        w.start_panel.findChild(QPushButton, "startLaunchpadTools").click()
         self.assertEqual(w.view_mode, "launchpad_workspace")
 
     def test_direct_recipe_navigation_keeps_bootstrap(self):

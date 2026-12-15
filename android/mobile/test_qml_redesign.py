@@ -279,7 +279,14 @@ def scenario():
             assert item("homeProviderTiles").isVisible()
             assert item("homeStatusGrid").property("columns") == 2
             assert item("startLaunchpad").isVisible()
+            assert item("startLaunchpadProjects").isVisible()
             assert QMetaObject.invokeMethod(item("startLaunchpad"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert root.property("page") == 2 and root.property("launchpadEntry")
+            assert requests[-1].view == "archives" and requests[-1].value == "example"
+            assert QMetaObject.invokeMethod(item("mobileBackButton"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert root.property("page") == 0
+            assert QMetaObject.invokeMethod(item("startLaunchpadTools"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: item("launchpadWorkspacePage").isVisible())
             assert root.property("page") == 5
             assert QMetaObject.invokeMethod(item("mobileBackButton"), "clicked", Qt.ConnectionType.DirectConnection)
@@ -561,7 +568,7 @@ def scenario():
             assert remote.dashboardMetrics == []
             wait(lambda: item("mobileScroll").property("count") == 50)
             assert [r.view for r in requests] == [
-                "repositories", "repositories", "package_compare_inline", "package_compare_inline",
+                "archives", "repositories", "repositories", "package_compare_inline", "package_compare_inline",
                 "repositories", "package_compare_inline", "setup_options", "archives",
                 "archives", "dashboard", "archives",
             ]

@@ -2785,11 +2785,11 @@ Ziel: native Startseite ohne vorausgesetzte Projekt-/Paketkenntnis, direkte Anbi
 
 | Slice | Inhalt | Status |
 | --- | --- | --- |
-| UX.1 | Startseite mit GitHub, Launchpad, Projekten, Aktivität und Einstellungen | IN_PROGRESS |
-| UX.2 | Einheitliche Hauptnavigation und Rückwege | PLANNED |
-| UX.3 | Eigenständiger GitHub-Arbeitsbereich | IN_PROGRESS |
-| UX.4 | Eigenständiger Launchpad-Arbeitsbereich | IN_PROGRESS |
-| UX.5 | Projektarbeitsbereich und Ressourcenverknüpfungen | PLANNED |
+| UX.1 | Kontobezogene Startseite: Repositories, PPAs und Launchpad-Projekte direkt; lokale Projekte, Aktivität und Einstellungen separat | IN_PROGRESS |
+| UX.2 | Einheitliche Hauptnavigation, Objektlisten und Rückwege; Werkzeuge kontextbezogen | IN_PROGRESS |
+| UX.3 | GitHub-Einstieg nach Benutzer/Organisation mit Repository-Liste und Detailarbeitsbereich | IN_PROGRESS |
+| UX.4 | Launchpad-Einstieg nach Benutzer/Team mit PPA-/Projektliste und Detailarbeitsbereichen | IN_PROGRESS |
+| UX.5 | Bidirektionale Ressourcenverknüpfungen: GitHub-Repository/Branch → Launchpad-Ziel-PPA, Serie, Rezept; PPA → tatsächliche Paketquellen und gewünschte Zuordnungen | PLANNED |
 | UX.6 | Android-/Tablet-Benutzerführung | IN_PROGRESS |
 | UX.7 | Visuelle und funktionale Abnahme | PLANNED |
 
@@ -2809,3 +2809,7 @@ Desktop und Android: eigene native Launchpad-Bereichsseite mit direkten Einstieg
 
 ### LPD.8.0.UX – Navigationsregressionen und Kontextwechsel (0.1.322)
 Windows 0.1.319 Run 49515993521: zwei Navigationsregressionen. Rückweg verglich die alte Detailquery trotz eigenständiger Arbeitsfläche; Vergleich bereits in 0.1.321 an sichtbaren View gebunden. Vorherige Primäraktion Paketverwaltung bewusst durch Repository öffnen / Actions ersetzt; Regression prüft beide neuen Primäraktionen und unveränderte Erreichbarkeit der Paketverwaltung im Aktionsmenü. Eigenständiger GitHub-Browser verwirft sichtbare Beobachtungen und Verlauf bei Actor-/Kontowechsel. Weitere fokussierte Regression ergänzt. Android mobile-workspace 0.1.321 Run 49519693892 erfolgreich; neue CI und Laufzeitabnahme ausstehend.
+
+
+### LPD.8.0.UX.1–4 / UX.6 – Kontobezogener Einstieg (0.1.323, IN_PROGRESS)
+Maintainer bestätigt 2026-12-15: zuerst Benutzer/Organisation bzw. Launchpad-Benutzer/Team und die zugehörigen Objekte, erst danach Funktionen. Start und Hauptnavigation öffnen auf Desktop/Android vorhandene Repository-/PPA-Listen direkt; Launchpad-Projekte direkt von Start erreichbar. Kontonamen in Startkarten, lokale Projekte klar getrennt; bisheriger Launchpad-Werkzeugbereich sekundär erreichbar. Bestehende Read-/Write-Owner und Rückwege erhalten. 0.1.322 CI Windows 49519990295, Linux 49519990196, Android 49519990217 success. Neue Regressionen hinzugefügt; 0.1.323 CI und visuelle Abnahme offen. Nächste Slices: Kontowechsel/Team-/Organisationsauswahl direkt in Anbieterlisten, kontextbezogene PPA-/Projekt-/Repository-Details, bidirektionale Zuordnungen. Vorhandene Projektprofile und Mapping-/Paketierungsverträge wiederverwenden. Verifizierte Herkunft (Import/Recipe/Commit/Publikation), lokale gewünschte Zielzuordnung und unaufgelöste Herkunft getrennt zeigen; keine Zuordnung aus bloß gleichem Paketnamen und keine automatische Remote-Mutation.

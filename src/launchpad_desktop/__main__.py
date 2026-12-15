@@ -1013,10 +1013,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(welcome)
         providers = QHBoxLayout()
         for name, description, label, callback, key in (
-            ("GitHub", "Repositories, Quellcode, Issues, Pull Requests und Actions",
-             "GitHub öffnen", self.open_start_github, "github"),
-            ("Launchpad", "PPAs, Pakete, Rezepte, Builds und Bugs",
-             "Launchpad öffnen", self.open_start_launchpad, "launchpad"),
+            ("GitHub", "Repositories des Benutzers oder der Organisation",
+             "Repositories öffnen", self.open_start_github, "github"),
+            ("Launchpad", "PPAs und Projekte des Launchpad-Kontos",
+             "PPAs öffnen", self.open_start_launchpad, "launchpad"),
         ):
             card = QFrame()
             card.setObjectName("overviewCard")
@@ -1028,6 +1028,15 @@ class MainWindow(QMainWindow):
             font.setBold(True)
             title.setFont(font)
             column.addWidget(title)
+            owner_label = QLabel()
+            owner_label.setTextFormat(Qt.TextFormat.PlainText)
+            owner_label.setWordWrap(True)
+            owner_label.setObjectName("startOwner_" + key)
+            if key == "github":
+                self.start_github_owner = owner_label
+            else:
+                self.start_launchpad_owner = owner_label
+            column.addWidget(owner_label)
             detail = QLabel(tr(description))
             detail.setWordWrap(True)
             column.addWidget(detail)
@@ -1037,10 +1046,19 @@ class MainWindow(QMainWindow):
             button.setMinimumHeight(40)
             button.clicked.connect(callback)
             column.addWidget(button)
+            if key == "launchpad":
+                projects = QPushButton(tr("Launchpad-Projekte öffnen") + " →")
+                projects.setObjectName("startLaunchpadProjects")
+                projects.clicked.connect(lambda: self.open_launchpad_section("projects"))
+                column.addWidget(projects)
+                tools = QPushButton(tr("Weitere Launchpad-Werkzeuge"))
+                tools.setObjectName("startLaunchpadTools")
+                tools.clicked.connect(self.open_launchpad_tools)
+                column.addWidget(tools)
             providers.addWidget(card, 1)
         layout.addLayout(providers)
         project_header = QHBoxLayout()
-        title = QLabel(tr("Meine Projekte"))
+        title = QLabel(tr("Lokale Projekte"))
         font = title.font()
         font.setPointSize(16)
         font.setBold(True)
@@ -1051,6 +1069,9 @@ class MainWindow(QMainWindow):
         create.clicked.connect(self.create_start_project)
         project_header.addWidget(create)
         layout.addLayout(project_header)
+        explanation = QLabel(tr("GitHub- und Launchpad-Ressourcen in gemeinsamen Projekten organisieren."))
+        explanation.setWordWrap(True)
+        layout.addWidget(explanation)
         self.start_projects = QVBoxLayout()
         layout.addLayout(self.start_projects)
         activity = QPushButton(tr("Aufgaben und laufende Builds") + " →")
@@ -1082,6 +1103,14 @@ class MainWindow(QMainWindow):
             self.open_settings()
             return
         self.project_profiles.create_project()
+
+    def update_start_provider_owners(self):
+        actor = self.github_connection.owner()
+        connected = bool(actor and self.github_connection.state.state == "connected")
+        github = actor if connected else self.github_owner.text().strip() or self.active_account
+        unset = tr("Konto in Einstellungen auswählen")
+        self.start_github_owner.setText(github or unset)
+        self.start_launchpad_owner.setText(self.active_account or unset)
 
     def open_start_github(self):
         if self.write_in_progress():
@@ -1173,6 +1202,9 @@ class MainWindow(QMainWindow):
                 self.status.setText(tr("Bitte eine PPA auswählen."))
 
     def open_start_launchpad(self):
+        self.open_launchpad_section("ppas")
+
+    def open_launchpad_tools(self):
         if self.write_in_progress():
             return
         if self.view_mode != "launchpad_workspace":
@@ -1206,6 +1238,7 @@ class MainWindow(QMainWindow):
         self.navigation.setCurrentRow(-1)
         self.navigation.blockSignals(blocked)
         self.content_stack.setCurrentWidget(self.start_panel)
+        self.update_start_provider_owners()
         self.render_start_projects()
         self.home_panel.sync_workspace_tree()
 
@@ -1266,7 +1299,7 @@ class MainWindow(QMainWindow):
                 elif kind == "home":
                     self.open_home()
                 elif kind == "launchpad_workspace":
-                    self.open_start_launchpad()
+                    self.open_launchpad_tools()
                 elif kind == "github_workspace":
                     self.open_standalone_github(query)
                 else:
@@ -1335,6 +1368,7 @@ class MainWindow(QMainWindow):
         return (self.active_account, github, context.launchpad, verified)
 
     def home_identity_changed(self, *, probe=False):
+        self.update_start_provider_owners()
         if getattr(self, "view_mode", "") == "github_workspace" and self.github_workspace_scope is not None:
             if self.github_source_context() is None:
                 self.github_source_history.clear()

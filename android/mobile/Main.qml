@@ -338,7 +338,7 @@ ApplicationWindow {
             }
         }
         expandedDetailRows = ({})
-        if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = 0 }
+        if (page !== 2) { packageFilter = "all"; remoteSearch = ""; checkAfterOpen = 0; launchpadEntry = false }
         if (page === 0) { showHomeActivity = false; showHomeTeams = false; showHomeTools = false }
         showRepositoryTools = false
         Qt.callLater(root.resetScroll)
@@ -346,6 +346,7 @@ ApplicationWindow {
     property bool pullArmed: false
     property int page: 0
     property int remoteReturnPage: 1
+    property bool launchpadEntry: false
     function tr(en, de) { return german ? de : en }
     readonly property string personalGithubOwner: mobileAuth.githubAccount || mobileAuth.githubStoredAccount || workspace.account
     function openProjectPackages(identity) {
@@ -427,10 +428,14 @@ ApplicationWindow {
     }
     function openStartGithub() {
         if (remote.openHomeOwnedRepositories()) {
+            launchpadEntry = false
             remoteSearch = ""; packageFilter = "all"; page = 2; checkAfterOpen = 0
         } else page = 3
     }
     function openStartLaunchpad() {
+        openLaunchpadSection("archives")
+    }
+    function openLaunchpadTools() {
         if (remote.commandBusy) return
         remote.clear()
         page = 5
@@ -440,6 +445,7 @@ ApplicationWindow {
         if (view === "activity") { page = 4; return }
         if (remote.openAccount(view)) {
             remoteSearch = ""; packageFilter = "all"; page = 2; checkAfterOpen = 0
+            launchpadEntry = true
         } else page = 3
     }
     function navigateMain(key) {
@@ -460,9 +466,9 @@ ApplicationWindow {
     function mainNavigationActive(key) {
         if (key === "projects") return page === 1
         if (key === "github") return page === 2 && remote.providerArea === "github"
-        if (key === "launchpad") return page === 5 || (page === 2 && remoteReturnPage === 5)
+        if (key === "launchpad") return page === 5 || (page === 2 && remote.providerArea === "launchpad" && (launchpadEntry || remoteReturnPage === 5))
         if (key === "packages") return page === 1 || (page === 2 && remote.isPackageList)
-        if (key === "home") return page === 0 || (page === 2 && remoteReturnPage === 0 && remote.providerArea !== "github" && !remote.isPackageList)
+        if (key === "home") return page === 0 || (page === 2 && remoteReturnPage === 0 && !launchpadEntry && remote.providerArea !== "github" && !remote.isPackageList)
         if (key === "builds") return page === 4 || (page === 2 && remoteReturnPage === 4 && !remote.isPackageList)
         return page === 3
     }
@@ -1681,6 +1687,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     spacing: 1
                                     Label { Layout.fillWidth: true; color: root.ink; font.weight: Font.DemiBold; font.pixelSize: 15; text: "GitHub" }
+                                    Secondary { Layout.fillWidth: true; text: root.personalGithubOwner || root.tr("Choose an account", "Konto auswählen"); textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere }
                                     Secondary {
                                         font.pixelSize: 12
                                         text: {
@@ -1714,12 +1721,11 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     spacing: 1
                                     Label { Layout.fillWidth: true; color: root.ink; font.weight: Font.DemiBold; font.pixelSize: 15; text: "Launchpad" }
+                                    Secondary { Layout.fillWidth: true; text: workspace.account || root.tr("Choose an account", "Konto auswählen"); textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere }
                                     Secondary {
                                         objectName: "homeRecipeCount"
                                         font.pixelSize: 12
-                                        text: remote.personalSummary.loaded
-                                            ? String(remote.personalSummary.total) + (remote.personalSummary.partial ? "+" : "") + root.tr(" recipes", " Rezepte")
-                                            : root.tr("Recipes", "Rezepte")
+                                        text: root.tr("Open PPAs", "PPAs öffnen")
                                     }
                                 }
                                 Label { text: "›"; color: root.ink; font.pixelSize: 19 }
@@ -1727,15 +1733,26 @@ ApplicationWindow {
                             onClicked: root.openStartLaunchpad()
                         }
                     }
+                    ActionButton {
+                        objectName: "startLaunchpadProjects"
+                        text: root.tr("Launchpad projects", "Launchpad-Projekte") + " ›"
+                        onClicked: root.openLaunchpadSection("owned_projects")
+                    }
+                    ToolButton {
+                        objectName: "startLaunchpadTools"
+                        text: root.tr("More Launchpad tools", "Weitere Launchpad-Werkzeuge") + " ›"
+                        onClicked: root.openLaunchpadTools()
+                    }
                     RowLayout {
                         Layout.fillWidth: true
-                        SectionTitle { text: root.tr("My projects", "Meine Projekte"); font.pixelSize: 19 }
+                        SectionTitle { text: root.tr("Local projects", "Lokale Projekte"); font.pixelSize: 19 }
                         ToolButton {
                             objectName: "homeAllProjects"
                             text: root.tr("Manage / new ›", "Verwalten / neu ›")
                             onClicked: root.page = 1
                         }
                     }
+                    Secondary { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.tr("Organize GitHub and Launchpad resources in shared local projects.", "GitHub- und Launchpad-Ressourcen in gemeinsamen Projekten organisieren.") }
                     Repeater {
                         model: workspace.projects
                         delegate: ActionButton {

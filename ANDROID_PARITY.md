@@ -213,3 +213,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.333: mobile PPA list and single-PPA dashboard compact navigation, including exact cross-owner PPA mapping and back navigation regression. CI and device acceptance pending.
+
+
+0.1.334: desktop single-PPA workspace now offers direct scoped source/binary/settings reads alongside dashboard and mappings. Existing mobile PPA navigation unchanged. New scoped desktop reads do not imply write parity; CI and device acceptance pending.

@@ -451,6 +451,31 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .repository_links import ppa_repository_links
             owner, ppa, planned = target
             data = ppa_repository_links(owner, ppa, offset, cancelled, planned)
+        elif mode in ("profile_ppa_sources", "profile_ppa_binaries", "profile_ppa_details"):
+            from .launchpad import DetailPage, DetailRow
+            owner, ppa = target
+            archive = owner + "/" + ppa
+            if mode == "profile_ppa_sources":
+                page = list_public_sources(owner, ppa, offset, cancelled)
+                data = DetailPage(archive + " · Quellpakete", ("Quellpaket", "Version", "Ubuntu-Serie", "Pocket", "Status"),
+                                  tuple(DetailRow((r.name, r.version, r.series, r.pocket, r.status)) for r in page.rows),
+                                  page.offset, page.has_next, page.description)
+            elif mode == "profile_ppa_binaries":
+                from dataclasses import replace
+                page = list_binary_publications(owner, ppa, offset, cancelled, source_name, build_state or "Published")
+                data = replace(page, title=owner + "/" + page.title)
+            else:
+                from .ppa_admin import read_ppa
+                info = read_ppa(owner, ppa, cancelled)
+                settings = info.settings
+                fields = (("Name", settings.displayname), ("Beschreibung", settings.description),
+                          ("Status", info.status), ("Publish", str(settings.publish)),
+                          ("Build debug symbols", str(settings.build_debug_symbols)),
+                          ("Publish debug symbols", str(settings.publish_debug_symbols)),
+                          ("Architekturen", ", ".join(info.processors) if info.processors is not None else "—"))
+                rows = tuple(DetailRow((key, value)) for key, value in fields)
+                data = DetailPage(archive + " · PPA-Einstellungen", ("Feld", "Wert"), rows, 0, False,
+                                  "Öffentliche PPA-Informationen")
         elif mode == "profile_ppa":
             owner, ppa = target
             data = dashboard(owner, ppa, offset, cancelled, current=source_name != "history")

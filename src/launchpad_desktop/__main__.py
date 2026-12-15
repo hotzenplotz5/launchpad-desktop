@@ -76,6 +76,7 @@ def package_status_action(target):
 LOG_ERROR_PATTERN = r"(?i)\b(error|fatal|failed|failure|undefined reference|traceback)\b"
 BUILD_LOG_VIEWS = frozenset(("dashboard", "dashboard_multi", "profile_ppa", "builds",
                              "recipe_builds", "source_chain_builds"))
+PPA_WORKSPACE_VIEWS = ("profile_ppa", "profile_ppa_sources", "profile_ppa_binaries", "profile_ppa_details")
 
 
 @dataclass(frozen=True)
@@ -480,6 +481,25 @@ class MainWindow(QMainWindow):
         page_header.addWidget(self.resource_new)
         page_header.addWidget(project_assistant_button)
         layout.addLayout(page_header)
+
+        self.ppa_workspace_nav = QWidget()
+        self.ppa_workspace_nav.setObjectName("ppaWorkspaceNavigation")
+        ppa_nav = QHBoxLayout(self.ppa_workspace_nav)
+        ppa_nav.setContentsMargins(0, 0, 0, 0)
+        self.ppa_workspace_identity = QLabel()
+        self.ppa_workspace_identity.setTextFormat(Qt.TextFormat.PlainText)
+        self.ppa_workspace_identity.setWordWrap(True)
+        self.ppa_workspace_identity.setObjectName("ppaWorkspaceIdentity")
+        ppa_nav.addWidget(self.ppa_workspace_identity, 1)
+        self.ppa_workspace_buttons = {}
+        for mode, label in zip(PPA_WORKSPACE_VIEWS, ("Dashboard", "Quellpakete", "Binärpakete", "PPA-Einstellungen")):
+            button = QPushButton(tr(label))
+            button.setObjectName("ppaWorkspace_" + mode)
+            button.clicked.connect(lambda _, mode=mode: self.open_ppa_workspace_section(mode))
+            self.ppa_workspace_buttons[mode] = button
+            ppa_nav.addWidget(button)
+        self.ppa_workspace_nav.hide()
+        layout.addWidget(self.ppa_workspace_nav)
 
         self.ppa_splitter = QSplitter(Qt.Orientation.Vertical)
         self.ppa_splitter.setChildrenCollapsible(False)
@@ -3080,6 +3100,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "dashboard_refresh"):
             self.dashboard_refresh.setEnabled(not busy and bool(self.detail_query))
             self.dashboard_scope.setEnabled(not busy and bool(self.detail_query))
+        self.update_ppa_workspace_navigation()
         self.previous_button.setVisible(paged)
         self.next_button.setVisible(paged)
         self.previous_button.setEnabled(not busy and paged and self.detail_offset > 0)
@@ -3265,7 +3286,8 @@ class MainWindow(QMainWindow):
         self.provider_owner_button.setVisible(provider_list)
         self.provider_list_switch.setVisible(mode in ("team_archives", "owned_projects"))
         self.provider_refresh_button.setVisible(mode in ("team_archives", "ppa_repository_links"))
-        self.ppa_links_button.setVisible(mode in ("team_archives", "profile_ppa"))
+        self.ppa_links_button.setVisible(mode == "team_archives" or mode in PPA_WORKSPACE_VIEWS)
+        self.ppa_workspace_nav.hide()
         self.ppa_link_recipe_button.setVisible(mode == "ppa_repository_links")
         self.ppa_link_status_button.setVisible(mode == "ppa_repository_links")
         self.ppa_link_github_button.setVisible(mode == "ppa_repository_links")
@@ -3274,7 +3296,8 @@ class MainWindow(QMainWindow):
             self.provider_owner_button.setText(tr("Eigentümer: ") + str(current_owner or self.active_account or ""))
         if mode in ("team_archives", "owned_projects"):
             self.provider_list_switch.setText(tr("Projekte" if mode == "team_archives" else "PPAs"))
-        self.page_heading.setText(tr("GitHub-Quellen und Ziele") if mode == "ppa_repository_links" else tr(label))
+        self.page_heading.setText(tr("GitHub-Quellen und Ziele") if mode == "ppa_repository_links" else
+                                  tr("PPA") if mode in PPA_WORKSPACE_VIEWS else tr(label))
         set_help(self.page_heading, hint)
         new_label = {"sources": "+ PPA", "recipes": "+ Rezept", "owned_projects": "+ Git-Import",
                      "personal_repositories": "+ Git-Import", "git_repositories": "+ Git-Import",
@@ -3346,8 +3369,8 @@ class MainWindow(QMainWindow):
         self.package_sort.setVisible(package_list)
         self.branch_sort.setVisible(mode in ("github_branches", "github_private_branches"))
         self.package_history_button.setVisible(package_list or mode in ("repository_refresh", "team_package_status"))
-        self.git_search.setVisible(git or package_list or mode in ("sources", "recipes"))
-        search_hint = {"sources": "Quellpakete dieser Seite suchen", "recipes": "Rezepte dieser Seite suchen"}.get(mode)
+        self.git_search.setVisible(git or package_list or mode in ("sources", "recipes", "profile_ppa_sources", "profile_ppa_binaries"))
+        search_hint = {"sources": "Quellpakete dieser Seite suchen", "profile_ppa_sources": "Quellpakete dieser Seite suchen", "recipes": "Rezepte dieser Seite suchen"}.get(mode)
         self.git_search.setPlaceholderText(tr(search_hint or ("Paketname suchen" if package_list else "Diese Seite durchsuchen")))
         self.shared_repositories_button.setVisible(mode == "github_private_repositories")
         self.exact_repo_button.setVisible(mode in ("github_repositories", "github_private_repositories"))
@@ -3379,8 +3402,9 @@ class MainWindow(QMainWindow):
         self.git_open_project.setVisible(mode == "owned_projects")
         self.open_ppa_workspace_button.setVisible(mode == "team_archives")
         self.lp_bug_action.setVisible(mode in ("owned_projects", "git_repositories", "sources",
-                                              "dashboard", "builds", "binaries", "profile_ppa",
-                                              "team_archives", "lp_bugs", "lp_bug_detail", "lp_bug_comments"))
+                                              "dashboard", "builds", "binaries",
+                                              "team_archives", "lp_bugs", "lp_bug_detail", "lp_bug_comments")
+                                      or mode in PPA_WORKSPACE_VIEWS)
         self.lp_bug_action.setText(tr("Bug öffnen" if mode == "lp_bugs" else
                                      "Beschreibung" if mode == "lp_bug_detail" else
                                      "Kommentar lesen" if mode == "lp_bug_comments" else "Launchpad Bugs"))
@@ -3460,7 +3484,7 @@ class MainWindow(QMainWindow):
             primary = (*primary, self.lp_bug_action)
         elif mode == "team_archives":
             primary = (self.open_ppa_workspace_button, self.lp_bug_action)
-        elif mode in ("profile_ppa", "dashboard"):
+        elif mode in PPA_WORKSPACE_VIEWS or mode == "dashboard":
             primary = (*primary, self.lp_bug_action)
         self.context_actions.configure(primary)
 
@@ -3572,6 +3596,7 @@ class MainWindow(QMainWindow):
         if mode == "repository_recipes":
             self.repo_mapping_candidate = None
             self.repo_mapping_save.setEnabled(False)
+        self.update_ppa_workspace_navigation()
         self.enqueue_detail("load_copies" if mode == "copies" else mode, target, offset, source_name, build_state)
 
     def enqueue_detail(self, mode, target, offset=0, source_name="", build_state=""):
@@ -4513,6 +4538,26 @@ class MainWindow(QMainWindow):
         target = self.detail_query[1]
         self.enqueue_detail("github_job_log", (target[0], target[1], row.action_id))
 
+    def ppa_workspace_target(self):
+        if (self.detail_query and self.detail_query[0] == self.view_mode
+                and self.view_mode in PPA_WORKSPACE_VIEWS):
+            owner, archive = self.detail_query[1]
+            return owner, archive
+        return None
+
+    def update_ppa_workspace_navigation(self):
+        target = self.ppa_workspace_target()
+        self.ppa_workspace_nav.setVisible(target is not None)
+        self.ppa_workspace_identity.setText("/".join(target) if target else "")
+        for mode, button in self.ppa_workspace_buttons.items():
+            button.setEnabled(target is not None and mode != self.view_mode)
+
+    def open_ppa_workspace_section(self, mode):
+        target = self.ppa_workspace_target()
+        if not target or mode not in PPA_WORKSPACE_VIEWS or mode == self.view_mode:
+            return
+        self.request_detail(mode, target, 0)
+
     @Slot()
     def open_ppa_repository_links(self):
         if not self.detail_query or self.write_in_progress():
@@ -4524,7 +4569,7 @@ class MainWindow(QMainWindow):
                 self.status.setText(tr("Bitte eine PPA auswählen."))
                 return
             owner, ppa = target, row.cells[0]
-        elif mode == "profile_ppa":
+        elif mode in PPA_WORKSPACE_VIEWS and self.ppa_workspace_target() == target:
             owner, ppa = target
         else:
             return
@@ -4601,7 +4646,7 @@ class MainWindow(QMainWindow):
             scope = ("project", target, "open")
         elif mode == "team_archives" and row and row.cells:
             scope = ("ppa", target + "/" + row.cells[0], "open")
-        elif mode == "profile_ppa" and isinstance(target, tuple) and len(target) == 2:
+        elif mode in PPA_WORKSPACE_VIEWS and self.ppa_workspace_target() == target:
             scope = ("ppa", "/".join(target), "open")
         elif mode in ("sources", "dashboard", "builds", "binaries") and isinstance(target, str) and target:
             scope = ("ppa", self.active_account + "/" + target, "open")
@@ -5136,7 +5181,7 @@ class MainWindow(QMainWindow):
         self.page_heading.setText(f"{name} · {len(self.detail_rows)} {unit} | ✓ {counts['package_current']} aktuell · ↑ {counts['available']} Updates · ✗ {counts['failed']} Fehler · {counts['building']} Builds · {counts['unknown']} unbestätigt · {counts['unmapped']} ohne Zuordnung")
 
     def filter_git_page(self, *_):
-        if self.view_mode in ("sources", "recipes"):
+        if self.view_mode in ("sources", "recipes", "profile_ppa_sources", "profile_ppa_binaries"):
             if not self.detail_query or self.detail_query[0] != self.view_mode:
                 return
             rows = ([(p.name, p.version, p.series, p.pocket, p.status) for p in self.source_rows]
@@ -8571,7 +8616,7 @@ class MainWindow(QMainWindow):
             if mode in ("github_repositories", "github_private_repositories"):
                 self.set_github_list_message("" if data.rows else tr("Keine Repositories auf dieser Ergebnisseite.") + "\n" + data.summary)
             self.detail_title.setText(f"{data.title} · Seite {data.offset // PAGE_SIZE + 1} · {len(data.rows)} Einträge")
-            if mode == "recipes" or self.navigation.currentRow() in GIT_SCOPES:
+            if mode in ("recipes", "profile_ppa_sources", "profile_ppa_binaries") or self.navigation.currentRow() in GIT_SCOPES:
                 self.filter_git_page()
             provider = ("GitHub · angemeldeter Zugriff" if mode.startswith("github_private_") else
                         "Öffentliche GitHub-Daten" if mode.startswith("github_") else "Öffentliche Launchpad-Daten")

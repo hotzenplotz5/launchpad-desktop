@@ -46,6 +46,7 @@
 <message><source>Projektassistent</source><translation>Project assistant</translation></message>
 <message><source>Noch keine Daten geladen</source><translation>No data loaded yet</translation></message>
 <message><source>PPA-Einstellungen</source><translation>PPA settings</translation></message>
+<message><source>Quellpakete</source><translation>Source packages</translation></message>
 <message><source>Architekturen</source><translation>Architectures</translation></message>
 <message><source>Abhängigkeiten</source><translation>Dependencies</translation></message>
 <message><source>PPA erstellen</source><translation>Create PPA</translation></message>

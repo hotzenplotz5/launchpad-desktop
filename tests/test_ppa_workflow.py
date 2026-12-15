@@ -58,6 +58,30 @@ class PpaWorkflowTests(unittest.TestCase):
         self.assertEqual([kind for kind, _ in self.events], ["cache"])
         self.assertEqual(self.cache.load("first"), old)
 
+    def test_scoped_ppa_package_pages_use_selected_owner(self):
+        from launchpad_desktop.application import fetch_detail
+        from launchpad_desktop.launchpad import SourcePage, SourcePublication, DetailPage, DetailRow
+        from launchpad_desktop.ppa_admin import PPAInfo, PPASettings
+        source = SourcePage((SourcePublication("pkg", "1", "noble", "Release", "Published"),), 50, True, "Archive")
+        binary = DetailPage("daily · binaries", ("Name",), (DetailRow(("pkg",)),), 50, True)
+        info = PPAInfo("daily", "archive-link", PPASettings("Daily", "Description", True, False, False), "Active", ("amd64",))
+        with patch("launchpad_desktop.application.list_public_sources", return_value=source) as read:
+            fetch_detail("profile_ppa_sources", "example", ("other", "daily"), 50, "", "", self.cancelled, self.publish)
+            read.assert_called_once_with("other", "daily", 50, self.cancelled)
+            kind, page = self.events[-1]
+            self.assertEqual(kind, "detail")
+            self.assertEqual(page.rows[0].cells, ("pkg", "1", "noble", "Release", "Published"))
+            self.assertTrue(page.has_next)
+        with patch("launchpad_desktop.operations.list_binary_publications", return_value=binary) as read:
+            fetch_detail("profile_ppa_binaries", "example", ("other", "daily"), 50, "", "", self.cancelled, self.publish)
+            read.assert_called_once_with("other", "daily", 50, self.cancelled, "", "Published")
+            self.assertTrue(self.events[-1][1].title.startswith("other/"))
+        with patch("launchpad_desktop.ppa_admin.read_ppa", return_value=info) as read:
+            fetch_detail("profile_ppa_details", "example", ("other", "daily"), 0, "", "", self.cancelled, self.publish)
+            read.assert_called_once_with("other", "daily", self.cancelled)
+            self.assertEqual(self.events[-1][0], "detail")
+            self.assertIn(("Architekturen", "amd64"), [r.cells for r in self.events[-1][1].rows])
+
     def test_permission_error_has_safe_numeric_diagnostics(self):
         exc = PermissionError(13, "private token or path", "private filename")
         exc.winerror = 5

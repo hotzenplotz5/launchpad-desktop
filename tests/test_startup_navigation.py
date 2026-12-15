@@ -233,6 +233,30 @@ class StartupNavigationTests(unittest.TestCase):
         w.open_ppa_repository_links()
         self.assertEqual(w.detail_query[1][:2], ("other", "daily"))
 
+    def test_ppa_workspace_sections_keep_foreign_owner_and_back_navigation(self):
+        w = self.window
+        w.open_start()
+        w.browse_provider_owner("launchpad", "other")
+        w.request_detail("profile_ppa", ("other", "daily"), 0)
+        self.assertEqual(w.ppa_workspace_identity.text(), "other/daily")
+        self.assertFalse(w.ppa_workspace_buttons["profile_ppa"].isEnabled())
+        self.assertTrue(w.ppa_workspace_buttons["profile_ppa_sources"].isEnabled())
+        w.ppa_workspace_buttons["profile_ppa_sources"].click()
+        self.assertEqual(w.detail_query[:2], ("profile_ppa_sources", ("other", "daily")))
+        w.ppa_workspace_buttons["profile_ppa_binaries"].click()
+        self.assertEqual(w.detail_query[:2], ("profile_ppa_binaries", ("other", "daily")))
+        w.ppa_workspace_buttons["profile_ppa_details"].click()
+        self.assertEqual(w.detail_query[:2], ("profile_ppa_details", ("other", "daily")))
+        w.open_ppa_repository_links()
+        self.assertEqual(w.detail_query[1][:2], ("other", "daily"))
+        w.navigate_back()
+        self.assertEqual(w.detail_query[:2], ("profile_ppa_details", ("other", "daily")))
+        w.open_launchpad_bugs()
+        self.assertEqual(w.detail_query[:2], ("lp_bugs", ("ppa", "other/daily", "open")))
+        self.assertEqual(w.active_account, "example")
+        w.navigate_back()
+        self.assertEqual(w.ppa_workspace_identity.text(), "other/daily")
+
     def test_ppa_link_package_status_uses_observed_recipe_and_exact_archive(self):
         from launchpad_desktop.launchpad import DetailRow
         w = self.window

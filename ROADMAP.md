@@ -2852,3 +2852,7 @@ Eigenständiger Repository-Arbeitsbereich: Quellbaum, Branches, Historie, PRs, I
 
 ### LPD.8.0.UX.4 / UX.6 – Kompakte PPA-Liste und PPA-Navigation Android (0.1.333, IN_PROGRESS)
 PPA öffnen und Pakete direkt, weitere Listenaktionen aufklappbar. Geöffnetes PPA-Dashboard zeigt exakten Eigentümer/PPA und direkte Pakete sowie GitHub-Quellen/Ziele; weitere vorhandene PPA-Ansichten über Menü. Wiederverwendung der child_requests-Ziele und bestehenden Request-/Revisions-/History-Verträge, keine impliziten Zusatzabfragen oder Remote-Mutationen. QML-Regression für fremde PPA, Rücknavigation und lokale Expansion ergänzt. Desktop-PPA-Detailgestaltung und Geräteabnahme offen. 0.1.332 CI Windows 49591246828, Linux 49591247118, Android 49591247238 success; 0.1.331 Windows/Linux success, Android cancelled.
+
+
+### LPD.8.0.UX.4 – Kontextbezogene Desktop-PPA-Navigation (0.1.334, IN_PROGRESS)
+Geöffnete PPA mit exakter Eigentümer-/Archividentität; Dashboard, Quellpakete, veröffentlichte Binärpakete und öffentliche PPA-Einstellungen direkt. GitHub-Quellen/Ziele und Launchpad-Bugs bleiben im Kontext. Bestehende öffentliche Reader, lokale Filter, Seiten und Rücknavigation wiederverwendet; neue Paket-/Einstellungsansichten lesend, bisherige persönliche PPA-Verwaltung unverändert. Fokusregressionen für fremde PPAs und Reader-Scope ergänzt. CI/Live/visuelle Abnahme offen. 0.1.333 CI Windows 49594704483, Linux 49594704603, Android 49594704488 success.

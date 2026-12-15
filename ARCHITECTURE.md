@@ -1610,3 +1610,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.333: mobile archive list presentation expands existing actions locally. Single-archive dashboard navigation resolves existing child_requests for the exact current archive and revision; the existing readers, planned_ppa_targets projection and navigation history remain authoritative. No new provider or mutation owner.
+
+
+0.1.334: desktop PPA workspace routes carry the exact owner/archive tuple across dashboard and explicit read-only source, binary and public settings views. The application worker delegates to existing public readers and projects their results to DetailPage; no extra provider, mutation or persisted selection. Existing personal PPA management remains separate.

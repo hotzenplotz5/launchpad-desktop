@@ -93,6 +93,7 @@ class Request:
     project_recipe_refs: tuple[str, ...] = ()
     project_ppas: tuple[str, ...] = ()
     planned_ppa_targets: tuple = ()
+    planned_repository_targets: tuple = ()
     expected_archive: str = ""
     setup_inputs: tuple = ()
     setup_preferred: tuple = ()
@@ -764,7 +765,7 @@ def read_page(request, cancelled, cache=None):
         if view == "recipe_builds":
             return list_public_recipe_builds(value, offset, cancelled)
         if view == "project_overview":
-            return project_overview(value, cancelled)
+            return project_overview(value, cancelled, planned=request.planned_repository_targets) if request.planned_repository_targets else project_overview(value, cancelled)
     if kind == "repository":
         if view == "repository_recipes":
             return repository_recipes((value, ""), offset, cancelled, account=request.lp_account)
@@ -3823,6 +3824,13 @@ class RemoteViews(QObject):
             from launchpad_desktop.project_profiles import planned_ppa_targets
             target = replace(target, planned_ppa_targets=planned_ppa_targets(
                 self.workspace.settings, self._request.lp_account, target.value))
+        if target.view == "project_overview" and self._request.view in ("repository_recipes", "ppa_repository_links"):
+            from launchpad_desktop.project_profiles import planned_repository_targets
+            row = self._page.rows[index]
+            repository = self._request.value if self._request.kind == "github" else row.github_name
+            if repository:
+                target = replace(target, planned_repository_targets=planned_repository_targets(
+                    self.workspace.settings, self._request.lp_account, repository))
         self._history.append(self._request)
         self._submit(replace(target, github_account=self._request.github_account, lp_account=self._request.lp_account))
         return True

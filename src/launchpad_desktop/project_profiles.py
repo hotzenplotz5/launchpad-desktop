@@ -211,6 +211,13 @@ def planned_ppa_targets(settings, account, ppa):
                  if rule.mode == "package" and rule.ppa == ppa)
 
 
+def planned_repository_targets(settings, account, repository):
+    """Reuse the local project policy store, with exact repository membership."""
+    return tuple((project.name, rule) for project in repository_policy_projects(settings, account, repository)
+                 for rule in load_package_expectations(settings, account, project)
+                 if rule.repository.casefold() == repository.casefold())
+
+
 def repository_policy_projects(settings, account, repository):
     """Exact repository membership; a wildcard alone is not target intent."""
     return tuple(project for project in load_profiles(settings, account)

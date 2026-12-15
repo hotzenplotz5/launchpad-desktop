@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.339
+
+- Selected recipe chain shows the actual base branch parsed by the existing recipe parser and compares matching local target expectations with observed import, PPA and Ubuntu-series configuration. Desktop/mobile reuse the same local policies and explicit recipe read. Configuration agreement remains separate from build and publication evidence. Regression coverage added; runtime acceptance pending.
+
 ## 0.1.338
 
 - Open existing local packaging-target editor directly from a selected GitHub branch on desktop and Android. New target rows prefill that branch; existing repository rules remain visible and unchanged until explicitly saved. Exact observed branch and view context retained. No remote writes or automatic builds. Regression coverage added; CI/runtime acceptance pending.

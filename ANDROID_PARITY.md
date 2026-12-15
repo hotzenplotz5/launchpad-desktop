@@ -228,3 +228,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.338: desktop and Android branch lists open existing local target editor with selected branch prefilled for new targets. Existing repository targets and explicit save semantics retained; CI/runtime acceptance pending.
+
+
+0.1.339: selected recipe chain on desktop/mobile shows configured base branch and local target comparison. No inferred build proof; CI and runtime acceptance pending.

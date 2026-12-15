@@ -53,6 +53,30 @@ class ProjectOverviewTests(TestCase):
         self.assertEqual(rows["Gebauter Git-Commit"], UNKNOWN)
         self.assertIn("Failed to build", rows["Recipe-Build"])
 
+    def test_selected_recipe_configuration_compares_local_targets_without_claiming_publication(self):
+        from launchpad_desktop.project_profiles import PackageExpectation
+        lp, github = self.fixture()
+        recipe = lp.load(BASE+"recipe")
+        repo = lp.load(BASE+"repo")
+        entry = lp.load(BASE+"import")
+        recipe.daily_build_archive_link = BASE+"~owner/+archive/ubuntu/daily"
+        recipe.recipe_text = "# git-build-recipe format 0.4 deb-version {git-commit}\nlp:~owner/project/+git/source feature/test"
+        repo.self_link = BASE+"repo"
+        repo.unique_name = "~owner/project/+git/source"
+        entry.self_link = BASE+"import"
+        entry.git_repository_link = BASE+"repo"
+        planned = (("Matching", PackageExpectation("owner/source", "package", recipe.name, "owner/daily", "noble", "feature/test")),
+                   ("Other branch", PackageExpectation("owner/source", "package", recipe.name, "owner/daily", "noble", "main")),
+                   ("Wrong series", PackageExpectation("owner/source", "package", recipe.name, "owner/daily", "jammy", "feature/test")),
+                   ("Wrong source", PackageExpectation("other/source", "package", recipe.name, "owner/daily", "noble", "feature/test")))
+        with patch("launchpad_desktop.project_overview.public_session", return_value=lp), patch("launchpad_desktop.project_overview._github_get", side_effect=github):
+            page = project_overview(BASE+"recipe", Event(), planned=planned)
+        self.assertIn(("Rezept-Basisbranch", "feature/test"), [r.cells[:2] for r in page.rows])
+        actual = [r.cells[1] for r in page.rows if r.cells[0].startswith("Soll/Ist")]
+        self.assertEqual(actual, ["Konfiguration stimmt überein", "Abweichung: Branch feature/test",
+                                  "Abweichung: PPA / Ubuntu-Serie", "Offen: GitHub-Importquelle nicht für Soll-Repository bestätigt"])
+        self.assertIn(("Gebauter Git-Commit", UNKNOWN), [r.cells[:2] for r in page.rows])
+
     def test_different_and_invalid_sha(self):
         rows, _ = self.run_overview(*self.fixture(head=B))
         self.assertEqual(rows["HEAD / Launchpad-Ref"], "Unterschiedlich")

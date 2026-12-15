@@ -2872,3 +2872,7 @@ GitHub-/Launchpad-Rezeptliste übernimmt beobachteten Daily-Archivlink in das be
 
 ### LPD.8.0.UX.5 / UX.6 – Paketierungsziele aus Branch-Liste (0.1.338, IN_PROGRESS)
 Desktop/Android öffnen den bestehenden Soll-Editor aus dem ausgewählten beobachteten Branch. Neue Zeilen übernehmen den Branchnamen, alle bestehenden Repository-Regeln bleiben sichtbar und bis explizitem Speichern unverändert. Desktop bindet an die sichtbare Branch-Beobachtung, Android an Zeile/Revision und Konto. Bestehende PackageExpectation-Validierung und Speicherung, keine automatische Zuordnung/Build-Auslösung oder Remote-Mutation. Fokusregressionen ergänzt; tatsächliche Recipe-Branch-/Build-Provenienz bleibt separater Nachweis, CI/Live/Geräteabnahme offen.
+
+
+### LPD.8.0.UX.5 – Soll/Ist-Abgleich der ausgewählten Rezeptkonfiguration (0.1.339, IN_PROGRESS)
+Aus GitHub-Rezeptzuordnung (Desktop/Android) und PPA-Rezeptzuordnung (Android) vorhandene Projektkette mit lokal erwarteten Zielen anreichern. Rezept-Basisbranch aus bestehendem recipe_branch-Parser; exakte Import-Rückreferenz, konfiguriertes Archiv und gelesene Ubuntu-Serien getrennt vergleichen, fehlende Nachweise offen. Übereinstimmung der Konfiguration ist kein Build-/Publikationsnachweis, dafür vorhandene Paketstatusprüfung. Keine zusätzlichen API-Abfragen oder Speicherung. Maintainer-Anweisung: UX-Umfang fertigstellen, danach systematische schrittweise Fehlerbereinigung/Abnahme in UX.7. Reale CI-Fehler weiterhin gezielt beheben. Fokusregression ergänzt, CI/Live/Geräteabnahme offen.

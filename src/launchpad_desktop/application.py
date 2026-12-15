@@ -341,7 +341,10 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = repository_recipes(target[0], offset, cancelled, account)
         elif mode in ("project_overview", "repository_recipe_project"):
             from .project_overview import project_overview
-            data = project_overview(target[0] if mode == "repository_recipe_project" else target, cancelled)
+            if mode == "repository_recipe_project" and len(target) > 3:
+                data = project_overview(target[0], cancelled, planned=target[3])
+            else:
+                data = project_overview(target[0] if mode == "repository_recipe_project" else target, cancelled)
         elif mode == "lp_bugs":
             from .launchpad import launchpad_bug_page
             data = launchpad_bug_page(*target, offset, cancelled, account=account if source_name == "lp_authenticated" else "")

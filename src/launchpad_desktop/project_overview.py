@@ -35,12 +35,16 @@ def _check(cancelled):
         raise Cancelled()
 
 
-def project_overview(recipe_link, cancelled):
+def project_overview(recipe_link, cancelled, planned=()):
     """Resolve only explicit references; do not scan other projects or PPAs."""
     _check(cancelled)
     lp = public_session()
     recipe = lp.load(_api_link(recipe_link))
+    if recipe.self_link != recipe_link:
+        raise ValueError("Recipe identity mismatch")
     rows = []
+    actual_branch = ""
+    verified_source = ""
 
     def add(label, value, evidence=""):
         rows.append(DetailRow((label, _text(value) or UNKNOWN, evidence)))
@@ -75,6 +79,10 @@ def project_overview(recipe_link, cancelled):
         add("Repository-Typ", repo.repository_type)
         ref_path = _text(repo.default_branch)
         add("Launchpad-Standardbranch", ref_path, "Nicht zwingend der im Rezept gebaute Ref")
+        from .package_refresh import recipe_branch
+        if getattr(repo, "self_link", "") == base and getattr(repo, "unique_name", ""):
+            actual_branch = recipe_branch(_text(getattr(recipe, "recipe_text", "")), repo)
+        add("Rezept-Basisbranch", actual_branch, "Aus Rezepttext; kein Nachweis eines gebauten Commits")
         imported_sha = ""
         if ref_path.startswith("refs/heads/"):
             ref = read("Launchpad-Ref-Commit", lambda: repo.getRefByPath(path=ref_path))
@@ -90,8 +98,13 @@ def project_overview(recipe_link, cancelled):
             add("Import-Review-Status", entry.review_status, "Kein Queue-/Laufstatus")
             add("Letzter erfolgreicher Import", entry.date_last_successful)
             name = github_source_name(entry.url)
+            if (name and getattr(repo, "self_link", "") == base
+                    and getattr(entry, "self_link", "") == import_link
+                    and getattr(entry, "git_repository_link", "") == base):
+                verified_source = name
             if name:
-                add("GitHub-Importquelle", name, "Aus exakter Import-URL, keine Namensheuristik")
+                add("GitHub-Importquelle", name, "Import-URL und Rückreferenz bestätigt" if verified_source
+                    else "Import-URL beobachtet; Rückreferenz nicht bestätigt")
                 remote = read("GitHub-Repository", lambda: _github_get(_repo_path(name), cancelled)[0])
                 if remote is not None:
                     if _text(remote.get("full_name")).casefold() != name.casefold():
@@ -128,6 +141,29 @@ def project_overview(recipe_link, cancelled):
             target = _text(build.archive_link).rstrip("/").rsplit("/", 1)[-1]
             series = _text(build.distro_series_link).rstrip("/").rsplit("/", 1)[-1]
             add("Recipe-Build", " · ".join((_text(build.buildstate), series, target, _text(build.datebuilt or build.datecreated))), build.self_link)
+    if planned:
+        from .package_overview import archive_policy_name
+        archive = archive_policy_name(_text(recipe.daily_build_archive_link))
+        observed_series = None if series is None else {s.rstrip("/").rsplit("/", 1)[-1] for s in series}
+        for project_name, rule in planned:
+            _check(cancelled)
+            if rule.mode != "package" or rule.recipe != recipe.name:
+                continue
+            label = project_name + " · " + rule.recipe + " · " + rule.ppa + " · " + rule.series
+            if not verified_source or verified_source.casefold() != rule.repository.casefold():
+                result = "Offen: GitHub-Importquelle nicht für Soll-Repository bestätigt"
+            elif not archive or observed_series is None:
+                result = "Offen: PPA oder Ubuntu-Serie nicht bestätigt"
+            elif archive != rule.ppa or rule.series not in observed_series:
+                result = "Abweichung: PPA / Ubuntu-Serie"
+            elif rule.branch and not actual_branch:
+                result = "Offen: Rezept-Basisbranch nicht bestätigt"
+            elif rule.branch and rule.branch != actual_branch:
+                result = "Abweichung: Branch " + actual_branch
+            else:
+                result = "Konfiguration stimmt überein"
+            add("Soll/Ist · " + label, result, "Soll-Branch: " + (rule.branch or "Nicht festgelegt")
+                + " · Nur Rezeptkonfiguration, kein Build-/Publikationsnachweis")
     add("Gebauter Git-Commit", UNKNOWN, "Source-Package-Recipe-Build exportiert keinen Commit-SHA")
     add("Binär-Builds / Paketversionen", UNKNOWN, "Paketkette separat verfügbar; kein eindeutiger API-Link vom Recipe-Build zur Quellpublikation")
     _check(cancelled)

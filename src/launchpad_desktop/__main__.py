@@ -5697,7 +5697,11 @@ class MainWindow(QMainWindow):
         if row is None or not row.recipe_link:
             self.status.setText("Bitte ein assoziiertes Rezept auswählen.")
             return
-        self.request_detail("repository_recipe_project", (row.recipe_link, self.detail_query[1], self.detail_offset), 0)
+        from .project_profiles import planned_repository_targets
+        parent = self.detail_query[1]
+        repository = parent[0][1]
+        planned = planned_repository_targets(self.settings, self.active_account, repository) if repository else ()
+        self.request_detail("repository_recipe_project", (row.recipe_link, parent, self.detail_offset, planned), 0)
 
     @Slot()
     def back_repository_recipes(self):

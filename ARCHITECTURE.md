@@ -1625,3 +1625,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.338: branch-scoped entry seeds new rows in the existing repository-wide PackageExpectation editor. Selected branch comes from the current observed row, not a guessed default. Existing rules remain visible and unchanged until explicit save; no second store, extra provider reads or mutations.
+
+
+0.1.339: explicit recipe chain reads project existing local expectations by exact repository membership and reuses recipe_branch for the configured base. Local target comparison is limited to the selected observed recipe and verified import back-reference; configuration agreement is not build provenance. Existing package status remains the evidence owner; no extra network calls or persistent state.

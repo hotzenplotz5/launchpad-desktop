@@ -1575,3 +1575,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.317: the native startup page is separate from the existing project IDE and does not request project package checks. Provider actions route through the existing detail workers, project tiles through ProjectProfilesPanel. Android prioritizes provider and project entry points, with package tasks explicitly expanded. No new cache, provider, or mutation owner.
 
 0.1.318: desktop and mobile primary navigation exposes direct provider entry independently of local projects. Existing provider/list routes and workers are reused; personal package tasks remain accessible explicitly. No change to persistent profiles or API ownership.
+
+0.1.319: the existing GitHub source-page presenter and commands accept either the original package/project selection or a standalone repository workspace context (account, GitHub actor, observed repository). The native main stack hosts the same source page without a package mapping; source history stays scoped, no new API transport or write authority.

@@ -253,6 +253,13 @@ class MainWindow(QMainWindow):
         self.start_panel.setObjectName("workspaceStart")
         self.content_stack.addWidget(self.start_panel)
         self.build_start_page()
+        self.github_workspace = QWidget()
+        self.github_workspace.setObjectName("standaloneGithubWorkspace")
+        self.github_workspace_layout = QVBoxLayout(self.github_workspace)
+        self.github_workspace_layout.setContentsMargins(16, 16, 16, 16)
+        self.github_workspace_repository = ""
+        self.github_workspace_scope = None
+        self.content_stack.addWidget(self.github_workspace)
         self.home_pending = False
         self.home_check_pending = False
         self.home_auto_checked = set()
@@ -732,7 +739,8 @@ class MainWindow(QMainWindow):
         self.lp_bug_milestone.clicked.connect(lambda: self.launchpad_bug_command("milestone"))
         row_actions.addWidget(self.lp_bug_milestone)
         self.github_branches = QPushButton(tr("Branches / Commits"))
-        self.github_branches.clicked.connect(self.open_github_branches)
+        self.github_branches.clicked.connect(self.open_selected_github_workspace)
+        self.github_branches.setText(tr("Repository öffnen"))
         row_actions.addWidget(self.github_branches)
         self.github_actions = QPushButton("GitHub Actions")
         self.github_actions.clicked.connect(self.open_actions)
@@ -1098,6 +1106,8 @@ class MainWindow(QMainWindow):
             return
         if self.view_mode != "start":
             self.remember_navigation()
+        if self.view_mode == "github_workspace":
+            self.clear_standalone_github()
         self.home_pending = False
         self.home_check_pending = False
         self.view_mode = "start"
@@ -1127,6 +1137,8 @@ class MainWindow(QMainWindow):
         scope = self.home_preview_scope()
         if self.view_mode == "start":
             route = ("start", None, 0)
+        elif self.view_mode == "github_workspace" and self.github_workspace_repository:
+            route = ("github_workspace", self.github_workspace_repository, 0)
         elif self.view_mode == "home":
             route = ("home", None, 0)
         elif self.detail_query and self.detail_query[0] == self.view_mode:
@@ -1144,6 +1156,8 @@ class MainWindow(QMainWindow):
             return
         if self.view_mode == "home" and self.home_panel.navigate_back():
             return
+        if self.view_mode == "github_workspace" and self.back_github_source():
+            return
         scope = self.home_preview_scope() if self.active_account else None
         while self.navigation_history:
             recorded_scope, (kind, query, offset) = self.navigation_history.pop()
@@ -1159,6 +1173,8 @@ class MainWindow(QMainWindow):
                     self.open_start()
                 elif kind == "home":
                     self.open_home()
+                elif kind == "github_workspace":
+                    self.open_standalone_github(query)
                 else:
                     mode, target, source_name, build_state = query
                     self.request_detail(mode, target, offset, source_name, build_state)
@@ -1173,6 +1189,8 @@ class MainWindow(QMainWindow):
             return
         if self.view_mode != "home":
             self.remember_navigation()
+        if self.view_mode == "github_workspace":
+            self.clear_standalone_github()
         self.home_check_pending = False
         self.view_mode = "home"
         self.home_button.setChecked(True)
@@ -1488,6 +1506,66 @@ class MainWindow(QMainWindow):
         self.home_panel.attach_package_status(dialog)
         dialog.finished.connect(handle_answer)
 
+    def github_source_context(self):
+        if self.view_mode == "github_workspace":
+            repository = self.github_workspace_repository
+            actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+            scope = (self.active_account, actor, ("github_workspace", repository))
+            if repository and scope == self.github_workspace_scope:
+                return scope, repository, repository
+        elif self.view_mode == "home":
+            row, _, _ = self.home_panel.package_navigation_context()
+            if row is not None:
+                return self.debian_editor_context(), self.home_panel.package_row_key(row), row[0]
+        return None
+
+    def github_source_matches(self, scope, key, repository):
+        return self.github_source_context() == (scope, key, repository) and not self.write_in_progress()
+
+    def clear_standalone_github(self):
+        while self.github_workspace_layout.count():
+            item = self.github_workspace_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
+                widget.deleteLater()
+
+    def open_standalone_github(self, repository):
+        if self.write_in_progress() or not repository:
+            return
+        if self.view_mode != "github_workspace":
+            self.remember_navigation()
+        self.home_pending = False
+        self.home_check_pending = False
+        self.github_source_history.clear()
+        self.github_source_observation = None
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        self.github_workspace_repository = repository
+        self.github_workspace_scope = (self.active_account, actor, ("github_workspace", repository))
+        self.view_mode = "github_workspace"
+        self.home_button.setChecked(False)
+        previous = self.navigation.blockSignals(True)
+        self.navigation.setCurrentRow(7)
+        self.navigation.blockSignals(previous)
+        self.content_stack.setCurrentWidget(self.github_workspace)
+        self.home_panel.sync_workspace_tree()
+        self.clear_standalone_github()
+        heading = QLabel(repository)
+        heading.setTextFormat(Qt.TextFormat.PlainText)
+        self.github_workspace_layout.addWidget(heading)
+        self.github_workspace_layout.addWidget(QLabel(tr("Repository wird geladen …")))
+        self.github_workspace_layout.addStretch(1)
+        self.request_github_source(self.github_workspace_scope, repository, repository, "", "tree", "", 0)
+
+    @Slot()
+    def open_selected_github_workspace(self):
+        row = self.selected_detail()
+        if (row is None or not row.github_name or not self.detail_query
+                or self.detail_query[0] not in ("github_repositories", "github_private_repositories", "team_github")):
+            self.status.setText(tr("Bitte ein GitHub-Repository auswählen."))
+            return
+        self.open_standalone_github(row.github_name)
+
     def open_github_source(self):
         row, target, _ = self.home_panel.package_navigation_context()
         if self.view_mode != "home" or row is None or self.write_in_progress():
@@ -1498,19 +1576,13 @@ class MainWindow(QMainWindow):
         self.request_github_source(scope, key, row[0], head, "tree", "", 0)
 
     def request_github_source(self, scope, key, repository, head, kind, path, offset):
-        row, _, _ = self.home_panel.package_navigation_context()
-        if (self.view_mode != "home" or scope != self.debian_editor_context()
-                or self.home_panel.package_row_key(row) != key or row[0] != repository
-                or self.write_in_progress()):
+        if not self.github_source_matches(scope, key, repository):
             return
         self.enqueue_detail("github_source_page", (repository, head, kind, path, offset, scope[1]),
                             source_name=("github_source_page", scope, key))
 
     def github_pull_command(self, data, scope, key, action, selected=None):
-        row, _, _ = self.home_panel.package_navigation_context()
-        if (row is None or self.view_mode != "home" or scope != self.debian_editor_context()
-                or self.home_panel.package_row_key(row) != key or row[0] != data.repository
-                or self.write_in_progress()):
+        if not self.github_source_matches(scope, key, data.repository):
             return
         if not scope[1]:
             self.status.setText(tr("Bitte zuerst GitHub verbinden."))
@@ -1600,10 +1672,7 @@ class MainWindow(QMainWindow):
             update()
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        row, _, _ = self.home_panel.package_navigation_context()
-        if (row is None or scope != self.debian_editor_context()
-                or self.home_panel.package_row_key(row) != key or row[0] != data.repository
-                or self.view_mode != "home" or self.write_in_progress()):
+        if not self.github_source_matches(scope, key, data.repository):
             return
         if creating:
             values = (*[entry.text().strip() for entry in fields.values()], editor.toPlainText(), draft.isChecked())
@@ -1622,11 +1691,7 @@ class MainWindow(QMainWindow):
 
     def github_issue_command(self, data, scope, key, action):
         def same_context():
-            row, _, _ = self.home_panel.package_navigation_context()
-            return (row is not None and self.view_mode == "home"
-                    and scope == self.debian_editor_context()
-                    and self.home_panel.package_row_key(row) == key and row[0] == data.repository
-                    and not self.write_in_progress())
+            return self.github_source_matches(scope, key, data.repository)
 
         if not same_context():
             return
@@ -1696,11 +1761,7 @@ class MainWindow(QMainWindow):
 
     def github_catalog_command(self, data, scope, key, previous=()):
         def same_context():
-            row, _, _ = self.home_panel.package_navigation_context()
-            return (row is not None and self.view_mode == "home"
-                    and scope == self.debian_editor_context()
-                    and self.home_panel.package_row_key(row) == key and row[0] == data.repository
-                    and not self.write_in_progress())
+            return self.github_source_matches(scope, key, data.repository)
         if not same_context() or (previous and previous not in data.rows):
             return
         if not scope[1]:
@@ -1757,10 +1818,9 @@ class MainWindow(QMainWindow):
 
     def back_github_source(self):
         current = self.github_source_observation
-        row, _, _ = self.home_panel.package_navigation_context()
-        if (current is None or row is None or self.view_mode != "home"
-                or current[:2] != (self.debian_editor_context(), self.home_panel.package_row_key(row))
-                or self.home_panel.project_tabs.currentWidget() is not self.home_panel.github_source):
+        if current is None or not self.github_source_matches(current[0], current[1], current[2].repository):
+            return False
+        if self.view_mode == "home" and self.home_panel.project_tabs.currentWidget() is not self.home_panel.github_source:
             return False
         scope, key = current[:2]
         while self.github_source_history:
@@ -1798,7 +1858,7 @@ class MainWindow(QMainWindow):
         title.setWordWrap(True)
         title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(title)
-        nav = QHBoxLayout()
+        nav = QGridLayout()
         layout.addLayout(nav)
 
         def request(kind, path="", offset=0, head=data.head):
@@ -1808,7 +1868,8 @@ class MainWindow(QMainWindow):
             control = QPushButton(tr(label))
             control.setEnabled(enabled)
             control.clicked.connect(lambda _: callback())
-            nav.addWidget(control)
+            position = nav.count()
+            nav.addWidget(control, position // 4, position % 4)
 
         button("← Zurück", self.navigate_back)
         button("Repository-Wurzel", lambda: request("tree"))
@@ -1819,6 +1880,9 @@ class MainWindow(QMainWindow):
         button("Upstream", lambda: request("upstreams"))
         button("Pull Requests", lambda: request("pulls"))
         button("Issues", lambda: request("issues"))
+        if self.view_mode == "github_workspace":
+            button("Actions", lambda: self.request_detail("github_private_workflows" if scope[1] else "github_workflows",
+                                                            (scope[1] or None, data.repository), 0))
         button("Commit-Historie", lambda: request("history"))
         button("Checks", lambda: request("checks", head=data.path if data.kind == "commit" else data.head))
         button("Standardbranch neu laden", lambda: request("tree", head=""))
@@ -1997,10 +2061,7 @@ class MainWindow(QMainWindow):
                     apply_metadata.setEnabled(not milestone or selected[1] != "yes")
                 def apply_selection():
                     index = table.currentRow()
-                    row, _, _ = self.home_panel.package_navigation_context()
-                    if (index < 0 or row is None or self.view_mode != "home" or self.write_in_progress()
-                            or scope != self.debian_editor_context()
-                            or self.home_panel.package_row_key(row) != key or row[0] != data.repository):
+                    if index < 0 or not self.github_source_matches(scope, key, data.repository):
                         return
                     if not scope[1]:
                         self.status.setText(tr("Bitte zuerst GitHub verbinden."))
@@ -2111,7 +2172,13 @@ class MainWindow(QMainWindow):
                 layout.addWidget(detail, 1)
                 if data.kind != "upstream_compare":
                     button("Diesen Commit durchsuchen", lambda: request("tree", head=data.path))
-        self.home_panel.attach_github_source(dialog, scope, key)
+        if self.view_mode == "github_workspace":
+            self.clear_standalone_github()
+            dialog.setWindowFlags(Qt.WindowType.Widget)
+            self.github_workspace_layout.addWidget(dialog)
+            dialog.show()
+        else:
+            self.home_panel.attach_github_source(dialog, scope, key)
 
     @staticmethod
     def deb_publication_identity(target):
@@ -2873,6 +2940,8 @@ class MainWindow(QMainWindow):
         self.request_sources(item.text(), 0)
 
     def set_view(self, mode):
+        if getattr(self, "view_mode", "") == "github_workspace":
+            self.clear_standalone_github()
         self.home_button.setChecked(False)
         self.home_pending = False
         self.home_check_pending = False
@@ -3056,8 +3125,8 @@ class MainWindow(QMainWindow):
             "owned_projects": (self.git_open_project,),
             "personal_repositories": (self.git_details, self.repo_recipes),
             "git_repositories": (self.git_details, self.repo_recipes),
-            "github_repositories": (self.repo_recipes, self.package_history_button),
-            "github_private_repositories": (self.repo_recipes, self.package_history_button),
+            "github_repositories": (self.github_branches, self.github_actions),
+            "github_private_repositories": (self.github_branches, self.github_actions),
             "repository_refresh": (self.repo_package_refresh, self.package_history_button),
             "team_recipes": (self.repo_package_refresh, self.package_history_button),
             "team_package_status": (self.repo_package_refresh, self.package_history_button),
@@ -3163,7 +3232,7 @@ class MainWindow(QMainWindow):
         if mode in ("lp_bugs", "lp_bug_detail", "lp_bug_comments"):
             source_name = "lp_authenticated" if self.authenticated else ""
         query = (mode, target, source_name, build_state)
-        if self.view_mode in ("home", "start") or query != self.detail_query:
+        if self.view_mode in ("home", "start", "github_workspace") or query != self.detail_query:
             self.remember_navigation()
         self.set_view(mode)
         if query != self.detail_query:
@@ -4320,7 +4389,7 @@ class MainWindow(QMainWindow):
         if mode == "owned_projects":
             self.open_selected_project()
         elif mode in ("github_repositories", "github_private_repositories"):
-            self.open_github_branches()
+            self.open_selected_github_workspace()
         elif mode.startswith("github_") and mode.endswith(("_workflows", "_runs")):
             self.open_actions_selection()
         elif mode.startswith("github_") and mode.endswith(("_jobs", "_comparison")):
@@ -7525,14 +7594,12 @@ class MainWindow(QMainWindow):
             return
         if kind in ("github_source_page", "github_pull_written", "github_issue_written"):
             context = getattr(self.job, "source_name", None)
-            if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
-                    and isinstance(context, tuple) and len(context) == 3
-                    and context[:2] == ("github_source_page", self.debian_editor_context())):
-                row, _, _ = self.home_panel.package_navigation_context()
-                if row is not None and self.home_panel.package_row_key(row) == context[2] and row[0] == data.repository:
-                    self.show_github_source(data, context[1], context[2])
-                    self.status.setText(tr("Issue-Aktion bestätigt.") if kind == "github_issue_written" else
-                                        tr("Pull-Request-Aktion bestätigt.") if kind == "github_pull_written" else tr("GitHub-Quellstand geladen."))
+            if (self.job is not None and not self.job.cancelled.is_set()
+                    and isinstance(context, tuple) and len(context) == 3 and context[0] == "github_source_page"
+                    and self.github_source_context() == (context[1], context[2], data.repository)):
+                self.show_github_source(data, context[1], context[2])
+                self.status.setText(tr("Issue-Aktion bestätigt.") if kind == "github_issue_written" else
+                                    tr("Pull-Request-Aktion bestätigt.") if kind == "github_pull_written" else tr("GitHub-Quellstand geladen."))
             return
         if kind == "deb_publications":
             context = getattr(self.job, "source_name", None)

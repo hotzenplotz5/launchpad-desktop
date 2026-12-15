@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.319
+
+- Desktop: open repositories directly in a standalone GitHub workspace with source, branches, tags, commits, PRs, issues and Actions; reuse the existing source and command owner. Visual and CI acceptance pending.
+
 ## 0.1.318
 
 - Persistent direct GitHub and Launchpad navigation, mobile Projects and Settings entry; existing package-task actions retained under Start. Updated QML navigation regression expectations. Visual and CI acceptance pending.

@@ -2787,7 +2787,7 @@ Ziel: native Startseite ohne vorausgesetzte Projekt-/Paketkenntnis, direkte Anbi
 | --- | --- | --- |
 | UX.1 | Startseite mit GitHub, Launchpad, Projekten, Aktivität und Einstellungen | IN_PROGRESS |
 | UX.2 | Einheitliche Hauptnavigation und Rückwege | PLANNED |
-| UX.3 | Eigenständiger GitHub-Arbeitsbereich | PLANNED |
+| UX.3 | Eigenständiger GitHub-Arbeitsbereich | IN_PROGRESS |
 | UX.4 | Eigenständiger Launchpad-Arbeitsbereich | PLANNED |
 | UX.5 | Projektarbeitsbereich und Ressourcenverknüpfungen | PLANNED |
 | UX.6 | Android-/Tablet-Benutzerführung | IN_PROGRESS |
@@ -2797,3 +2797,6 @@ Ziel: native Startseite ohne vorausgesetzte Projekt-/Paketkenntnis, direkte Anbi
 
 ### LPD.8.0.UX.2 / UX.6 – Direkte Hauptnavigation (0.1.318, IN_PROGRESS)
 Desktop: permanente direkte GitHub- und Launchpad-Einstiege zusätzlich zu Start und bestehenden Projektbaum-/Ressourcenaktionen. Android: Hauptnavigation Start, GitHub, Launchpad, Projekte und Setup; Aktivität und Paketaufgaben bleiben auf Start erreichbar. GitHub-Liste ohne automatische Paketprüfung, Launchpad öffnet eigene PPA-Liste; bisherige persönliche Paketansicht explizit in Paketaufgaben. QML-Regressionsabläufe auf neue Sichtbarkeit umgestellt, fachliche Paket- und Kontoprüfungen beibehalten. CI/visuelle Abnahme offen; aktive Bereichskennzeichnung und eigenständige Anbieterflächen folgen.
+
+### LPD.8.0.UX.3 – Eigenständiger GitHub-Repository-Arbeitsbereich Desktop (0.1.319, IN_PROGRESS)
+GitHub-Repository-Liste öffnet ausgewähltes Repository direkt im nativen Hauptarbeitsbereich statt Branch-/Paketierungsumweg. Vorhandener Quellbrowser, Branches, Tags, Historie, Upstream, PRs/Reviews, Issues und Kataloge mit demselben Core, Worker und Schreibowner; Actions direkt erreichbar. Scope an aktives Konto, GitHub-Actor und beobachtetes Repository gebunden. Rückweg zur Liste und innerhalb des Repository-Browsers; kompakter Rasteraufbau statt überlanger Buttonreihe. Bestehende Projekt-IDE und Paketaktionen erhalten. Fokusregression ergänzt, CI/visuelle Abnahme offen. Anbieterlisten optisch weiter trennen, Android-Repository-Detailnavigation und unabhängiger Launchpad-Arbeitsbereich folgen.

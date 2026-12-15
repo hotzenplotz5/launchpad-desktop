@@ -78,6 +78,19 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(w.view_mode, "start")
         self.assertIs(w.content_stack.currentWidget(), w.start_panel)
 
+    def test_standalone_github_repository_reuses_source_worker_without_project(self):
+        w = self.window
+        w.open_start()
+        w.open_start_github()
+        w.open_standalone_github("example/demo")
+        self.assertEqual(w.view_mode, "github_workspace")
+        self.assertIs(w.content_stack.currentWidget(), w.github_workspace)
+        self.assertEqual(w.pending[4], "github_source_page")
+        self.assertEqual(w.pending[2][:3], ("example/demo", "", "tree"))
+        self.assertEqual(w.github_source_context(), (w.github_workspace_scope, "example/demo", "example/demo"))
+        w.navigate_back()
+        self.assertIn(w.view_mode, ("github_repositories", "github_private_repositories"))
+
     def test_direct_recipe_navigation_keeps_bootstrap(self):
         from launchpad_desktop.cache import Snapshot
         from launchpad_desktop.launchpad import Archive, DetailPage, DetailRow

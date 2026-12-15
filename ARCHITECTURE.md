@@ -1554,3 +1554,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.308: Mobile RemoteViews projects commit-pinned check/annotation DTOs and run-scoped artifact rows from the shared GitHub source and Actions adapters. Attempt/candidate selection is local presentation of the observed run page, with the shared comparison adapter revalidating both attempts. Targeted retry uses the existing command worker and confirmation with dependent-job effects disclosed. Artifact export uses the shared verified ZIP exporter and existing ExportJob; content URIs are copied from a fully staged archive using the existing Android document adapter (external provider replacement is not guaranteed atomic). Revision and account scope prevent stale UI exports. No second remote adapter or mutation owner.
+
+
+0.1.309: the existing GitHub source-page owner reads repository-scoped issue collections, individual issue metadata and issue comments independently of any Git SHA. PRs are excluded from issue lists without inventing pagination totals. Repository and issue/comment identities are checked; the desktop source tab and mobile RemoteViews project the same DTOs and existing read workers. No additional write authority or private cache.

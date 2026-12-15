@@ -22,6 +22,10 @@
 
 - Native Kontenansicht, GitHub-Identitätsprüfung und freigegebene Repositories, gemeinsamer Launchpad-OAuth mit Systembrowser. Zugangsdaten vorläufig nur im Sitzungsspeicher; Keystore/Persistenz und Android-Live-Abnahme offen. Desktop-Version unverändert.
 
+## 0.1.309
+
+- Native GitHub-Issue-Liste, Details, Kommentare, Labels, Zuweisungen und Meilensteine für Desktop und Android. Pull Requests werden getrennt behandelt; API-Pagination bleibt erhalten.
+
 ## 0.1.308
 
 - Android: Check Runs, Fehlerannotationen, Run-Artefakte, ZIP-Export mit SHA-256-Anzeige, gezielter Job-Neustart, ältere Ausführungsversuche und Run-Vergleich über gemeinsame Core-Adapter. Geräteabnahme offen.

@@ -107,6 +107,7 @@ class Request:
     chain_plan: str = ""
     chain_german: bool = True
     github_head: str = ""
+    issue_state: str = "open"
     comparison_candidates: tuple = ()
     comparison_heads: tuple = ()
 
@@ -513,6 +514,23 @@ def read_page(request, cancelled, cache=None):
     if kind == "github" and view in ("workflows", "runs", "jobs", "artifacts"):
         ids = (*request.ids, request.github_head) if view == "artifacts" else request.ids
         return actions_page(view, (request.github_account or None, value, *ids), offset, cancelled)
+    if kind == "github" and view in ("issues", "issue_detail", "issue_comments"):
+        from launchpad_desktop.git_discovery import github_source_page
+        path = request.issue_state if view == "issues" else str(request.ids[0])
+        page = github_source_page(value, "", view, path, offset, request.github_account or None, cancelled)
+        if view == "issue_comments":
+            headers = ("Autor", "Erstellt", "Geändert")
+            rows = tuple(DetailRow(row[:3], action_steps=(row[3],)) for row in page.rows)
+        else:
+            headers = ("Titel", "Nr.", "Status", "Autor", "Labels", "Zuweisungen", "Meilenstein",
+                       "Geändert", "Kommentare", "Statusgrund")
+            rows = tuple(DetailRow((row[1], row[0], *row[2:10]), action_id=int(row[0]),
+                                   action_steps=(row[10],) if view == "issue_detail" else ())
+                         for row in page.rows)
+        return DetailPage(value + " · " + ("Issues" if view == "issues" else
+                          "Issue #" + path if view == "issue_detail" else "Issue #" + path + " · Comments"),
+                          headers, rows, page.offset, page.has_next,
+                          "State: " + request.issue_state if view == "issues" else "")
     if kind == "github" and view in ("checks", "annotations"):
         from launchpad_desktop.git_discovery import github_source_page
         path = str(request.ids[0]) if view == "annotations" else ""
@@ -655,6 +673,8 @@ def child_requests(request, row):
         return {**({"package_refresh": Request("github", row.github_name, "package_refresh")} if request.lp_account and request.repository_scope not in ("organization", "team_public") else {}),
                 "branches": Request("github", row.github_name, "branches"),
                 "workflows": Request("github", row.github_name, "workflows"),
+                "issues": Request("github", row.github_name, "issues"),
+                "issues_closed": Request("github", row.github_name, "issues", issue_state="closed"),
                 **({"delete_preview": Request("github", row.github_name, "delete_preview")} if request.github_account and request.github_account.casefold() == request.value.casefold() else {})}
     if kind == "github" and view == "package_refresh":
         if isinstance(row, RefreshRow):
@@ -685,6 +705,10 @@ def child_requests(request, row):
             return {"comparison": Request(kind, value, "comparison",
                         ids=(*request.ids, row.action_id, row.action_attempt),
                         comparison_heads=(request.github_head, row.cells[3]))}
+    if kind == "github" and view == "issues" and row.action_id > 0:
+        return {"issue_detail": Request(kind, value, "issue_detail", ids=(row.action_id,))}
+    if kind == "github" and view == "issue_detail" and row.action_id > 0:
+        return {"issue_comments": Request(kind, value, "issue_comments", ids=(row.action_id,))}
     if kind == "github" and view == "checks" and row.action_id > 0:
         return {"annotations": Request(kind, value, "annotations", ids=(row.action_id,),
                                        github_head=request.github_head)}

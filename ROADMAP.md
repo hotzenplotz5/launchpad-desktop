@@ -2663,7 +2663,7 @@ Status: IN_PROGRESS. Bestehende LPD.WF.4–8, LPD.6, LPD.8 und LPD.AND erweitern
 | LPD.WF.5.2 | Upstream/Forks: ahead/behind/diverged, Sync, verfügbare Änderungen und überholte Patches; Übernahme nur über bestehende bestätigte Schreibpfade | PLANNED |
 | LPD.WF.5.3 | Pull Requests, Reviews, Kommentare, Mergezustand; Launchpad Merge Proposals nach API-Evaluation | PLANNED |
 | LPD.WF.5.4 | Actions/Checks erweitern: Artefakte, Check Runs, Annotationen, Job-/Run-Vergleich und gezielter Retry, bestehende Owner | IN_PROGRESS |
-| LPD.WF.5.5 | GitHub Issues und Launchpad Bugs, Labels, Zuweisungen, Meilensteine, verknüpfte Fehler/Builds; Launchpad-Projekt-/Teamfunktionen | PLANNED |
+| LPD.WF.5.5 | GitHub Issues und Launchpad Bugs, Labels, Zuweisungen, Meilensteine, verknüpfte Fehler/Builds; Launchpad-Projekt-/Teamfunktionen | IN_PROGRESS |
 | LPD.WF.6 | Releases, Tags, Changelog/Release Notes, projektweite Versionen, Daily/Stable-Promotion und Publikationsnachweis | PLANNED |
 | LPD.STATS | PPA-Downloadzahlen je exakter Binärpublikation, Version/Zeitraum; Builder-/Warteschlangeninformationen und tatsächliche Abdeckung | PLANNED |
 | LPD.SEC | Verfügbare GitHub-Sicherheits-/Dependabot-/Code-Scanning-/Dependency-Review-Daten sowie Launchpad-Bug-/CVE-Bezüge; Rechte/Plan und Evidenz prüfen | PLANNED |
@@ -2743,3 +2743,7 @@ Aus ausgewähltem Workflow-Run zwei konkrete Run-/Attempt-Identitäten der gelad
 
 ### LPD.WF.5.4 / LPD.AND – Actions-/Checks-Funktionsparität (0.1.308, IN_PROGRESS)
 0.1.307 Head 3242b5138b952c8709a3cdc9dde86615050df637: Windows 49409665811, Linux 49409665863 und Android 49409665810 success. Mobil: Check Runs von Branch-/Run-SHA, Annotationen desselben Checks, Run-Artefaktliste, expliziter ZIP-Export mit Digestvergleich bzw. getrennt ausgewiesener lokaler SHA-256, gezielter Job-Neustart nach bestehender Bestätigung, frühere Versuche und Vergleich zweier konkreter Run-/Attempt-Identitäten der beobachteten Seite. Bestehende Core-Adapter, RemoteViews-Verlauf und Read-/Command-/Export-Worker. Android-Dokumentanbieter erhalten erst das vollständig lokal geprüfte Archiv; keine atomare Ersetzung des externen content-Dokuments behauptet. Auswahllisten für ältere Versuche aus beobachteter Versuchszahl; Verfügbarkeit beim Lesen geprüft. Contract-Regression ergänzt. CI und echte Geräte-/Live-Abnahme offen. WF.5.4 bleibt IN_PROGRESS bis zur Abnahme; nächster fachlicher Slice WF.5.5 Issues/Bugs.
+
+
+### LPD.WF.5.5 – GitHub Issues, lesender Slice (0.1.309, IN_PROGRESS)
+Native Desktop-Issue-Liste (open/closed/all), Details, Labels, Zuweisungen, Meilenstein, Statusgrund und paginierte Kommentare. GitHub-PRs aus der Issues-Collection ausgefiltert; leere gefilterte Seiten behalten API-Pagination. Issue-/Kommentar-Identität am Repository und der Issue-Nummer geprüft, nicht am Git-Snapshot. Android: offene/geschlossene Issues über Repository-Karten, Details und Kommentare im bestehenden Verlauf. Gemeinsamer REST-/Credential-/Worker-Owner, keine Mutation. Contract-Regression ergänzt; CI/Live/visuelle Abnahme offen. Schreiben (Erstellung/Bearbeitung/Kommentare/Status), Metadatenverwaltung, Launchpad Bugs und Verknüpfungen folgen.

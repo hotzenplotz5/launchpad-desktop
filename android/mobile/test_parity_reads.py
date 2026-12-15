@@ -99,3 +99,19 @@ class ParityReads(unittest.TestCase):
             result = export_artifact_document(request, artifact, QUrl.fromLocalFile("/tmp/target.zip"), cancel)
             self.assertTrue(result[3])
             adapter.assert_called_once_with((None, "owner/repo", 7, 8, head), artifact, "/tmp/target.zip", cancel)
+
+
+    def test_mobile_issue_routes_use_repository_not_git_snapshot(self):
+        from launchpad_desktop.git_discovery import GitHubSourcePage
+        repo = Request("github_owner", "owner", "repositories")
+        row = DetailRow(("demo",), github_name="owner/demo")
+        request = child_requests(repo, row)["issues_closed"]
+        self.assertEqual(request.issue_state, "closed")
+        issue = ("7", "Build error", "closed", "dev", "bug", "", "1.0", "", "1", "completed", "Body")
+        with patch("launchpad_desktop.git_discovery.github_source_page",
+                   return_value=GitHubSourcePage("owner/demo", "", "issues", "closed", (issue,))) as adapter:
+            page = read_page(request, Event())
+        self.assertEqual(adapter.call_args.args[:6], ("owner/demo", "", "issues", "closed", 0, None))
+        detail = child_requests(request, page.rows[0])["issue_detail"]
+        self.assertEqual(detail.ids, (7,))
+        self.assertEqual(child_requests(detail, page.rows[0])["issue_comments"].ids, (7,))

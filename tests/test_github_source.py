@@ -292,3 +292,29 @@ class GitHubSourceTests(TestCase):
             with self.assertRaises(RecipeChanged):
                 github_source_page("owner/demo", head, "annotations", "7", 0, None, event)
             get.assert_called_once()
+
+
+    def test_issue_pages_exclude_pull_requests_and_keep_pagination(self):
+        base = "https://api.github.com/repos/owner/demo"
+        issue = {"number": 7, "repository_url": base, "title": "Build error", "state": "open",
+                 "labels": [{"name": "bug"}], "assignees": [{"login": "dev"}],
+                 "milestone": {"title": "1.0"}, "body": "Details"}
+        pr = dict(issue, number=8, pull_request={})
+        with patch("launchpad_desktop.git_discovery._github_get", return_value=([pr, issue], True)) as get:
+            page = github_source_page("owner/demo", "", "issues", "open", 50, None, Event())
+            self.assertEqual(page.rows[0][4:7], ("bug", "dev", "1.0"))
+            self.assertEqual(len(page.rows), 1)
+            self.assertTrue(page.has_next)
+            self.assertEqual(get.call_args.args[2]["page"], 2)
+        with patch("launchpad_desktop.git_discovery._github_get", return_value=([pr], True)):
+            page = github_source_page("owner/demo", "", "issues", "all", 0, None, Event())
+            self.assertEqual(page.rows, ())
+            self.assertTrue(page.has_next)
+        comment = {"id": 9, "issue_url": base + "/issues/7", "body": "Fix"}
+        with patch("launchpad_desktop.git_discovery._github_get", side_effect=[(issue, False), ([comment], False)]):
+            page = github_source_page("owner/demo", "", "issue_comments", "7", 0, None, Event())
+            self.assertEqual(page.rows[0][3], "Fix")
+        from launchpad_desktop.launchpad import RecipeChanged
+        with patch("launchpad_desktop.git_discovery._github_get", return_value=(pr, False)):
+            with self.assertRaises(RecipeChanged):
+                github_source_page("owner/demo", "", "issue_detail", "8", 0, None, Event())

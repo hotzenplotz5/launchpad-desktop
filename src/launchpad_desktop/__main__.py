@@ -1482,7 +1482,9 @@ class MainWindow(QMainWindow):
         dialog = QDialog(self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         layout = QVBoxLayout(dialog)
-        title = QLabel(data.repository + "\n" + data.head + ("\n" + data.path if data.path else ""))
+        issue_view = data.kind in ("issues", "issue_detail", "issue_comments")
+        title = QLabel(data.repository + (" · Issues" if issue_view else "\n" + data.head)
+                       + ("\n" + data.path if data.path else ""))
         title.setTextFormat(Qt.TextFormat.PlainText)
         title.setWordWrap(True)
         title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -1507,6 +1509,7 @@ class MainWindow(QMainWindow):
         button("Tags", lambda: request("tags"))
         button("Upstream", lambda: request("upstreams"))
         button("Pull Requests", lambda: request("pulls"))
+        button("Issues", lambda: request("issues"))
         button("Commit-Historie", lambda: request("history"))
         button("Checks", lambda: request("checks", head=data.path if data.kind == "commit" else data.head))
         button("Standardbranch neu laden", lambda: request("tree", head=""))
@@ -1516,11 +1519,15 @@ class MainWindow(QMainWindow):
             button("Reviews", lambda: request("pull_reviews", data.path))
             button("Kommentare", lambda: request("pull_comments", data.path))
             button("Inline-Kommentare", lambda: request("pull_inline", data.path))
-        if data.kind == "pulls":
+        if data.kind in ("pulls", "issues"):
             for label, state in (("Offen", "open"), ("Geschlossen", "closed"), ("Alle", "all")):
-                button(label, lambda state=state: request("pulls", state), data.path != state)
+                button(label, lambda state=state: request(data.kind, state), data.path != state)
+        if data.kind in ("issue_detail", "issue_comments"):
+            button("Issue-Details", lambda: request("issue_detail", data.path), data.kind != "issue_detail")
+            button("Kommentare", lambda: request("issue_comments", data.path), data.kind != "issue_comments")
+            button("Aktualisieren", lambda: request(data.kind, data.path, data.offset))
         if data.kind in ("history", "commit", "branches", "tags", "pulls", "pull_files",
-                         "pull_reviews", "pull_comments", "pull_inline", "checks", "annotations"):
+                         "pull_reviews", "pull_comments", "pull_inline", "checks", "annotations", "issues", "issue_comments"):
             step = 50 if data.kind == "commit" else PAGE_SIZE
             button("Vorherige Seite", lambda: request(data.kind, data.path, max(0, data.offset-step)), data.offset > 0)
             button("Nächste Seite", lambda: request(data.kind, data.path, data.offset+step), data.has_next)
@@ -1544,7 +1551,16 @@ class MainWindow(QMainWindow):
             destination, number = data.rows[0]
             button("Pull Request auf GitHub öffnen",
                    lambda: QDesktopServices.openUrl(QUrl("https://github.com/" + destination + "/pull/" + number)))
-        if data.kind in ("blob", "pull_detail", "upstream_created"):
+        if data.kind == "issue_detail":
+            row = data.rows[0]
+            editor = QPlainTextEdit()
+            editor.setReadOnly(True)
+            fields = ("Nummer", "Titel", "Status", "Autor", "Labels", "Zuweisungen", "Meilenstein",
+                      "Geändert", "Kommentare", "Statusgrund")
+            editor.setPlainText("\n".join(tr(label) + ": " + value for label, value in zip(fields, row))
+                                + "\n\n" + data.text)
+            layout.addWidget(editor, 1)
+        elif data.kind in ("blob", "pull_detail", "upstream_created"):
             editor = QPlainTextEdit()
             editor.setReadOnly(True)
             editor.setPlainText(data.text)
@@ -1561,6 +1577,8 @@ class MainWindow(QMainWindow):
                        else ("Autor", "Status / Datei", "Datum") if data.kind in ("pull_reviews", "pull_comments", "pull_inline")
                        else ("ID", "Check", "Status", "Ergebnis", "Annotationen", "Beendet") if data.kind == "checks"
                        else ("Stufe", "Datei", "Von Zeile", "Bis Zeile", "Titel") if data.kind == "annotations"
+                       else ("Nr.", "Titel", "Status", "Autor", "Labels", "Zuweisungen", "Meilenstein", "Geändert", "Kommentare", "Statusgrund") if data.kind == "issues"
+                       else ("Autor", "Erstellt", "Geändert") if data.kind == "issue_comments"
                        else ("Datei", "Status"))
             table.setColumnCount(len(headers))
             table.setHorizontalHeaderLabels([tr(label) for label in headers])
@@ -1610,6 +1628,25 @@ class MainWindow(QMainWindow):
                     table.setCurrentCell(0, 0)
                 else:
                     detail.setPlainText(tr("Keine Einträge in der API-Antwort."))
+            elif data.kind == "issues":
+                table.cellDoubleClicked.connect(lambda index, _: request("issue_detail", data.rows[index][0]))
+                open_issue = QPushButton(tr("Issue öffnen"))
+                open_issue.setEnabled(bool(data.rows))
+                open_issue.clicked.connect(lambda: request("issue_detail", data.rows[table.currentRow()][0])
+                                           if table.currentRow() >= 0 else None)
+                layout.addWidget(open_issue)
+                if data.rows:
+                    table.setCurrentCell(0, 0)
+                else:
+                    layout.addWidget(QLabel(tr("Keine Issues auf dieser API-Seite; Pull Requests sind ausgefiltert.")))
+            elif data.kind == "issue_comments":
+                detail = QPlainTextEdit()
+                detail.setReadOnly(True)
+                layout.addWidget(detail, 1)
+                table.currentCellChanged.connect(lambda index, *_: detail.setPlainText(data.rows[index][3])
+                                                 if index >= 0 else detail.clear())
+                if data.rows:
+                    table.setCurrentCell(0, 0)
             elif data.kind == "pulls":
                 table.cellDoubleClicked.connect(lambda index, _: request("pull_detail", data.rows[index][0]))
             elif data.kind in ("pull_files", "pull_reviews", "pull_comments", "pull_inline"):

@@ -530,6 +530,61 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
     def get(api_path, event):
         return _github_get(api_path, event, token=token)
 
+    if kind in ("issues", "issue_detail", "issue_comments"):
+        # Issues are repository resources, not immutable Git snapshots.
+        # Keep head only for the caller's existing source-navigation context.
+        if head:
+            head = _sha(head)
+        issue_base = base + "/issues"
+        expected_repo = "https://api.github.com" + base
+
+        def issue_row(item):
+            number = item.get("number")
+            if ("pull_request" in item or type(number) is not int or number <= 0
+                    or item.get("repository_url", "").casefold() != expected_repo.casefold()):
+                raise RecipeChanged("Unexpected issue identity")
+            labels = ", ".join(str(label.get("name") or "") for label in item.get("labels") or ())
+            assignees = ", ".join(str(user.get("login") or "") for user in item.get("assignees") or ())
+            milestone = (item.get("milestone") or {}).get("title") or ""
+            return (str(number), str(item.get("title") or ""), str(item.get("state") or ""),
+                    str((item.get("user") or {}).get("login") or ""), labels, assignees,
+                    str(milestone), str(item.get("updated_at") or ""), str(item.get("comments") or 0),
+                    str(item.get("state_reason") or ""), str(item.get("body") or ""))
+
+        if kind == "issues":
+            state = path or "open"
+            if state not in ("open", "closed", "all"):
+                raise ValueError("Invalid issue state")
+            values, more = _github_page(issue_base, offset, cancelled,
+                                        {"state": state, "sort": "updated", "direction": "desc"}, token)
+            rows = []
+            for item in values:
+                _check(cancelled)
+                if "pull_request" not in item:
+                    rows.append(issue_row(item))
+            return GitHubSourcePage(repository, head, kind, state, tuple(rows), offset=offset, has_next=more)
+        if not re.fullmatch(r"[1-9][0-9]{0,11}", path):
+            raise ValueError("Invalid issue number")
+        endpoint = issue_base + "/" + path
+        item, _ = get(endpoint, cancelled)
+        row = issue_row(item)
+        if row[0] != path:
+            raise RecipeChanged("Issue number changed")
+        if kind == "issue_detail":
+            return GitHubSourcePage(repository, head, kind, path, (row,), row[-1])
+        values, more = _github_page(endpoint + "/comments", offset, cancelled, token=token)
+        rows = []
+        for comment in values:
+            _check(cancelled)
+            identifier = comment.get("id")
+            if (type(identifier) is not int or identifier <= 0
+                    or comment.get("issue_url", "").casefold() != ("https://api.github.com" + endpoint).casefold()):
+                raise RecipeChanged("Unexpected issue comment identity")
+            rows.append((str((comment.get("user") or {}).get("login") or ""),
+                         str(comment.get("created_at") or ""), str(comment.get("updated_at") or ""),
+                         str(comment.get("body") or ""), str(identifier)))
+        return GitHubSourcePage(repository, head, kind, path, tuple(rows), offset=offset, has_next=more)
+
     if not head:
         metadata, _ = get(base, cancelled)
         if metadata["full_name"].casefold() != repository.casefold():

@@ -714,6 +714,8 @@ ApplicationWindow {
             rerun_failed: tr("Rerun failed jobs", "Fehlgeschlagene Jobs wiederholen"),
             rerun_job: tr("Rerun job", "Job wiederholen"),
             checks: tr("Check runs", "Check Runs"), annotations: tr("Annotations", "Annotationen"),
+            issues: tr("Open issues", "Offene Issues"), issues_closed: tr("Closed issues", "Geschlossene Issues"),
+            issue_detail: tr("Issue details", "Issue-Details"), issue_comments: tr("Comments", "Kommentare"),
             artifacts: tr("Artifacts", "Artefakte"),
             attempt_choices: tr("Attempts / compare", "Versuche / Vergleich"),
             comparison_choices: tr("Compare with", "Vergleichen mit"),

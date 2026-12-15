@@ -2848,3 +2848,7 @@ Repository-Einstieg ohne doppelte Überschrift und Ein-Zeilen-Filter. GitHub-Ker
 
 ### LPD.8.0.UX.3 / UX.6 – Kompakter Repository-Arbeitsbereich Desktop (0.1.332, IN_PROGRESS)
 Eigenständiger Repository-Arbeitsbereich: Quellbaum, Branches, Historie, PRs, Issues und Actions direkt; Tags, Upstream, Checks und Standardbranch-Refresh in explizitem GitHub-Menü, Launchpad-Zuordnungen und lokale Paketierungsziele in eigenem Menü. Kontextaktionen und projektbezogene IDE erhalten, Repository-Rückweg statt doppeltem Schließen. Qt-Grid-Insertion korrigiert. Android-Einzelübersicht ignoriert vorherigen Listenfilter. Desktop-/QML-Regressionen ergänzt; CI/Live/visuelle Abnahme offen. PPA-Detailgestaltung folgt.
+
+
+### LPD.8.0.UX.4 / UX.6 – Kompakte PPA-Liste und PPA-Navigation Android (0.1.333, IN_PROGRESS)
+PPA öffnen und Pakete direkt, weitere Listenaktionen aufklappbar. Geöffnetes PPA-Dashboard zeigt exakten Eigentümer/PPA und direkte Pakete sowie GitHub-Quellen/Ziele; weitere vorhandene PPA-Ansichten über Menü. Wiederverwendung der child_requests-Ziele und bestehenden Request-/Revisions-/History-Verträge, keine impliziten Zusatzabfragen oder Remote-Mutationen. QML-Regression für fremde PPA, Rücknavigation und lokale Expansion ergänzt. Desktop-PPA-Detailgestaltung und Geräteabnahme offen. 0.1.332 CI Windows 49591246828, Linux 49591247118, Android 49591247238 success; 0.1.331 Windows/Linux success, Android cancelled.

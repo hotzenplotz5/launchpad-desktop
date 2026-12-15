@@ -210,3 +210,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.332: Android singleton repository overview is independent of previously entered list filters. Desktop compact menus preserve existing source table and callbacks. Focused regression extended; CI and runtime acceptance pending.
+
+
+0.1.333: mobile PPA list and single-PPA dashboard compact navigation, including exact cross-owner PPA mapping and back navigation regression. CI and device acceptance pending.

@@ -1607,3 +1607,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.332: native standalone GitHub source-page navigation groups existing callbacks in explicit GitHub and Launchpad menus without additional reads or changing the existing source table, scope, or project IDE. Android singleton repository overview ignores list filter presentation state; all request identities remain unchanged.
+
+
+0.1.333: mobile archive list presentation expands existing actions locally. Single-archive dashboard navigation resolves existing child_requests for the exact current archive and revision; the existing readers, planned_ppa_targets projection and navigation history remain authoritative. No new provider or mutation owner.

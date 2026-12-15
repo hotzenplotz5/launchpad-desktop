@@ -209,7 +209,7 @@ def scenario():
                               (DetailRow(("sample", "Needs building")),), 0, False,
                               "Current observation", dashboard_metrics=current)
         if request.view == "dashboard":
-            assert request.value == "example/test-ppa"
+            assert request.value in ("example/test-ppa", "other-team/test-ppa")
             return DetailPage("Test builds", ("Package", "Build-Status"),
                               (DetailRow(("sample", "Successfully built")),), 0, False,
                               metrics.summary(), dashboard_metrics=metrics)
@@ -568,6 +568,13 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy and bool(remote.dashboardMetrics))
             assert [v["value"] for v in remote.dashboardMetrics] == ["12", "3", "2", "7", "—"]
             assert remote.dashboardObservedAt == metrics.observed_at
+            assert remote.ppaWorkspaceName == "example/test-ppa"
+            assert item("ppaWorkspaceIdentity").property("text") == "example/test-ppa"
+            assert item("ppaWorkspacePackages").isVisible()
+            assert item("ppaWorkspaceLinks").isVisible()
+            assert item("ppaWorkspaceMore").isVisible()
+            assert not remote.openPpaSection("packages", remote.revision - 1)
+            assert not remote.openPpaSection("dashboard", remote.revision)
             assert item("dashboardCounters").isVisible()
             assert not item("workspaceSettings").isVisible()
             root.setWidth(820)
@@ -1037,13 +1044,33 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert remote.providerListOwner == "other-team" and remote.providerListKind == "archives"
             assert "ppa_repository_links" in remote.rows[0]["actions"]
-            assert remote.follow(0, "ppa_repository_links", remote.revision)
+            root.setProperty("page", 2)
+            root.setProperty("remoteSearch", "test-ppa")
+            wait(lambda: item("ppaMoreActions_0") is not None and item("ppaMoreActions_0").isVisible())
+            assert item("readAction_dashboard_0").isVisible()
+            assert item("readAction_packages_0").isVisible()
+            assert item("readAction_ppa_repository_links_0") is None
+            before_expand = len(requests)
+            assert QMetaObject.invokeMethod(item("ppaMoreActions_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("readAction_ppa_repository_links_0") is not None and item("readAction_ppa_repository_links_0").isVisible())
+            assert len(requests) == before_expand
+            assert QMetaObject.invokeMethod(item("readAction_ppa_repository_links_0"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].value == "other-team/test-ppa"
             assert "repository_workspace" in remote.rows[0]["actions"] and "project_overview" in remote.rows[0]["actions"]
             assert remote.back()
             wait(lambda: remote.loaded and not remote.busy)
             assert remote.providerListOwner == "other-team"
+            assert remote.follow(0, "dashboard", remote.revision)
+            wait(lambda: remote.loaded and not remote.busy and remote.ppaWorkspaceName == "other-team/test-ppa")
+            wait(lambda: item("ppaWorkspaceLinks") is not None and item("ppaWorkspaceLinks").isVisible())
+            assert QMetaObject.invokeMethod(item("ppaWorkspaceLinks"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].view == "ppa_repository_links" and requests[-1].value == "other-team/test-ppa"
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy and remote.ppaWorkspaceName == "other-team/test-ppa")
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy and remote.providerListOwner == "other-team")
             assert QMetaObject.invokeMethod(item("providerListSwitch"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].view == "owned_projects" and requests[-1].value == "other-team"

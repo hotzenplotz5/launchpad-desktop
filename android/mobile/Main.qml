@@ -2834,6 +2834,54 @@ ApplicationWindow {
                         text: root.tr("See the latest observed build attempts. Older failures are hidden when a newer build is known. Unknown totals mean the available build records are incomplete.",
                                       "Hier siehst du die zuletzt ermittelten Bauversuche. Ältere Fehler werden bei einem nachgewiesenen neueren Bau ausgeblendet. Sind die Daten unvollständig, bleiben die Gesamtzahlen offen.")
                     }
+                    Secondary {
+                        objectName: "ppaWorkspaceIdentity"
+                        visible: remote.ppaWorkspaceName !== ""
+                        text: remote.ppaWorkspaceName
+                        textFormat: Text.PlainText
+                        font.weight: Font.DemiBold
+                    }
+                    RowLayout {
+                        objectName: "ppaWorkspaceNavigation"
+                        visible: remote.ppaWorkspaceName !== ""
+                        Layout.fillWidth: true
+                        ActionButton {
+                            objectName: "ppaWorkspacePackages"
+                            text: root.tr("Packages", "Pakete")
+                            enabled: remote.loaded && !remote.busy && !remote.commandBusy
+                            onClicked: if (remote.openPpaSection("packages", remote.revision)) {
+                                root.remoteSearch = ""; Qt.callLater(root.resetScroll)
+                            }
+                        }
+                        ActionButton {
+                            objectName: "ppaWorkspaceLinks"
+                            text: root.tr("GitHub sources and targets", "GitHub-Quellen und Ziele")
+                            enabled: remote.loaded && !remote.busy && !remote.commandBusy
+                            onClicked: if (remote.openPpaSection("ppa_repository_links", remote.revision)) {
+                                root.remoteSearch = ""; Qt.callLater(root.resetScroll)
+                            }
+                        }
+                        ActionButton {
+                            objectName: "ppaWorkspaceMore"
+                            Layout.fillWidth: false
+                            text: root.tr("More", "Mehr") + " ▾"
+                            enabled: remote.loaded && !remote.busy && !remote.commandBusy
+                            onClicked: ppaWorkspaceMenu.open()
+                            Menu {
+                                id: ppaWorkspaceMenu
+                                Repeater {
+                                    model: ["builds", "binaries", "details", "architectures", "lp_bugs", "lp_bugs_all"]
+                                    delegate: MenuItem {
+                                        required property string modelData
+                                        text: root.actionTitle(modelData)
+                                        onTriggered: if (remote.openPpaSection(modelData, remote.revision)) {
+                                            root.remoteSearch = ""; Qt.callLater(root.resetScroll)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     GridLayout {
                         objectName: "dashboardCounters"
                         visible: remote.dashboardMetrics.length > 0
@@ -3499,6 +3547,8 @@ ApplicationWindow {
                 readonly property string rowIdentity: remote.viewEpoch + ":" + (rowData.setupJob && rowData.setupJob.jobId ? "setup:" + rowData.setupJob.jobId : rowData.packageKey ? "package:" + rowData.packageKey : rowData.revision + ":" + rowData.index)
                 readonly property bool packageDetails: !!root.expandedDetailRows[rowIdentity]
                 readonly property bool repositoryOverview: remote.repositoryTargetName !== ""
+                readonly property bool ppaListRow: remote.providerListKind === "archives"
+                readonly property var ppaPrimaryActions: ["dashboard", "packages"]
                 readonly property var repositoryExtraActions: ["pulls_closed", "issues_closed", "repo_labels", "repo_milestones"]
                 readonly property var repositoryPackagingActions: ["package_refresh", "repository_recipes"]
                 property bool packageListRow: rowData.packageState !== ""
@@ -3514,7 +3564,7 @@ ApplicationWindow {
                 }
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16
-                padding: packageListRow || repositoryOverview ? 8 : 14
+                padding: packageListRow || repositoryOverview || ppaListRow ? 8 : 14
                 height: implicitHeight
                 contentItem: ColumnLayout {
                     spacing: 3
@@ -4190,12 +4240,15 @@ ApplicationWindow {
                         model: resultCard.rowData.actions.filter(a => a !== "repository_workspace" &&
                             (!resultCard.repositoryOverview ||
                              (!resultCard.repositoryPackagingActions.includes(a) &&
-                              (resultCard.packageDetails || !resultCard.repositoryExtraActions.includes(a)))))
+                              (resultCard.packageDetails || !resultCard.repositoryExtraActions.includes(a)))) &&
+                            (!resultCard.ppaListRow || resultCard.packageDetails || resultCard.ppaPrimaryActions.includes(a)))
                         delegate: ActionButton {
                             required property string modelData
                             objectName: "readAction_" + modelData + "_" + resultCard.rowData.index
                             Layout.preferredWidth: 1
-                            text: resultCard.repositoryOverview && modelData === "source_tree" ? root.tr("Code", "Quellcode")
+                            text: resultCard.ppaListRow && modelData === "dashboard" ? root.tr("Open PPA", "PPA öffnen")
+                                : resultCard.ppaListRow && modelData === "packages" ? root.tr("Packages", "Pakete")
+                                : resultCard.repositoryOverview && modelData === "source_tree" ? root.tr("Code", "Quellcode")
                                 : resultCard.repositoryOverview && modelData === "pulls" ? "Pull Requests"
                                 : resultCard.repositoryOverview && modelData === "issues" ? "Issues"
                                 : resultCard.repositoryOverview && modelData === "workflows" ? "Actions"
@@ -4235,6 +4288,15 @@ ApplicationWindow {
                             }
                         }
                     }
+                    }
+                    ToolButton {
+                        objectName: "ppaMoreActions_" + resultCard.rowData.index
+                        visible: resultCard.ppaListRow &&
+                            resultCard.rowData.actions.some(a => !resultCard.ppaPrimaryActions.includes(a))
+                        Layout.fillWidth: true
+                        text: resultCard.packageDetails ? root.tr("Fewer PPA functions", "Weniger PPA-Funktionen")
+                            : root.tr("More PPA functions", "Weitere PPA-Funktionen") + " ›"
+                        onClicked: root.toggleRowDetails(resultCard.rowIdentity)
                     }
                     ToolButton {
                         objectName: "repositoryMoreActions_" + resultCard.rowData.index

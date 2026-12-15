@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.333
+
+- Compact Android PPA list and contextual PPA dashboard: direct archive opening and packages, expandable secondary list actions, exact owner/archive navigation from the dashboard to existing package, mapping, build, binary, settings and bug views. Preserve request revision and back history. Focused QML regression added; CI and runtime acceptance pending.
+
 ## 0.1.332
 
 - Compact native desktop repository workspace: primary source/branch/history/PR/issue/Actions navigation remains direct, secondary GitHub functions and Launchpad destinations use explicit menus. Keep the existing source table and scoped callbacks; correct grid-only layout insertion. Android single-row overview ignores any previously entered list filter. Desktop and mobile regression coverage added; CI/runtime acceptance pending.

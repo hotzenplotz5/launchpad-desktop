@@ -2982,6 +2982,31 @@ class RemoteViews(QObject):
         return "github" if self._request.kind in ("github", "github_owner") else "launchpad"
 
     @Property(str, notify=changed)
+    def ppaWorkspaceName(self):
+        request = self._request
+        return request.value if request and request.kind == "ppa" and request.view == "dashboard" else ""
+
+    @Slot(str, int, result=bool)
+    def openPpaSection(self, section, revision):
+        # The displayed dashboard already identifies one exact archive. Reuse
+        # the same child routes as its observed archive-list row.
+        if (not self.ppaWorkspaceName or revision != self._revision or
+                self.busy or self.commandBusy or not isinstance(self._page, DetailPage)):
+            return False
+        request = self._request
+        owner, archive = request.value.split("/", 1)
+        target = child_requests(Request("account", owner, "archives"), DetailRow((archive,))).get(section)
+        if target is None or section == "dashboard":
+            return False
+        if target.view == "ppa_repository_links":
+            from launchpad_desktop.project_profiles import planned_ppa_targets
+            target = replace(target, planned_ppa_targets=planned_ppa_targets(
+                self.workspace.settings, request.lp_account, request.value))
+        self._history.append(request)
+        self._submit(replace(target, github_account=request.github_account, lp_account=request.lp_account))
+        return True
+
+    @Property(str, notify=changed)
     def repositoryTargetName(self):
         request = self._request
         return request.value if request and request.kind == "github" and request.view == "repository_workspace" else ""

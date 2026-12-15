@@ -97,3 +97,37 @@ class LaunchpadBugPageTests(unittest.TestCase):
             task.target_link = base + "other"
             with self.assertRaises(RecipeChanged):
                 launchpad_bug_detail(identity, "lp_bug_detail", 0, event)
+
+
+class LaunchpadBugWriteTests(unittest.TestCase):
+    def test_authenticated_bug_task_write_and_stale_state(self):
+        from contextlib import contextmanager
+        from types import SimpleNamespace
+        from threading import Event
+        from unittest.mock import patch, Mock
+        from launchpad_desktop.launchpad import launchpad_bug_detail, write_launchpad_bug, RecipeChanged
+        base = "https://api.launchpad.net/devel/"
+        identity = (base + "demo/+bug/7", base + "bugs/7", base + "demo")
+        task = SimpleNamespace(self_link=identity[0], bug_link=identity[1], target_link=identity[2],
+                               title="Bug", bug_target_display_name="Demo", status="New",
+                               importance="Low", assignee_link=None, milestone_link=None, lp_save=Mock())
+        bug = SimpleNamespace(self_link=identity[1], id=7, title="Bug", description="Details",
+                              tags=[], owner_link=base + "~dev", date_last_updated="now", message_count=0)
+        lp = SimpleNamespace(load=Mock(side_effect={identity[0]: task, identity[1]: bug}.__getitem__))
+        calls = []
+        @contextmanager
+        def factory(account):
+            calls.append(account)
+            yield lp
+        event = Event()
+        with patch("launchpad_desktop.auth.authenticated_session", side_effect=factory):
+            reviewed = launchpad_bug_detail(identity, "lp_bug_detail", 0, event, account="dev").rows[0]
+            result = write_launchpad_bug("dev", reviewed, "task",
+                                        {"status": "Confirmed", "importance": "High", "assignee": ""}, event)
+            self.assertEqual(result.rows[0].cells[3:5], ("Confirmed", "High"))
+            self.assertEqual(calls, ["dev", "dev", "dev"])
+            task.lp_save.assert_called_once_with()
+            with self.assertRaises(RecipeChanged):
+                write_launchpad_bug("dev", reviewed, "task",
+                                    {"status": "In Progress", "importance": "Low", "assignee": ""}, event)
+            task.lp_save.assert_called_once_with()

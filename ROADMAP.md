@@ -2767,3 +2767,7 @@ Native Desktop-/Android-Kataloge mit Pagination, Erstellung und Bearbeitung von 
 
 ### LPD.WF.5.5 – Launchpad Projekt-/PPA-Bugs, lesender Slice (0.1.314, IN_PROGRESS)
 Native öffentliche Projekt- und PPA-Buglisten (unaufgelöst/alle Status) über devel searchTasks, begrenzte Pagination ohne N+1, tatsächliche Ziel-/Status-/Wichtigkeits-/Zuweisungs-/Meilensteinfelder. Detail und Kommentare über beobachtete Task-/Bug-/Zielidentität; verschiedene betroffene Ziele nicht zu einem Status zusammenfassen. Desktop-Einstieg aus Projekt-/PPA-Ansichten, Android aus Projekt-/PPA-Karten. Gemeinsamer Launchpad-Read-Owner; keine Mutation und keine private Bug-Abdeckung behauptet. Contract-Regression ergänzt; CI/Live/Geräteabnahme offen. Authentifizierte Bug-Reads, Schreibaktionen, Watches/Build-/PR-Bezüge und Projekt-/Teamfunktionen folgen.
+
+
+### LPD.WF.5.5 – Authentifizierte Launchpad-Bug-Bearbeitung (0.1.315, IN_PROGRESS)
+Desktop/Android: Konto-gebundene authentifizierte Bug-Reads, anonyme Reads bleiben möglich; native Bug-Text-/Tag-, Task-Status-/Wichtigkeits-/Zuweisungs- und Kommentarformulare. Gemeinsame Mutation mit separatem Task-/Bug-Readback und ohne Wiederholung. Contract-Regression ergänzt; CI/Live/Geräteabnahme offen. Bug-Erstellung, Meilensteinzuweisung, Watches/Build-/PR-Bezüge und Projekt-/Teamfunktionen folgen.

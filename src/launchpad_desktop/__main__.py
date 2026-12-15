@@ -704,6 +704,15 @@ class MainWindow(QMainWindow):
         self.lp_bug_extra = QPushButton(tr("Alle Status"))
         self.lp_bug_extra.clicked.connect(self.launchpad_bug_extra)
         row_actions.addWidget(self.lp_bug_extra)
+        self.lp_bug_edit = QPushButton(tr("Bug bearbeiten"))
+        self.lp_bug_edit.clicked.connect(lambda: self.launchpad_bug_command("edit"))
+        row_actions.addWidget(self.lp_bug_edit)
+        self.lp_bug_task = QPushButton(tr("Status / Zuweisung"))
+        self.lp_bug_task.clicked.connect(lambda: self.launchpad_bug_command("task"))
+        row_actions.addWidget(self.lp_bug_task)
+        self.lp_bug_comment = QPushButton(tr("Kommentar verfassen"))
+        self.lp_bug_comment.clicked.connect(lambda: self.launchpad_bug_command("comment"))
+        row_actions.addWidget(self.lp_bug_comment)
         self.github_branches = QPushButton(tr("Branches / Commits"))
         self.github_branches.clicked.connect(self.open_github_branches)
         row_actions.addWidget(self.github_branches)
@@ -2832,6 +2841,8 @@ class MainWindow(QMainWindow):
         self.lp_bug_action.setText(tr("Bug öffnen" if mode == "lp_bugs" else
                                      "Beschreibung" if mode == "lp_bug_detail" else
                                      "Kommentar lesen" if mode == "lp_bug_comments" else "Launchpad Bugs"))
+        for control in (self.lp_bug_edit, self.lp_bug_task, self.lp_bug_comment):
+            control.setVisible(mode == "lp_bug_detail")
         self.lp_bug_extra.setVisible(mode in ("lp_bugs", "lp_bug_detail"))
         self.lp_bug_extra.setText(tr("Alle / offene Bugs" if mode == "lp_bugs" else "Kommentare"))
         self.github_branches.setVisible(mode in ("github_repositories", "github_private_repositories"))
@@ -2989,6 +3000,8 @@ class MainWindow(QMainWindow):
         if self.active_account is None:
             self.status.setText(tr("Bitte zuerst ein Launchpad-Konto laden."))
             return
+        if mode in ("lp_bugs", "lp_bug_detail", "lp_bug_comments"):
+            source_name = "lp_authenticated" if self.authenticated else ""
         query = (mode, target, source_name, build_state)
         if self.view_mode == "home" or query != self.detail_query:
             self.remember_navigation()
@@ -3036,7 +3049,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_issue_write", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "github_job_rerun", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_issue_write", "lp_bug_write", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "github_job_rerun", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -3064,6 +3077,18 @@ class MainWindow(QMainWindow):
             return
         # The account request has its own queue. A view request cannot replace it.
         # Keep the view generation unchanged so existing read results stay valid.
+        if mode == "logout":
+            self.navigation_history = [entry for entry in self.navigation_history
+                                       if not (entry[1][0] == "resource" and entry[1][1][0].startswith("lp_bug"))]
+            if self.detail_query and self.detail_query[0].startswith("lp_bug"):
+                self.generation += 1
+                self.pending = None
+                if self.job is not None:
+                    self.job.cancelled.set()
+                self.clear_details()
+                self.set_view("sources")
+            if self.pending and self.pending[4].startswith("lp_bug"):
+                self.pending = None
         self.pending_account = (self.generation, account, None, 0, mode, "", "")
         if self.job is not None:
             if self.account_job_active(("login", "logout")):
@@ -3971,6 +3996,75 @@ class MainWindow(QMainWindow):
             self.status.setText(tr("Bitte ein Launchpad-Projekt oder eine PPA auswählen."))
             return
         self.request_detail("lp_bugs", scope, 0)
+
+    def launchpad_bug_command(self, action):
+        from .launchpad import LaunchpadBugRow, LAUNCHPAD_BUG_STATES, LAUNCHPAD_BUG_IMPORTANCES
+        if self.write_in_progress() or not self.detail_query or self.detail_query[0] != "lp_bug_detail":
+            return
+        if not self.authenticated:
+            self.status.setText(tr("Bitte zuerst bei Launchpad anmelden."))
+            return
+        if len(self.detail_rows) != 1 or not isinstance(self.detail_rows[0], LaunchpadBugRow):
+            return
+        row = self.detail_rows[0]
+        scope = (self.active_account, self.detail_query)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr({"edit": "Bug bearbeiten", "task": "Status / Zuweisung", "comment": "Kommentar verfassen"}[action]))
+        dialog.resize(640, 380)
+        layout = QVBoxLayout(dialog)
+        target = QLabel("#" + row.cells[1] + " · " + row.cells[0] + "\n" + row.cells[2])
+        target.setTextFormat(Qt.TextFormat.PlainText)
+        target.setWordWrap(True)
+        layout.addWidget(target)
+        if action == "edit":
+            layout.addWidget(QLabel(tr("Titel")))
+            title = QLineEdit(row.cells[0])
+            layout.addWidget(title)
+            layout.addWidget(QLabel(tr("Tags (durch Leerzeichen getrennt)")))
+            tags = QLineEdit(" ".join(row.tags))
+            layout.addWidget(tags)
+        if action in ("edit", "comment"):
+            layout.addWidget(QLabel(tr("Beschreibung" if action == "edit" else "Kommentar")))
+            body = QPlainTextEdit(row.action_steps[0] if action == "edit" else "")
+            layout.addWidget(body, 1)
+        if action == "task":
+            layout.addWidget(QLabel(tr("Status")))
+            state = QComboBox()
+            for value in LAUNCHPAD_BUG_STATES:
+                state.addItem(value)
+            state.setCurrentText(row.cells[3])
+            layout.addWidget(state)
+            layout.addWidget(QLabel(tr("Wichtigkeit")))
+            importance = QComboBox()
+            for value in LAUNCHPAD_BUG_IMPORTANCES:
+                importance.addItem(value)
+            importance.setCurrentText(row.cells[4])
+            layout.addWidget(importance)
+            layout.addWidget(QLabel(tr("Launchpad-Benutzername (leer: keine Zuweisung)")))
+            assignee = QLineEdit(row.cells[5].removeprefix("~"))
+            layout.addWidget(assignee)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        submit = buttons.addButton(tr("Speichern"), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if action == "edit":
+            title.textChanged.connect(lambda value: submit.setEnabled(bool(value.strip())))
+        elif action == "comment":
+            body.textChanged.connect(lambda: submit.setEnabled(bool(body.toPlainText().strip())))
+            submit.setEnabled(False)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        if scope != (self.active_account, self.detail_query) or not self.authenticated or self.write_in_progress():
+            return
+        if action == "edit":
+            fields = {"title": title.text(), "body": body.toPlainText(), "tags": tags.text()}
+        elif action == "task":
+            fields = {"status": state.currentText(), "importance": importance.currentText(),
+                      "assignee": assignee.text().strip()}
+        else:
+            fields = {"body": body.toPlainText()}
+        self.enqueue_detail("lp_bug_write", (row, action, fields))
 
     @Slot()
     def launchpad_bug_extra(self):
@@ -7703,6 +7797,17 @@ class MainWindow(QMainWindow):
                     and self.home_preview_scope() == (self.job.account, *self.job.ppa)):
                 self.home_panel.render(data)
                 self.status.setText(tr("Übersicht geladen"))
+            return
+        if kind == "lp_bug_written":
+            if not self.authenticated or not self.detail_query or self.detail_query[0] != "lp_bug_detail":
+                return
+            if not data.rows or data.rows[0].bug_identity != self.detail_query[1]:
+                return
+            self.detail_query = ("lp_bug_detail", self.detail_query[1], "lp_authenticated", "")
+            self.detail_rows = data.rows
+            self.result_table.render("lp_bug_detail", data.headers, [r.cells for r in data.rows],
+                                     [detail_identity("lp_bug_detail", r) for r in data.rows])
+            self.status.setText(tr("Bug-Änderung von Launchpad bestätigt."))
             return
         if kind == "detail":
             self.source_rows = ()

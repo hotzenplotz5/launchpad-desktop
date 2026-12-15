@@ -611,3 +611,7 @@ Official GitHub REST API: https://docs.github.com/en/rest/issues/labels?apiVersi
 
 ### 0.1.314 – Launchpad bug reads
 Official devel reference https://api.launchpad.net/devel/ documents project/archive searchTasks, bug_task self_link/target_link/bug_link, status, importance, assignee, milestone, bug description/tags/messages and message visibility. PPA bug tracking announced 2026-10-21 https://blog.launchpad.net/general/bug-tracking-for-ppas-is-now-available-in-launchpad/. Use unresolved default or documented explicit states; no per-task fetch on listing. Public data only, live evidence NOT_VERIFIED; authenticated/private reads and writes remain open.
+
+
+### 0.1.315 – Authenticated Launchpad bug edits
+Official devel reference https://api.launchpad.net/devel/ documents writable bug title/description/tags, writable bug_task status/importance/assignee_link and bug.newMessage(content=...). Server authorizes each operation. Existing OAuth session, separate readback. Bug creation and milestone assignment remain open; live evidence NOT_VERIFIED.

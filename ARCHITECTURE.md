@@ -1567,3 +1567,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.313: repository issue catalogs are independent of issue numbers or commit SHAs. Native desktop and mobile forms reuse the existing issue command owner; catalog POST/PATCH checks repository and observed entry identity, confirms returned ID and fields by GET, and refreshes the bounded list. No new mutation transport.
 
 0.1.314: public Launchpad bug searches use the selected project/archive searchTasks collection with existing page slicing and read workers. Task and bug identities remain separate; detail/comments revalidate the observed task, bug and target links before following the shared bug resource. Both native clients use the same DetailPage/LaunchpadBugRow projection; no new cache or mutation authority.
+
+0.1.315: Launchpad bug reads optionally use the existing authenticated session; desktop and mobile command workers call the same bug mutation owner. Report-level title/description/tags and task-level status/importance/assignee are separate edits. Fresh authenticated readback confirms changes, with no automatic retry. No new persistent private cache.

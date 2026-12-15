@@ -208,3 +208,20 @@ class ParityReads(unittest.TestCase):
         with patch("launchpad_desktop.launchpad.launchpad_bug_detail", return_value=page) as adapter:
             read_page(detail, event)
             adapter.assert_called_once_with(row.bug_identity, "lp_bug_detail", 0, event)
+
+
+    def test_mobile_authenticated_launchpad_bug_command(self):
+        from remote_views import command_options, execute_command
+        from launchpad_desktop.launchpad import LaunchpadBugRow
+        from threading import Event
+        from unittest.mock import patch
+        row = LaunchpadBugRow(("Bug", "7", "Demo", "New", "Low", "", ""), task_link="task",
+                              bug_link="bug", target_link="target")
+        request = Request("project", "demo", "lp_bug_detail", bug_identity=row.bug_identity,
+                          lp_account="dev", bug_actor="dev")
+        self.assertIn("lp_bug_comment", command_options(request, row, "dev", ""))
+        self.assertEqual(command_options(request, row, "other", ""), [])
+        event = Event()
+        with patch("launchpad_desktop.launchpad.write_launchpad_bug") as adapter:
+            execute_command(request, row, "lp_bug_comment", "dev", "", '{"body":"Hello"}', event)
+            adapter.assert_called_once_with("dev", row, "comment", {"body": "Hello"}, event)

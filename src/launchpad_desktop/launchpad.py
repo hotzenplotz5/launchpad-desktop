@@ -180,6 +180,8 @@ class LaunchpadBugRow(DetailRow):
     task_link: str = ""
     bug_link: str = ""
     target_link: str = ""
+    assignee_link: str = ""
+    tags: tuple = ()
 
     @property
     def bug_identity(self):
@@ -190,6 +192,17 @@ LAUNCHPAD_BUG_STATES = ("New", "Incomplete", "Opinion", "Invalid", "Won't Fix", 
                         "Confirmed", "Triaged", "In Progress", "Deferred", "Fix Committed",
                         "Fix Released", "Does Not Exist", "Unknown")
 LAUNCHPAD_BUG_HEADERS = ("Titel", "Nr.", "Ziel", "Status", "Wichtigkeit", "Zuweisung", "Meilenstein")
+LAUNCHPAD_BUG_IMPORTANCES = ("Unknown", "Undecided", "Critical", "High", "Medium", "Low", "Wishlist")
+
+
+@contextmanager
+def _bug_session(account):
+    if account:
+        from .auth import authenticated_session
+        with authenticated_session(account) as lp:
+            yield lp
+    else:
+        yield public_session()
 
 
 def _bug_api_link(value):
@@ -216,16 +229,20 @@ def _bug_task_row(task):
                             _text(task.status), _text(task.importance), _tail(task.assignee_link),
                             _tail(task.milestone_link)),
                            action_id=int(number), task_link=task_link, bug_link=bug_link,
-                           target_link=target_link)
+                           target_link=target_link, assignee_link=_text(task.assignee_link))
 
 
-def launchpad_bug_page(kind, value, state, offset, cancelled):
+def launchpad_bug_page(kind, value, state, offset, cancelled, account=""):
     """Use the selected project/archive search operation; do not fetch each bug."""
     if offset < 0 or offset % PAGE_SIZE or state not in ("open", "all"):
         raise ValueError("Invalid bug page")
     if cancelled.is_set():
         raise Cancelled()
-    lp = public_session()
+    with _bug_session(account) as lp:
+        return _launchpad_bug_page(lp, kind, value, state, offset, cancelled)
+
+
+def _launchpad_bug_page(lp, kind, value, state, offset, cancelled):
     if kind == "project":
         if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", value):
             raise ValueError("Invalid Launchpad project")
@@ -248,14 +265,18 @@ def launchpad_bug_page(kind, value, state, offset, cancelled):
                  value + " · Launchpad Bugs", LAUNCHPAD_BUG_HEADERS)
 
 
-def launchpad_bug_detail(identity, view, offset, cancelled):
+def launchpad_bug_detail(identity, view, offset, cancelled, account=""):
     """Revalidate the selected task separately from its shared bug report."""
     if view not in ("lp_bug_detail", "lp_bug_comments") or offset < 0 or offset % PAGE_SIZE:
         raise ValueError("Invalid bug detail request")
     if cancelled.is_set():
         raise Cancelled()
+    with _bug_session(account) as lp:
+        return _launchpad_bug_detail(lp, identity, view, offset, cancelled)
+
+
+def _bug_resources(lp, identity, cancelled):
     task_link, bug_link, target_link = tuple(_bug_api_link(link) for link in identity)
-    lp = public_session()
     task = lp.load(task_link)
     row = _bug_task_row(task)
     if row.bug_identity != (task_link, bug_link, target_link):
@@ -267,6 +288,11 @@ def launchpad_bug_detail(identity, view, offset, cancelled):
         raise RecipeChanged("Bug identity changed")
     if cancelled.is_set():
         raise Cancelled()
+    return task, bug, row
+
+
+def _launchpad_bug_detail(lp, identity, view, offset, cancelled):
+    task, bug, row = _bug_resources(lp, identity, cancelled)
     if view == "lp_bug_comments":
         def message_row(message):
             # Keep deleted/hidden message bodies out of the public projection.
@@ -278,10 +304,97 @@ def launchpad_bug_detail(identity, view, offset, cancelled):
     from dataclasses import replace
     detail = replace(row, cells=(*row.cells, ", ".join(bug.tags or ()), _tail(bug.owner_link),
                                  _text(bug.date_last_updated), _text(bug.message_count)),
-                     action_steps=(_text(bug.description),))
+                     action_steps=(_text(bug.description),), tags=tuple(bug.tags or ()))
     return DetailPage("Launchpad Bug #" + str(bug.id),
                       (*LAUNCHPAD_BUG_HEADERS, "Tags", "Melder", "Geändert", "Kommentare"),
                       (detail,), 0, False)
+
+
+def write_launchpad_bug(account, reviewed, action, fields, cancelled):
+    """One explicit bug or task mutation, with account-bound readback."""
+    if not account or not isinstance(reviewed, LaunchpadBugRow) or not isinstance(fields, dict):
+        raise ValueError("Invalid reviewed bug command")
+    if cancelled.is_set():
+        raise Cancelled()
+    if action == "comment":
+        if set(fields) != {"body"} or not isinstance(fields["body"], str) or not fields["body"].strip():
+            raise ValueError("Comment is empty")
+    elif action == "edit":
+        if set(fields) != {"title", "body", "tags"} or not all(isinstance(v, str) for v in fields.values()) or not fields["title"].strip():
+            raise ValueError("Invalid bug text")
+    elif action == "task":
+        if set(fields) != {"status", "importance", "assignee"} or not all(isinstance(v, str) for v in fields.values()):
+            raise ValueError("Invalid bug task fields")
+        if fields["status"] not in LAUNCHPAD_BUG_STATES or fields["importance"] not in LAUNCHPAD_BUG_IMPORTANCES:
+            raise ValueError("Invalid bug task state")
+        if fields["assignee"] and not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", fields["assignee"]):
+            raise ValueError("Invalid Launchpad assignee")
+    else:
+        raise ValueError("Unknown bug action")
+    failure = None
+    with _bug_session(account) as lp:
+        task, bug, row = _bug_resources(lp, reviewed.bug_identity, cancelled)
+        if action == "edit":
+            previous = (reviewed.cells[0], reviewed.action_steps[0], frozenset(reviewed.tags))
+            actual = (_text(bug.title), _text(bug.description), frozenset(bug.tags or ()))
+            desired = (fields["title"].strip(), fields["body"], frozenset(fields["tags"].split()))
+            if actual != previous:
+                raise RecipeChanged("Bug text changed")
+            resource = bug
+            names = ("title", "description", "tags")
+        elif action == "task":
+            previous = (reviewed.cells[3], reviewed.cells[4], reviewed.assignee_link)
+            actual = (row.cells[3], row.cells[4], row.assignee_link)
+            if actual != previous:
+                raise RecipeChanged("Bug task changed")
+            assignee = ""
+            if fields["assignee"]:
+                person = lp.people[fields["assignee"]]
+                if person.name != fields["assignee"]:
+                    raise RecipeChanged("Assignee identity changed")
+                assignee = _bug_api_link(person.self_link)
+            desired = (fields["status"], fields["importance"], assignee)
+            resource = task
+            names = ("status", "importance", "assignee_link")
+        else:
+            if cancelled.is_set():
+                raise Cancelled()
+            try:
+                message = bug.newMessage(content=fields["body"])
+                link = _bug_api_link(message.self_link)
+            except Exception as exc:
+                raise WriteUnconfirmed() from exc
+        if action != "comment":
+            for name, old, new in zip(names, actual, desired):
+                if old != new:
+                    setattr(resource, name, sorted(new) if name == "tags" else (new or None) if name == "assignee_link" else new)
+            if cancelled.is_set():
+                raise Cancelled()
+            if actual != desired:
+                try:
+                    resource.lp_save()
+                except Exception as exc:
+                    failure = exc
+    try:
+        with _bug_session(account) as lp:
+            task, bug, row = _bug_resources(lp, reviewed.bug_identity, cancelled)
+            if action == "edit":
+                observed = (_text(bug.title), _text(bug.description), frozenset(bug.tags or ()))
+            elif action == "task":
+                observed = (row.cells[3], row.cells[4], row.assignee_link)
+            else:
+                message = lp.load(link)
+                if (_text(message.self_link) != link or _text(message.content) != fields["body"]
+                        or _tail(message.owner_link).removeprefix("~") != account
+                        or not message.visible or message.date_deleted
+                        or not any(_text(m.self_link) == link for m in bug.messages[:PAGE_SIZE])):
+                    raise RecipeChanged("Comment readback differs")
+                observed = desired = True
+            if observed != desired:
+                raise RecipeChanged("Bug write readback differs")
+            return _launchpad_bug_detail(lp, reviewed.bug_identity, "lp_bug_detail", 0, cancelled)
+    except Exception as exc:
+        raise WriteUnconfirmed() from (failure or exc)
 
 
 BUILD_HEADERS = ("Paket / Build", "Version", "Ubuntu-Serie", "Architektur", "Build-Status", "Erstellt", "Ziel-PPA")

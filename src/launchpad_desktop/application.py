@@ -344,10 +344,13 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = project_overview(target[0] if mode == "repository_recipe_project" else target, cancelled)
         elif mode == "lp_bugs":
             from .launchpad import launchpad_bug_page
-            data = launchpad_bug_page(*target, offset, cancelled)
+            data = launchpad_bug_page(*target, offset, cancelled, account=account if source_name == "lp_authenticated" else "")
         elif mode in ("lp_bug_detail", "lp_bug_comments"):
             from .launchpad import launchpad_bug_detail
-            data = launchpad_bug_detail(target, mode, offset, cancelled)
+            data = launchpad_bug_detail(target, mode, offset, cancelled, account=account if source_name == "lp_authenticated" else "")
+        elif mode == "lp_bug_write":
+            from .launchpad import write_launchpad_bug
+            data = write_launchpad_bug(account, *target, cancelled)
         elif mode == "owned_projects":
             data = owned_projects(account, offset, cancelled)
         elif mode == "personal_repositories":
@@ -599,7 +602,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     "import_details": "import_details", "import_path": "import_details",
                     "request_import": "import_requested", "create_import": "import_created",
                     "github_source_page": "github_source_page", "github_pull_write": "github_pull_written",
-                     "github_issue_write": "github_issue_written",
+                     "github_issue_write": "github_issue_written", "lp_bug_write": "lp_bug_written",
                     "github_connect": "github_connected", "github_disconnect": "github_disconnected",
                     "github_description": "github_description_saved", "github_create": "github_repository_created",
                     "github_archive": "github_repository_archived",

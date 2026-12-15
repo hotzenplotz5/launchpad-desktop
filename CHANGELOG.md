@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.315
+
+- Desktop and Android: authenticated Launchpad bug reads, report edits, task status/importance/assignee, comments with verified readback. Creation and milestone assignment remain open; CI and live/device acceptance pending.
+
 ## 0.1.314
 
 - Desktop and Android: native public Launchpad project/PPA bug lists, separate task target/state, details and paged comments. Authenticated reads, writes and live/device acceptance remain open.

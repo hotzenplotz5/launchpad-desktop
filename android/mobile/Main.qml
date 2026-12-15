@@ -726,6 +726,8 @@ ApplicationWindow {
             repo_labels: tr("Repository labels", "Repository-Labels"), repo_milestones: tr("Repository milestones", "Repository-Meilensteine"),
             lp_bugs: tr("Open Launchpad bugs", "Offene Launchpad Bugs"), lp_bugs_all: tr("All Launchpad bugs", "Alle Launchpad Bugs"),
             lp_bug_detail: tr("Bug details", "Bug-Details"), lp_bug_comments: tr("Bug comments", "Bug-Kommentare"),
+            lp_bug_edit: tr("Edit bug", "Bug bearbeiten"), lp_bug_task: tr("Status / assignment", "Status / Zuweisung"),
+            lp_bug_comment: tr("Write comment", "Kommentar verfassen"),
             catalog_create: tr("Create entry", "Eintrag erstellen"), catalog_edit: tr("Edit entry", "Eintrag bearbeiten"),
             artifacts: tr("Artifacts", "Artefakte"),
             attempt_choices: tr("Attempts / compare", "Versuche / Vergleich"),

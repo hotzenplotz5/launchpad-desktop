@@ -22,6 +22,14 @@ class TableStateTests(TestCase):
         self.assertIsNone(restored_index(["a"], -1, ["a"]))
         self.assertIsNone(detail_identity("binaries", row(cells=("same",))))
 
+    def test_binary_publications_have_independent_identity_even_for_same_build(self):
+        for mode in ("binaries", "profile_ppa_binaries", "source_chain_binaries"):
+            with self.subTest(mode=mode):
+                a = detail_identity(mode, row(build_link="build/1", publication_link="pub/1"))
+                b = detail_identity(mode, row(build_link="build/1", publication_link="pub/2"))
+                self.assertEqual(restored_index([a, b], 0, [b, a]), 1)
+                self.assertIsNone(detail_identity(mode, row(build_link="build/1")))
+
     def test_actions_attempt_change_does_not_restore(self):
         a = detail_identity("github_runs", SimpleNamespace(action_id=8, action_attempt=1))
         b = detail_identity("github_runs", SimpleNamespace(action_id=8, action_attempt=2))

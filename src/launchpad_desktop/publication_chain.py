@@ -12,7 +12,7 @@ import re
 import tarfile
 
 from .build_management import FailedBuild, FAILED_BUILD_STATES, failed_build_reference
-from .launchpad import (BUILD_HEADERS, Cancelled, DetailRow, RecipeChanged,
+from .launchpad import (BUILD_HEADERS, Cancelled, DetailRow, BinaryPublicationRow, RecipeChanged,
                         _api_link, _page, _tail, _text, binary_build_row, public_session)
 
 
@@ -40,12 +40,13 @@ def publication_chain(account, target, kind, offset, cancelled):
                      BUILD_HEADERS[:-1] + ("Build-Archiv",))
     elif kind == "Binärpublikationen":
         def row(binary):
-            return DetailRow((_text(binary.binary_package_name), _text(binary.binary_package_version),
-                              _tail(binary.distro_arch_series_link), _text(binary.status),
-                              _text(binary.source_package_name), _text(binary.source_package_version),
-                              _text(binary.build_link), _text(binary.self_link)),
-                             build_link=_text(binary.build_link),
-                             build_kind="binary" if binary.build_link else "")
+            return BinaryPublicationRow((_text(binary.binary_package_name), _text(binary.binary_package_version),
+                                         _tail(binary.distro_arch_series_link), _text(binary.status),
+                                         _text(binary.source_package_name), _text(binary.source_package_version),
+                                         _text(binary.build_link), _text(binary.self_link)),
+                                        build_link=_text(binary.build_link),
+                                        build_kind="binary" if binary.build_link else "",
+                                        publication_link=_text(binary.self_link))
         page = _page(record.getPublishedBinaries(active_binaries_only=False), offset, cancelled,
                      row, title, ("Binärpaket", "Version", "Architektur", "Publikationsstatus",
                                   "Quellpaket", "Quellversion", "Erzeugender Build (API)", "Publikation (API)"))

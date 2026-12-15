@@ -2896,3 +2896,7 @@ Die explizite Binärpublikationskette übernimmt den beobachteten Build-Link in 
 
 ### LPD.8.0.UX.4 / UX.5 / UX.6 – PPA-Binärpaketliste → erzeugender Build (0.1.344, IN_PROGRESS)
 Auch die direkte Binärpaketliste einer PPA übernimmt den beobachteten Build-Link. Persönliche und eigenständige Desktop-PPA-Ansicht sowie Android verwenden die bestehende Build-Detailaktion. Status-/Namensfilter, Pagination und PPA-Kontext bleiben unverändert. Kein automatischer Build-Read, keine Zuordnung aus Paketnamen, keine neue Schreiboperation. Fokusregressionen ergänzt; CI/Live/Geräteabnahme offen.
+
+
+### LPD.8.0.UX.5 – Eigenständige Identität der Binärpublikation (0.1.345, IN_PROGRESS)
+Die beiden Binärpublikationslisten übernehmen die exakte Publikationsreferenz getrennt vom Build-Link. Tabellenidentität bleibt eindeutig, auch wenn ein Build mehrere Pakete erzeugt. Bestätigter Build-Zustand überschreibt keine Publikationsdaten (Pocket/Quellname/Status); bestehender Build-Detailowner bleibt unverändert. Fokusregressionen ergänzt; CI/Live/Geräteabnahme offen.

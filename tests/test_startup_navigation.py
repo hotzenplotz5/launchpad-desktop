@@ -332,6 +332,20 @@ class StartupNavigationTests(unittest.TestCase):
             w.open_build_details()
             enqueue.assert_not_called()
 
+    def test_build_readback_never_changes_binary_publication_cells(self):
+        from launchpad_desktop.launchpad import BinaryPublicationRow
+        w = self.window
+        for mode, cells in (("binaries", ("bin", "1", "noble", "amd64", "Release", "Published")),
+                            ("profile_ppa_binaries", ("bin", "1", "noble", "amd64", "Release", "Published")),
+                            ("source_chain_binaries", ("bin", "1", "amd64", "Published", "src", "1", "build", "pub"))):
+            with self.subTest(mode=mode):
+                w.detail_query = (mode, "target", "", "")
+                row = BinaryPublicationRow(cells, build_link="build", build_kind="binary", publication_link="pub")
+                w.detail_rows = (row,)
+                w.on_result(w.generation, "build_changed", SimpleNamespace(link="build", state="Needs building", log_url=""))
+                self.assertEqual(w.detail_rows, (row,))
+                self.assertIn("Needs building", w.status.text())
+
     def test_scoped_ppa_source_chain_keeps_owner_publication_and_page(self):
         from launchpad_desktop.launchpad import SourcePublication, SourceDetailRow
         w = self.window

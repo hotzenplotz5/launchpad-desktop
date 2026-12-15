@@ -8025,6 +8025,10 @@ class MainWindow(QMainWindow):
                 self.home_panel.project_note.setText(message)
                 self.status.setText(message)
                 return
+            if self.detail_query and self.detail_query[0] in ("binaries", "profile_ppa_binaries", "source_chain_binaries"):
+                # Build state is not publication state (nor the source name or pocket).
+                self.status.setText("Build-Zustand von Launchpad bestätigt: " + data.state)
+                return
             rows = list(self.detail_rows)
             for index, row in enumerate(rows):
                 if row.build_link == data.link:

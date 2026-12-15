@@ -1640,3 +1640,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.344: direct PPA binary-publication lists retain the observed producing build reference in the existing DetailRow, with existing filter and pagination semantics. Both native clients delegate explicit navigation to the existing build detail owner; no extra automatic API call or new mutation path.
+
+
+0.1.345: BinaryPublicationRow retains distinct observed publication and build identities. Desktop selection restoration uses publication identity rather than a potentially shared build, and build command readback leaves publication cells unchanged. No new read or mutation owner.

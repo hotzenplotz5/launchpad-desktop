@@ -161,6 +161,11 @@ class DetailRow:
 
 
 @dataclass(frozen=True)
+class BinaryPublicationRow(DetailRow):
+    publication_link: str = ""
+
+
+@dataclass(frozen=True)
 class SourceDetailRow(DetailRow):
     source: SourcePublication | None = None
 

@@ -115,7 +115,7 @@ class BinaryPublicationTests(unittest.TestCase):
                       distro_arch_series_link="https://api.launchpad.net/devel/ubuntu/noble/amd64",
                       pocket="Release", status="Published")
         build_link = "https://api.launchpad.net/devel/~test/+archive/ubuntu/daily/+build/42"
-        row = SimpleNamespace(**fields, build_link=build_link)
+        row = SimpleNamespace(**fields, build_link=build_link, self_link="binary-publication/42")
         archive.getPublishedBinaries.return_value = [row] * 51 + [SimpleNamespace(**fields)]
         with patch("launchpad_desktop.operations.public_session", return_value=lp):
             page = list_binary_publications("test", "daily", 50, Event(), "plugin", "Published")
@@ -124,6 +124,7 @@ class BinaryPublicationTests(unittest.TestCase):
         self.assertFalse(page.has_next)
         self.assertEqual(page.rows[0].build_link, build_link)
         self.assertEqual(page.rows[0].build_kind, "binary")
+        self.assertEqual(page.rows[0].publication_link, "binary-publication/42")
         self.assertEqual(page.rows[0].cells, ("plugin", "1.0", "noble", "amd64", "Release", "Published"))
         self.assertEqual((page.rows[1].build_link, page.rows[1].build_kind), ("", ""))
         lp.load.assert_not_called()

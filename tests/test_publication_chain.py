@@ -233,6 +233,7 @@ class PublicationChainTests(TestCase):
         self.assertEqual(page.rows[0].cells[6], BASE + "build")
         self.assertEqual(page.rows[0].build_link, BASE + "build")
         self.assertEqual(page.rows[0].build_kind, "binary")
+        self.assertEqual(page.rows[0].publication_link, BASE + "binary")
         self.assertFalse(page.rows[0].log_url)
 
     def test_binary_without_build_reference_has_no_build_action(self):

@@ -4,6 +4,9 @@ import json
 
 
 def detail_identity(mode, row):
+    if mode in ("binaries", "profile_ppa_binaries", "source_chain_binaries"):
+        publication = getattr(row, "publication_link", "")
+        return ("publication_link", publication) if publication else None
     if row.action_id:
         return ("action", mode, row.action_id, row.action_attempt)
     for field in ("build_link", "recipe_link", "repository_link", "github_name", "project_name"):

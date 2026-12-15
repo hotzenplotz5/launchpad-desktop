@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.345
+
+- Keep binary-publication identity separate from the producing build, including multiple binary packages from one build. Build command readback updates only build state, not publication cells. Regression tests added; CI/runtime acceptance pending.
+
 ## 0.1.344
 
 - Expose the producing build directly in PPA binary-package lists, including standalone/foreign PPA workspaces and Android. Preserve existing status and name filters, pagination and observed references; no automatic build reads. Regression coverage added; CI/runtime acceptance pending.

@@ -2860,3 +2860,7 @@ Geöffnete PPA mit exakter Eigentümer-/Archividentität; Dashboard, Quellpakete
 
 ### LPD.8.0.UX.4 / UX.6 – Kontextbezogene Launchpad-Projektansichten (0.1.335, IN_PROGRESS)
 Android-Projektliste mit direktem Öffnen und Bugs, weitere Projektfunktionen aufklappbar. Geöffnetes Projekt zeigt exakten Projektnamen und vorhandene Bug-/Import-Aktionen; Repositories bleiben eigentlicher Inhalt. Desktop-Projektansicht zeigt die tatsächliche Projektidentität, restauriert Projektfeld beim Rückweg und verwendet den aktiven Projektkontext als Importvorgabe; Bugs direkt. Bestehende Request-, Reader-, Formular- und Schreibowner erhalten; keine zusätzliche Remote-Abfrage beim Aufklappen. Fokusregressionen ergänzt; CI/Live/Geräteabnahme offen.
+
+
+### LPD.8.0.UX.2 / UX.6 – Aktive Hauptnavigation und Anbieter-Rückwege (0.1.336, IN_PROGRESS)
+Desktop markiert Start/GitHub/Launchpad anhand der sichtbaren Ansicht; Android/Tablet leiten genau einen aktiven Hauptbereich aus Seite, Projekt-Scope und tatsächlichem Request-Anbieter ab, nicht aus einem veralteten Einstiegsflag. Anbieterwechsel und Rückweg aktualisieren die Kennzeichnung. Bestehende Navigation/History und Reader unverändert; Fokusregressionen ergänzt. CI und visuelle/live Abnahme offen. UX.1 laut Roadmap weiterhin IN_PROGRESS bis Abnahme.

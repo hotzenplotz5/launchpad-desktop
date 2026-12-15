@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.336
+
+- Synchronize active main navigation with the visible provider/workspace on desktop, phone and tablet. Cross-provider detail navigation and back restore the active area from existing request/view state rather than a stale entry flag. Local project and home/setting states remain explicit. Regression assertions added; CI/runtime acceptance pending.
+
 ## 0.1.335
 
 - Compact Launchpad project navigation: Android lists prioritize opening repositories and bugs, secondary project actions expand explicitly; opened projects expose the existing bug and import routes. Desktop restores the exact active project identity and import default on navigation, with direct bug access. No new remote operations. Focused regression tests added; CI/runtime acceptance pending.

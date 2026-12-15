@@ -301,9 +301,13 @@ def scenario():
             assert QMetaObject.invokeMethod(item("startLaunchpad"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert root.property("page") == 2 and root.property("launchpadEntry")
+            assert root.property("activeMainArea") == "launchpad"
+            assert item("phoneNav_launchpad").property("active")
+            assert not item("phoneNav_home").property("active")
             assert requests[-1].view == "archives" and requests[-1].value == "example"
             assert QMetaObject.invokeMethod(item("mobileBackButton"), "clicked", Qt.ConnectionType.DirectConnection)
             assert root.property("page") == 0
+            assert root.property("activeMainArea") == "home"
             assert QMetaObject.invokeMethod(item("startLaunchpadTools"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: item("launchpadWorkspacePage").isVisible())
             assert root.property("page") == 5
@@ -1073,6 +1077,7 @@ def scenario():
             assert QMetaObject.invokeMethod(item("ppaWorkspaceLinks"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].view == "ppa_repository_links" and requests[-1].value == "other-team/test-ppa"
+            assert root.property("activeMainArea") == "launchpad"
             assert remote.back()
             wait(lambda: remote.loaded and not remote.busy and remote.ppaWorkspaceName == "other-team/test-ppa")
             assert remote.back()
@@ -1108,6 +1113,10 @@ def scenario():
             assert remote.browseProviderOwner("github", "other-org", "repositories")
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].value == "other-org" and not requests[-1].github_account
+            assert root.property("activeMainArea") == "github"
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy and remote.providerListKind == "archives")
+            assert root.property("activeMainArea") == "launchpad"
             assert workspace.account == "example" and dict(workspace.ownerContext) == original
             assert remote.browseProviderOwner("github", "example", "repositories")
             wait(lambda: remote.loaded and not remote.busy)

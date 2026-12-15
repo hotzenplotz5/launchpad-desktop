@@ -464,14 +464,19 @@ ApplicationWindow {
             page = key === "home" ? 0 : key === "builds" ? 4 : 3
         }
     }
+    readonly property string activeMainArea: {
+        if (page === 1) return "projects"
+        if (page === 3) return "accounts"
+        if (page === 5) return "launchpad"
+        if (page !== 2) return "home"
+        if (remote.repositoryScope.startsWith("project:")) return "projects"
+        if (remote.providerArea === "github") return "github"
+        if (remote.providerArea === "launchpad") return "launchpad"
+        return remoteReturnPage === 1 ? "projects" : remoteReturnPage === 3 ? "accounts" :
+               remoteReturnPage === 5 ? "launchpad" : "home"
+    }
     function mainNavigationActive(key) {
-        if (key === "projects") return page === 1
-        if (key === "github") return page === 2 && remote.providerArea === "github"
-        if (key === "launchpad") return page === 5 || (page === 2 && remote.providerArea === "launchpad" && (launchpadEntry || remoteReturnPage === 5))
-        if (key === "packages") return page === 1 || (page === 2 && remote.isPackageList)
-        if (key === "home") return page === 0 || (page === 2 && remoteReturnPage === 0 && !launchpadEntry && remote.providerArea !== "github" && !remote.isPackageList)
-        if (key === "builds") return page === 4 || (page === 2 && remoteReturnPage === 4 && !remote.isPackageList)
-        return page === 3
+        return key === activeMainArea
     }
     function mainNavigation() {
         return [{key: "home", glyph: "home", label: tr("Home", "Start")},
@@ -1013,6 +1018,7 @@ ApplicationWindow {
                         model: root.mainNavigation()
                         delegate: NavItem {
                             required property var modelData
+                            objectName: "tabletNav_" + modelData.key
                             railMode: true
                             glyph: modelData.glyph
                             text: modelData.label
@@ -4421,6 +4427,7 @@ ApplicationWindow {
                     model: root.mainNavigation()
                     delegate: NavItem {
                         required property var modelData
+                        objectName: "phoneNav_" + modelData.key
                         glyph: modelData.glyph
                         text: modelData.label
                         active: root.mainNavigationActive(modelData.key)

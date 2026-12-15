@@ -233,10 +233,12 @@ class MainWindow(QMainWindow):
         rail.addWidget(self.home_button)
         self.github_area_button = QPushButton("GitHub")
         self.github_area_button.setObjectName("githubAreaNavigation")
+        self.github_area_button.setCheckable(True)
         self.github_area_button.clicked.connect(self.open_start_github)
         rail.addWidget(self.github_area_button)
         self.launchpad_area_button = QPushButton("Launchpad")
         self.launchpad_area_button.setObjectName("launchpadAreaNavigation")
+        self.launchpad_area_button.setCheckable(True)
         self.launchpad_area_button.clicked.connect(self.open_start_launchpad)
         rail.addWidget(self.launchpad_area_button)
         resources_heading = QLabel(tr("Ressourcen"))
@@ -1302,7 +1304,7 @@ class MainWindow(QMainWindow):
         self.home_pending = False
         self.home_check_pending = False
         self.view_mode = "launchpad_workspace"
-        self.home_button.setChecked(False)
+        self.sync_main_area(self.view_mode)
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(-1)
         self.navigation.blockSignals(previous)
@@ -1321,7 +1323,7 @@ class MainWindow(QMainWindow):
         self.home_pending = False
         self.home_check_pending = False
         self.view_mode = "start"
-        self.home_button.setChecked(True)
+        self.sync_main_area(self.view_mode)
         blocked = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(-1)
         self.navigation.blockSignals(blocked)
@@ -1408,7 +1410,7 @@ class MainWindow(QMainWindow):
             self.clear_standalone_github()
         self.home_check_pending = False
         self.view_mode = "home"
-        self.home_button.setChecked(True)
+        self.sync_main_area(self.view_mode)
         blocked = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(-1)
         self.navigation.blockSignals(blocked)
@@ -1773,7 +1775,7 @@ class MainWindow(QMainWindow):
         self.github_workspace_repository = repository
         self.github_workspace_scope = (self.active_account, actor, ("github_workspace", repository))
         self.view_mode = "github_workspace"
-        self.home_button.setChecked(False)
+        self.sync_main_area(self.view_mode)
         previous = self.navigation.blockSignals(True)
         self.navigation.setCurrentRow(7)
         self.navigation.blockSignals(previous)
@@ -3259,6 +3261,13 @@ class MainWindow(QMainWindow):
             return
         self.request_sources(item.text(), 0)
 
+    def sync_main_area(self, mode):
+        github = mode.startswith("github_") or mode == "team_github"
+        launchpad = not github and mode not in ("start", "home")
+        self.github_area_button.setChecked(github)
+        self.launchpad_area_button.setChecked(launchpad)
+        self.home_button.setChecked(mode in ("start", "home"))
+
     def set_view(self, mode):
         if getattr(self, "view_mode", "") == "github_workspace":
             self.clear_standalone_github()
@@ -3267,6 +3276,7 @@ class MainWindow(QMainWindow):
         self.home_check_pending = False
         self.content_stack.setCurrentIndex(0)
         self.view_mode = mode
+        self.sync_main_area(mode)
         self.home_panel.sync_workspace_tree()
         self.package_status_details.hide()
         index = {"dashboard": 0, "dashboard_multi": 0, "profile_ppa": 0, "team_archives": 0, "team_github": 7, "team_repositories": 6, "team_recipes": 2, "team_package_status": 2, "sources": 1, "recipes": 2, "recipe_builds": 2, "project_overview": 2, "builds": 3, "binaries": 4, "copies": 5, "git_repositories": 6, "owned_projects": 6, "personal_repositories": 6, "github_repositories": 7, "github_branches": 7, "github_private_repositories": 7, "github_private_branches": 7}.get(mode, 1)

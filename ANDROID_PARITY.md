@@ -219,3 +219,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.335: compact mobile Launchpad project list and project-scoped bug/import navigation, plus desktop exact project context restoration. Focused regression coverage added; CI and runtime acceptance pending.
+
+
+0.1.336: phone and tablet main navigation share one derived active area, including cross-provider back navigation; desktop marks the visible provider. CI/runtime acceptance pending.

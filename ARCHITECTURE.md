@@ -1616,3 +1616,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.335: mobile project navigation delegates existing child_requests from the selected project workspace identity and revision; expansion is presentation-only. Desktop restores the observed project route in its existing repository view and import form default. No new API transport, permission, mutation or persisted owner.
+
+
+0.1.336: active main-area presentation derives from desktop view mode or mobile page/provider/project scope. The existing navigation history and request owners remain authoritative; active styling adds no data fetch or persisted selection.

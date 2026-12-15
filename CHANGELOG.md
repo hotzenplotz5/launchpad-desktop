@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.324
+
+- Browse repositories, PPAs and Launchpad projects by owner directly in the provider lists. Preserve login and local project context, add Launchpad list switching, and reuse mobile observed membership choices. Other GitHub owners are public unless an observed mobile organization is accessible to the verified actor. CI and runtime acceptance pending.
+
 ## 0.1.323
 
 - Account-oriented Start on desktop and Android: open repositories and PPAs directly, expose Launchpad projects separately, keep existing tools available as secondary actions. Clarify local projects and account context; navigation regressions added. CI and visual acceptance pending.

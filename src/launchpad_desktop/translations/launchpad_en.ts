@@ -671,5 +671,9 @@
 <message><source>Lokale Projekte</source><translation>Local projects</translation></message>
 <message><source>GitHub- und Launchpad-Ressourcen in gemeinsamen Projekten organisieren.</source><translation>Organize GitHub and Launchpad resources in shared projects.</translation></message>
 <message><source>Konto in Einstellungen auswählen</source><translation>Choose an account in Settings</translation></message>
+<message><source>GitHub-Benutzer oder Organisation</source><translation>GitHub user or organization</translation></message>
+<message><source>Launchpad-Benutzer oder Team</source><translation>Launchpad user or team</translation></message>
+<message><source>Eigentümer auswählen</source><translation>Choose owner</translation></message>
+<message><source>Eigentümer: </source><translation>Owner: </translation></message>
 </context>
 </TS>

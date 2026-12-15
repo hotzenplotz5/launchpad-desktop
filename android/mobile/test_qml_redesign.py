@@ -186,6 +186,8 @@ def scenario():
                                             "long technical diagnostic"),
                                             "available", datetime.now(timezone.utc).isoformat())
             return RepositoryComparison(request.value, DetailPage("Status", (), (), 0, False, "Unknown"), "unknown")
+        if request.view == "owned_projects":
+            return DetailPage(request.value + " projects", ("Project",), (DetailRow(("example-project",), project_name="example-project"),), 0, False)
         if request.view == "archives":
             return DetailPage("Test archives", ("PPA", "Name"),
                               (DetailRow(("test-ppa", "Test archive")),) + tuple(
@@ -1019,6 +1021,21 @@ def scenario():
             wait(lambda: remote.isPackageChain and remote.loaded and not remote.busy)
             assert item("checkSavedChain").isVisible()
             assert not remote.rows
+            # Provider-owner browsing is independent from login and project settings.
+            original = dict(workspace.ownerContext)
+            assert remote.browseProviderOwner("launchpad", "other-team", "archives")
+            wait(lambda: remote.loaded and not remote.busy)
+            assert remote.providerListOwner == "other-team" and remote.providerListKind == "archives"
+            assert QMetaObject.invokeMethod(item("providerListSwitch"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].view == "owned_projects" and requests[-1].value == "other-team"
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy)
+            assert remote.providerListKind == "archives"
+            assert remote.browseProviderOwner("github", "other-org", "repositories")
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].value == "other-org" and not requests[-1].github_account
+            assert workspace.account == "example" and dict(workspace.ownerContext) == original
             root.close()
         finally:
             second_release.set()

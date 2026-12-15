@@ -355,7 +355,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .launchpad import create_launchpad_bug
             data = create_launchpad_bug(account, *target, cancelled)
         elif mode == "owned_projects":
-            data = owned_projects(account, offset, cancelled)
+            data = owned_projects(target or account, offset, cancelled)
         elif mode == "personal_repositories":
             data = personal_repositories(account, offset, cancelled)
         elif mode == "team_repositories":

@@ -2959,6 +2959,43 @@ class RemoteViews(QObject):
             return ""
         return "github" if self._request.kind in ("github", "github_owner") else "launchpad"
 
+    @Property(str, notify=changed)
+    def providerListKind(self):
+        if self._is_repository_list():
+            return "repositories"
+        request = self._request
+        return request.view if request and request.kind == "account" and request.view in ("archives", "owned_projects") else ""
+
+    @Property(str, notify=changed)
+    def providerListOwner(self):
+        return self._request.value if self.providerListKind else ""
+
+    @Slot(str, str, str, result=bool)
+    def browseProviderOwner(self, provider, owner, view):
+        from launchpad_desktop.project_profiles import owner_workspace
+        if self.commandBusy or not owner.strip():
+            return False
+        try:
+            scope = owner_workspace(github=owner) if provider == "github" else owner_workspace(launchpad=owner)
+        except ValueError:
+            return False
+        if provider == "github" and view == "repositories":
+            actor = self.auth.githubAccount if self.auth else ""
+            own = bool(actor and actor.casefold() == scope.github)
+            organization = bool(actor and any(item["provider"] == "github" and
+                                item["owner"].casefold() == scope.github for item in self.membershipChoices))
+            request = Request("github_owner", actor if own else scope.github, view,
+                              github_account=actor if own or organization else "", lp_account=self.workspace.account,
+                              repository_scope="own" if own else "organization" if organization else "public")
+        elif provider == "launchpad" and view in ("archives", "owned_projects") and self.workspace.account:
+            request = Request("account", scope.launchpad, view, lp_account=self.workspace.account)
+        else:
+            return False
+        if self._request and request != self._request:
+            self._history.append(self._request)
+        self._submit(request)
+        return True
+
     @Property(bool, notify=changed)
     def isPackageList(self):
         return self._is_package_list()

@@ -444,6 +444,14 @@ class MainWindow(QMainWindow):
         self.owner_context.setObjectName("ownerContext")
         self.owner_context.clicked.connect(self.configure_owner_context)
         page_header.addWidget(self.owner_context)
+        self.provider_owner_button = QPushButton()
+        self.provider_owner_button.setObjectName("providerOwner")
+        self.provider_owner_button.clicked.connect(self.choose_provider_owner)
+        page_header.addWidget(self.provider_owner_button)
+        self.provider_list_switch = QPushButton()
+        self.provider_list_switch.setObjectName("providerListSwitch")
+        self.provider_list_switch.clicked.connect(self.switch_launchpad_list)
+        page_header.addWidget(self.provider_list_switch)
         self.project_resource_menu = QPushButton(tr("Projektressourcen …"))
         self.project_resource_menu.setMenu(QMenu(self.project_resource_menu))
         self.project_resource_menu.setToolTip(tr("Explizit verknüpfte Ressourcen des aktiven Projekts öffnen."))
@@ -1112,6 +1120,41 @@ class MainWindow(QMainWindow):
         self.start_github_owner.setText(github or unset)
         self.start_launchpad_owner.setText(self.active_account or unset)
 
+    def browse_provider_owner(self, provider, owner, *, projects=False):
+        if self.write_in_progress() or not self.active_account or not owner.strip():
+            return
+        try:
+            scope = owner_workspace(github=owner) if provider == "github" else owner_workspace(launchpad=owner)
+        except ValueError as exc:
+            self.status.setText(str(exc))
+            return
+        if provider == "github":
+            actor = self.github_connection.owner()
+            own = bool(actor and self.github_connection.state.state == "connected" and actor.casefold() == scope.github)
+            self.request_detail("github_private_repositories" if own else "github_repositories",
+                                actor if own else scope.github, 0)
+        elif provider == "launchpad":
+            self.request_detail("owned_projects" if projects else "team_archives", scope.launchpad, 0)
+
+    @Slot()
+    def choose_provider_owner(self):
+        if not self.detail_query or self.write_in_progress():
+            return
+        mode, target = self.detail_query[:2]
+        github = mode in ("github_repositories", "github_private_repositories")
+        if not github and mode not in ("team_archives", "owned_projects"):
+            return
+        label = "GitHub-Benutzer oder Organisation" if github else "Launchpad-Benutzer oder Team"
+        owner, ok = QInputDialog.getText(self, tr(label), tr(label), text=target or self.active_account or "")
+        if ok:
+            self.browse_provider_owner("github" if github else "launchpad", owner, projects=mode == "owned_projects")
+
+    @Slot()
+    def switch_launchpad_list(self):
+        if self.detail_query and self.detail_query[0] in ("team_archives", "owned_projects"):
+            mode, owner = self.detail_query[:2]
+            self.browse_provider_owner("launchpad", owner or self.active_account, projects=mode == "team_archives")
+
     def open_start_github(self):
         if self.write_in_progress():
             return
@@ -1185,7 +1228,7 @@ class MainWindow(QMainWindow):
         elif key == "recipes":
             self.request_detail("recipes", None, 0)
         elif key == "projects":
-            self.request_detail("owned_projects", None, 0)
+            self.request_detail("owned_projects", self.active_account, 0)
         elif key == "imports":
             self.request_detail("personal_repositories", None, 0)
         elif key == "copies":
@@ -3104,6 +3147,13 @@ class MainWindow(QMainWindow):
         self.navigation.setCurrentRow(index)
         self.navigation.blockSignals(previous)
         label, hint = NAV_HELP[index]
+        provider_list = mode in ("github_repositories", "github_private_repositories", "team_archives", "owned_projects")
+        self.provider_owner_button.setVisible(provider_list)
+        self.provider_list_switch.setVisible(mode in ("team_archives", "owned_projects"))
+        if provider_list:
+            self.provider_owner_button.setText(tr("Eigentümer auswählen"))
+        if mode in ("team_archives", "owned_projects"):
+            self.provider_list_switch.setText(tr("Projekte" if mode == "team_archives" else "PPAs"))
         self.page_heading.setText(tr(label))
         set_help(self.page_heading, hint)
         new_label = {"sources": "+ PPA", "recipes": "+ Rezept", "owned_projects": "+ Git-Import",
@@ -3387,6 +3437,8 @@ class MainWindow(QMainWindow):
             self.detail_query = query
             self.detail_ppa = target if mode == "sources" else None
             self.detail_title.setText(tr("Lade neue Ansicht …"))
+        if mode in ("github_repositories", "github_private_repositories", "team_archives", "owned_projects"):
+            self.provider_owner_button.setText(tr("Eigentümer: ") + str(target or self.active_account))
         if mode in ("dashboard", "dashboard_multi", "profile_ppa"):
             self.dashboard_scope.setCurrentIndex(1 if source_name == "history" else 0)
         if mode == "sources" and not self.source_rows:

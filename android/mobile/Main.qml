@@ -2486,7 +2486,72 @@ ApplicationWindow {
                     visible: root.page === 2
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    SectionTitle { text: remote.setupView === "setup_jobs" ? root.tr("Package setup jobs", "Paketierungsaufträge") : remote.setupView === "setup_review" ? root.tr("Review package setup", "Paketierungsplan prüfen") : remote.setupView === "setup_options" ? root.tr("Package configuration", "Paket konfigurieren") : remote.repositoryScope !== "" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + root.personalGithubOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
+                    SectionTitle { text: remote.setupView === "setup_jobs" ? root.tr("Package setup jobs", "Paketierungsaufträge") : remote.setupView === "setup_review" ? root.tr("Review package setup", "Paketierungsplan prüfen") : remote.setupView === "setup_options" ? root.tr("Package configuration", "Paket konfigurieren") : remote.repositoryScope !== "" && remote.providerListKind === "repositories" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + remote.providerListOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
+                    ColumnLayout {
+                        visible: remote.providerListKind !== ""
+                        Layout.fillWidth: true
+                        Secondary {
+                            text: root.tr("Owner: ", "Eigentümer: ") + remote.providerListOwner
+                            textFormat: Text.PlainText
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            TextField {
+                                id: providerOwnerInput
+                                objectName: "providerOwnerInput"
+                                Layout.fillWidth: true
+                                placeholderText: remote.providerArea === "github"
+                                    ? root.tr("User or organization", "Benutzer oder Organisation")
+                                    : root.tr("User or team", "Benutzer oder Team")
+                                text: remote.providerListOwner
+                                selectByMouse: true
+                                onAccepted: providerOwnerOpen.clicked()
+                            }
+                            ActionButton {
+                                id: providerOwnerOpen
+                                objectName: "providerOwnerOpen"
+                                Layout.fillWidth: false
+                                text: root.tr("Open", "Öffnen")
+                                enabled: !remote.commandBusy && !remote.busy && providerOwnerInput.text.trim() !== ""
+                                onClicked: {
+                                    if (remote.browseProviderOwner(remote.providerArea, providerOwnerInput.text, remote.providerListKind)) {
+                                        root.remoteSearch = ""; root.packageFilter = "all"; root.checkAfterOpen = 0
+                                        root.resetScroll()
+                                    }
+                                }
+                            }
+                        }
+                        ComboBox {
+                            objectName: "providerMembershipSelector"
+                            Layout.fillWidth: true
+                            textRole: "label"
+                            model: [{owner: "", label: root.tr("Choose membership", "Mitgliedschaft auswählen")}].concat(
+                                remote.membershipChoices.filter(choice => choice.provider === remote.providerArea))
+                            visible: count > 1
+                            enabled: !remote.busy && !remote.commandBusy
+                            currentIndex: 0
+                            onActivated: {
+                                const choice = model[currentIndex]
+                                if (choice.owner && remote.browseProviderOwner(remote.providerArea, choice.owner, remote.providerListKind)) {
+                                    root.remoteSearch = ""; root.packageFilter = "all"; root.checkAfterOpen = 0
+                                    root.resetScroll()
+                                }
+                                currentIndex = 0
+                            }
+                        }
+                        ActionButton {
+                            objectName: "providerListSwitch"
+                            visible: remote.providerListKind === "archives" || remote.providerListKind === "owned_projects"
+                            enabled: !remote.commandBusy && !remote.busy
+                            text: remote.providerListKind === "archives" ? root.tr("Projects", "Projekte") : "PPAs"
+                            onClicked: {
+                                if (remote.browseProviderOwner("launchpad", remote.providerListOwner,
+                                        remote.providerListKind === "archives" ? "owned_projects" : "archives")) {
+                                    root.remoteSearch = ""; root.packageFilter = "all"; root.resetScroll()
+                                }
+                            }
+                        }
+                    }
                     Secondary {
                         objectName: "homeTaskInventoryScope"
                         visible: remote.homeTaskInventory

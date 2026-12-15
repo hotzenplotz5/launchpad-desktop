@@ -1584,3 +1584,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.323: desktop and Android start routes expose the existing account-scoped repository and archive collections without a tool landing page or implicit package check. Launchpad projects have a separate direct entry; the prior tool landing page is retained as a secondary navigation target. The start owner labels project existing account/actor settings, no new provider reads or mutations. Local projects remain owned by existing project profiles. Subsequent bidirectional mapping must distinguish desired targets from observed import/recipe/publication evidence and reuse the existing mapping and package-refresh owners.
+
+
+0.1.324: provider list navigation carries the explicit browsed owner independently of the signed-in actor and saved local project/owner context. Desktop owned_projects reads the explicit target or existing account fallback. Mobile exposes the current request owner and list kind and uses the existing public readers or observed membership-scoped organization reader; no new API transport, credential or persistence owner. Launchpad list switch retains the selected owner. Existing read history and worker scope remain authoritative.

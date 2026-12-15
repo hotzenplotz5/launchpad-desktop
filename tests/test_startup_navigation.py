@@ -133,6 +133,23 @@ class StartupNavigationTests(unittest.TestCase):
         w.start_panel.findChild(QPushButton, "startLaunchpadTools").click()
         self.assertEqual(w.view_mode, "launchpad_workspace")
 
+    def test_provider_owner_browsing_preserves_account_and_back(self):
+        from launchpad_desktop.project_profiles import load_owner_workspace
+        w = self.window
+        w.open_start()
+        w.open_start_launchpad()
+        original = load_owner_workspace(self.settings, "example")
+        w.browse_provider_owner("launchpad", "other-team")
+        self.assertEqual(w.detail_query[:2], ("team_archives", "other-team"))
+        w.switch_launchpad_list()
+        self.assertEqual(w.detail_query[:2], ("owned_projects", "other-team"))
+        w.navigate_back()
+        self.assertEqual(w.detail_query[:2], ("team_archives", "other-team"))
+        w.browse_provider_owner("github", "other-org")
+        self.assertEqual(w.detail_query[:2], ("github_repositories", "other-org"))
+        self.assertEqual(w.active_account, "example")
+        self.assertEqual(load_owner_workspace(self.settings, "example"), original)
+
     def test_direct_recipe_navigation_keeps_bootstrap(self):
         from launchpad_desktop.cache import Snapshot
         from launchpad_desktop.launchpad import Archive, DetailPage, DetailRow

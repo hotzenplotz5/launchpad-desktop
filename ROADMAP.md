@@ -2856,3 +2856,7 @@ PPA öffnen und Pakete direkt, weitere Listenaktionen aufklappbar. Geöffnetes P
 
 ### LPD.8.0.UX.4 – Kontextbezogene Desktop-PPA-Navigation (0.1.334, IN_PROGRESS)
 Geöffnete PPA mit exakter Eigentümer-/Archividentität; Dashboard, Quellpakete, veröffentlichte Binärpakete und öffentliche PPA-Einstellungen direkt. GitHub-Quellen/Ziele und Launchpad-Bugs bleiben im Kontext. Bestehende öffentliche Reader, lokale Filter, Seiten und Rücknavigation wiederverwendet; neue Paket-/Einstellungsansichten lesend, bisherige persönliche PPA-Verwaltung unverändert. Fokusregressionen für fremde PPAs und Reader-Scope ergänzt. CI/Live/visuelle Abnahme offen. 0.1.333 CI Windows 49594704483, Linux 49594704603, Android 49594704488 success.
+
+
+### LPD.8.0.UX.4 / UX.6 – Kontextbezogene Launchpad-Projektansichten (0.1.335, IN_PROGRESS)
+Android-Projektliste mit direktem Öffnen und Bugs, weitere Projektfunktionen aufklappbar. Geöffnetes Projekt zeigt exakten Projektnamen und vorhandene Bug-/Import-Aktionen; Repositories bleiben eigentlicher Inhalt. Desktop-Projektansicht zeigt die tatsächliche Projektidentität, restauriert Projektfeld beim Rückweg und verwendet den aktiven Projektkontext als Importvorgabe; Bugs direkt. Bestehende Request-, Reader-, Formular- und Schreibowner erhalten; keine zusätzliche Remote-Abfrage beim Aufklappen. Fokusregressionen ergänzt; CI/Live/Geräteabnahme offen.

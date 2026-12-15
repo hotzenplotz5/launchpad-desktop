@@ -3007,6 +3007,25 @@ class RemoteViews(QObject):
         return True
 
     @Property(str, notify=changed)
+    def projectWorkspaceName(self):
+        request = self._request
+        return request.value if request and request.kind == "project" and request.view == "repositories" else ""
+
+    @Slot(str, int, result=bool)
+    def openProjectSection(self, section, revision):
+        name = self.projectWorkspaceName
+        if (not name or revision != self._revision or self.busy or self.commandBusy
+                or not isinstance(self._page, DetailPage) or section == "repositories"):
+            return False
+        request = self._request
+        target = child_requests(request, DetailRow((name,), project_name=name)).get(section)
+        if target is None:
+            return False
+        self._history.append(request)
+        self._submit(replace(target, github_account=request.github_account, lp_account=request.lp_account))
+        return True
+
+    @Property(str, notify=changed)
     def repositoryTargetName(self):
         request = self._request
         return request.value if request and request.kind == "github" and request.view == "repository_workspace" else ""

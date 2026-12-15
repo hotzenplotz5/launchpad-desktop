@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.335
+
+- Compact Launchpad project navigation: Android lists prioritize opening repositories and bugs, secondary project actions expand explicitly; opened projects expose the existing bug and import routes. Desktop restores the exact active project identity and import default on navigation, with direct bug access. No new remote operations. Focused regression tests added; CI/runtime acceptance pending.
+
 ## 0.1.334
 
 - Desktop single-PPA workspace: exact owner/archive identity and direct dashboard, source package, published binary and public settings views. Keep GitHub mappings and Launchpad bugs accessible in context. Reuse existing public readers and pagination; scoped package/settings views are read-only, existing personal PPA management remains unchanged. Regression coverage added; CI and runtime acceptance pending.

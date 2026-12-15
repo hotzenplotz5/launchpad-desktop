@@ -233,6 +233,24 @@ class StartupNavigationTests(unittest.TestCase):
         w.open_ppa_repository_links()
         self.assertEqual(w.detail_query[1][:2], ("other", "daily"))
 
+    def test_launchpad_project_workspace_restores_exact_project(self):
+        w = self.window
+        w.open_start()
+        w.browse_provider_owner("launchpad", "other", projects=True)
+        w.request_detail("git_repositories", "first-project", 0)
+        self.assertEqual(w.git_project.text(), "first-project")
+        self.assertTrue(w.page_heading.text().endswith("first-project"))
+        self.assertIn(w.lp_bug_action, w.context_actions.primary)
+        w.request_detail("git_repositories", "second-project", 0)
+        self.assertEqual(w.git_project.text(), "second-project")
+        w.navigate_back()
+        self.assertEqual(w.git_project.text(), "first-project")
+        w.open_launchpad_bugs()
+        self.assertEqual(w.detail_query[:2], ("lp_bugs", ("project", "first-project", "open")))
+        w.navigate_back()
+        self.assertEqual(w.detail_query[:2], ("git_repositories", "first-project"))
+        self.assertEqual(w.active_account, "example")
+
     def test_ppa_workspace_sections_keep_foreign_owner_and_back_navigation(self):
         w = self.window
         w.open_start()

@@ -3480,7 +3480,7 @@ class MainWindow(QMainWindow):
                        self.actions_artifact_export if action_kind == "artifacts" else self.actions_next)
         if mode in ("lp_bugs", "lp_bug_detail", "lp_bug_comments"):
             primary = (self.lp_bug_action, self.lp_bug_extra)
-        elif mode == "owned_projects":
+        elif mode in ("owned_projects", "git_repositories"):
             primary = (*primary, self.lp_bug_action)
         elif mode == "team_archives":
             primary = (self.open_ppa_workspace_button, self.lp_bug_action)
@@ -3586,6 +3586,9 @@ class MainWindow(QMainWindow):
             self.detail_title.setText(tr("Lade neue Ansicht …"))
         if mode in ("github_repositories", "github_private_repositories", "team_archives", "owned_projects"):
             self.provider_owner_button.setText(tr("Eigentümer: ") + str(target or self.active_account))
+        if mode == "git_repositories":
+            self.git_project.setText(target)
+            self.page_heading.setText(tr("Launchpad-Projekt") + " · " + target)
         if mode in ("dashboard", "dashboard_multi", "profile_ppa"):
             self.dashboard_scope.setCurrentIndex(1 if source_name == "history" else 0)
         if mode == "sources" and not self.source_rows:
@@ -5693,7 +5696,10 @@ class MainWindow(QMainWindow):
         if selected and selected.github_name and not selected.github_clone_url:
             self.status.setText("Private GitHub-Repositories können nicht als öffentlicher Git-Import verwendet werden.")
             return
-        project = QLineEdit(selected.project_name if selected and selected.project_name else self.git_project.text().strip())
+        project_name = (self.detail_query[1] if self.detail_query and self.view_mode == "git_repositories"
+                        and self.detail_query[0] == "git_repositories" else
+                        selected.project_name if selected and selected.project_name else self.git_project.text().strip())
+        project = QLineEdit(project_name)
         name = QLineEdit(selected.github_name.rsplit("/", 1)[-1] if selected and selected.github_name else "")
         url = QLineEdit(selected.github_clone_url if selected and selected.github_name else "")
         url.setPlaceholderText("https://github.com/owner/repository.git")

@@ -123,6 +123,12 @@ def scenario():
                                            t.name, "1", ("demo",), (), True)
                             for t in request.preflight_targets)
             return reports, project_dependency_graph(reports), 0
+        if request.kind == "project" and request.view == "repositories":
+            assert request.value == "example-project"
+            return DetailPage("Project repositories", ("Repository",), (), 0, False)
+        if request.kind == "project" and request.view == "lp_bugs":
+            assert request.value == "example-project"
+            return DetailPage("Project bugs", ("Bug",), (), 0, False)
         if request.view == "repositories":
             if request.repository_scope == "exact":
                 key = request.repository_refs[0]
@@ -1074,6 +1080,28 @@ def scenario():
             assert QMetaObject.invokeMethod(item("providerListSwitch"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].view == "owned_projects" and requests[-1].value == "other-team"
+            wait(lambda: item("projectMoreActions_0") is not None and item("projectMoreActions_0").isVisible())
+            assert item("readAction_repositories_0").isVisible()
+            assert item("readAction_lp_bugs_0").isVisible()
+            assert item("readAction_import_create_0") is None
+            before_expand = len(requests)
+            assert QMetaObject.invokeMethod(item("projectMoreActions_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: item("readAction_import_create_0") is not None and item("readAction_import_create_0").isVisible())
+            assert len(requests) == before_expand
+            assert QMetaObject.invokeMethod(item("readAction_repositories_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy and remote.projectWorkspaceName == "example-project")
+            assert item("projectWorkspaceIdentity").property("text") == "example-project"
+            assert item("projectWorkspace_import_create").isVisible()
+            assert not remote.openProjectSection("lp_bugs", remote.revision - 1)
+            assert not remote.openProjectSection("repositories", remote.revision)
+            assert QMetaObject.invokeMethod(item("projectWorkspace_lp_bugs"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].view == "lp_bugs" and requests[-1].value == "example-project"
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy and remote.projectWorkspaceName == "example-project")
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy and remote.providerListKind == "owned_projects")
+            assert remote.providerListOwner == "other-team"
             assert remote.back()
             wait(lambda: remote.loaded and not remote.busy)
             assert remote.providerListKind == "archives"

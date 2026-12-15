@@ -1613,3 +1613,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.334: desktop PPA workspace routes carry the exact owner/archive tuple across dashboard and explicit read-only source, binary and public settings views. The application worker delegates to existing public readers and projects their results to DetailPage; no extra provider, mutation or persisted selection. Existing personal PPA management remains separate.
+
+
+0.1.335: mobile project navigation delegates existing child_requests from the selected project workspace identity and revision; expansion is presentation-only. Desktop restores the observed project route in its existing repository view and import form default. No new API transport, permission, mutation or persisted owner.

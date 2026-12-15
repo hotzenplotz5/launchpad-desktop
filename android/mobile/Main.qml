@@ -2567,6 +2567,31 @@ ApplicationWindow {
                         }
                     }
                     Secondary {
+                        objectName: "projectWorkspaceIdentity"
+                        visible: remote.projectWorkspaceName !== ""
+                        text: remote.projectWorkspaceName
+                        textFormat: Text.PlainText
+                        font.weight: Font.DemiBold
+                    }
+                    GridLayout {
+                        objectName: "projectWorkspaceNavigation"
+                        visible: remote.projectWorkspaceName !== ""
+                        Layout.fillWidth: true
+                        columns: root.width >= 650 ? 3 : 2
+                        Repeater {
+                            model: ["lp_bugs", "import_create", "lp_bugs_all"]
+                            delegate: ActionButton {
+                                required property string modelData
+                                objectName: "projectWorkspace_" + modelData
+                                text: root.actionTitle(modelData)
+                                enabled: remote.loaded && !remote.busy && !remote.commandBusy
+                                onClicked: if (remote.openProjectSection(modelData, remote.revision)) {
+                                    root.remoteSearch = ""; Qt.callLater(root.resetScroll)
+                                }
+                            }
+                        }
+                    }
+                    Secondary {
                         objectName: "homeTaskInventoryScope"
                         visible: remote.homeTaskInventory
                         Layout.fillWidth: true
@@ -3548,7 +3573,8 @@ ApplicationWindow {
                 readonly property bool packageDetails: !!root.expandedDetailRows[rowIdentity]
                 readonly property bool repositoryOverview: remote.repositoryTargetName !== ""
                 readonly property bool ppaListRow: remote.providerListKind === "archives"
-                readonly property var ppaPrimaryActions: ["dashboard", "packages"]
+                readonly property bool projectListRow: remote.providerListKind === "owned_projects"
+                readonly property var resourcePrimaryActions: ppaListRow ? ["dashboard", "packages"] : ["repositories", "lp_bugs"]
                 readonly property var repositoryExtraActions: ["pulls_closed", "issues_closed", "repo_labels", "repo_milestones"]
                 readonly property var repositoryPackagingActions: ["package_refresh", "repository_recipes"]
                 property bool packageListRow: rowData.packageState !== ""
@@ -3564,7 +3590,7 @@ ApplicationWindow {
                 }
                 width: Math.max(0, mainScroll.width - 32)
                 x: 16
-                padding: packageListRow || repositoryOverview || ppaListRow ? 8 : 14
+                padding: packageListRow || repositoryOverview || ppaListRow || projectListRow ? 8 : 14
                 height: implicitHeight
                 contentItem: ColumnLayout {
                     spacing: 3
@@ -4241,13 +4267,14 @@ ApplicationWindow {
                             (!resultCard.repositoryOverview ||
                              (!resultCard.repositoryPackagingActions.includes(a) &&
                               (resultCard.packageDetails || !resultCard.repositoryExtraActions.includes(a)))) &&
-                            (!resultCard.ppaListRow || resultCard.packageDetails || resultCard.ppaPrimaryActions.includes(a)))
+                            (!(resultCard.ppaListRow || resultCard.projectListRow) || resultCard.packageDetails || resultCard.resourcePrimaryActions.includes(a)))
                         delegate: ActionButton {
                             required property string modelData
                             objectName: "readAction_" + modelData + "_" + resultCard.rowData.index
                             Layout.preferredWidth: 1
                             text: resultCard.ppaListRow && modelData === "dashboard" ? root.tr("Open PPA", "PPA öffnen")
                                 : resultCard.ppaListRow && modelData === "packages" ? root.tr("Packages", "Pakete")
+                                : resultCard.projectListRow && modelData === "repositories" ? root.tr("Open project", "Projekt öffnen")
                                 : resultCard.repositoryOverview && modelData === "source_tree" ? root.tr("Code", "Quellcode")
                                 : resultCard.repositoryOverview && modelData === "pulls" ? "Pull Requests"
                                 : resultCard.repositoryOverview && modelData === "issues" ? "Issues"
@@ -4290,12 +4317,15 @@ ApplicationWindow {
                     }
                     }
                     ToolButton {
-                        objectName: "ppaMoreActions_" + resultCard.rowData.index
-                        visible: resultCard.ppaListRow &&
-                            resultCard.rowData.actions.some(a => !resultCard.ppaPrimaryActions.includes(a))
+                        objectName: (resultCard.projectListRow ? "projectMoreActions_" : "ppaMoreActions_") + resultCard.rowData.index
+                        visible: (resultCard.ppaListRow || resultCard.projectListRow) &&
+                            resultCard.rowData.actions.some(a => !resultCard.resourcePrimaryActions.includes(a))
                         Layout.fillWidth: true
-                        text: resultCard.packageDetails ? root.tr("Fewer PPA functions", "Weniger PPA-Funktionen")
-                            : root.tr("More PPA functions", "Weitere PPA-Funktionen") + " ›"
+                        text: resultCard.projectListRow
+                            ? (resultCard.packageDetails ? root.tr("Fewer project functions", "Weniger Projektfunktionen")
+                                : root.tr("More project functions", "Weitere Projektfunktionen") + " ›")
+                            : (resultCard.packageDetails ? root.tr("Fewer PPA functions", "Weniger PPA-Funktionen")
+                                : root.tr("More PPA functions", "Weitere PPA-Funktionen") + " ›")
                         onClicked: root.toggleRowDetails(resultCard.rowIdentity)
                     }
                     ToolButton {

@@ -595,3 +595,7 @@ Official API 2022-11-28: https://docs.github.com/en/rest/issues/issues?apiVersio
 
 ### 0.1.310 – GitHub Issues (desktop write)
 REST API 2022-11-28: https://docs.github.com/en/rest/issues/issues?apiVersion=2022-11-28 (POST repos/{owner}/{repo}/issues, PATCH issues/{issue_number} with title/body/state), https://docs.github.com/en/rest/issues/comments?apiVersion=2022-11-28 (POST issues/{issue_number}/comments and GET issues/comments/{comment_id}). Issues:write for fine-grained tokens, existing repository authorization. Confirm specific mutation by readback; no automatic retry. Android write UI and metadata management not implemented in this slice. Live access NOT_VERIFIED.
+
+
+### 0.1.311 – GitHub Issues (mobile write)
+Android uses exactly the 0.1.310 REST endpoints, authentication and readback. No additional permission or provider. Contract regression added; actual device and live access NOT_VERIFIED.

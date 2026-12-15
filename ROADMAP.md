@@ -2751,3 +2751,7 @@ Native Desktop-Issue-Liste (open/closed/all), Details, Labels, Zuweisungen, Meil
 
 ### LPD.WF.5.5 – GitHub Issue-Schreibfunktionen am Desktop (0.1.310, IN_PROGRESS)
 0.1.309 Head 796021bb6b8a3c2468d33aac511f84481fdbdcaa: Windows 49471211298, Linux 49471211330, Android 49471211534 success. Native Desktop-Erstellung, Textbearbeitung, Schließen/Wiederöffnen und Kommentare über bestehenden GitHub-Transport und Detail-Worker. Repository-/Issue-/Kontokontext, beobachtete Text- bzw. Statuswerte und gezielter Remote-Readback; keine automatische Wiederholung. Contract-Regression ergänzt; CI/Live/Geräteabnahme offen. Android-Schreibparität, Label-/Zuweisungs-/Meilensteinverwaltung, Launchpad Bugs und Verknüpfungen bleiben offen.
+
+
+### LPD.WF.5.5 / LPD.AND – GitHub Issue-Schreibparität (0.1.311, IN_PROGRESS)
+Android nutzt dieselben Issue-Erstellungs-, Bearbeitungs-, Status- und Kommentaroperationen wie Desktop 0.1.310, bestehende kontogebundene CommandJobs und native Formularfelder. Erzeugtes Issue öffnet sich mit bestätigtem DTO; Rückweg zur Liste bleibt erhalten. Beobachtete Felder/Status werden vom gemeinsamen Core geprüft; kein erneuter Schreibversuch. Contract-Regression ergänzt; CI/Live/Geräteabnahme offen. Nächste Slices: Label-/Zuweisungs-/Meilensteinverwaltung, Launchpad Bugs und Verknüpfungen.

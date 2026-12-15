@@ -292,6 +292,11 @@ class CreateRow(DetailRow):
     pass
 
 
+@dataclass(frozen=True)
+class IssueCreateRow(DetailRow):
+    pass
+
+
 def command_actor(command, row, lp_actor, github_actor):
     if command in ("package_refresh", "advance_repair_followup", "use_existing_repair"):
         return lp_actor
@@ -331,6 +336,16 @@ def command_options(request, row, lp_actor="", github_actor=""):
     if isinstance(row, BuildRow) and row.reviewed and lp_actor and lp_actor == request.lp_account:
         return (["retry_build"] if row.reviewed.can_retry else []) + (["cancel_build"] if row.reviewed.can_cancel else [])
     if request.kind == "github" and github_actor and github_actor == request.github_account:
+        if request.view == "issues" and isinstance(row, IssueCreateRow):
+            return ["issue_create"]
+        if (request.view == "issue_detail" and request.ids == (row.action_id,)
+                and row.action_id > 0 and len(row.cells) == 10 and len(row.action_steps) == 1):
+            commands = ["issue_edit", "issue_comment"]
+            if row.cells[2] == "open":
+                commands.append("issue_close")
+            elif row.cells[2] == "closed":
+                commands.append("issue_reopen")
+            return commands
         if request.view == "workflows" and row.action_id > 0:
             return ["dispatch"]
         if request.view == "runs" and row.action_id > 0 and row.action_attempt > 0 and len(row.cells) >= 6:
@@ -347,6 +362,25 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
     gh_actor = request.github_account if command == "use_existing_repair" else actor
     if command not in command_options(request, row, actor, gh_actor):
         raise ValueError("Invalid reviewed command")
+    if command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen"):
+        from launchpad_desktop.git_discovery import write_github_issue
+        number = "" if command == "issue_create" else str(row.action_id)
+        if command in ("issue_create", "issue_edit", "issue_comment"):
+            payload = json.loads(inputs)
+            fields = {"body"} if command == "issue_comment" else {"title", "body"}
+            if not isinstance(payload, dict) or set(payload) != fields or any(
+                    not isinstance(value, str) for value in payload.values()):
+                raise ValueError("Invalid issue input")
+            if command == "issue_create":
+                action, values = "create", (payload["title"].strip(), payload["body"])
+            elif command == "issue_edit":
+                action, values = "edit", (row.cells[0], row.action_steps[0],
+                                          payload["title"].strip(), payload["body"])
+            else:
+                action, values = "comment", (payload["body"],)
+        else:
+            action, values = "state", (row.cells[2], "closed" if command == "issue_close" else "open")
+        return write_github_issue(request.value, "", number, actor, action, values, cancelled)
     if command == "commit_packaging_repair":
         from launchpad_desktop.git_discovery import commit_packaging_repair
         return repair_receipt(row.reviewed, commit_packaging_repair(actor, row.reviewed, cancelled))
@@ -422,6 +456,27 @@ def _scoped_package_page(page, scope):
         return replace(page, rows=(), has_next=False,
                        summary=page.summary + "\nSelected target no longer uniquely confirmed. Return to the package list and review again.")
     return replace(page, rows=rows, has_next=False)
+
+
+def issue_page(request, page):
+    """Project a verified repository issue DTO without another remote read."""
+    value, view, path = request.value, request.view, page.path
+    if page.repository != value or page.kind != view or (
+            view != "issues" and request.ids != (int(path),)):
+        raise ValueError("Unexpected issue page")
+    if view == "issue_comments":
+        headers = ("Autor", "Erstellt", "Geändert")
+        rows = tuple(DetailRow(row[:3], action_steps=(row[3],)) for row in page.rows)
+    else:
+        headers = ("Titel", "Nr.", "Status", "Autor", "Labels", "Zuweisungen", "Meilenstein",
+                   "Geändert", "Kommentare", "Statusgrund")
+        rows = tuple(DetailRow((row[1], row[0], *row[2:10]), action_id=int(row[0]),
+                               action_steps=(row[10],) if view == "issue_detail" else ())
+                     for row in page.rows)
+    return DetailPage(value + " · " + ("Issues" if view == "issues" else
+                      "Issue #" + path if view == "issue_detail" else "Issue #" + path + " · Comments"),
+                      headers, rows, page.offset, page.has_next,
+                      "State: " + request.issue_state if view == "issues" else "")
 
 
 def read_page(request, cancelled, cache=None):
@@ -518,19 +573,7 @@ def read_page(request, cancelled, cache=None):
         from launchpad_desktop.git_discovery import github_source_page
         path = request.issue_state if view == "issues" else str(request.ids[0])
         page = github_source_page(value, "", view, path, offset, request.github_account or None, cancelled)
-        if view == "issue_comments":
-            headers = ("Autor", "Erstellt", "Geändert")
-            rows = tuple(DetailRow(row[:3], action_steps=(row[3],)) for row in page.rows)
-        else:
-            headers = ("Titel", "Nr.", "Status", "Autor", "Labels", "Zuweisungen", "Meilenstein",
-                       "Geändert", "Kommentare", "Statusgrund")
-            rows = tuple(DetailRow((row[1], row[0], *row[2:10]), action_id=int(row[0]),
-                                   action_steps=(row[10],) if view == "issue_detail" else ())
-                         for row in page.rows)
-        return DetailPage(value + " · " + ("Issues" if view == "issues" else
-                          "Issue #" + path if view == "issue_detail" else "Issue #" + path + " · Comments"),
-                          headers, rows, page.offset, page.has_next,
-                          "State: " + request.issue_state if view == "issues" else "")
+        return issue_page(request, page)
     if kind == "github" and view in ("checks", "annotations"):
         from launchpad_desktop.git_discovery import github_source_page
         path = str(request.ids[0]) if view == "annotations" else ""
@@ -907,6 +950,9 @@ class CommandJob(QThread):
         try:
             result = execute_command(self.request, self.row, self.command, self.actor,
                                      self.ref, self.inputs, self.cancelled, self.cache)
+            if self.command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen"):
+                self.issue_result = result
+                result = "Issue #" + result.path + " · confirmed / bestätigt"
             if isinstance(result, RepairReceipt):
                 self.repair_receipt = result
                 result = ("Existing source confirmed: " if self.command == "use_existing_repair" else
@@ -1462,6 +1508,12 @@ class RemoteViews(QObject):
                     r.github_account and r.github_account == r.value == self._actors()[1] and
                     isinstance(self._page, DetailPage))
 
+    @Property(bool, notify=changed)
+    def canCreateIssue(self):
+        r = self._request
+        return bool(r and r.kind == "github" and r.view == "issues" and r.github_account
+                    and r.github_account == self._actors()[1] and isinstance(self._page, DetailPage))
+
     def _row_actions(self, row):
         actions = child_requests(self._request, row)
         if (self._request.kind == "github" and self._request.view == "runs"
@@ -1487,6 +1539,8 @@ class RemoteViews(QObject):
         return actions
 
     def _command_row(self, index, action=""):
+        if index == -1 and action == "issue_create" and self.canCreateIssue:
+            return IssueCreateRow(("New issue",))
         if index == -1 and self.canCreateRepository:
             return CreateRow(("New repository",))
         if isinstance(self._page, DetailPage) and 0 <= index < len(self._page.rows):
@@ -3187,8 +3241,10 @@ class RemoteViews(QObject):
             return row.target
         if isinstance(row, DeleteRow):
             return row.reviewed.name
-        if isinstance(row, CreateRow):
+        if isinstance(row, (CreateRow, IssueCreateRow)):
             return self._request.value
+        if action in ("issue_edit", "issue_comment", "issue_close", "issue_reopen"):
+            return self._request.value + " · #" + str(row.action_id) + "\n" + row.cells[0] + "\n" + row.cells[2]
         if row.github_name:
             return row.github_name
         if isinstance(row, BuildRow):
@@ -3204,7 +3260,16 @@ class RemoteViews(QObject):
     def commandFields(self, index, action, revision):
         if not self.commandTarget(index, action, revision):
             return []
-        return form_fields(self._command_row(index, action), action)
+        row = self._command_row(index, action)
+        if action in ("issue_create", "issue_edit", "issue_comment"):
+            from admin_forms import field
+            if action == "issue_comment":
+                return [field("body", "Comment", "Kommentar", "multiline")]
+            editing = action == "issue_edit"
+            return [field("title", "Title", "Titel", value=row.cells[0] if editing else ""),
+                    field("body", "Description", "Beschreibung", "multiline",
+                          row.action_steps[0] if editing else "")]
+        return form_fields(row, action)
 
     @Slot(int, int, str, str, str, str, result=str)
     def recipeTemplate(self, index, revision, branch, version, packaging_source, packaging_ref):
@@ -3300,7 +3365,17 @@ class RemoteViews(QObject):
                 record_tracking(self.workspace.settings, scope, job.repair_receipt, "waiting", create=True)
         self._command_message = message if same_actor else ""
         if self._request == job.request and same_actor:
-            if job.command.startswith("assistant_setup_"):
+            if job.command in ("issue_create", "issue_edit", "issue_comment", "issue_close", "issue_reopen"):
+                if success and getattr(job, "issue_result", None):
+                    result = job.issue_result
+                    target = replace(self._request, view="issue_detail", offset=0, ids=(int(result.path),))
+                    if target != self._request:
+                        self._history.append(self._request)
+                    self._submit(target, preserve=target == self._request,
+                                 initial_page=issue_page(target, result))
+                elif not self.busy:
+                    self._submit(self._request, preserve=True)
+            elif job.command.startswith("assistant_setup_"):
                 self._setup_jobs_known = False
                 if job.command == "assistant_setup_confirm" and success:
                     self._submit(Request("account", job.actor, "setup_jobs", lp_account=job.actor))

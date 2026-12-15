@@ -716,6 +716,9 @@ ApplicationWindow {
             checks: tr("Check runs", "Check Runs"), annotations: tr("Annotations", "Annotationen"),
             issues: tr("Open issues", "Offene Issues"), issues_closed: tr("Closed issues", "Geschlossene Issues"),
             issue_detail: tr("Issue details", "Issue-Details"), issue_comments: tr("Comments", "Kommentare"),
+            issue_create: tr("Create issue", "Issue erstellen"), issue_edit: tr("Edit issue", "Issue bearbeiten"),
+            issue_comment: tr("Write comment", "Kommentar verfassen"), issue_close: tr("Close issue", "Issue schließen"),
+            issue_reopen: tr("Reopen issue", "Issue wieder öffnen"),
             artifacts: tr("Artifacts", "Artefakte"),
             attempt_choices: tr("Attempts / compare", "Versuche / Vergleich"),
             comparison_choices: tr("Compare with", "Vergleichen mit"),
@@ -2858,6 +2861,20 @@ ApplicationWindow {
                             commandDialog.revision = remote.revision
                             commandDialog.action = "create_repo"
                             commandDialog.targetText = remote.commandTarget(-1, "create_repo", remote.revision)
+                            commandDialog.initialDescription = ""
+                            commandDialog.open()
+                        }
+                    }
+                    ActionButton {
+                        objectName: "createIssue"
+                        visible: remote.canCreateIssue
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.actionTitle("issue_create")
+                        onClicked: {
+                            commandDialog.rowIndex = -1
+                            commandDialog.revision = remote.revision
+                            commandDialog.action = "issue_create"
+                            commandDialog.targetText = remote.commandTarget(-1, "issue_create", remote.revision)
                             commandDialog.initialDescription = ""
                             commandDialog.open()
                         }
@@ -5069,6 +5086,10 @@ ApplicationWindow {
                               !!commandDialog.formValues.archive && !!commandDialog.formValues.series))
                          && (commandDialog.action !== "dispatch" || workflowRef.text.trim() !== "")
                          && (commandDialog.action !== "create_repo" || repositoryName.text.trim() !== "")
+                         && (!["issue_create", "issue_edit"].includes(commandDialog.action) ||
+                             String(commandDialog.formValues.title || "").trim() !== "")
+                         && (commandDialog.action !== "issue_comment" ||
+                             String(commandDialog.formValues.body || "").trim() !== "")
                          && (commandDialog.action !== "delete_repo" || (consequences.checked && typedName.text === commandDialog.targetText))
                 onClicked: {
                     if (commandDialog.action === "delete_repo") {

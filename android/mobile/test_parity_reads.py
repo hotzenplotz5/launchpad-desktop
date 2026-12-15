@@ -115,3 +115,35 @@ class ParityReads(unittest.TestCase):
         detail = child_requests(request, page.rows[0])["issue_detail"]
         self.assertEqual(detail.ids, (7,))
         self.assertEqual(child_requests(detail, page.rows[0])["issue_comments"].ids, (7,))
+
+
+    def test_mobile_issue_commands_use_shared_core_and_observed_values(self):
+        from remote_views import command_options, execute_command, IssueCreateRow, issue_page
+        from launchpad_desktop.git_discovery import GitHubSourcePage
+        event = Event()
+        request = Request("github", "owner/demo", "issue_detail", ids=(7,), github_account="owner")
+        result = GitHubSourcePage("owner/demo", "", "issue_detail", "7",
+            (("7", "Build error", "open", "dev", "", "", "", "", "0", "", "Body"),), "Body")
+        row = issue_page(request, result).rows[0]
+        self.assertEqual(command_options(request, row, "", "owner"),
+                         ["issue_edit", "issue_comment", "issue_close"])
+        self.assertEqual(command_options(request, row, "", "other"), [])
+        with patch("launchpad_desktop.git_discovery.write_github_issue", return_value=result) as adapter:
+            execute_command(request, row, "issue_edit", "owner", "",
+                            '{"title":"Updated","body":"New"}', event)
+            adapter.assert_called_once_with("owner/demo", "", "7", "owner", "edit",
+                                            ("Build error", "Body", "Updated", "New"), event)
+            adapter.reset_mock()
+            execute_command(request, row, "issue_close", "owner", "", "", event)
+            adapter.assert_called_once_with("owner/demo", "", "7", "owner", "state",
+                                            ("open", "closed"), event)
+            adapter.reset_mock()
+            with self.assertRaises(ValueError):
+                execute_command(request, row, "issue_reopen", "owner", "", "", event)
+            adapter.assert_not_called()
+            listing = Request("github", "owner/demo", "issues", github_account="owner")
+            create = IssueCreateRow(("New issue",))
+            self.assertEqual(command_options(listing, create, "", "owner"), ["issue_create"])
+            execute_command(listing, create, "issue_create", "owner", "",
+                            '{"title":"New","body":""}', event)
+            adapter.assert_called_once_with("owner/demo", "", "", "owner", "create", ("New", ""), event)

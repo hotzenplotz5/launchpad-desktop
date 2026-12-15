@@ -147,8 +147,26 @@ class StartupNavigationTests(unittest.TestCase):
         self.assertEqual(w.detail_query[:2], ("team_archives", "other-team"))
         w.browse_provider_owner("github", "other-org")
         self.assertEqual(w.detail_query[:2], ("github_repositories", "other-org"))
+        w.refresh_git_scope()
+        self.assertEqual(w.detail_query[:2], ("github_repositories", "other-org"))
+        w.browse_provider_owner("launchpad", "other-team", projects=True)
+        w.refresh_git_scope()
+        self.assertEqual(w.detail_query[:2], ("owned_projects", "other-team"))
         self.assertEqual(w.active_account, "example")
         self.assertEqual(load_owner_workspace(self.settings, "example"), original)
+
+    def test_standalone_repository_opens_launchpad_links_and_returns(self):
+        w = self.window
+        w.open_start()
+        w.open_start_github()
+        w.open_standalone_github("example/demo")
+        scope, key, repo = w.github_source_context()
+        w.open_standalone_launchpad_links(scope, key, repo)
+        self.assertEqual(w.detail_query[0], "repository_recipes")
+        self.assertEqual(w.detail_query[1][0][1], "example/demo")
+        w.back_repository_recipes()
+        self.assertEqual(w.view_mode, "github_workspace")
+        self.assertEqual(w.github_workspace_repository, "example/demo")
 
     def test_direct_recipe_navigation_keeps_bootstrap(self):
         from launchpad_desktop.cache import Snapshot

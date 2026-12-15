@@ -553,6 +553,8 @@ def read_page(request, cancelled, cache=None):
     admin = admin_page(request, cancelled, cache)
     if admin is not None:
         return admin
+    if kind == "github" and view == "repository_recipes":
+        return repository_recipes((request.refresh_repository, value), offset, cancelled, account=request.lp_account)
     if kind == "github" and view == "repository_workspace":
         row = request.repository_entry
         if row is None or row.github_name != value:
@@ -834,7 +836,8 @@ def child_requests(request, row):
                 "workflows": Request(kind, value, "workflows"),
                 "repo_labels": Request(kind, value, "repo_labels"),
                 "repo_milestones": Request(kind, value, "repo_milestones"),
-                **({"package_refresh": Request(kind, value, "package_refresh")} if request.lp_account else {})}
+                **({"package_refresh": Request(kind, value, "package_refresh"),
+                    "repository_recipes": Request(kind, value, "repository_recipes")} if request.lp_account else {})}
     if kind == "github" and view == "source_tree" and isinstance(row, RepositorySourceRow):
         if row.entry_kind not in ("tree", "blob"):
             return {}
@@ -1684,6 +1687,9 @@ class RemoteViews(QObject):
 
     def _row_actions(self, row):
         actions = child_requests(self._request, row)
+        if self._request.kind == "github" and self._request.view == "repository_workspace" and "repository_recipes" in actions:
+            actions["repository_recipes"] = replace(actions["repository_recipes"],
+                                                     refresh_repository=self._saved_repository_association(row))
         if (self._request.kind == "github" and self._request.view == "runs"
                 and "artifacts" in actions and isinstance(self._page, DetailPage)):
             candidates = tuple((item.action_id, item.action_attempt, item.cells[2], item.cells[0])

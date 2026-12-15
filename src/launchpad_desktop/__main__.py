@@ -452,6 +452,10 @@ class MainWindow(QMainWindow):
         self.provider_list_switch.setObjectName("providerListSwitch")
         self.provider_list_switch.clicked.connect(self.switch_launchpad_list)
         page_header.addWidget(self.provider_list_switch)
+        self.provider_refresh_button = QPushButton(tr("Aktualisieren"))
+        self.provider_refresh_button.setObjectName("providerRefresh")
+        self.provider_refresh_button.clicked.connect(self.refresh_git_scope)
+        page_header.addWidget(self.provider_refresh_button)
         self.project_resource_menu = QPushButton(tr("Projektressourcen …"))
         self.project_resource_menu.setMenu(QMenu(self.project_resource_menu))
         self.project_resource_menu.setToolTip(tr("Explizit verknüpfte Ressourcen des aktiven Projekts öffnen."))
@@ -608,7 +612,7 @@ class MainWindow(QMainWindow):
         self.git_project.returnPressed.connect(self.open_git_project)
         build_controls.addWidget(self.git_project, 1)
         self.git_load = QPushButton(tr("Aktualisieren"))
-        self.git_load.clicked.connect(self.open_git_scope)
+        self.git_load.clicked.connect(self.refresh_git_scope)
         build_controls.addWidget(self.git_load)
         layout.addLayout(build_controls)
         self.package_action_bar = QWidget(details_pane)
@@ -1742,6 +1746,19 @@ class MainWindow(QMainWindow):
         self.github_workspace_layout.addStretch(1)
         self.request_github_source(self.github_workspace_scope, repository, repository, "", "tree", "", 0)
 
+    def open_standalone_launchpad_links(self, scope, key, repository):
+        if self.view_mode != "github_workspace" or not self.github_source_matches(scope, key, repository):
+            return
+        actor = scope[1]
+        owner = repository.split("/", 1)[0]
+        if self.detail_query and self.detail_query[0] in ("github_repositories", "github_private_repositories"):
+            mode, target = self.detail_query[:2]
+        else:
+            mode, target = ("github_private_repositories", actor) if actor else ("github_repositories", owner)
+        parent = (mode, target, self.detail_offset)
+        source = read_association(self.settings, (self.active_account, target, repository))
+        self.request_detail("repository_recipes", ((source, repository), parent), 0)
+
     @Slot()
     def open_selected_github_workspace(self):
         row = self.selected_detail()
@@ -2068,6 +2085,7 @@ class MainWindow(QMainWindow):
         if self.view_mode == "github_workspace":
             button("Actions", lambda: self.request_detail("github_private_workflows" if scope[1] else "github_workflows",
                                                             (scope[1] or None, data.repository), 0))
+            button("Launchpad-Zuordnungen", lambda: self.open_standalone_launchpad_links(scope, key, data.repository))
         button("Commit-Historie", lambda: request("history"))
         button("Checks", lambda: request("checks", head=data.path if data.kind == "commit" else data.head))
         button("Standardbranch neu laden", lambda: request("tree", head=""))
@@ -3150,8 +3168,10 @@ class MainWindow(QMainWindow):
         provider_list = mode in ("github_repositories", "github_private_repositories", "team_archives", "owned_projects")
         self.provider_owner_button.setVisible(provider_list)
         self.provider_list_switch.setVisible(mode in ("team_archives", "owned_projects"))
+        self.provider_refresh_button.setVisible(mode == "team_archives")
         if provider_list:
-            self.provider_owner_button.setText(tr("Eigentümer auswählen"))
+            current_owner = self.detail_query[1] if self.detail_query and self.detail_query[0] == mode else ""
+            self.provider_owner_button.setText(tr("Eigentümer: ") + str(current_owner or self.active_account or ""))
         if mode in ("team_archives", "owned_projects"):
             self.provider_list_switch.setText(tr("Projekte" if mode == "team_archives" else "PPAs"))
         self.page_heading.setText(tr(label))
@@ -3248,7 +3268,9 @@ class MainWindow(QMainWindow):
         self.repo_recipe_refresh.setVisible(linked)
         self.git_project.setVisible(mode == "git_repositories")
         github = mode.startswith("github_")
-        self.github_owner.setVisible(mode == "github_repositories")
+        # The provider owner button now owns public browsing; the saved
+        # default remains separate from the currently browsed owner.
+        self.github_owner.hide()
         self.git_path.setVisible(mode in ("owned_projects", "personal_repositories", "git_repositories"))
         self.git_create.setVisible(mode in ("owned_projects", "personal_repositories", "git_repositories"))
         self.git_load.setText(tr("Zurück zu Repositories") if mode in ("github_branches", "github_private_branches") else tr("Aktualisieren"))
@@ -4064,6 +4086,15 @@ class MainWindow(QMainWindow):
             request = CreateRecipe(name.text().strip(), editor.toPlainText(), target.currentData(),
                                    RecipeSettings(description.text(), daily.isChecked(), self.selected_series(series)))
             self.enqueue_detail("create_recipe", request)
+
+    @Slot()
+    def refresh_git_scope(self):
+        if self.detail_query and self.detail_query[0] == self.view_mode and self.view_mode in (
+                "github_repositories", "github_private_repositories", "team_archives", "owned_projects"):
+            mode, target, source_name, build_state = self.detail_query
+            self.request_detail(mode, target, self.detail_offset, source_name, build_state)
+        else:
+            self.open_git_scope()
 
     @Slot()
     def open_git_scope(self):
@@ -5408,7 +5439,12 @@ class MainWindow(QMainWindow):
         if mode == "repository_recipe_project":
             self.request_detail("repository_recipes", target[1], target[2])
         elif mode in ("repository_recipes", "repository_refresh"):
-            self.request_detail(*target[1])
+            repository = target[0][1]
+            if self.navigation_history and self.navigation_history[-1] == (
+                    self.home_preview_scope(), ("github_workspace", repository, 0)):
+                self.navigate_back()
+            else:
+                self.request_detail(*target[1])
 
     @Slot()
     def refresh_repository_recipes(self):

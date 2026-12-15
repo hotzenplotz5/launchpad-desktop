@@ -1587,3 +1587,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.324: provider list navigation carries the explicit browsed owner independently of the signed-in actor and saved local project/owner context. Desktop owned_projects reads the explicit target or existing account fallback. Mobile exposes the current request owner and list kind and uses the existing public readers or observed membership-scoped organization reader; no new API transport, credential or persistence owner. Launchpad list switch retains the selected owner. Existing read history and worker scope remain authoritative.
+
+
+0.1.325: exact list refresh reuses the active query and page instead of resolving the default account again. The standalone GitHub workspace explicitly enters the existing repository_recipes read owner with the observed repository and local association; mobile follows its existing revision-scoped child request. Existing recipe/association evidence and back navigation remain authoritative; no additional mapping store or remote writer. Reverse PPA provenance and desired targets remain separate subsequent slices.

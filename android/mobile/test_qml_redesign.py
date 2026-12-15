@@ -186,6 +186,12 @@ def scenario():
                                             "long technical diagnostic"),
                                             "available", datetime.now(timezone.utc).isoformat())
             return RepositoryComparison(request.value, DetailPage("Status", (), (), 0, False, "Unknown"), "unknown")
+        if request.view == "repository_workspace":
+            from remote_views import read_page
+            return read_page(request, cancelled)
+        if request.view == "repository_recipes":
+            assert request.value == "example/source"
+            return DetailPage("Associated recipes", ("Recipe",), (DetailRow(("example-recipe",), recipe_link="example-recipe"),), 0, False)
         if request.view == "owned_projects":
             return DetailPage(request.value + " projects", ("Project",), (DetailRow(("example-project",), project_name="example-project"),), 0, False)
         if request.view == "archives":
@@ -1036,6 +1042,17 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].value == "other-org" and not requests[-1].github_account
             assert workspace.account == "example" and dict(workspace.ownerContext) == original
+            assert remote.browseProviderOwner("github", "example", "repositories")
+            wait(lambda: remote.loaded and not remote.busy)
+            assert remote.follow(0, "repository_workspace", remote.revision)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert "repository_recipes" in remote.rows[0]["actions"]
+            assert remote.follow(0, "repository_recipes", remote.revision)
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].view == "repository_recipes"
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy)
+            assert requests[-1].view == "repository_workspace"
             root.close()
         finally:
             second_release.set()

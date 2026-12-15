@@ -675,5 +675,6 @@
 <message><source>Launchpad-Benutzer oder Team</source><translation>Launchpad user or team</translation></message>
 <message><source>Eigentümer auswählen</source><translation>Choose owner</translation></message>
 <message><source>Eigentümer: </source><translation>Owner: </translation></message>
+<message><source>Launchpad-Zuordnungen</source><translation>Launchpad associations</translation></message>
 </context>
 </TS>

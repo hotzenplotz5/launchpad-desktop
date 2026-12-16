@@ -5151,11 +5151,17 @@ class MainWindow(QMainWindow):
         def open_sync_recipe(action, row):
             if not context_valid() or self.write_in_progress():
                 return
+            # Explicit navigation takes precedence over the dialog-close
+            # refresh. The next view re-reads the exact recipe itself.
+            nonlocal attempted
+            attempted = False
             dialog.reject()
             if action == "edit":
                 self.enqueue_detail("recipe_details", row.recipe_link)
             elif action == "status":
                 self.request_detail("team_package_status", (account, row.recipe_link, row.archive_link), 0)
+            elif action == "history":
+                self.request_detail("recipe_builds", row.recipe_link, 0)
         dialog = PackageSetupDialog(account, github, submit, self, target=target, open_sync_recipe=open_sync_recipe,
                                     branch=branch or preferred_branch,
                                     project=project_name, import_name=import_name,

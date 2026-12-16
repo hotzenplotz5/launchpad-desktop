@@ -2950,3 +2950,7 @@ Gemeinsamer Quilt-Reader verwendet bei getrennten Branches Debian-Pfade aus gepi
 
 ### LPD.8.0.WF.6.6 / 6.8 / 6.9 – Folgeaktionen nach Synchronisierung (0.1.354, IN_PROGRESS)
 Bestätigter GitHub-Sync-Commit erhält Ziel-PPA, Serien, Debian-Version und Quell-/Packaging-Kontext im flüchtigen Entwurf. Explizite Rezeptprüfung auf Desktop/Android: vorhandener Konto-Rezeptindex, maximal acht Kandidaten im Ziel-PPA, frischer Branch-/Import-/Recipe-/Serienabgleich, bei getrennten Bäumen exakte nest-part-Zuordnung. Versionsmuster als Vorschlag; vorhandene Rezeptdetails und Paketstatus/Import-/Build-Owner direkt erreichbar. Kein automatischer Recipe-Write oder Build; nach separater Recipe-Bearbeitung erneute Statusprüfung erforderlich. Reale kombinierte Import-/Build-Fortsetzung und WF.6.7 noch offen. Regressionen ergänzt, lokal nicht ausgeführt; CI/Live/Geräteabnahme offen.
+
+
+### LPD.8.0.WF.6.6 / 6.7 / 6.9 – Direkter Buildverlauf (0.1.355, IN_PROGRESS)
+Desktop erhält zusätzlich zur Rezept-/Paketstatusaktion direkten Buildverlauf des ausgewählten Rezepts mit vorhandener Fehlerdiagnose (Android bereits 0.1.354). Erneute Rezeptprüfung verwirft vorherige Auswahl, Zeilenumbrüche der Zusammenfassung korrigiert, explizite Navigation hat Vorrang vor Dialog-Schließen-Refresh. Keine neue Analyse-/Schreibautorität; geführte Fehlerbehebung selbst und automatische kombinierte Import-/Build-Fortsetzung bleiben offen. Regressionen ergänzt; CI/Live/Geräteabnahme offen.

@@ -262,7 +262,13 @@ class ProjectAssistantDialogTests(TestCase):
         d.show_sync_recipes(DetailPage("Recipes", (), (row,), 0, False, "review"))
         d.busy(False)
         d.sync_recipe_build.click()
-        self.assertEqual(opened, [("status", row)])
+        d.sync_recipe_history.click()
+        self.assertEqual(opened, [("status", row), ("history", row)])
+        d.sync_next.click()
+        self.assertIsNone(d.sync_recipes.currentData())
+        d.busy(False)
+        d.sync_recipe_build.click()
+        self.assertEqual(len(opened), 2)
 
 
     def test_setup_drop_preserves_internal_source_and_exact_ppa(self):

@@ -611,7 +611,7 @@ class PackageSetupDialog(QDialog):
         layout.addWidget(self.sync_prepare)
         self.sync_next = QPushButton(tr("Vorhandene Rezepte prüfen"))
         self.sync_next.setObjectName("syncNextRecipes")
-        self.sync_next.clicked.connect(lambda: self.request("sync_recipes", self.sync_receipt) if self.sync_receipt else None)
+        self.sync_next.clicked.connect(self.review_sync_recipes)
         self.sync_next.hide()
         layout.addWidget(self.sync_next)
         self.sync_recipes = QComboBox()
@@ -625,6 +625,10 @@ class PackageSetupDialog(QDialog):
         self.sync_recipe_build.clicked.connect(lambda: self.follow_sync_recipe("status"))
         self.sync_recipe_build.hide()
         layout.addWidget(self.sync_recipe_build)
+        self.sync_recipe_history = QPushButton(tr("Buildverlauf und Fehlerursache ansehen"))
+        self.sync_recipe_history.clicked.connect(lambda: self.follow_sync_recipe("history"))
+        self.sync_recipe_history.hide()
+        layout.addWidget(self.sync_recipe_history)
         self.adoption_choices = QComboBox()
         self.adoption_choices.hide()
         layout.addWidget(self.adoption_choices)
@@ -827,13 +831,21 @@ class PackageSetupDialog(QDialog):
         self.sync_next.setVisible(self.sync_receipt is not None)
         self.edit_button.show()
 
+    def review_sync_recipes(self):
+        if self.running or not self.sync_receipt:
+            return
+        self.sync_recipes.clear()
+        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history):
+            widget.hide()
+        self.request("sync_recipes", self.sync_receipt)
+
     def show_sync_recipes(self, page):
         self.preview.setPlainText(page.summary)
         self.sync_recipes.clear()
         for row in page.rows:
             self.sync_recipes.addItem(row.cells[0] + " · " + row.cells[-1], row)
         available = bool(page.rows and self.open_sync_recipe)
-        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build):
+        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history):
             widget.setVisible(available)
         self.status.setText(tr("Rezept auswählen oder erneut prüfen. Keine Remote-Änderung."))
 
@@ -933,7 +945,7 @@ class PackageSetupDialog(QDialog):
     def edit(self):
         self.sync_receipt = self.sync_pending = None
         self.sync_recipes.clear()
-        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build):
+        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history):
             widget.hide()
         self.adoption_choices.hide()
         self.adoption_button.hide()
@@ -1002,7 +1014,7 @@ class PackageSetupDialog(QDialog):
         self.sync_choices.setEnabled(not value)
         self.sync_edit.setEnabled(not value)
         self.sync_prepare.setEnabled(not value)
-        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build):
+        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history):
             widget.setEnabled(not value)
         self.form_widget.setEnabled(not value)
         for button in (self.reload, self.edit_button, self.confirm_button, self.check_button, self.cancel_button):

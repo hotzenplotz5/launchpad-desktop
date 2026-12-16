@@ -858,15 +858,15 @@ def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None):
             raise
         except Exception:
             skipped += 1
-    summary = ("GitHub-Commit: " + sha + "\\nZiel-PPA: " + draft.sync_target
-               + "\\nUbuntu-Serien: " + ", ".join(draft.sync_series)
-               + "\\nVersionsvorschlag zur Prüfung: " + draft.sync_version + "+{revtime}\\n"
+    summary = ("GitHub-Commit: " + sha + "\nZiel-PPA: " + draft.sync_target
+               + "\nUbuntu-Serien: " + ", ".join(draft.sync_series)
+               + "\nVersionsvorschlag zur Prüfung: " + draft.sync_version + "+{revtime}\n"
                + note)
     if skipped:
-        summary += "\\nNicht vollständig prüfbare Kandidaten: " + str(skipped)
+        summary += "\nNicht vollständig prüfbare Kandidaten: " + str(skipped)
     if not rows:
-        summary += "\\nKein passendes Rezept in den geprüften Kandidaten bestätigt. Vorhandene Rezeptverwaltung bleibt verfügbar."
-    summary += "\\nKeine Rezeptänderung oder Build-Anforderung ausgeführt."
+        summary += "\nKein passendes Rezept in den geprüften Kandidaten bestätigt. Vorhandene Rezeptverwaltung bleibt verfügbar."
+    summary += "\nKeine Rezeptänderung oder Build-Anforderung ausgeführt."
     return DetailPage("Vorhandene Rezepte prüfen", HEADERS, tuple(rows), 0, False, summary)
 
 

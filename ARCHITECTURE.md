@@ -1670,3 +1670,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.354: post-sync continuation retains the selected archive, series and version with the committed draft. Explicit bounded recipe review reuses the account recipe index and existing component resolver; confirmed candidates lead into existing editor and package status owners. No independent writer, journal or automatic build.
+
+
+0.1.355: desktop post-sync recipe navigation includes existing build history and error analysis; explicit recheck clears the former selection. Existing navigation takes precedence over dialog-close refresh. No separate diagnostic or write owner.

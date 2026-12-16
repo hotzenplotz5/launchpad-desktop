@@ -276,5 +276,6 @@ class PackagingDraftTests(TestCase):
             self.assertEqual(len(result.rows), 1)
             self.assertEqual(result.rows[0].recipe_link, "recipe")
             self.assertIn("1-2+{revtime}", result.summary)
+            self.assertIn("\nZiel-PPA: archive", result.summary)
             component.return_value = ("pack", None, "owner/other", "debian")
             self.assertFalse(sync_recipe_matches("lp", draft, sha, Event(), getter=getter).rows)

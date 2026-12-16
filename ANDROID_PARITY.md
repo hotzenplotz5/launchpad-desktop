@@ -291,3 +291,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.362: selected-project foreground workflow polling now observes one fork at a time using the shared reader and existing command slot. In-app project notices display persistent unread events and support acknowledgement. OS notification delivery and mobile PR creation remain open; device/live acceptance pending.
+
+
+0.1.363: Android foreground fork-watch events can deliver opt-in native system notifications using the existing Android bridge and separate PR channel. Native direct PR creation and upstream creation from observed parent/source are available through the existing command dialog and shared writer. Real device notification permission/delivery and live PR creation acceptance remain open; background PR polling not promised.

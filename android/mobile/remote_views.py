@@ -313,6 +313,13 @@ class IssueCreateRow(DetailRow):
 
 
 @dataclass(frozen=True)
+class PullCreateRow(DetailRow):
+    relation: str = ""
+    destination: str = ""
+    base_branch: str = ""
+
+
+@dataclass(frozen=True)
 class IssueMetadataRow(DetailRow):
     reviewed: tuple = ()
 
@@ -379,6 +386,11 @@ def command_options(request, row, lp_actor="", github_actor=""):
             return ["catalog_edit" if row.reviewed else "catalog_create"]
         if request.view == "issues" and isinstance(row, IssueCreateRow):
             return ["issue_create"]
+        if isinstance(row, PullCreateRow):
+            if request.view == "pulls" and not row.relation:
+                return ["pull_create"]
+            if request.view == "upstreams" and row.relation in ("parent", "source") and row.destination:
+                return ["pull_create_upstream"]
         if (request.view in ("issue_labels", "issue_assignees", "issue_milestones")
                 and isinstance(row, IssueMetadataRow) and len(row.reviewed) == 6):
             if request.view == "issue_milestones":
@@ -424,6 +436,27 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
     if command in ("lp_bug_edit", "lp_bug_task", "lp_bug_comment", "lp_bug_milestone"):
         from launchpad_desktop.launchpad import write_launchpad_bug
         return write_launchpad_bug(actor, row, command.removeprefix("lp_bug_"), json.loads(inputs), cancelled)
+    if command in ("pull_create", "pull_create_upstream"):
+        from launchpad_desktop.git_discovery import write_github_pull
+        payload = json.loads(inputs)
+        fields = {"head", "base", "title", "body", "draft"}
+        if command == "pull_create":
+            fields.add("source")
+        if (not isinstance(payload, dict) or set(payload) != fields
+                or type(payload["draft"]) is not bool
+                or any(not isinstance(payload[k], str) for k in fields - {"draft"})):
+            raise ValueError("Invalid pull request input")
+        values = (payload["head"].strip(), payload["base"].strip(), payload["title"].strip(),
+                  payload["body"], payload["draft"])
+        if not all(values[:3]):
+            raise ValueError("Head, base and title required")
+        if command == "pull_create_upstream":
+            values = (row.relation, row.destination, *values)
+            action = "create_upstream"
+        else:
+            values = (payload["source"].strip(), *values)
+            action = "create"
+        return write_github_pull(request.value, request.github_head, "", actor, action, values, cancelled)
     if command in ("catalog_create", "catalog_edit"):
         from launchpad_desktop.git_discovery import write_github_issue
         return write_github_issue(request.value, "", "", actor, "catalog",
@@ -591,6 +624,14 @@ def read_page(request, cancelled, cache=None):
             summary += "\n" + "\n".join(v[2] for v in watch.unread)
         return DetailPage(value + " · Fork PRs", ("PR", "Direction", "State", "Review", "Title", "Updated"),
                           rows, 0, False, summary or "No confirmed fork / Kein bestätigter Fork")
+    if kind == "github" and view == "upstreams":
+        from launchpad_desktop.git_discovery import github_source_page
+        page = github_source_page(value, request.github_head, "upstreams", "", 0,
+                                  request.github_account or None, cancelled)
+        rows = tuple(PullCreateRow((r[1], r[0], r[2]), relation=r[0],
+                                  destination=r[1], base_branch=r[2]) for r in page.rows)
+        return DetailPage(value + " · Upstream", ("Repository", "Relation", "Default branch"),
+                          rows, 0, False, page.text)
     if kind == "github" and view in ("source_tree", "source_blob", "pulls", "pull_detail", "pull_files", "pull_reviews", "pull_comments", "pull_inline"):
         from launchpad_desktop.git_discovery import github_source_page
         source_kind = {"source_tree": "tree", "source_blob": "blob"}.get(view, view)
@@ -906,6 +947,7 @@ def child_requests(request, row):
                 "branches": Request(kind, value, "branches"),
                 "pulls": Request(kind, value, "pulls", source_path="open"),
                 "fork_pulls": Request(kind, value, "fork_pulls"),
+                "upstreams": Request(kind, value, "upstreams"),
                 "pulls_closed": Request(kind, value, "pulls", source_path="closed"),
                 "issues": Request(kind, value, "issues"),
                 "issues_closed": Request(kind, value, "issues", issue_state="closed"),
@@ -1199,6 +1241,9 @@ class CommandJob(QThread):
             if self.command in ("lp_bug_edit", "lp_bug_task", "lp_bug_comment", "lp_bug_create", "lp_bug_milestone"):
                 self.bug_result = result
                 result = "Launchpad bug confirmed / Launchpad-Bug bestätigt"
+            if self.command in ("pull_create", "pull_create_upstream"):
+                self.pull_result = result
+                result = "Pull request #" + result.path.split("@")[0] + " · confirmed / bestätigt"
             if self.command in ("catalog_create", "catalog_edit"):
                 self.catalog_result = result
                 result = "Repository metadata confirmed / Repository-Metadaten bestätigt"
@@ -1247,10 +1292,13 @@ class RemoteViews(QObject):
     changed = Signal()
     membershipChanged = Signal()
 
-    def __init__(self, workspace, reader=read_page, auth=None, cache=None):
+    def __init__(self, workspace, reader=read_page, auth=None, cache=None, notifier=None):
         super().__init__()
         self.workspace = workspace
         self.cache = cache
+        self._fork_notifier = notifier
+        self._fork_notifications = workspace.settings.value("mobile/pr_notifications", False, type=bool)
+        self._fork_notification_state = "off"
         self.reader = partial(reader, cache=cache) if reader is read_page else reader
         self.auth = auth
         if auth is not None:
@@ -1406,7 +1454,53 @@ class RemoteViews(QObject):
                 if old:
                     self._fork_watch_results[name.casefold()] = replace(old, unread=tuple(v for v in old.unread if v not in tokens))
             self._fork_watch_results[watch.repository.casefold()] = watch
+            if watch.changes and self._fork_notifications and self._fork_notifier is not None:
+                try:
+                    self._fork_notification_state = ("allowed" if self._fork_notifier.post_pr(
+                        watch.repository, len(watch.changes), self.workspace.language == "de") else "blocked")
+                except Exception:
+                    self._fork_notification_state = "error"
         self.changed.emit()
+
+    @Property(bool, constant=True)
+    def forkNotificationsSupported(self):
+        return self._fork_notifier is not None
+
+    @Property(bool, notify=changed)
+    def forkNotificationsEnabled(self):
+        return self._fork_notifications
+
+    @Property(str, notify=changed)
+    def forkNotificationState(self):
+        return self._fork_notification_state
+
+    @Slot(bool)
+    def setForkNotificationsEnabled(self, enabled):
+        if self._fork_notifier is None:
+            return
+        self._fork_notifications = enabled
+        self.workspace.settings.setValue("mobile/pr_notifications", enabled)
+        self._fork_notification_state = "off"
+        try:
+            if enabled:
+                allowed = self._fork_notifier.available_pr()
+                self._fork_notification_state = "allowed" if allowed else "blocked"
+                if not allowed:
+                    self._fork_notifier.request()
+            else:
+                self._fork_notifier.clear_pr()
+        except Exception:
+            self._fork_notification_state = "error"
+        self.changed.emit()
+
+    @Slot()
+    def openForkNotificationSettings(self):
+        if self._fork_notifier is not None:
+            try:
+                self._fork_notifier.settings()
+            except Exception:
+                self._fork_notification_state = "error"
+            self.changed.emit()
 
     @Property("QVariantList", notify=changed)
     def forkWatchNotices(self):
@@ -1858,6 +1952,12 @@ class RemoteViews(QObject):
                     and r.github_account == self._actors()[1] and isinstance(self._page, DetailPage))
 
     @Property(bool, notify=changed)
+    def canCreatePull(self):
+        r = self._request
+        return bool(r and r.kind == "github" and r.view == "pulls" and r.github_account
+                    and r.github_account == self._actors()[1] and isinstance(self._page, DetailPage))
+
+    @Property(bool, notify=changed)
     def canCreateLaunchpadBug(self):
         r = self._request
         return bool(r and r.kind == "project" and r.view == "lp_bugs" and r.bug_actor
@@ -1907,6 +2007,8 @@ class RemoteViews(QObject):
             return IssueCatalogRow(("New entry",))
         if index == -1 and action == "issue_create" and self.canCreateIssue:
             return IssueCreateRow(("New issue",))
+        if index == -1 and action == "pull_create" and self.canCreatePull:
+            return PullCreateRow(("New pull request",))
         if index == -1 and self.canCreateRepository:
             return CreateRow(("New repository",))
         if isinstance(self._page, DetailPage) and 0 <= index < len(self._page.rows):
@@ -3748,6 +3850,8 @@ class RemoteViews(QObject):
             return row.reviewed.name
         if isinstance(row, IssueCatalogRow):
             return self._request.value + (" · " + row.reviewed[0] if row.reviewed else "")
+        if isinstance(row, PullCreateRow):
+            return self._request.value + (" → " + row.destination if row.destination else "")
         if isinstance(row, (CreateRow, IssueCreateRow, LaunchpadBugCreateRow)):
             return self._request.value
         if action.startswith("lp_bug_"):
@@ -3805,6 +3909,14 @@ class RemoteViews(QObject):
                                   (("open", "open"), ("closed", "closed"))),
                              field("due", "Due date (YYYY-MM-DD or keep current value)",
                                    "Fällig am (JJJJ-MM-TT oder bestehenden Wert belassen)", value=previous[3])]
+        if action in ("pull_create", "pull_create_upstream"):
+            from admin_forms import field
+            fields = [field("source", "Source repository", "Quellrepository", value=self._request.value)] if action == "pull_create" else []
+            return fields + [field("head", "Source branch", "Quellbranch"),
+                             field("base", "Target branch", "Zielbranch", value=row.base_branch),
+                             field("title", "Title", "Titel"),
+                             field("body", "Description", "Beschreibung", "multiline"),
+                             field("draft", "Draft", "Entwurf", "bool", False)]
         if action in ("issue_create", "issue_edit", "issue_comment"):
             from admin_forms import field
             if action == "issue_comment":
@@ -3956,6 +4068,19 @@ class RemoteViews(QObject):
                         target = replace(target, view="lp_bug_detail", offset=0,
                                          bug_identity=job.bug_result.rows[0].bug_identity)
                     self._submit(target, preserve=target == self._request, initial_page=job.bug_result)
+                elif not self.busy:
+                    self._submit(self._request, preserve=True)
+            elif job.command in ("pull_create", "pull_create_upstream"):
+                if success and getattr(job, "pull_result", None):
+                    result = job.pull_result
+                    destination = result.rows[0][0] if result.kind == "upstream_created" else result.repository
+                    target = replace(self._request, value=destination, view="pull_detail", offset=0,
+                                     source_path=result.path)
+                    self._history.append(self._request)
+                    row = RepositorySourceRow(("#" + result.path.split("@")[0],), path=result.path,
+                                              action_steps=(result.text,))
+                    self._submit(target, initial_page=DetailPage(destination + " · Pull Request",
+                                 ("Pull Request",), (row,), 0, False, ""))
                 elif not self.busy:
                     self._submit(self._request, preserve=True)
             elif job.command in ("catalog_create", "catalog_edit"):

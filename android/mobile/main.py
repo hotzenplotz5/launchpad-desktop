@@ -116,8 +116,8 @@ def main():
     auth = MobileAuth(workspace, store)
     data_location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
     cache = Cache(Path(data_location) / "mobile.sqlite") if data_location else None
-    remote = RemoteViews(workspace, auth=auth, cache=cache)
     notifier = AndroidBuildNotifications() if QSysInfo.productType() == "android" else None
+    remote = RemoteViews(workspace, auth=auth, cache=cache, notifier=notifier)
     journal = MonitorJournal(private) if notifier is not None else None
     scheduler = AndroidMonitorScheduler() if notifier is not None else None
     monitor = BuildMonitor(workspace, settings, notifier=notifier, journal=journal, scheduler=scheduler)

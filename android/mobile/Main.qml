@@ -803,6 +803,9 @@ ApplicationWindow {
             source_tree: tr("Source code / folder", "Quellcode / Ordner"), source_blob: tr("Open file", "Datei öffnen"),
             pulls: tr("Open pull requests", "Offene Pull Requests"), pulls_closed: tr("Closed pull requests", "Geschlossene Pull Requests"),
             fork_pulls: tr("Fork pull requests", "Fork-Pull-Requests"),
+            upstreams: tr("Upstream repositories", "Upstream-Repositories"),
+            pull_create: tr("Create pull request", "Pull Request erstellen"),
+            pull_create_upstream: tr("Create upstream pull request", "Pull Request zum Upstream erstellen"),
             pull_detail: tr("Pull request details", "Pull-Request-Details"), pull_files: tr("Changed files", "Geänderte Dateien"),
             pull_reviews: "Reviews", pull_comments: tr("Comments", "Kommentare"), pull_inline: tr("Inline comments", "Inline-Kommentare"),
             dashboard: tr("Dashboard", "Build-Übersicht"), builds: tr("Binary builds", "Binär-Builds"), packages: tr("Sources", "Quellpakete"),
@@ -2412,6 +2415,23 @@ ApplicationWindow {
                               : root.tr("Android schedules checks no more frequently than every 15 minutes; battery restrictions may delay them.", "Android plant Prüfungen frühestens alle 15 Minuten; Akku-Beschränkungen können sie verzögern.")
                     }
                     CheckBox {
+                        visible: remote.forkNotificationsSupported && workspace.selectedName !== ""
+                        text: root.tr("Android pull request notifications", "Android-PR-Benachrichtigungen")
+                        checked: remote.forkNotificationsEnabled
+                        onToggled: remote.setForkNotificationsEnabled(checked)
+                    }
+                    Secondary {
+                        visible: remote.forkNotificationsSupported && remote.forkNotificationsEnabled
+                        text: remote.forkNotificationState === "allowed"
+                              ? root.tr("PR notifications allowed.", "PR-Benachrichtigungen erlaubt.")
+                              : root.tr("PR notification permission or bridge not confirmed; in-app notices remain.", "PR-Benachrichtigungen nicht bestätigt; In-App-Meldungen bleiben.")
+                    }
+                    ActionButton {
+                        visible: remote.forkNotificationsSupported && remote.forkNotificationsEnabled && remote.forkNotificationState !== "allowed"
+                        text: root.tr("Android notification settings", "Android-Benachrichtigungseinstellungen")
+                        onClicked: remote.openForkNotificationSettings()
+                    }
+                    CheckBox {
                         visible: buildMonitor.notificationsSupported && buildMonitor.enabled && workspace.selectedName !== ""
                         text: root.tr("Android build notifications", "Android-Buildbenachrichtigungen")
                         checked: buildMonitor.notificationsEnabled
@@ -3203,6 +3223,20 @@ ApplicationWindow {
                             commandDialog.revision = remote.revision
                             commandDialog.action = "create_repo"
                             commandDialog.targetText = remote.commandTarget(-1, "create_repo", remote.revision)
+                            commandDialog.initialDescription = ""
+                            commandDialog.open()
+                        }
+                    }
+                    ActionButton {
+                        objectName: "createPullRequest"
+                        visible: remote.canCreatePull
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.actionTitle("pull_create")
+                        onClicked: {
+                            commandDialog.rowIndex = -1
+                            commandDialog.revision = remote.revision
+                            commandDialog.action = "pull_create"
+                            commandDialog.targetText = remote.commandTarget(-1, "pull_create", remote.revision)
                             commandDialog.initialDescription = ""
                             commandDialog.open()
                         }
@@ -5595,6 +5629,9 @@ ApplicationWindow {
                               !!commandDialog.formValues.archive && !!commandDialog.formValues.series))
                          && (commandDialog.action !== "dispatch" || workflowRef.text.trim() !== "")
                          && (commandDialog.action !== "create_repo" || repositoryName.text.trim() !== "")
+                         && (!["pull_create", "pull_create_upstream"].includes(commandDialog.action) ||
+                             (!!String(commandDialog.formValues.head || "").trim() && !!String(commandDialog.formValues.base || "").trim()
+                              && !!String(commandDialog.formValues.title || "").trim()))
                          && (!["issue_create", "issue_edit"].includes(commandDialog.action) ||
                              String(commandDialog.formValues.title || "").trim() !== "")
                          && (!["catalog_create", "catalog_edit"].includes(commandDialog.action) ||

@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.363
+
+- Incremental persisted creation-order PR discovery alongside the recent page and known open PR readbacks. Android opt-in PR system notices reuse the native bridge on a separate channel; mobile same-repository/cross-fork PR creation reuses the authenticated shared writer and confirmed upstream relation. CI and device/live acceptance pending.
+
 ## 0.1.362
 
 - Retain unread fork PR reactions and state changes in the account-scoped observation cache, acknowledge only displayed event generations, and revisit known open PRs beyond the recent page. Rotate bounded review reads. Reuse Android workflow polling for selected-project in-app PR notices and acknowledgement. Full discovery pagination, Android OS notifications and real device acceptance remain open.

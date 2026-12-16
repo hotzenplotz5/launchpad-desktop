@@ -60,6 +60,11 @@ class Cache:
                 "PRIMARY KEY(account, api_version, github))"
             )
             conn.execute(
+                "CREATE TABLE IF NOT EXISTS github_fork_scan_v1 ("
+                "actor TEXT NOT NULL, repository TEXT NOT NULL, payload TEXT NOT NULL, "
+                "PRIMARY KEY(actor, repository))"
+            )
+            conn.execute(
                 "CREATE TABLE IF NOT EXISTS github_fork_watch_v1 ("
                 "actor TEXT NOT NULL, repository TEXT NOT NULL, payload TEXT NOT NULL, "
                 "PRIMARY KEY(actor, repository))"
@@ -244,7 +249,13 @@ class Cache:
                                (actor.casefold(), repository.casefold())).fetchone()
         return json.loads(row[0]) if row else {}
 
-    def observe_fork_pulls(self, actor, repository, evidence):
+    def fork_pull_scan(self, actor, repository):
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT payload FROM github_fork_scan_v1 WHERE actor = ? AND repository = ?",
+                               (actor.casefold(), repository.casefold())).fetchone()
+        return json.loads(row[0]) if row else {}
+
+    def observe_fork_pulls(self, actor, repository, evidence, *, scan=None):
         """Keep durable unread notices and merge only observed evidence."""
         with closing(self._connect()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -284,6 +295,10 @@ class Cache:
             conn.execute("INSERT INTO github_fork_watch_v1 VALUES (?, ?, ?) "
                          "ON CONFLICT(actor, repository) DO UPDATE SET payload=excluded.payload",
                          (*key, json.dumps(merged)))
+            if scan is not None:
+                conn.execute("INSERT INTO github_fork_scan_v1 VALUES (?, ?, ?) "
+                             "ON CONFLICT(actor, repository) DO UPDATE SET payload=excluded.payload",
+                             (*key, json.dumps(scan)))
             return tuple(changes)
 
     def acknowledge_fork_pulls(self, actor, repository, observed):

@@ -559,3 +559,34 @@ class GitHubSourceTests(TestCase):
             self.assertEqual(cache.fork_pull_evidence("other", "me/fork"), {})
             cache.acknowledge_fork_pulls("me", "me/fork", again.unread)
             self.assertEqual(fork_pull_watch("me/fork", "me", Event(), cache).unread, ())
+
+
+    def test_fork_discovery_cursor_reaches_older_unknown_pr(self):
+        from launchpad_desktop.git_discovery import fork_pull_watch
+        from launchpad_desktop.cache import Cache
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Event
+        from unittest.mock import patch
+        fork = {"id": 2, "full_name": "me/fork"}
+        upstream = {"id": 1, "full_name": "up/repo"}
+        pull = {"number": 7, "head": {"repo": fork}, "base": {"repo": upstream},
+                "state": "open", "user": {"login": "me"}, "title": "older"}
+        def read(path, cancel, params=None, token=None):
+            if path == "/repos/me/fork":
+                return dict(fork, fork=True, parent=upstream, source=upstream), False
+            if path == "/repos/up/repo/pulls":
+                if params["sort"] == "created":
+                    return ([], True) if params["page"] == 1 else ([pull], False)
+                return [], True
+            return [], False
+        with TemporaryDirectory() as tmp, patch("launchpad_desktop.git_discovery._github_get", side_effect=read), \
+             patch("launchpad_desktop.git_discovery._github_token", return_value="token"):
+            path = Path(tmp) / "watch.sqlite"
+            cache = Cache(path)
+            self.assertEqual(fork_pull_watch("me/fork", "me", Event(), cache).open_count, 0)
+            self.assertEqual(cache.fork_pull_scan("me", "me/fork")["up/repo"]["next"], 2)
+            cache = Cache(path)
+            observed = fork_pull_watch("me/fork", "me", Event(), cache)
+            self.assertEqual(observed.open_count, 1)
+            self.assertEqual(cache.fork_pull_scan("me", "me/fork")["up/repo"]["next"], 1)

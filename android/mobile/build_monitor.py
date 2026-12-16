@@ -56,6 +56,18 @@ class AndroidBuildNotifications:
         bridge, activity = self._bridge()
         bridge.clear(activity)
 
+    def available_pr(self):
+        bridge, activity = self._bridge()
+        return bool(bridge.availablePr(activity))
+
+    def post_pr(self, repository, count, german):
+        bridge, activity = self._bridge()
+        return bool(bridge.postPr(activity, repository, count, german))
+
+    def clear_pr(self):
+        bridge, activity = self._bridge()
+        bridge.clearPr(activity)
+
 
 class AndroidMonitorScheduler:
     @staticmethod

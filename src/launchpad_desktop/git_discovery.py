@@ -630,6 +630,8 @@ def fork_pull_watch(repository, actor, cancelled, cache=None):
                 and type(identifier) is int and identifier != identity):
             destinations[name.casefold()] = (name, identifier, "outgoing")
     previous = cache.fork_pull_evidence(actor, repository) if cache is not None and actor else {}
+    scan = cache.fork_pull_scan(actor, repository) if cache is not None and actor else {}
+    next_scan = {}
     rows, evidence = [], {}
     partial = len(destinations) == 1
     reaction_budget = 6
@@ -643,6 +645,23 @@ def fork_pull_watch(repository, actor, cancelled, cache=None):
         if not isinstance(values, list):
             raise ValueError("Invalid pull request collection")
         partial |= bool(more)
+        if cache is not None and actor:
+            # Traverse a second, creation-ordered collection incrementally.
+            # Unlike updated order, a new comment cannot move an older PR
+            # between the already scanned pages. Restart after reaching the end.
+            old_scan = scan.get(target.casefold(), {})
+            cursor = old_scan.get("next", 1) if old_scan.get("id") == target_id else 1
+            cursor = max(1, int(cursor))
+            older, older_more = _github_get(endpoint + "/pulls", cancelled,
+                {"state": "all", "sort": "created", "direction": "asc", "per_page": 50, "page": cursor}, token)
+            if not isinstance(older, list):
+                raise ValueError("Invalid pull request discovery collection")
+            unique = {v.get("number"): v for v in older}
+            unique.update({v.get("number"): v for v in values})
+            values = list(unique.values())
+            next_scan[target.casefold()] = {"id": target_id, "next": cursor + 1 if older_more else 1,
+                                             "complete": not older_more or bool(old_scan.get("complete"))}
+            partial |= bool(older_more)
         visible_numbers = {v.get("number") for v in values}
         prefix = target.casefold() + "#"
         # Revisit known open PRs even if an active upstream has pushed them
@@ -720,7 +739,7 @@ def fork_pull_watch(repository, actor, cancelled, cache=None):
                          str(value.get("title") or "")[:1000], str(value.get("updated_at") or "")))
     changes, unread = (), ()
     if cache is not None and actor:
-        changes = cache.observe_fork_pulls(actor, repository, evidence)
+        changes = cache.observe_fork_pulls(actor, repository, evidence, scan=next_scan)
         saved = cache.fork_pull_evidence(actor, repository)
         unread = tuple((key, generation, message) for key, value in saved.items()
                        if key.rsplit("#", 1)[0] in destinations

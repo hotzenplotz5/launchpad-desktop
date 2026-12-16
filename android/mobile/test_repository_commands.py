@@ -282,3 +282,21 @@ class RepositoryCommands(unittest.TestCase):
             cancel = Event()
             read_page(req, cancel)
             compare.assert_called_once_with("alice", "recipe", cancel, cache=None, expected_archive="archive")
+
+
+    def test_mobile_pull_creation_reuses_exact_upstream_writer(self):
+        from remote_views import PullCreateRow
+        req = Request("github", "alice/fork", "upstreams", github_account="alice")
+        row = PullCreateRow(("up/repo", "parent", "main"), relation="parent",
+                            destination="up/repo", base_branch="main")
+        payload = '{"head":"fix","base":"main","title":"Fix","body":"Details","draft":true}'
+        cancel = Event()
+        self.assertEqual(command_options(req, row, github_actor="bob"), [])
+        self.assertEqual(command_options(req, row, github_actor="alice"), ["pull_create_upstream"])
+        with patch("launchpad_desktop.git_discovery.write_github_pull") as writer:
+            execute_command(req, row, "pull_create_upstream", "alice", "", payload, cancel)
+            writer.assert_called_once_with("alice/fork", "", "", "alice", "create_upstream",
+                                          ("parent", "up/repo", "fix", "main", "Fix", "Details", True), cancel)
+            with self.assertRaises(ValueError):
+                execute_command(req, row, "pull_create_upstream", "bob", "", payload, cancel)
+            writer.assert_called_once()

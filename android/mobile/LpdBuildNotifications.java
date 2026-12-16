@@ -16,6 +16,8 @@ import android.provider.Settings;
 public final class LpdBuildNotifications {
     private static final String CHANNEL = "lpd_build_activity";
     private static final int NOTICE = 27101;
+    private static final String PR_CHANNEL = "lpd_pull_activity";
+    private static final int PR_NOTICE = 27103;
     private static final int PERMISSION_REQUEST = 27102;
 
     private LpdBuildNotifications() {}
@@ -25,12 +27,20 @@ public final class LpdBuildNotifications {
     }
 
     public static boolean available(Context activity) {
+        return availableChannel(activity, CHANNEL);
+    }
+
+    public static boolean availablePr(Context activity) {
+        return availableChannel(activity, PR_CHANNEL);
+    }
+
+    private static boolean availableChannel(Context activity, String channel) {
         NotificationManager manager = manager(activity);
         if (manager == null || !manager.areNotificationsEnabled()) return false;
         if (Build.VERSION.SDK_INT >= 33 &&
                 activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                         != PackageManager.PERMISSION_GRANTED) return false;
-        NotificationChannel existing = manager.getNotificationChannel(CHANNEL);
+        NotificationChannel existing = manager.getNotificationChannel(channel);
         return existing == null || existing.getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
 
@@ -78,6 +88,37 @@ public final class LpdBuildNotifications {
         } catch (SecurityException denied) {
             return false;
         }
+    }
+
+    public static boolean postPr(Context activity, String repository, int count, boolean german) {
+        if (!availablePr(activity) || count < 1) return false;
+        NotificationManager manager = manager(activity);
+        String title = german ? "Pull-Request-Aktivität" : "Pull request activity";
+        manager.createNotificationChannel(new NotificationChannel(PR_CHANNEL, title,
+                NotificationManager.IMPORTANCE_DEFAULT));
+        if (!availablePr(activity)) return false;
+        String body = repository + " · " + count + (german ? " neue Meldungen" : " new notices");
+        Notification.Builder builder = new Notification.Builder(activity, PR_CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setContentTitle(title).setContentText(body)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setCategory(Notification.CATEGORY_STATUS).setAutoCancel(true);
+        Intent open = activity.getPackageManager().getLaunchIntentForPackage(activity.getPackageName());
+        if (open != null) {
+            builder.setContentIntent(PendingIntent.getActivity(activity, PR_NOTICE, open,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        }
+        try {
+            manager.notify(PR_NOTICE, builder.build());
+            return true;
+        } catch (SecurityException denied) {
+            return false;
+        }
+    }
+
+    public static void clearPr(Context activity) {
+        NotificationManager manager = manager(activity);
+        if (manager != null) manager.cancel(PR_NOTICE);
     }
 
     public static void clear(Context activity) {

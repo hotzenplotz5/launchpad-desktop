@@ -1694,3 +1694,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.362: the existing actor-scoped fork-watch cache retains unread event generations, known open identities and last reaction observation. Acknowledgement clears only presented generations. The bounded reader revisits missing known open PRs and rotates review reads. Mobile in-app observation uses the existing serialized workflow timer and command slot, not a second API owner or service.
+
+
+0.1.363: the fork-watch reader advances one persisted creation-ordered page per destination, alongside the current updated page and bounded known-PR reads. Cursor and evidence commit together in existing SQLite. Mobile PR creation uses the same reviewed relation and authenticated write/readback owner; mobile PR notifications share the Android notification bridge with independent channel/ID and opt-in. No background service or new provider transport.

@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.362
+
+- Retain unread fork PR reactions and state changes in the account-scoped observation cache, acknowledge only displayed event generations, and revisit known open PRs beyond the recent page. Rotate bounded review reads. Reuse Android workflow polling for selected-project in-app PR notices and acknowledgement. Full discovery pagination, Android OS notifications and real device acceptance remain open.
+
 ## 0.1.361
 
 - Add bounded incoming/outgoing fork PR observation, exact source and destination identity matching, desktop project row markers, deduplicated upstream reaction/state notifications, and a guided fork PR entry alongside existing upstream PR creation. Android offers a shared explicit fork PR view. Automatic Android project monitoring and live/device acceptance remain open.

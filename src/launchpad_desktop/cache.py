@@ -238,8 +238,14 @@ class Cache:
             )
 
 
+    def fork_pull_evidence(self, actor, repository):
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT payload FROM github_fork_watch_v1 WHERE actor = ? AND repository = ?",
+                               (actor.casefold(), repository.casefold())).fetchone()
+        return json.loads(row[0]) if row else {}
+
     def observe_fork_pulls(self, actor, repository, evidence):
-        """Compare observed PR state/reaction IDs, not updated_at or own pushes."""
+        """Keep durable unread notices and merge only observed evidence."""
         with closing(self._connect()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             key = (actor.casefold(), repository.casefold())
@@ -248,24 +254,53 @@ class Cache:
             merged = dict(previous)
             changes = []
             for name, value in evidence.items():
-                old = previous.get(name)
-                if old is not None:
+                old = previous.get(name) or {}
+                notices = list(old.get("unread", ()))
+                generation = int(old.get("generation", 0))
+                events = []
+                if old:
                     if value["state"] != old["state"]:
-                        changes.append(name + " · " + value["state"])
+                        events.append(name + " · " + value["state"])
                     if value["reactions"] is not None and old.get("reactions") is not None:
                         if set(value["reactions"]) - set(old["reactions"]):
-                            changes.append(name + " · neue Upstream-Reaktion")
+                            events.append(name + " · neue Upstream-Reaktion")
                 elif row and value["state"] == "open":
-                    changes.append(name + " · neuer beobachteter PR")
+                    events.append(name + " · neuer beobachteter PR")
+                for event in events:
+                    generation += 1
+                    notices.append([str(generation), event])
+                    changes.append(event)
+                seen = old.get("reactions")
+                if value["reactions"] is not None:
+                    seen = sorted(set(seen or ()) | set(value["reactions"]))
                 merged.pop(name, None)
-                merged[name] = dict(value, reactions=(value["reactions"] if value["reactions"] is not None
-                                                      else (old or {}).get("reactions")))
-            # Keep recent and previously seen identities, not private PR bodies.
-            merged = dict(list(merged.items())[-300:])
+                merged[name] = dict(value, reactions=seen, unread=notices[-30:], generation=generation,
+                                    reaction_checked=value.get("reaction_checked") or old.get("reaction_checked", ""),
+                                    verdict=value.get("verdict") if value["reactions"] is not None else old.get("verdict", ""))
+            # Never evict an open or unread PR just because it falls off page one.
+            closed = [key for key, v in merged.items() if v["state"] != "open" and not v.get("unread")]
+            for name in closed[:-300]:
+                del merged[name]
             conn.execute("INSERT INTO github_fork_watch_v1 VALUES (?, ?, ?) "
                          "ON CONFLICT(actor, repository) DO UPDATE SET payload=excluded.payload",
                          (*key, json.dumps(merged)))
             return tuple(changes)
+
+    def acknowledge_fork_pulls(self, actor, repository, observed):
+        """Clear only notice generations actually presented to the user."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            key = (actor.casefold(), repository.casefold())
+            row = conn.execute("SELECT payload FROM github_fork_watch_v1 WHERE actor = ? AND repository = ?", key).fetchone()
+            if not row:
+                return
+            data = json.loads(row[0])
+            tokens = {(name, str(generation)) for name, generation, _ in observed}
+            for name, value in data.items():
+                value["unread"] = [notice for notice in value.get("unread", ())
+                                   if (name, notice[0]) not in tokens]
+            conn.execute("UPDATE github_fork_watch_v1 SET payload = ? WHERE actor = ? AND repository = ?",
+                         (json.dumps(data), *key))
 
     @staticmethod
     def _setup_json(value):

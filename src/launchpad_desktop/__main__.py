@@ -6369,7 +6369,7 @@ class MainWindow(QMainWindow):
         self.project_monitor_failed = False
         self.refresh_project_sources((github,), known=True, monitor=True)
 
-    def monitor_project_prs(self, checked=False, *, repository=""):
+    def monitor_project_prs(self, checked=False, *, repository="", acknowledge=()):
         project = self.project_profiles.selected
         if (not project or self.view_mode != "home" or self.job is not None
                 or self.pending is not None or self.pending_account is not None):
@@ -6382,7 +6382,18 @@ class MainWindow(QMainWindow):
         name = repository or refs[self.project_pr_cursor % len(refs)]
         self.project_pr_cursor += 1
         actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
-        self.enqueue_detail("project_pr_watch", (project.id, name, actor))
+        request = (project.id, name, actor)
+        if acknowledge and actor:
+            request += (tuple(acknowledge),)
+        self.enqueue_detail("project_pr_watch", request)
+
+    def acknowledge_project_prs(self):
+        row = self.home_panel.selected_package_row()
+        if not row:
+            return
+        watch = self.home_panel.project_pr_watches.get(row[0].casefold())
+        if watch and watch.unread:
+            self.monitor_project_prs(repository=row[0], acknowledge=watch.unread)
 
     @Slot()
     def open_build_details(self):

@@ -230,6 +230,10 @@ class PackageHome(QWidget):
         self.project_pr_refresh = QPushButton(tr("PRs prüfen"))
         self.project_pr_refresh.clicked.connect(self.window.monitor_project_prs)
         heading.addWidget(self.project_pr_refresh)
+        self.project_pr_ack = QPushButton(tr("PR-Meldungen gelesen"))
+        self.project_pr_ack.clicked.connect(self.window.acknowledge_project_prs)
+        self.project_pr_ack.setToolTip(tr("Nur die sichtbaren Meldungen des ausgewählten Repositorys quittieren"))
+        heading.addWidget(self.project_pr_ack)
         self.project_log_button = QPushButton(tr("Prüfprotokoll"))
         self.project_log_button.setCheckable(True)
         self.project_update = QPushButton(tr("Pakete aktualisieren"))
@@ -706,6 +710,8 @@ class PackageHome(QWidget):
 
     def update_package_inspector(self):
         row = self.selected_package_row()
+        watch = self.project_pr_watches.get(row[0].casefold()) if row else None
+        self.project_pr_ack.setEnabled(bool(watch and watch.unread))
         self.inspector_open.setEnabled(bool(row))
         self.inspector_open.setText(tr("Repository-Übersicht öffnen") if row and not row[5] and not row[7]
                                     else tr("Paketübersicht öffnen"))
@@ -1384,6 +1390,7 @@ class PackageHome(QWidget):
         self.project_overview_widget.setVisible(project is not None)
         self.project_refresh.setVisible(bool(project and project.repositories))
         self.project_pr_refresh.setVisible(bool(project and project.repositories))
+        self.project_pr_ack.setVisible(bool(project and project.repositories))
         has_sources = bool(project and any(not ref.endswith("/*") for ref in project.repositories))
         self.project_log_button.setVisible(has_sources)
         self.project_log_box.setVisible(has_sources and self.project_log_button.isChecked())
@@ -1870,6 +1877,7 @@ class PackageHome(QWidget):
                     if shown_repo:
                         shown_repo += "  [" + watch.label + (" · veraltet" if pr_error else "") + "]"
                     note += "\nPR: " + watch.label + " · " + watch.checked_at
+                    note += "".join("\n" + message for _, _, message in watch.unread)
                     note += "".join("\n" + r[0] + "#" + r[1] + " · " + r[3] + " · " + r[4] for r in watch.rows[:12])
                 if pr_error:
                     note += "\nPR-Prüfung: " + pr_error

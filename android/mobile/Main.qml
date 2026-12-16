@@ -2364,6 +2364,24 @@ ApplicationWindow {
                     SectionTitle { text: workspace.selectedName || root.tr("Resources", "Ressourcen"); textFormat: Text.PlainText }
                     ActionButton { text: root.tr("Project packages", "Projektpakete"); visible: !!workspace.selectedProject.id; onClicked: root.openProjectPackages(workspace.selectedProject.id) }
                     ActionButton { text: root.tr("Project GitHub", "Projekt-GitHub"); visible: !!workspace.selectedProject.repositories; onClicked: root.openProjectGithub(workspace.selectedProject.id) }
+                    Repeater {
+                        model: remote.forkWatchNotices
+                        delegate: Label {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: modelData.repository + " · " + modelData.label
+                                  + (modelData.messages.length ? "\n" + modelData.messages.join("\n") : "")
+                            font.bold: modelData.unread > 0
+                        }
+                    }
+                    ActionButton {
+                        text: root.tr("Mark PR notices read", "PR-Meldungen gelesen")
+                        visible: remote.forkWatchNotices.some(n => n.unread > 0)
+                        enabled: !remote.commandBusy
+                        onClicked: remote.acknowledgeForkWatch()
+                    }
                     Label {
                         visible: workspace.resources.length === 0
                         text: root.tr("Select a project with resources.", "Projekt mit Ressourcen auswählen.")

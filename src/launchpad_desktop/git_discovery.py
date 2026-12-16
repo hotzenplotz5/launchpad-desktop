@@ -588,6 +588,7 @@ class ForkPullWatch:
     partial: bool = False
     changes: tuple = ()
     checked_at: str = ""
+    unread: tuple = ()
 
     @property
     def open_count(self):
@@ -602,6 +603,8 @@ class ForkPullWatch:
             prefix += " · Änderungen angefordert"
         elif any(row[4] for row in self.rows if row[3] == "open"):
             prefix += " · Upstream-Reaktion"
+        if self.unread:
+            prefix += " · " + str(len(self.unread)) + " ungelesen"
         elif self.changes:
             prefix += " · PR-Aktivität"
         return prefix
@@ -626,9 +629,11 @@ def fork_pull_watch(repository, actor, cancelled, cache=None):
         if (isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", name)
                 and type(identifier) is int and identifier != identity):
             destinations[name.casefold()] = (name, identifier, "outgoing")
+    previous = cache.fork_pull_evidence(actor, repository) if cache is not None and actor else {}
     rows, evidence = [], {}
     partial = len(destinations) == 1
     reaction_budget = 6
+    detail_budget = 4
     for target, target_id, direction in destinations.values():
         endpoint = _repo_path(target)
         params = {"state": "all", "sort": "updated", "direction": "desc", "per_page": 50, "page": 1}
@@ -638,6 +643,27 @@ def fork_pull_watch(repository, actor, cancelled, cache=None):
         if not isinstance(values, list):
             raise ValueError("Invalid pull request collection")
         partial |= bool(more)
+        visible_numbers = {v.get("number") for v in values}
+        prefix = target.casefold() + "#"
+        # Revisit known open PRs even if an active upstream has pushed them
+        # beyond the recent page. Oldest attempted first, bounded per pass.
+        missing = sorted(((key, old) for key, old in previous.items()
+                          if key.startswith(prefix) and old.get("state") == "open"
+                          and key[len(prefix):].isdigit() and int(key[len(prefix):]) not in visible_numbers),
+                         key=lambda item: item[1].get("checked_at", ""))
+        if len(missing) > detail_budget:
+            partial = True
+        for key, old in missing[:detail_budget]:
+            _check(cancelled)
+            number = key[len(prefix):]
+            value, _ = _github_get(endpoint + "/pulls/" + number, cancelled, token=token)
+            if value.get("number") != int(number):
+                raise RecipeChanged("Pull request identity changed")
+            values.append(value)
+            detail_budget -= 1
+        # Rotate reaction reads across the open PRs, rather than starving
+        # older entries on a busy upstream.
+        values.sort(key=lambda value: previous.get(prefix + str(value.get("number")), {}).get("reaction_checked", ""))
         for value in values:
             _check(cancelled)
             source = (value.get("head") or {}).get("repo") or {}
@@ -652,10 +678,14 @@ def fork_pull_watch(repository, actor, cancelled, cache=None):
             state = "merged" if value.get("merged_at") else str(value.get("state") or "unknown")
             author = str((value.get("user") or {}).get("login") or "").casefold()
             excluded = {author, repository.split("/")[0].casefold(), (actor or "").casefold()}
-            reactions, verdict = None, ""
-            if direction == "outgoing" and state == "open":
+            key = target.casefold() + "#" + str(number)
+            old = previous.get(key, {})
+            reactions, verdict = None, old.get("verdict", "")
+            reaction_checked = ""
+            if direction == "outgoing" and (state == "open" or old.get("state") == "open"):
                 if reaction_budget > 0:
                     reaction_budget -= 1
+                    reaction_checked = now
                     observed = []
                     verdicts = {}
                     for category, suffix in (("review", "/pulls/" + str(number) + "/reviews"),
@@ -684,14 +714,26 @@ def fork_pull_watch(repository, actor, cancelled, cache=None):
                                else "COMMENT" if reactions else "")
                 else:
                     partial = True
-            key = target.casefold() + "#" + str(number)
-            evidence[key] = {"state": state, "reactions": reactions, "direction": direction}
+            evidence[key] = {"state": state, "reactions": reactions, "direction": direction,
+                             "checked_at": now, "reaction_checked": reaction_checked, "verdict": verdict}
             rows.append((target, str(number), direction, state, verdict,
                          str(value.get("title") or "")[:1000], str(value.get("updated_at") or "")))
-    changes = ()
+    changes, unread = (), ()
     if cache is not None and actor:
         changes = cache.observe_fork_pulls(actor, repository, evidence)
-    return ForkPullWatch(repository, True, tuple(rows), partial, changes, now)
+        saved = cache.fork_pull_evidence(actor, repository)
+        unread = tuple((key, generation, message) for key, value in saved.items()
+                       if key.rsplit("#", 1)[0] in destinations
+                       for generation, message in value.get("unread", ()))
+        # Retain known open PR counts with explicit stale evidence.
+        for key, old in saved.items():
+            dest, number = key.rsplit("#", 1)
+            if key not in evidence and dest in destinations and old["state"] == "open":
+                target, _, direction = destinations[dest]
+                rows.append((target, number, direction, "open", old.get("verdict", ""),
+                             "Zuletzt beobachtet · erneut prüfen", old.get("checked_at", "")))
+                partial = True
+    return ForkPullWatch(repository, True, tuple(rows), partial, changes, now, unread)
 
 
 ISSUE_METADATA_VIEWS = ("issue_labels", "issue_assignees", "issue_milestones")
@@ -821,7 +863,7 @@ def _issue_metadata_rows(kind, item, values, offset):
     return tuple(rows)
 
 
-def github_source_page(repository, head, kind, path, offset, actor, cancelled):
+def github_source_page(repository, head, kind, path, offset, actor, cancelled, *, cache=None):
     """Read one immutable Git snapshot or one bounded commit page.
 
     Use the existing credential, REST and pinned-tree owners; no checkout,
@@ -836,10 +878,12 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
         return _github_get(api_path, event, token=token)
 
     if kind == "fork_pulls":
-        watch = fork_pull_watch(repository, actor, cancelled)
+        watch = fork_pull_watch(repository, actor, cancelled, cache)
+        summary = watch.label + (" · begrenzte Abfrage" if watch.partial else "")
+        if watch.unread:
+            summary += "\n" + "\n".join(message for _, _, message in watch.unread)
         return GitHubSourcePage(repository, head, kind, "", watch.rows,
-                                watch.label + (" · begrenzte Abfrage" if watch.partial else "")
-                                if watch.fork else "Keine Fork-Beziehung bestätigt.")
+                                summary if watch.fork else "Keine Fork-Beziehung bestätigt.")
     if kind in ISSUE_CATALOG_VIEWS:
         if head:
             head = _sha(head)

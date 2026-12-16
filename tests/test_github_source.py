@@ -508,3 +508,54 @@ class GitHubSourceTests(TestCase):
             merged = fork_pull_watch("me/fork", "me", Event(), cache)
             self.assertEqual(merged.rows[0][3], "merged")
             self.assertEqual(len(merged.changes), 1)
+
+
+    def test_fork_watch_retains_unread_and_checks_missing_open_pr(self):
+        from launchpad_desktop.git_discovery import fork_pull_watch
+        from launchpad_desktop.cache import Cache
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Event
+        from unittest.mock import patch
+        fork = {"id": 2, "full_name": "me/fork"}
+        upstream = {"id": 1, "full_name": "up/repo"}
+        pull = {"number": 7, "head": {"repo": fork}, "base": {"repo": upstream},
+                "state": "open", "user": {"login": "me"}, "title": "fix"}
+        visible = [pull]
+        events = []
+        calls = []
+        def read(path, cancel, params=None, token=None):
+            calls.append(path)
+            if path == "/repos/me/fork":
+                return dict(fork, fork=True, parent=upstream, source=upstream), False
+            if path == "/repos/up/repo/pulls":
+                return list(visible), True
+            if path == "/repos/up/repo/pulls/7":
+                return pull, False
+            if path.endswith("/reviews"):
+                return events, False
+            return [], False
+        with TemporaryDirectory() as tmp, patch("launchpad_desktop.git_discovery._github_get", side_effect=read), \
+             patch("launchpad_desktop.git_discovery._github_token", return_value="token"):
+            path = Path(tmp) / "watch.sqlite"
+            cache = Cache(path)
+            self.assertEqual(fork_pull_watch("me/fork", "me", Event(), cache).unread, ())
+            visible.clear()
+            events.append({"id": 2, "user": {"login": "maintainer"}, "state": "APPROVED", "author_association": "OWNER"})
+            observed = fork_pull_watch("me/fork", "me", Event(), cache)
+            self.assertIn("/repos/up/repo/pulls/7", calls)
+            self.assertEqual(len(observed.unread), 1)
+            cache = Cache(path)
+            retained = fork_pull_watch("me/fork", "me", Event(), cache)
+            self.assertEqual(retained.unread, observed.unread)
+            self.assertEqual(retained.changes, ())
+            pull.update(state="closed", merged_at="2026-12-16")
+            final = fork_pull_watch("me/fork", "me", Event(), cache)
+            self.assertEqual(len(final.unread), 2)
+            cache.acknowledge_fork_pulls("me", "me/fork", observed.unread)
+            again = fork_pull_watch("me/fork", "me", Event(), cache)
+            self.assertEqual(len(again.unread), 1)
+            self.assertIn("merged", again.unread[0][2])
+            self.assertEqual(cache.fork_pull_evidence("other", "me/fork"), {})
+            cache.acknowledge_fork_pulls("me", "me/fork", again.unread)
+            self.assertEqual(fork_pull_watch("me/fork", "me", Event(), cache).unread, ())

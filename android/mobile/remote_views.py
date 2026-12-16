@@ -587,8 +587,8 @@ def read_page(request, cancelled, cache=None):
         rows = tuple(RepositorySourceRow((r[0] + " #" + r[1], r[2], r[3], r[4], r[5], r[6]),
                      github_name=r[0], path=r[1]) for r in watch.rows)
         summary = watch.label + (" · partial / begrenzt" if watch.partial else "")
-        if watch.changes:
-            summary += "\n" + "\n".join(watch.changes)
+        if watch.unread:
+            summary += "\n" + "\n".join(v[2] for v in watch.unread)
         return DetailPage(value + " · Fork PRs", ("PR", "Direction", "State", "Review", "Title", "Updated"),
                           rows, 0, False, summary or "No confirmed fork / Kein bestätigter Fork")
     if kind == "github" and view in ("source_tree", "source_blob", "pulls", "pull_detail", "pull_files", "pull_reviews", "pull_comments", "pull_inline"):
@@ -1305,6 +1305,11 @@ class RemoteViews(QObject):
         self._repair_auto_backoff = 10
         self._repair_auto_deadline = 0.0
         self._chain_monitor_turn = 0
+        self._fork_watch_scope = ()
+        self._fork_watch_cursor = 0
+        self._fork_watch_next = 0.0
+        self._fork_watch_results = {}
+        self._fork_watch_error = ""
         self._setup_jobs_known = False
         self._setup_poll_error = ""
         self._setup_jobs_active = False
@@ -1321,20 +1326,99 @@ class RemoteViews(QObject):
             return
         # Fairly share the existing 30s setup timer. Each chain/repair read has
         # its own bounded due time; no Android background service can write.
-        for offset in range(4):
-            turn = (self._chain_monitor_turn + offset) % 4
+        for offset in range(5):
+            turn = (self._chain_monitor_turn + offset) % 5
             if turn == 0:
                 started = self._poll_chain()
             elif turn == 1:
                 started = self._poll_repair_cycle()
             elif turn == 2:
                 started = self._poll_repair()
-            else:
+            elif turn == 3:
                 self.pollSetupJobs()
                 started = self.commandBusy
+            else:
+                started = self._poll_fork_watch()
             if started:
-                self._chain_monitor_turn = (turn + 1) % 4
+                self._chain_monitor_turn = (turn + 1) % 5
                 return
+
+    def _current_fork_scope(self):
+        project = self.workspace.selectedProject
+        return (self._actors()[1], self.workspace.account, project.get("id", ""),
+                tuple(r for r in project.get("repositories", "").splitlines() if not r.endswith("/*")))
+
+    def _poll_fork_watch(self, acknowledge=False):
+        from time import monotonic
+        from launchpad_desktop.git_discovery import fork_pull_watch
+        if self.cache is None or self._job or self._pending or self.commandBusy:
+            return False
+        scope = self._current_fork_scope()
+        actor, account, identity, refs = scope
+        if scope != self._fork_watch_scope:
+            self._fork_watch_scope = scope
+            self._fork_watch_cursor = 0
+            self._fork_watch_results.clear()
+            self._fork_watch_error = ""
+            self._fork_watch_next = 0.0
+        if not actor or not identity or not refs:
+            self.changed.emit()
+            return False
+        if not acknowledge and monotonic() < self._fork_watch_next:
+            return False
+        if acknowledge:
+            observed = tuple((watch.repository, watch.unread) for watch in self._fork_watch_results.values() if watch.unread)
+            if not observed:
+                return False
+            repository = observed[0][0]
+        else:
+            observed = ()
+            repository = refs[self._fork_watch_cursor % len(refs)]
+            self._fork_watch_cursor += 1
+        request = Request("github", repository, "fork_pulls", github_account=actor, lp_account=account)
+        def reader(req, cancelled):
+            for name, tokens in observed:
+                if cancelled.is_set():
+                    raise Cancelled()
+                self.cache.acknowledge_fork_pulls(actor, name, tokens)
+            return fork_pull_watch(req.value, actor, cancelled, self.cache)
+        job = ReadJob(request, reader, self)
+        job.fork_scope = scope
+        job.fork_ack = observed
+        self._command = job
+        job.completed.connect(self._fork_watch_received)
+        job.finished.connect(self._command_finished)
+        job.start()
+        self.changed.emit()
+        return True
+
+    @Slot(object, object, str)
+    def _fork_watch_received(self, job, watch, error):
+        from time import monotonic
+        from dataclasses import replace
+        if job is not self._command or job.cancelled.is_set() or job.fork_scope != self._current_fork_scope():
+            return
+        self._fork_watch_next = monotonic() + (300 if error else 60)
+        self._fork_watch_error = error
+        if not error:
+            for name, tokens in job.fork_ack:
+                old = self._fork_watch_results.get(name.casefold())
+                if old:
+                    self._fork_watch_results[name.casefold()] = replace(old, unread=tuple(v for v in old.unread if v not in tokens))
+            self._fork_watch_results[watch.repository.casefold()] = watch
+        self.changed.emit()
+
+    @Property("QVariantList", notify=changed)
+    def forkWatchNotices(self):
+        if self._fork_watch_scope != self._current_fork_scope():
+            return []
+        return [{"repository": watch.repository, "label": watch.label,
+                 "unread": len(watch.unread), "messages": [v[2] for v in watch.unread]}
+                for watch in self._fork_watch_results.values() if watch.fork]
+
+    @Slot()
+    def acknowledgeForkWatch(self):
+        self._poll_fork_watch(acknowledge=True)
 
     @Slot()
     def pollSetupJobs(self):

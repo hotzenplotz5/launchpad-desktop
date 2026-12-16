@@ -288,3 +288,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.361: explicit fork PR view and native PR detail navigation use shared exact-identity reader and account-scoped observations. Desktop-only automatic project monitoring and tray alerts; Android automatic markers, notifications and upstream PR creation parity remain open.
+
+
+0.1.362: selected-project foreground workflow polling now observes one fork at a time using the shared reader and existing command slot. In-app project notices display persistent unread events and support acknowledgement. OS notification delivery and mobile PR creation remain open; device/live acceptance pending.

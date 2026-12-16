@@ -115,8 +115,10 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             return
         if mode == "project_pr_watch":
             from .git_discovery import fork_pull_watch
-            identity, repository, actor = target
+            identity, repository, actor = target[:3]
             try:
+                if len(target) == 4 and actor and cache is not None:
+                    cache.acknowledge_fork_pulls(actor, repository, target[3])
                 result = fork_pull_watch(repository, actor, cancelled, cache)
                 if not cancelled.is_set():
                     publish("project_pr_watch", (identity, actor, result, ""))
@@ -325,7 +327,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             data = write_github_pull(*target, cancelled)
         elif mode == "github_source_page":
             from .git_discovery import github_source_page
-            data = github_source_page(*target, cancelled)
+            data = github_source_page(*target, cancelled, cache=cache) if target[2] == "fork_pulls" else github_source_page(*target, cancelled)
         elif mode in ("github_workflows", "github_private_workflows", "github_runs", "github_private_runs",
                     "github_jobs", "github_private_jobs", "github_artifacts", "github_private_artifacts",
                     "github_comparison", "github_private_comparison"):

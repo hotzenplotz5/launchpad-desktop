@@ -1691,3 +1691,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.361: fork PR watch reuses the existing GitHub REST owner and serialized desktop project monitor. Exact repository IDs separate outgoing PRs from unrelated same-owner forks; bounded upstream reaction reads distinguish observed maintainer comments/reviews from own pushes. Account-scoped SQLite observation stores only PR state and reaction identifiers for deduplication. No automatic GitHub writes. Android explicit view shares the reader.
+
+
+0.1.362: the existing actor-scoped fork-watch cache retains unread event generations, known open identities and last reaction observation. Acknowledgement clears only presented generations. The bounded reader revisits missing known open PRs and rotates review reads. Mobile in-app observation uses the existing serialized workflow timer and command slot, not a second API owner or service.

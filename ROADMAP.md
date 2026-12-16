@@ -2661,9 +2661,9 @@ Status: IN_PROGRESS. Bestehende LPD.WF.4–8, LPD.6, LPD.8 und LPD.AND erweitern
 | --- | --- | --- |
 | LPD.WF.4 | Direkte DEB-Inspektion exakter Launchpad-Binärpublikationen, Quellarchive, Control-/Datei-/Versionsvergleich; lokal weiterhin unabhängig | IN_PROGRESS |
 | LPD.WF.5.0 | API-Inventar beider Anbieter: Ressourcen, Operationen, Versionen, Rechte, Pagination, Limits, Fehler, aktuelle Implementierung und konkrete Lücken | IN_PROGRESS |
-| LPD.WF.5.1 | GitHub-Quellcodebrowser, Branch-/Tag-/Commit-Historie, Diffs und Vergleiche; vorhandene gepinnte Git- und Draft-Owner wiederverwenden | PLANNED |
-| LPD.WF.5.2 | Upstream/Forks: ahead/behind/diverged, Sync, verfügbare Änderungen und überholte Patches; Übernahme nur über bestehende bestätigte Schreibpfade | PLANNED |
-| LPD.WF.5.3 | Pull Requests, Reviews, Kommentare, Mergezustand; Launchpad Merge Proposals nach API-Evaluation | PLANNED |
+| LPD.WF.5.1 | GitHub-Quellcodebrowser, Branch-/Tag-/Commit-Historie, Diffs und Vergleiche; vorhandene gepinnte Git- und Draft-Owner wiederverwenden | IN_PROGRESS |
+| LPD.WF.5.2 | Upstream/Forks: ahead/behind/diverged, Sync, verfügbare Änderungen und überholte Patches; Übernahme nur über bestehende bestätigte Schreibpfade | IN_PROGRESS |
+| LPD.WF.5.3 | Pull Requests, Reviews, Kommentare, Mergezustand; Launchpad Merge Proposals nach API-Evaluation | IN_PROGRESS |
 | LPD.WF.5.4 | Actions/Checks erweitern: Artefakte, Check Runs, Annotationen, Job-/Run-Vergleich und gezielter Retry, bestehende Owner | IN_PROGRESS |
 | LPD.WF.5.5 | GitHub Issues und Launchpad Bugs, Labels, Zuweisungen, Meilensteine, verknüpfte Fehler/Builds; Launchpad-Projekt-/Teamfunktionen | IN_PROGRESS |
 | LPD.WF.6 | Releases, Tags, Changelog/Release Notes, projektweite Versionen, Daily/Stable-Promotion und Publikationsnachweis | PLANNED |
@@ -2918,11 +2918,11 @@ Maintainer bestätigt die Designreferenz Screenshot 1000097411.webp: „Was möc
 | WF.6.1 | Kontextbezogene Handlungskarten, bestehende Owner | IN_PROGRESS |
 | WF.6.2 | Geführte vorhandene Paketaktualisierung | IN_PROGRESS |
 | WF.6.3 | Ziel-PPA-Abhängigkeiten durchsuchen, vollständige Debian-Struktur aus ausgewähltem Quellpaket übernehmen | IN_PROGRESS |
-| WF.6.4 | Fork-/Upstream-/Quilt-Abgleich, getrennte Packaging-Branches | PLANNED |
-| WF.6.5 | Debian-Version oberhalb relevanter vorhandener Versionen, Changelog-Historie und Urheber erhalten | PLANNED |
-| WF.6.6 | Geführte Rezept-/Import-/Build-Kette mit vorhandenen Ownern | PLANNED |
-| WF.6.7 | Geführte Fehlerbehebung | PLANNED |
-| WF.6.8 | Spätere Synchronisierung fremder Paketierungen | PLANNED |
+| WF.6.4 | Fork-/Upstream-/Quilt-Abgleich, getrennte Packaging-Branches | IN_PROGRESS |
+| WF.6.5 | Debian-Version oberhalb relevanter vorhandener Versionen, Changelog-Historie und Urheber erhalten | IN_PROGRESS |
+| WF.6.6 | Geführte Rezept-/Import-/Build-Kette mit vorhandenen Ownern | IN_PROGRESS |
+| WF.6.7 | Geführte Fehlerbehebung | IN_PROGRESS |
+| WF.6.8 | Spätere Synchronisierung fremder Paketierungen | IN_PROGRESS |
 | WF.6.9 | Desktop-/Android-Parität und Abnahme | IN_PROGRESS |
 
 0.1.348: erste Repository-Handlungskarten Desktop und Android, bestehende Rezeptansicht und Paketierungsassistent direkt vom eigenständigen Repository erreichbar; Desktop Upstream und lokale Ziele ebenfalls direkt. Vorlagensuche priorisiert bis zu acht beobachtete öffentliche Abhängigkeiten der ausgewählten Ziel-PPA, bei Fehler bleiben unabhängige Kandidaten verfügbar. Keine behauptete vollständige Übernahme: vollständiger DSC-geprüfter debian/-Baum mit Modi/Lizenz/Changelog, deterministische Versionierung, Patch-Replay und Review/Commit über bestehende Owner folgen. CI/Live/Geräteabnahme offen; UX.5/6 bleiben bis tatsächlicher Abnahme IN_PROGRESS.
@@ -2978,3 +2978,7 @@ Bestätigte Sync-Build-Fortsetzung im vorhandenen kontogebundenen package_setup_
 
 ### LPD.8.0.WF.6 / LPD.WF.5.3 – Fork-PR-Überwachung und Upstream-Reaktionen (0.1.361, IN_PROGRESS)
 Maintainer beauftragt ausdrücklich PR-Erstellung UND Überwachung/Markierung des Forks plus Meldung bei Upstream-Reaktionen. Desktop-Projektzeilen zeigen beobachtete offene PRs, Reviewzustand und Zeitstempel; konfigurierbarer bestehender Projektmonitor wechselt Paket- und PR-Reads ab, auch für GitHub-only Quellen. Exakte GitHub-Fork-/Ziel-IDs, begrenzte jüngste PR-Seite je parent/source/eigenem Repo, maximal sechs offene ausgehende PR-Reaktionsabfragen pro Pass (Reviews, allgemeine/Inline-Kommentare); Teilabfragen markiert. Kontogebundener SQLite-Beleg speichert nur Status und Reaktions-IDs, keine Bodies; eigene Pushes/Kommentare nicht als Upstream-Reaktion behandeln. Desktop-Tray-Meldung und Prüfprotokoll, geführter Einstieg in bestehende Upstream-PR-Erstellung und Fork-PR-Liste. Android explizite gemeinsame PR-Ansicht; automatische Markierung/Monitoring, PR-Erstellung mobile, vollständige Pagination/gezieltes Tracking älterer PRs, Live-/Geräteabnahme offen. 0.1.360 Windows 49846553752, Linux 49846553670, Android 49846553859 success. Neue CI offen.
+
+
+### LPD.8.0.WF.6 / LPD.WF.5.3 – Dauerhafte PR-Meldungen und bekannte ältere PRs (0.1.362, IN_PROGRESS)
+Kontogebundener bestehender SQLite-PR-Beleg hält ungelesene Ereignisgenerationen über Neustarts und erneute Abfragen. Explizites Quittieren nur der tatsächlich angezeigten Generationen, spätere Ereignisse bleiben ungelesen. Bekannte offene PRs außerhalb der aktuellen Seite gezielt per exakter Ziel-/PR-Identität nachlesen (bis vier zusätzliche Detail-Reads je Pass), alte bestätigte offene Zustände bei begrenzter Abdeckung sichtbar lassen. Reaktionsabfragen nach letzter Prüfung rotieren. Android nutzt vorhandenen Workflow-Timer, Worker und ausgewähltes Projekt für In-App-Hinweise und Quittierung; keine neue Hintergrunddienst- oder Schreibautorität. Android-Systembenachrichtigungen, vollständige Discovery-Pagination (auch noch unbekannte ältere PRs), PR-Erstellung Android und Live-/Geräteabnahme offen. WF.6- und WF.5-Übersicht an bereits belegte Implementierung angepasst, keine DONE-Markierung. 0.1.361 CI Windows 49874963113, Linux 49874962964, Android 49874962973 success. Neue CI offen.

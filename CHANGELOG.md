@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.354
+
+- After a confirmed packaging synchronization commit, desktop and Android can explicitly review existing recipes against the pinned source/packaging branches, selected PPA and Ubuntu series. Show the proposed version pattern and open existing recipe editing, import/package status and build history operations. No automatic recipe mutation or build request. CI/runtime acceptance pending.
+
 ## 0.1.353
 
 - Synchronization reviews retained and changed Quilt series against the combined pinned source and separate packaging trees. New series are included, overlapping Debian directories are reported as unverified, and the result remains advisory. Shared by desktop and Android; regression and live acceptance pending.

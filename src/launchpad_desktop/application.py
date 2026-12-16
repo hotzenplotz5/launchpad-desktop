@@ -260,6 +260,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             elif action == "commit_sync":
                 from .packaging_draft import commit_sync_draft
                 data = commit_sync_draft(*target, cancelled)
+            elif action == "sync_recipes":
+                from .packaging_draft import sync_recipe_matches
+                data = sync_recipe_matches(account, *target, cancelled)
             elif action == "commit_draft":
                 from .packaging_draft import commit_setup_draft
                 actor, draft = target

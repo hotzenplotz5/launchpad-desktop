@@ -850,6 +850,15 @@ class RepositorySourceRow(DetailRow):
 def child_requests(request, row):
     """Only drill down using the current adapter DTO, never arbitrary UI IDs."""
     kind, view, value = request.kind, request.view, request.value
+    if kind == "assistant" and view == "setup_sync_committed" and isinstance(row, AdminRow):
+        if len(request.adoption_receipt) == 2 and row.reviewed == request.adoption_receipt:
+            return {"sync_recipes": replace(request, view="setup_sync_recipes")}
+        return {}
+    if kind == "assistant" and view == "setup_sync_recipes" and row.recipe_link:
+        return {"recipe_details": Request("recipe", row.recipe_link, "recipe_details"),
+                "team_package_status": Request("recipe", row.recipe_link, "team_package_status",
+                                               package_owner=value, expected_archive=row.archive_link),
+                "recipe_builds": Request("recipe", row.recipe_link, "recipe_builds")}
     if kind == "build" and view == "build_details" and isinstance(row, BuildSourceRow):
         if row.observed and row.observed.can_lookup_source_publication and row.observed.link == value:
             return {v: Request("build", value, v, build_source=row.observed)
@@ -3168,7 +3177,7 @@ class RemoteViews(QObject):
     @Property(str, notify=changed)
     def setupView(self):
         view = self._request.view if self._request else ""
-        return view if view in ("setup_options", "setup_review", "setup_jobs", "setup_adoption", "setup_committed", "setup_sync_compare", "setup_sync_draft", "setup_sync_committed") else ""
+        return view if view in ("setup_options", "setup_review", "setup_jobs", "setup_adoption", "setup_committed", "setup_sync_compare", "setup_sync_draft", "setup_sync_committed", "setup_sync_recipes") else ""
 
     def _package_source_name(self, row):
         if not self._is_team_package_list():
@@ -3856,7 +3865,7 @@ class RemoteViews(QObject):
                     self._submit(self._request, preserve=True)
             elif job.command == "assistant_commit_sync":
                 if success and getattr(job, "sync_receipt", None):
-                    self._submit(replace(self._request, view="setup_sync_committed", adoption_input=(), adoption_receipt=(job.sync_receipt,)))
+                    self._submit(replace(self._request, view="setup_sync_committed", adoption_input=(), adoption_receipt=(job.sync_receipt, job.row.reviewed)))
                 else:
                     self._page = replace(self._page, rows=tuple(replace(r, commands=()) if isinstance(r, AdminRow) else r for r in self._page.rows))
                     self._revision += 1

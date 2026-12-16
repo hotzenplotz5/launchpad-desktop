@@ -50,6 +50,23 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(admin_options(req, row, "alice", "other"), [])
         self.assertEqual(admin_options(req, row, "other", "github-alice"), [])
 
+    def test_sync_commit_routes_to_read_only_recipe_review(self):
+        from admin_forms import admin_page
+        from remote_views import child_requests
+        from launchpad_desktop.launchpad import DetailRow
+        from launchpad_desktop.packaging_draft import PackagingDraft
+        draft = PackagingDraft("alice/plugin", "main", "a"*40, "id", "b"*40, (), "", (), None,
+                               sync_target="archive", sync_series=("noble",), sync_version="1-2")
+        req = Request("assistant", "alice", "setup_sync_committed", lp_account="alice",
+                      adoption_receipt=("d"*40, draft))
+        page = admin_page(req, Event())
+        target = child_requests(req, page.rows[0])["sync_recipes"]
+        self.assertEqual(target.adoption_receipt, req.adoption_receipt)
+        row = DetailRow(("recipe",), recipe_link="recipe", archive_link="archive")
+        actions = child_requests(target, row)
+        self.assertEqual(actions["team_package_status"].expected_archive, "archive")
+        self.assertEqual(actions["recipe_details"].value, "recipe")
+
     def test_setup_resume_uses_only_matching_unfinished_journal_jobs(self):
         from admin_forms import admin_page, setup_job_data
         from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupJob, PackageSetupProgress

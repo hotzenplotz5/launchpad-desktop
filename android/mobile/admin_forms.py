@@ -187,7 +187,12 @@ def admin_page(request, cancelled, cache=None):
         detail = "\n".join((draft.repository + " · " + draft.branch + " @ " + draft.head, *draft.quilt_evidence, draft.diff))
         return page("Review synchronization", [row("Synchronization draft", detail, draft, ("assistant_commit_sync",), detail)])
     if kind == "assistant" and view == "setup_sync_committed":
-        return page("GitHub commit confirmed", [row("Commit", request.adoption_receipt[0])], "Review existing recipe and refresh package / Vorhandenes Rezept prüfen und Paket aktualisieren.")
+        return page("GitHub commit confirmed", [row("Commit", request.adoption_receipt[0], request.adoption_receipt)],
+                    "What next? Review existing recipes / Was als Nächstes? Vorhandene Rezepte prüfen.")
+    if kind == "assistant" and view == "setup_sync_recipes":
+        from launchpad_desktop.packaging_draft import sync_recipe_matches
+        sha, draft = request.adoption_receipt
+        return sync_recipe_matches(value, draft, sha, cancelled)
     if kind == "assistant" and request.plan and view == "setup_review":
         from dataclasses import replace
         from launchpad_desktop.packaging_templates import preferred_sources, DEFAULT_SOURCES

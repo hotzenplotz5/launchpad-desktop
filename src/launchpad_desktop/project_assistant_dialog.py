@@ -522,8 +522,11 @@ class PackageSetupDialog(QDialog):
     """Compact automatic mode of the same project assistant, using its worker."""
     def __init__(self, account, github, submit, parent=None, *, target="", branch="",
                  project="", recipe="", import_name="", preferred_series=(), preferred_archive="", codex=None,
-                 german=True):
+                 german=True, open_sync_recipe=None):
         super().__init__(parent)
+        self.open_sync_recipe = open_sync_recipe
+        self.sync_receipt = None
+        self.sync_pending = None
         self.account, self.github, self.submit = account, github, submit
         self.preferred_target, self.preferred_series = target, tuple(preferred_series)
         self.preferred_archive = preferred_archive
@@ -606,6 +609,22 @@ class PackageSetupDialog(QDialog):
         self.sync_prepare.clicked.connect(self.prepare_sync)
         self.sync_prepare.hide()
         layout.addWidget(self.sync_prepare)
+        self.sync_next = QPushButton(tr("Vorhandene Rezepte prüfen"))
+        self.sync_next.setObjectName("syncNextRecipes")
+        self.sync_next.clicked.connect(lambda: self.request("sync_recipes", self.sync_receipt) if self.sync_receipt else None)
+        self.sync_next.hide()
+        layout.addWidget(self.sync_next)
+        self.sync_recipes = QComboBox()
+        self.sync_recipes.hide()
+        layout.addWidget(self.sync_recipes)
+        self.sync_recipe_edit = QPushButton(tr("Rezept und Versionsmuster bearbeiten"))
+        self.sync_recipe_edit.clicked.connect(lambda: self.follow_sync_recipe("edit"))
+        self.sync_recipe_edit.hide()
+        layout.addWidget(self.sync_recipe_edit)
+        self.sync_recipe_build = QPushButton(tr("Paketstatus / Import und Build prüfen"))
+        self.sync_recipe_build.clicked.connect(lambda: self.follow_sync_recipe("status"))
+        self.sync_recipe_build.hide()
+        layout.addWidget(self.sync_recipe_build)
         self.adoption_choices = QComboBox()
         self.adoption_choices.hide()
         layout.addWidget(self.adoption_choices)
@@ -800,10 +819,28 @@ class PackageSetupDialog(QDialog):
         self.status.setText(tr("Entwurf prüfen. Noch keine Änderungen in GitHub oder Launchpad."))
 
     def show_sync_commit(self, sha):
-        self.preview.setPlainText(tr("GitHub-Commit bestätigt: ") + sha + "\n\n" + tr("Nächster Schritt: Vorhandenes Rezept und Versionsmuster prüfen, Git-Import aktualisieren und Paket bauen."))
+        self.sync_receipt = (self.sync_pending, sha) if self.sync_pending else None
+        self.sync_pending = None
+        self.preview.setPlainText(tr("GitHub-Commit bestätigt: ") + sha + "\n\n" + tr("Was möchtest du als Nächstes tun?"))
         self.status.setText(tr("Paketierung synchronisiert. Launchpad-Build noch nicht gestartet."))
         self.confirm_button.hide()
+        self.sync_next.setVisible(self.sync_receipt is not None)
         self.edit_button.show()
+
+    def show_sync_recipes(self, page):
+        self.preview.setPlainText(page.summary)
+        self.sync_recipes.clear()
+        for row in page.rows:
+            self.sync_recipes.addItem(row.cells[0] + " · " + row.cells[-1], row)
+        available = bool(page.rows and self.open_sync_recipe)
+        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build):
+            widget.setVisible(available)
+        self.status.setText(tr("Rezept auswählen oder erneut prüfen. Keine Remote-Änderung."))
+
+    def follow_sync_recipe(self, action):
+        row = self.sync_recipes.currentData()
+        if not self.running and row and self.open_sync_recipe and self.sync_receipt:
+            self.open_sync_recipe(action, row)
 
     def adopt_template(self):
         if self.running or not self.adoption_result or self.adoption_choices.currentData() is None:
@@ -894,6 +931,10 @@ class PackageSetupDialog(QDialog):
         self.status.setText(tr("Noch keine Änderungen in Launchpad. Bitte den konkreten Plan bestätigen."))
 
     def edit(self):
+        self.sync_receipt = self.sync_pending = None
+        self.sync_recipes.clear()
+        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build):
+            widget.hide()
         self.adoption_choices.hide()
         self.adoption_button.hide()
         self.adoption_version.hide()
@@ -919,6 +960,8 @@ class PackageSetupDialog(QDialog):
             self.draft = None
             self.adoption_patch_button.hide()
             self.confirm_button.hide()
+            if draft.setup is None:
+                self.sync_pending = draft
             self.request("commit_sync" if draft.setup is None else "commit_draft", draft)
             return
         if self.reviewed is not None and not self.job_id:
@@ -959,6 +1002,8 @@ class PackageSetupDialog(QDialog):
         self.sync_choices.setEnabled(not value)
         self.sync_edit.setEnabled(not value)
         self.sync_prepare.setEnabled(not value)
+        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build):
+            widget.setEnabled(not value)
         self.form_widget.setEnabled(not value)
         for button in (self.reload, self.edit_button, self.confirm_button, self.check_button, self.cancel_button):
             button.setEnabled(not value)

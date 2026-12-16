@@ -231,3 +231,50 @@ class PackagingDraftTests(TestCase):
         native = SimpleNamespace(patch_state="native", files=files)
         self.assertEqual(repair_preimages("binary", files, native), tuple(files.items()))
 
+
+
+    def test_sync_followup_rejects_changed_head_before_launchpad_read(self):
+        from unittest.mock import patch
+        from launchpad_desktop.packaging_draft import PackagingDraft, sync_recipe_matches
+        from launchpad_desktop.launchpad import RecipeChanged
+        draft = PackagingDraft("owner/demo", "main", self.head, "id", self.root, (), "", (), None,
+                               sync_target="archive", sync_series=("noble",), sync_version="1-2")
+        def getter(path, cancelled):
+            return {"name": "main", "commit": {"sha": "e"*40}}, False
+        with patch("launchpad_desktop.repository_links.account_recipe_matches") as lookup:
+            with self.assertRaises(RecipeChanged):
+                sync_recipe_matches("lp", draft, "d"*40, Event(), getter=getter)
+            lookup.assert_not_called()
+
+    def test_sync_followup_matches_recipe_scope_and_split_component(self):
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch
+        from launchpad_desktop.packaging_draft import PackagingDraft, sync_recipe_matches
+        from launchpad_desktop.launchpad import DetailRow
+        sha = "d"*40
+        draft = PackagingDraft("owner/pack", "debian", self.head, "id", self.root, (), "", (), None,
+                               sync_source=("owner/demo", "main", self.head), sync_target="archive",
+                               sync_series=("noble",), sync_version="1-2")
+        def getter(path, cancelled):
+            branch = path.rsplit("/", 1)[-1]
+            return {"name": branch, "commit": {"sha": sha if branch == "debian" else self.head}}, False
+        row = DetailRow(("demo", "person", "base", "archive", "Nein", "old"), recipe_link="recipe",
+                        repository_link="root", archive_link="archive")
+        recipe = NS(self_link="recipe", owner_link="person", base_git_repository_link="root",
+                    daily_build_archive_link="archive", recipe_text="base main", distroseries=("noble",),
+                    name="demo", build_daily=False, deb_version_template="old")
+        root = NS(self_link="root", code_import_link="import")
+        entry = NS(self_link="import", git_repository_link="root", review_status="Reviewed",
+                   url="https://github.com/owner/demo.git")
+        lp = NS(people={"lp": NS(self_link="person")}, load=lambda link: {"recipe": recipe, "root": root, "import": entry}[link])
+        with patch("launchpad_desktop.repository_links.account_recipe_matches", return_value=((row,), True, "note")), \
+             patch("launchpad_desktop.launchpad.public_session", return_value=lp), \
+             patch("launchpad_desktop.launchpad._api_link", side_effect=lambda link: link), \
+             patch("launchpad_desktop.package_refresh.recipe_branch", return_value="main"), \
+             patch("launchpad_desktop.package_refresh._resolve_packaging_component", return_value=("pack", None, "owner/pack", "debian")) as component:
+            result = sync_recipe_matches("lp", draft, sha, Event(), getter=getter)
+            self.assertEqual(len(result.rows), 1)
+            self.assertEqual(result.rows[0].recipe_link, "recipe")
+            self.assertIn("1-2+{revtime}", result.summary)
+            component.return_value = ("pack", None, "owner/other", "debian")
+            self.assertFalse(sync_recipe_matches("lp", draft, sha, Event(), getter=getter).rows)

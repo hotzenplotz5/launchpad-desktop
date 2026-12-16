@@ -267,3 +267,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.353: synchronization uses the shared combined-source Quilt replay, including retained patch series and new edits, on desktop and Android. Device/live acceptance pending.
+
+
+0.1.354: committed synchronization exposes explicit recipe review and existing recipe details, target status and build history actions. The shared core verifies the selected source and packaging branch scope. Device/live acceptance pending.

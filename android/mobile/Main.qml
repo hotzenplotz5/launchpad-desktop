@@ -746,6 +746,7 @@ ApplicationWindow {
             assistant_compare_adoption: tr("Find packaging updates", "Fremdpaketierung auf Updates prüfen"),
             assistant_prepare_sync: tr("Prepare synchronization", "Synchronisierungsentwurf erstellen"),
             assistant_commit_sync: tr("Commit synchronization", "Synchronisierung committen"),
+            sync_recipes: tr("Review existing recipes", "Vorhandene Rezepte prüfen"),
             assistant_setup_confirm: tr("Start automatic package setup", "Automatische Paketierung starten"),
             assistant_setup_advance: tr("Check again", "Erneut prüfen"),
             assistant_setup_cancel: tr("Pause setup job", "Anhalten"),

@@ -243,6 +243,28 @@ class ProjectAssistantDialogTests(TestCase):
         self.assertIs(commands[-1][1][8], False)
 
 
+    def test_sync_commit_exposes_existing_recipe_followup_without_write(self):
+        from launchpad_desktop.project_assistant_dialog import PackageSetupDialog
+        from launchpad_desktop.launchpad import DetailRow, DetailPage
+        commands, opened = [], []
+        d = PackageSetupDialog("lp", "owner/repo", lambda *args: commands.append(args),
+                               open_sync_recipe=lambda *args: opened.append(args))
+        self.addCleanup(d.close)
+        draft = SimpleNamespace(setup=None)
+        d.draft = draft
+        d.confirm()
+        self.assertEqual(commands[-1], ("commit_sync", draft))
+        d.show_sync_commit("d"*40)
+        d.busy(False)
+        d.sync_next.click()
+        self.assertEqual(commands[-1], ("sync_recipes", (draft, "d"*40)))
+        row = DetailRow(("recipe", "owner", "base", "archive", "no", "old"), recipe_link="recipe", archive_link="archive")
+        d.show_sync_recipes(DetailPage("Recipes", (), (row,), 0, False, "review"))
+        d.busy(False)
+        d.sync_recipe_build.click()
+        self.assertEqual(opened, [("status", row)])
+
+
     def test_setup_drop_preserves_internal_source_and_exact_ppa(self):
         import json
         from types import SimpleNamespace

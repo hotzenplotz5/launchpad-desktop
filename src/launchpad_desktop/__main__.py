@@ -5148,7 +5148,15 @@ class MainWindow(QMainWindow):
                            str(self.settings.value("packaging/github_template_sources", DEFAULT_GITHUB_SOURCES)), config)
                 action = "review"
             self.enqueue_detail("project_assistant_setup_" + action, payload)
-        dialog = PackageSetupDialog(account, github, submit, self, target=target,
+        def open_sync_recipe(action, row):
+            if not context_valid() or self.write_in_progress():
+                return
+            dialog.reject()
+            if action == "edit":
+                self.enqueue_detail("recipe_details", row.recipe_link)
+            elif action == "status":
+                self.request_detail("team_package_status", (account, row.recipe_link, row.archive_link), 0)
+        dialog = PackageSetupDialog(account, github, submit, self, target=target, open_sync_recipe=open_sync_recipe,
                                     branch=branch or preferred_branch,
                                     project=project_name, import_name=import_name,
                                     recipe=recipe, preferred_series=series, preferred_archive=archive,
@@ -7658,6 +7666,8 @@ class MainWindow(QMainWindow):
                 dialog.show_adoption_comparison(data)
             elif kind == "package_setup_prepare_sync" and dialog is not None:
                 dialog.show_sync_draft(data)
+            elif kind == "package_setup_sync_recipes" and dialog is not None:
+                dialog.show_sync_recipes(data)
             elif kind == "package_setup_commit_sync":
                 if dialog is not None:
                     dialog.show_sync_commit(data)

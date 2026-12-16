@@ -1667,3 +1667,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.353: shared Quilt review reads Debian paths from the pinned packaging tree and other paths from the pinned source tree for split recipes, overlays reviewed edits, and includes retained and new series in synchronization. Overlapping Debian roots remain unverified. Advisory only; no new writer or build claim.
+
+
+0.1.354: post-sync continuation retains the selected archive, series and version with the committed draft. Explicit bounded recipe review reuses the account recipe index and existing component resolver; confirmed candidates lead into existing editor and package status owners. No independent writer, journal or automatic build.

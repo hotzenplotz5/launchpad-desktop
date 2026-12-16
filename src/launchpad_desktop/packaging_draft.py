@@ -38,6 +38,9 @@ class PackagingDraft:
     repair_paths: tuple[str, ...] = ()
     quilt_evidence: tuple[str, ...] = ()
     sync_source: tuple = ()
+    sync_target: str = ""
+    sync_series: tuple = ()
+    sync_version: str = ""
 
 
 def _check(cancelled):
@@ -782,7 +785,8 @@ def prepare_sync_draft(review, selected, edits, author, requested_version, targe
     quilt = review_quilt(source_tree, changed, cancelled, full=True,
                          packaging=pinned if review.source_context else None)
     return PackagingDraft(review.repository, review.branch, review.head, repo_id, tree, changes, diff, (), None,
-                          quilt_evidence=(*notes, *history_notes, *quilt), sync_source=review.source_context)
+                          quilt_evidence=(*notes, *history_notes, *quilt), sync_source=review.source_context,
+                          sync_target=target, sync_series=tuple(series), sync_version=version)
 
 
 def commit_sync_draft(actor, draft, cancelled):
@@ -795,6 +799,75 @@ def commit_sync_draft(actor, draft, cancelled):
         if ref.get("name") != branch or (ref.get("commit") or {}).get("sha") != head:
             raise RecipeChanged("Separater Quellbranch wurde geändert.")
     return commit_packaging_draft(actor, draft, cancelled)
+
+
+def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None):
+    """Explicit, read-only follow-up: match the committed source and recipe scope."""
+    from .launchpad import DetailPage, public_session, _api_link
+    from .repository_links import account_recipe_matches, HEADERS
+    from .package_refresh import recipe_branch, _resolve_packaging_component
+    from .project_overview import github_source_name
+    getter = getter or _github_get
+    if not draft.sync_target or not draft.sync_series or not draft.sync_version or draft.setup is not None:
+        raise PackageSetupValidation("Kein bestätigter Synchronisierungskontext.")
+    sha = _sha(sha)
+    source_repo, source_branch, source_head = draft.sync_source or (draft.repository, draft.branch, sha)
+    for repo, branch, expected in dict.fromkeys(((draft.repository, draft.branch, sha),
+                                                 (source_repo, source_branch, source_head))):
+        _check(cancelled)
+        ref, _ = getter(_repo_path(repo) + "/branches/" + quote(branch, safe=""), cancelled)
+        if ref.get("name") != branch or (ref.get("commit") or {}).get("sha") != expected:
+            raise RecipeChanged("Quell- oder Packaging-Branch wurde nach dem Commit geändert.")
+    candidates, complete, note = account_recipe_matches(account, source_repo, cancelled)
+    lp = public_session()
+    person = lp.people[account]
+    rows = []
+    skipped = 0
+    scoped = [row for row in candidates if row.archive_link == draft.sync_target]
+    if len(scoped) > 8:
+        note += " Weitere passende PPA-Kandidaten nicht geprüft (8er-Grenze)."
+    for row in scoped[:8]:
+        _check(cancelled)
+        try:
+            recipe = lp.load(_api_link(row.recipe_link))
+            root = lp.load(_api_link(row.repository_link))
+            if (recipe.self_link != row.recipe_link or recipe.owner_link != person.self_link
+                    or root.self_link != row.repository_link or recipe.base_git_repository_link != root.self_link
+                    or recipe.daily_build_archive_link != draft.sync_target or not root.code_import_link):
+                continue
+            entry = lp.load(_api_link(root.code_import_link))
+            if (entry.self_link != root.code_import_link or entry.git_repository_link != root.self_link
+                    or entry.review_status != "Reviewed"
+                    or github_source_name(entry.url).casefold() != source_repo.casefold()
+                    or recipe_branch(recipe.recipe_text, root) != source_branch):
+                continue
+            series = {str(getattr(item, "self_link", item)) for item in recipe.distroseries}
+            if not set(draft.sync_series).issubset(series):
+                continue
+            if draft.sync_source:
+                _, _, component, branch = _resolve_packaging_component(lp, recipe, root, cancelled)
+                if component.casefold() != draft.repository.casefold() or branch != draft.branch:
+                    continue
+            elif len([line for line in recipe.recipe_text.splitlines()
+                      if line.strip() and not line.lstrip().startswith("#")]) != 1:
+                continue
+            rows.append(replace(row, cells=(recipe.name, person.self_link, "Basis und Packaging bestätigt",
+                                            draft.sync_target, "Ja" if recipe.build_daily else "Nein",
+                                            str(recipe.deb_version_template or ""))))
+        except Cancelled:
+            raise
+        except Exception:
+            skipped += 1
+    summary = ("GitHub-Commit: " + sha + "\\nZiel-PPA: " + draft.sync_target
+               + "\\nUbuntu-Serien: " + ", ".join(draft.sync_series)
+               + "\\nVersionsvorschlag zur Prüfung: " + draft.sync_version + "+{revtime}\\n"
+               + note)
+    if skipped:
+        summary += "\\nNicht vollständig prüfbare Kandidaten: " + str(skipped)
+    if not rows:
+        summary += "\\nKein passendes Rezept in den geprüften Kandidaten bestätigt. Vorhandene Rezeptverwaltung bleibt verfügbar."
+    summary += "\\nKeine Rezeptänderung oder Build-Anforderung ausgeführt."
+    return DetailPage("Vorhandene Rezepte prüfen", HEADERS, tuple(rows), 0, False, summary)
 
 
 def prepare_draft(account, source, result, request, cancelled):

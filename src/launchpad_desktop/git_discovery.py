@@ -580,6 +580,120 @@ class GitHubSourcePage:
     has_next: bool = False
 
 
+@dataclass(frozen=True)
+class ForkPullWatch:
+    repository: str
+    fork: bool
+    rows: tuple = ()
+    partial: bool = False
+    changes: tuple = ()
+    checked_at: str = ""
+
+    @property
+    def open_count(self):
+        return sum(row[3] == "open" for row in self.rows)
+
+    @property
+    def label(self):
+        if not self.fork:
+            return ""
+        prefix = "PR " + str(self.open_count) + ("+" if self.partial else "") + " offen"
+        if any(row[4] == "CHANGES_REQUESTED" for row in self.rows if row[3] == "open"):
+            prefix += " · Änderungen angefordert"
+        elif any(row[4] for row in self.rows if row[3] == "open"):
+            prefix += " · Upstream-Reaktion"
+        elif self.changes:
+            prefix += " · PR-Aktivität"
+        return prefix
+
+
+def fork_pull_watch(repository, actor, cancelled, cache=None):
+    """Bounded fork-specific PR observation, using existing GitHub REST owner."""
+    from datetime import datetime, timezone
+    token = _github_token(actor) if actor else None
+    base = _repo_path(repository)
+    meta, _ = _github_get(base, cancelled, token=token)
+    identity = meta.get("id")
+    if meta.get("full_name", "").casefold() != repository.casefold() or type(identity) is not int:
+        raise RecipeChanged("Repository-Identität geändert.")
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if meta.get("fork") is not True:
+        return ForkPullWatch(repository, False, checked_at=now)
+    destinations = {repository.casefold(): (repository, identity, "incoming")}
+    for relation in ("parent", "source"):
+        target = meta.get(relation) or {}
+        name, identifier = target.get("full_name"), target.get("id")
+        if (isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", name)
+                and type(identifier) is int and identifier != identity):
+            destinations[name.casefold()] = (name, identifier, "outgoing")
+    rows, evidence = [], {}
+    partial = len(destinations) == 1
+    reaction_budget = 6
+    for target, target_id, direction in destinations.values():
+        endpoint = _repo_path(target)
+        params = {"state": "all", "sort": "updated", "direction": "desc", "per_page": 50, "page": 1}
+        # GitHub's head filter accepts owner:branch, not owner alone.
+        # Inspect a bounded recent page, verifying exact repository IDs.
+        values, more = _github_get(endpoint + "/pulls", cancelled, params, token)
+        if not isinstance(values, list):
+            raise ValueError("Invalid pull request collection")
+        partial |= bool(more)
+        for value in values:
+            _check(cancelled)
+            source = (value.get("head") or {}).get("repo") or {}
+            destination = (value.get("base") or {}).get("repo") or {}
+            if destination.get("id") != target_id or destination.get("full_name", "").casefold() != target.casefold():
+                continue
+            if direction == "outgoing" and source.get("id") != identity:
+                continue
+            number = value.get("number")
+            if type(number) is not int or number < 1:
+                continue
+            state = "merged" if value.get("merged_at") else str(value.get("state") or "unknown")
+            author = str((value.get("user") or {}).get("login") or "").casefold()
+            excluded = {author, repository.split("/")[0].casefold(), (actor or "").casefold()}
+            reactions, verdict = None, ""
+            if direction == "outgoing" and state == "open":
+                if reaction_budget > 0:
+                    reaction_budget -= 1
+                    observed = []
+                    verdicts = {}
+                    for category, suffix in (("review", "/pulls/" + str(number) + "/reviews"),
+                                             ("comment", "/issues/" + str(number) + "/comments"),
+                                             ("inline", "/pulls/" + str(number) + "/comments")):
+                        events, extra = _github_get(endpoint + suffix, cancelled,
+                                                     {"per_page": 100, "page": 1}, token)
+                        if not isinstance(events, list):
+                            raise ValueError("Invalid PR reaction collection")
+                        partial |= bool(extra)
+                        for event in events:
+                            login = str((event.get("user") or {}).get("login") or "").casefold()
+                            event_id = event.get("id")
+                            if (not login or login in excluded or type(event_id) is not int
+                                    or event.get("author_association") not in ("OWNER", "MEMBER", "COLLABORATOR")):
+                                continue
+                            status = str(event.get("state") or "") if category == "review" else ""
+                            if status in ("PENDING", "DISMISSED"):
+                                continue
+                            observed.append(category + ":" + str(event_id) + ":" + status)
+                            if status in ("APPROVED", "CHANGES_REQUESTED"):
+                                verdicts[login] = status
+                    reactions = sorted(set(observed))
+                    verdict = ("CHANGES_REQUESTED" if "CHANGES_REQUESTED" in verdicts.values()
+                               else "APPROVED" if "APPROVED" in verdicts.values()
+                               else "COMMENT" if reactions else "")
+                else:
+                    partial = True
+            key = target.casefold() + "#" + str(number)
+            evidence[key] = {"state": state, "reactions": reactions, "direction": direction}
+            rows.append((target, str(number), direction, state, verdict,
+                         str(value.get("title") or "")[:1000], str(value.get("updated_at") or "")))
+    changes = ()
+    if cache is not None and actor:
+        changes = cache.observe_fork_pulls(actor, repository, evidence)
+    return ForkPullWatch(repository, True, tuple(rows), partial, changes, now)
+
+
 ISSUE_METADATA_VIEWS = ("issue_labels", "issue_assignees", "issue_milestones")
 ISSUE_CATALOG_VIEWS = ("repo_labels", "repo_milestones")
 
@@ -721,6 +835,11 @@ def github_source_page(repository, head, kind, path, offset, actor, cancelled):
     def get(api_path, event):
         return _github_get(api_path, event, token=token)
 
+    if kind == "fork_pulls":
+        watch = fork_pull_watch(repository, actor, cancelled)
+        return GitHubSourcePage(repository, head, kind, "", watch.rows,
+                                watch.label + (" · begrenzte Abfrage" if watch.partial else "")
+                                if watch.fork else "Keine Fork-Beziehung bestätigt.")
     if kind in ISSUE_CATALOG_VIEWS:
         if head:
             head = _sha(head)

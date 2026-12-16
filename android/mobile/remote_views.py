@@ -581,6 +581,16 @@ def read_page(request, cancelled, cache=None):
         if row is None or row.github_name != value:
             raise ValueError("Repository selection changed")
         return DetailPage(value, ("Repository", "Description"), (replace(row, cells=row.cells[:2]),), 0, False, "")
+    if kind == "github" and view == "fork_pulls":
+        from launchpad_desktop.git_discovery import fork_pull_watch
+        watch = fork_pull_watch(value, request.github_account or "", cancelled, cache)
+        rows = tuple(RepositorySourceRow((r[0] + " #" + r[1], r[2], r[3], r[4], r[5], r[6]),
+                     github_name=r[0], path=r[1]) for r in watch.rows)
+        summary = watch.label + (" · partial / begrenzt" if watch.partial else "")
+        if watch.changes:
+            summary += "\n" + "\n".join(watch.changes)
+        return DetailPage(value + " · Fork PRs", ("PR", "Direction", "State", "Review", "Title", "Updated"),
+                          rows, 0, False, summary or "No confirmed fork / Kein bestätigter Fork")
     if kind == "github" and view in ("source_tree", "source_blob", "pulls", "pull_detail", "pull_files", "pull_reviews", "pull_comments", "pull_inline"):
         from launchpad_desktop.git_discovery import github_source_page
         source_kind = {"source_tree": "tree", "source_blob": "blob"}.get(view, view)
@@ -895,6 +905,7 @@ def child_requests(request, row):
         return {"source_tree": Request(kind, value, "source_tree"),
                 "branches": Request(kind, value, "branches"),
                 "pulls": Request(kind, value, "pulls", source_path="open"),
+                "fork_pulls": Request(kind, value, "fork_pulls"),
                 "pulls_closed": Request(kind, value, "pulls", source_path="closed"),
                 "issues": Request(kind, value, "issues"),
                 "issues_closed": Request(kind, value, "issues", issue_state="closed"),
@@ -908,6 +919,8 @@ def child_requests(request, row):
             return {}
         target_view = "source_tree" if row.entry_kind == "tree" else "source_blob"
         return {target_view: Request(kind, value, target_view, github_head=row.head, source_path=row.path)}
+    if kind == "github" and view == "fork_pulls" and isinstance(row, RepositorySourceRow) and row.github_name:
+        return {"pull_detail": Request(kind, row.github_name, "pull_detail", source_path=row.path)}
     if kind == "github" and view == "pulls" and isinstance(row, RepositorySourceRow):
         return {"pull_detail": Request(kind, value, "pull_detail", source_path=row.path)}
     if kind == "github" and view == "pull_detail" and isinstance(row, RepositorySourceRow):

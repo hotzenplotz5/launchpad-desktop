@@ -2175,7 +2175,8 @@ class MainWindow(QMainWindow):
                  lambda: self.open_standalone_launchpad_links(scope, key, data.repository)),
                 ("setup", "Paketierung übernehmen oder neues Paket erstellen", "Ziel-PPA wählen und vorhandene Paketierung suchen",
                  lambda: self.open_dashboard_package_setup(data.repository)),
-                ("upstream", "Mit Upstream vergleichen", "Fork-Herkunft und Änderungen prüfen", lambda: request("upstreams")),
+                ("upstream", "Mit Upstream vergleichen / Pull Request erstellen", "Fork-Herkunft prüfen und Änderungen upstream anbieten", lambda: request("upstreams")),
+                ("fork_pulls", "Pull Requests des Forks", "Eingehende und ausgehende PRs sowie Upstream-Reaktionen prüfen", lambda: request("fork_pulls")),
                 ("targets", "Paketierungsziele verwalten", "Repository, Branch, Rezept und PPA zuordnen",
                  lambda: self.open_standalone_target_editor(scope, key, data.repository)),
             )
@@ -2183,7 +2184,7 @@ class MainWindow(QMainWindow):
                 card = QPushButton(tr(label) + "\n" + tr(description) + "  ›", guided)
                 card.setObjectName("guidedRepository_" + action)
                 card.setMinimumHeight(54)
-                card.setEnabled(bool(self.active_account) or action == "upstream")
+                card.setEnabled(bool(self.active_account) or action in ("upstream", "fork_pulls"))
                 card.clicked.connect(lambda _, callback=callback: callback() if self.github_source_matches(scope, key, data.repository) else None)
                 guided_layout.addWidget(card)
             layout.insertWidget(1, guided)
@@ -2197,6 +2198,7 @@ class MainWindow(QMainWindow):
             button("Tags", lambda: request("tags"))
             button("Upstream", lambda: request("upstreams"))
         button("Pull Requests", lambda: request("pulls"))
+        button("Fork-PRs", lambda: request("fork_pulls"))
         button("Issues", lambda: request("issues"))
         if standalone:
             button("Actions", lambda: self.request_detail("github_private_workflows" if scope[1] else "github_workflows",
@@ -2308,6 +2310,7 @@ class MainWindow(QMainWindow):
                        else ("Name", "Commit") if data.kind == "tags"
                        else ("Beziehung", "Repository", "Branch") if data.kind == "upstreams"
                        else ("PR", "Titel", "Status", "Autor", "Geändert", "Draft") if data.kind == "pulls"
+                       else ("Zielrepository", "PR", "Richtung", "Status", "Review", "Titel", "Geändert") if data.kind == "fork_pulls"
                        else ("Autor", "Status / Datei", "Datum") if data.kind in ("pull_reviews", "pull_comments", "pull_inline")
                        else ("ID", "Check", "Status", "Ergebnis", "Annotationen", "Beendet") if data.kind == "checks"
                        else ("Stufe", "Datei", "Von Zeile", "Bis Zeile", "Titel") if data.kind == "annotations"
@@ -2428,6 +2431,20 @@ class MainWindow(QMainWindow):
                 layout.addWidget(detail, 1)
                 table.currentCellChanged.connect(lambda index, *_: detail.setPlainText(data.rows[index][3])
                                                  if index >= 0 else detail.clear())
+                if data.rows:
+                    table.setCurrentCell(0, 0)
+            elif data.kind == "fork_pulls":
+                summary = QLabel(data.text)
+                summary.setTextFormat(Qt.TextFormat.PlainText)
+                layout.addWidget(summary)
+                def open_watched_pr(index, *_):
+                    target, number = data.rows[index][:2]
+                    QDesktopServices.openUrl(QUrl("https://github.com/" + target + "/pull/" + number))
+                table.cellDoubleClicked.connect(open_watched_pr)
+                action = QPushButton(tr("Pull Request öffnen"))
+                action.setEnabled(bool(data.rows))
+                action.clicked.connect(lambda: open_watched_pr(table.currentRow()) if table.currentRow() >= 0 else None)
+                layout.addWidget(action)
                 if data.rows:
                     table.setCurrentCell(0, 0)
             elif data.kind == "pulls":
@@ -6318,6 +6335,7 @@ class MainWindow(QMainWindow):
         self.settings.setValue("project_monitor_seconds", seconds)
         self.project_monitor_backoff = 1
         self.project_monitor_cursor = 0
+        self.project_pr_cursor = 0
         self.project_monitor_scope = None
         self.project_monitor_timer.stop()
         if seconds:
@@ -6336,16 +6354,35 @@ class MainWindow(QMainWindow):
         if self.project_monitor_scope != self.home_panel.project_identity:
             self.project_monitor_scope = self.home_panel.project_identity
             self.project_monitor_cursor = 0
+            self.project_pr_cursor = 0
             self.project_monitor_backoff = 1
             self.project_monitor_timer.setInterval(self.home_panel.project_monitor.currentData() * 1000)
         from .package_overview import project_monitor_sources
         refs = project_monitor_sources(project.repositories, self.home_panel.project_reviews)
-        if not refs:
+        # Share the existing timer/worker, even for GitHub-only projects.
+        if not refs or self.project_monitor_cursor % 2 == 0:
+            self.project_monitor_cursor += 1
+            self.monitor_project_prs()
             return
-        github = refs[self.project_monitor_cursor % len(refs)]
+        github = refs[(self.project_monitor_cursor // 2) % len(refs)]
         self.project_monitor_cursor += 1
         self.project_monitor_failed = False
         self.refresh_project_sources((github,), known=True, monitor=True)
+
+    def monitor_project_prs(self, checked=False, *, repository=""):
+        project = self.project_profiles.selected
+        if (not project or self.view_mode != "home" or self.job is not None
+                or self.pending is not None or self.pending_account is not None):
+            return
+        refs = tuple(r for r in project.repositories if not r.endswith("/*"))
+        if not refs:
+            return
+        if repository and repository not in refs:
+            return
+        name = repository or refs[self.project_pr_cursor % len(refs)]
+        self.project_pr_cursor += 1
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+        self.enqueue_detail("project_pr_watch", (project.id, name, actor))
 
     @Slot()
     def open_build_details(self):
@@ -8712,6 +8749,19 @@ class MainWindow(QMainWindow):
             if (self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set()
                     and self.project_profiles.selected and self.project_profiles.selected.id == identity):
                 self.home_panel.set_project_phase(message, timestamp)
+            return
+        if kind == "project_pr_watch":
+            identity, actor, result, error = data
+            current_actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
+            if (self.job is not None and not self.job.cancelled.is_set() and self.view_mode == "home"
+                    and self.project_profiles.selected and self.project_profiles.selected.id == identity
+                    and actor == current_actor):
+                if error:
+                    self.home_panel.receive_pr_watch_error(result, error)
+                else:
+                    self.home_panel.receive_pr_watch(result)
+                    if result.changes:
+                        self.desktop.notify_pr(result.repository, result.changes)
             return
         if kind == "home_project_review":
             if self.view_mode == "home" and self.job is not None and not self.job.cancelled.is_set():

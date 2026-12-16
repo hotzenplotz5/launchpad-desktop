@@ -465,3 +465,46 @@ class GitHubSourceTests(TestCase):
             self.assertEqual(invoke((), fields).rows[0][0], "fixed")
             write.assert_called_once_with(base + "/labels", event, "token", "POST",
                                           {"name": "fixed", "description": "New", "color": "123456"})
+
+
+    def test_fork_watch_exact_repository_and_upstream_reactions(self):
+        from launchpad_desktop.git_discovery import fork_pull_watch
+        from launchpad_desktop.cache import Cache
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Event
+        from unittest.mock import patch
+        fork = {"id": 2, "full_name": "me/fork"}
+        upstream = {"id": 1, "full_name": "up/repo"}
+        pull = {"number": 7, "head": {"repo": fork}, "base": {"repo": upstream},
+                "state": "open", "user": {"login": "me"}, "title": "fix"}
+        other = dict(pull, number=8, head={"repo": {"id": 3, "full_name": "me/other"}})
+        events = []
+        def read(path, cancel, params=None, token=None):
+            if path == "/repos/me/fork":
+                return dict(fork, fork=True, parent=upstream, source=upstream), False
+            if path == "/repos/me/fork/pulls":
+                return [], False
+            if path == "/repos/up/repo/pulls":
+                return [pull, other], False
+            if path.endswith("/reviews"):
+                return events, False
+            return [], False
+        with TemporaryDirectory() as tmp, patch("launchpad_desktop.git_discovery._github_get", side_effect=read), \
+             patch("launchpad_desktop.git_discovery._github_token", return_value="token"):
+            cache = Cache(Path(tmp) / "watch.sqlite")
+            first = fork_pull_watch("me/fork", "me", Event(), cache)
+            self.assertEqual(first.open_count, 1)
+            self.assertEqual(first.changes, ())
+            pull["updated_at"] = "new own push"
+            events.append({"id": 1, "user": {"login": "me"}, "state": "COMMENTED", "author_association": "MEMBER"})
+            self.assertEqual(fork_pull_watch("me/fork", "me", Event(), cache).changes, ())
+            events.append({"id": 2, "user": {"login": "maintainer"}, "state": "CHANGES_REQUESTED", "author_association": "OWNER"})
+            observed = fork_pull_watch("me/fork", "me", Event(), cache)
+            self.assertEqual(observed.rows[0][4], "CHANGES_REQUESTED")
+            self.assertEqual(len(observed.changes), 1)
+            self.assertEqual(fork_pull_watch("me/fork", "me", Event(), cache).changes, ())
+            pull.update(state="closed", merged_at="2026-12-16")
+            merged = fork_pull_watch("me/fork", "me", Event(), cache)
+            self.assertEqual(merged.rows[0][3], "merged")
+            self.assertEqual(len(merged.changes), 1)

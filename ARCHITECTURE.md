@@ -1688,3 +1688,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.360: the existing package setup journal and scheduler own the durable sync-build job type. Persist the minimal authorized recipe and pinned import identities, use existing CAS claims and operation receipts, and project the same progress DTO. No extra database, transport or worker. Existing setup jobs remain compatible.
+
+
+0.1.361: fork PR watch reuses the existing GitHub REST owner and serialized desktop project monitor. Exact repository IDs separate outgoing PRs from unrelated same-owner forks; bounded upstream reaction reads distinguish observed maintainer comments/reviews from own pushes. Account-scoped SQLite observation stores only PR state and reaction identifiers for deduplication. No automatic GitHub writes. Android explicit view shares the reader.

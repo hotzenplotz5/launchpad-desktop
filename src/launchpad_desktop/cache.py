@@ -60,6 +60,11 @@ class Cache:
                 "PRIMARY KEY(account, api_version, github))"
             )
             conn.execute(
+                "CREATE TABLE IF NOT EXISTS github_fork_watch_v1 ("
+                "actor TEXT NOT NULL, repository TEXT NOT NULL, payload TEXT NOT NULL, "
+                "PRIMARY KEY(actor, repository))"
+            )
+            conn.execute(
                 "CREATE TABLE IF NOT EXISTS package_setup_v1 ("
                 "account TEXT NOT NULL, api_version TEXT NOT NULL, "
                 "job_id TEXT NOT NULL, payload TEXT NOT NULL, "
@@ -232,6 +237,35 @@ class Cache:
                 (account.casefold(), API_VERSION, github.casefold()),
             )
 
+
+    def observe_fork_pulls(self, actor, repository, evidence):
+        """Compare observed PR state/reaction IDs, not updated_at or own pushes."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            key = (actor.casefold(), repository.casefold())
+            row = conn.execute("SELECT payload FROM github_fork_watch_v1 WHERE actor = ? AND repository = ?", key).fetchone()
+            previous = json.loads(row[0]) if row else {}
+            merged = dict(previous)
+            changes = []
+            for name, value in evidence.items():
+                old = previous.get(name)
+                if old is not None:
+                    if value["state"] != old["state"]:
+                        changes.append(name + " · " + value["state"])
+                    if value["reactions"] is not None and old.get("reactions") is not None:
+                        if set(value["reactions"]) - set(old["reactions"]):
+                            changes.append(name + " · neue Upstream-Reaktion")
+                elif row and value["state"] == "open":
+                    changes.append(name + " · neuer beobachteter PR")
+                merged.pop(name, None)
+                merged[name] = dict(value, reactions=(value["reactions"] if value["reactions"] is not None
+                                                      else (old or {}).get("reactions")))
+            # Keep recent and previously seen identities, not private PR bodies.
+            merged = dict(list(merged.items())[-300:])
+            conn.execute("INSERT INTO github_fork_watch_v1 VALUES (?, ?, ?) "
+                         "ON CONFLICT(actor, repository) DO UPDATE SET payload=excluded.payload",
+                         (*key, json.dumps(merged)))
+            return tuple(changes)
 
     @staticmethod
     def _setup_json(value):

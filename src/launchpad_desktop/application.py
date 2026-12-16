@@ -113,6 +113,19 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             if not cancelled.is_set():
                 publish("project_repository_inventory", page)
             return
+        if mode == "project_pr_watch":
+            from .git_discovery import fork_pull_watch
+            identity, repository, actor = target
+            try:
+                result = fork_pull_watch(repository, actor, cancelled, cache)
+                if not cancelled.is_set():
+                    publish("project_pr_watch", (identity, actor, result, ""))
+            except Cancelled:
+                return
+            except Exception as exc:
+                if not cancelled.is_set():
+                    publish("project_pr_watch", (identity, actor, repository, error_summary(exc)))
+            return
         if mode == "home_project":
             from .package_overview import project_repository_reviews
             from .repository_links import project_recipe_inventory, package_read_progress

@@ -34,6 +34,10 @@ class DesktopIntegration:
         self.notices = self.menu.addAction(tr("Build-Benachrichtigungen"))
         self.notices.setCheckable(True)
         self.notices.setChecked(settings.value("desktop/build_notices", False, type=bool))
+        self.pr_notices = self.menu.addAction(tr("Pull-Request-Benachrichtigungen"))
+        self.pr_notices.setCheckable(True)
+        self.pr_notices.setChecked(settings.value("desktop/pr_notices", True, type=bool))
+        self.pr_notices.toggled.connect(self.configure)
         self.menu.addSeparator()
         self.menu.addAction(tr("Fensterposition zurücksetzen"), self.reset_window)
         self.menu.addAction(tr("Beenden"), self.request_exit)
@@ -48,10 +52,12 @@ class DesktopIntegration:
         messages = available and QSystemTrayIcon.supportsMessages()
         self.keep_open.setEnabled(available)
         self.notices.setEnabled(messages)
+        self.pr_notices.setEnabled(messages)
+        self.settings.setValue("desktop/pr_notices", self.pr_notices.isChecked())
         self.settings.setValue("desktop/keep_open", self.keep_open.isChecked())
         self.settings.setValue("desktop/build_notices", self.notices.isChecked())
         self.tray.setVisible(available and (self.keep_open.isChecked()
-                                            or (messages and self.notices.isChecked())))
+                                            or (messages and (self.notices.isChecked() or self.pr_notices.isChecked()))))
 
     def change_notices(self, *_):
         self.tracker.reset()
@@ -99,6 +105,12 @@ class DesktopIntegration:
             self.tray.showMessage("Launchpad App · Build-Status",
                                   f"{notice.succeeded} erfolgreich · {notice.failed} fehlgeschlagen\n"
                                   "Beobachtete Statuswechsel auf der geladenen Build-Seite.", icon)
+
+    def notify_pr(self, repository, changes):
+        if (self.pr_notices.isChecked() and self.tray.isVisible()
+                and QSystemTrayIcon.isSystemTrayAvailable() and QSystemTrayIcon.supportsMessages()):
+            self.tray.showMessage("Launchpad App · Pull Requests", repository + "\n" + "\n".join(changes[:5]),
+                                  QSystemTrayIcon.MessageIcon.Information)
 
     def notify_repair(self, repository, phase):
         if not (self.notices.isChecked() and self.tray.isVisible()

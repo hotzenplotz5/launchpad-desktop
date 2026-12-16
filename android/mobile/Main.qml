@@ -802,6 +802,7 @@ ApplicationWindow {
             repository_workspace: tr("Open repository", "Repository öffnen"),
             source_tree: tr("Source code / folder", "Quellcode / Ordner"), source_blob: tr("Open file", "Datei öffnen"),
             pulls: tr("Open pull requests", "Offene Pull Requests"), pulls_closed: tr("Closed pull requests", "Geschlossene Pull Requests"),
+            fork_pulls: tr("Fork pull requests", "Fork-Pull-Requests"),
             pull_detail: tr("Pull request details", "Pull-Request-Details"), pull_files: tr("Changed files", "Geänderte Dateien"),
             pull_reviews: "Reviews", pull_comments: tr("Comments", "Kommentare"), pull_inline: tr("Inline comments", "Inline-Kommentare"),
             dashboard: tr("Dashboard", "Build-Übersicht"), builds: tr("Binary builds", "Binär-Builds"), packages: tr("Sources", "Quellpakete"),

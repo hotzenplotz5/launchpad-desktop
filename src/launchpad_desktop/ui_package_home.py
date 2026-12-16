@@ -202,6 +202,8 @@ class PackageHome(QWidget):
         self.project = None
         self.project_identity = None
         self.project_reviews = {}
+        self.project_pr_watches = {}
+        self.project_pr_errors = {}
         self.project_observed_at = {}
         self.project_check_refs = ()
         self.project_check_done = set()
@@ -225,6 +227,9 @@ class PackageHome(QWidget):
         self.project_refresh.clicked.connect(self.window.refresh_selected_project)
         self.project_refresh.setObjectName("overviewPrimary")
         heading.addWidget(self.project_refresh)
+        self.project_pr_refresh = QPushButton(tr("PRs prüfen"))
+        self.project_pr_refresh.clicked.connect(self.window.monitor_project_prs)
+        heading.addWidget(self.project_pr_refresh)
         self.project_log_button = QPushButton(tr("Prüfprotokoll"))
         self.project_log_button.setCheckable(True)
         self.project_update = QPushButton(tr("Pakete aktualisieren"))
@@ -307,7 +312,7 @@ class PackageHome(QWidget):
             self.project_monitor.addItem(tr(label), seconds)
         interval = self.window.settings.value("project_monitor_seconds", 60, type=int)
         self.project_monitor.setCurrentIndex(max(0, self.project_monitor.findData(interval)))
-        self.project_monitor.setToolTip(tr("Nur laufende oder bereits angeforderte Paketziele des sichtbaren Projekts lesen. Keine automatische Build-Anforderung."))
+        self.project_monitor.setToolTip(tr("Laufende Paketziele und PRs der ausgewählten Repositories abwechselnd prüfen. Keine automatische Build-Anforderung."))
         monitor_row.addWidget(self.project_monitor)
         self.project_monitor_note = QLabel()
         self.project_monitor_note.setWordWrap(True)
@@ -1349,6 +1354,8 @@ class PackageHome(QWidget):
             for slot in ("log_page", "status_page", "build_page", "analysis_page", "repair_page", "deb_page", "github_source"):
                 self.dismiss_read_page(slot)
             self.project_reviews.clear()
+            self.project_pr_watches.clear()
+            self.project_pr_errors.clear()
             self.project_observed_at.clear()
             self.project_table.setCurrentCell(-1, -1)
             for control in (self.project_task_filter, self.project_ppa_filter, self.project_series_filter):
@@ -1376,6 +1383,7 @@ class PackageHome(QWidget):
         self.project_add.setVisible(project is not None)
         self.project_overview_widget.setVisible(project is not None)
         self.project_refresh.setVisible(bool(project and project.repositories))
+        self.project_pr_refresh.setVisible(bool(project and project.repositories))
         has_sources = bool(project and any(not ref.endswith("/*") for ref in project.repositories))
         self.project_log_button.setVisible(has_sources)
         self.project_log_box.setVisible(has_sources and self.project_log_button.isChecked())
@@ -1620,6 +1628,18 @@ class PackageHome(QWidget):
             self.project_progress.setFormat(tr("Abgebrochen") + " · %v/%m")
         self.update_project_check_rows()
 
+    def receive_pr_watch(self, watch):
+        key = watch.repository.casefold()
+        self.project_pr_watches[key] = watch
+        self.project_pr_errors.pop(key, None)
+        if watch.changes:
+            self.append_project_log("PR | " + watch.repository + " | " + " / ".join(watch.changes))
+        self.render_project_packages()
+
+    def receive_pr_watch_error(self, repository, error):
+        self.project_pr_errors[repository.casefold()] = error
+        self.render_project_packages()
+
     def receive_project_review(self, name, reviews, done, total):
         from .package_overview import merge_project_reviews
         key = name.casefold()
@@ -1776,7 +1796,8 @@ class PackageHome(QWidget):
         self.project_update.setEnabled(bool(count))
         from .package_overview import project_monitor_sources
         monitored = len(project_monitor_sources(self.project.repositories if self.project else (), self.project_reviews))
-        self.project_monitor_note.setText(str(monitored) + " · " + tr("GitHub-Quellen mit laufenden oder angeforderten Paketvorgängen"))
+        self.project_monitor_note.setText(str(monitored) + " · " + tr("GitHub-Quellen mit laufenden oder angeforderten Paketvorgängen")
+            + " · " + str(sum(w.open_count for w in self.project_pr_watches.values())) + " beobachtete offene PRs")
         from .package_overview import project_task_rows, project_task_counts
         from .package_refresh import observed_upload_rejection
         github_only = {rule.repository.casefold() for rule, state, _ in audit
@@ -1843,6 +1864,15 @@ class PackageHome(QWidget):
                 self.project_table.insertRow(index)
                 shown_repo = repo if previous != (repo, recipe_link) else ""
                 previous = (repo, recipe_link)
+                watch = self.project_pr_watches.get(repo.casefold())
+                pr_error = self.project_pr_errors.get(repo.casefold(), "")
+                if watch and watch.fork:
+                    if shown_repo:
+                        shown_repo += "  [" + watch.label + (" · veraltet" if pr_error else "") + "]"
+                    note += "\nPR: " + watch.label + " · " + watch.checked_at
+                    note += "".join("\n" + r[0] + "#" + r[1] + " · " + r[3] + " · " + r[4] for r in watch.rows[:12])
+                if pr_error:
+                    note += "\nPR-Prüfung: " + pr_error
                 diagnostic = project_recipe_check(row)
                 relevant = [(rule, state, detail) for rule, state, detail in audit if rule.repository.casefold() == repo.casefold() and
                             (rule.mode == "github_only" or (target and rule.recipe == target.name and

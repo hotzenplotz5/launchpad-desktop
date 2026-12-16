@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.361
+
+- Add bounded incoming/outgoing fork PR observation, exact source and destination identity matching, desktop project row markers, deduplicated upstream reaction/state notifications, and a guided fork PR entry alongside existing upstream PR creation. Android offers a shared explicit fork PR view. Automatic Android project monitoring and live/device acceptance remain open.
+
 ## 0.1.360
 
 - Persist confirmed synchronization import/build continuations in the existing account-scoped package setup journal. The existing worker resumes due jobs with bounded backoff, rechecks both pinned refs, preserves uncertain receipts and stops on changed scope or cancellation. Desktop and Android use the existing setup-job progress and cancellation views. CI/live acceptance pending.

@@ -285,3 +285,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.360: confirmed import/build continuation opens existing package setup jobs, survives app restart in the account-scoped journal, and advances through the existing authorized scheduler. Existing cancel and manual check actions apply. Device/live acceptance pending.
+
+
+0.1.361: explicit fork PR view and native PR detail navigation use shared exact-identity reader and account-scoped observations. Desktop-only automatic project monitoring and tray alerts; Android automatic markers, notifications and upstream PR creation parity remain open.

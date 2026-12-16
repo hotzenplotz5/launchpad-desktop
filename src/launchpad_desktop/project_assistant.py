@@ -879,6 +879,8 @@ class PackageSetupJob:
     archive: str
     progress: PackageSetupProgress
     sync_recipe: str = ""
+    sync_build: str = ""
+    sync_series: str = ""
 
 
 def _setup_progress(record, job_id, state, message):
@@ -915,9 +917,12 @@ def package_setup_jobs(account, cache):
             message = ("Synchronisierungsauftrag angehalten; Remote-Aufträge bleiben erhalten."
                        if state == "cancelled" else record.get("last_message", "Bestätigte Import-/Build-Fortsetzung."))
             draft = plan["draft"]
+            step = record["steps"].get("sync-build", {})
+            build = step.get("link", "") if step.get("state") == "accepted" else ""
             result.append(PackageSetupJob(draft["repository"], draft["branch"], draft["sync_target"],
                                           _setup_progress(record, job_id, state, message),
-                                          sync_recipe=plan["recipe"]))
+                                          sync_recipe=plan["recipe"], sync_build=build,
+                                          sync_series=plan["series"]))
             continue
         setup = PackageSetupPlan.from_payload(record["plan"])
         if setup.job_id != job_id or setup.account.casefold() != account.casefold():

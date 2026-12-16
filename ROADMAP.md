@@ -2989,3 +2989,6 @@ Zusätzlich zur aktuellen updated-Seite pro beobachtetem Ziel eine creation-asc-
 
 ### LPD.8.0.WF.6.7 / 6.9 – Rückkehr aus gespeicherten Sync-Aufträgen (0.1.364, IN_PROGRESS)
 Kontogebundener, identitätsgeprüfter Sync-Auftragsbeleg projiziert das exakte Rezept in bestehende Desktop-/Android-Auftragsansichten. Auch nach abgeschlossenem Auftrag Buildverlauf öffnen; Build beauftragt statt Veröffentlichung bestätigt. Bestehende Build- und Reparatur-Owner, keine zusätzliche Mutation oder Polling. Direkte Auswahl des exakt beauftragten Builds und neue Sync-Fortsetzung nach Reparatur bleiben offen. Regression im Neustart-Test ergänzt; CI/Live/Geräteabnahme offen.
+
+### LPD.8.0.WF.6.7 / 6.9 – Exakter Build aus Sync-Auftrag (0.1.365, IN_PROGRESS)
+Bestätigter Build-Link aus dem bestehenden kontogebundenen Sync-Journal; Desktop und Android öffnen konkrete Details nach frischem Identitäts-/PPA-/Serienabgleich und bestehende Fehleranalyse bei beobachtetem Fehler. Rezeptverlauf bleibt verfügbar. Kein neuer POST. 0.1.364 CI Windows 49894042715, Linux 49894042888, Android 49894042620 success. Neue CI/Live/Geräteabnahme offen. Rückführung nach Reparatur in einen neuen Sync-Kontext bleibt offen.

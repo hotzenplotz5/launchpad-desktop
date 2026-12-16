@@ -310,5 +310,18 @@ class ExportTests(unittest.TestCase):
             network.assert_not_called()
 
 
+class ScopedRecipeBuildTests(unittest.TestCase):
+    def test_scope(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from launchpad_desktop.build_management import read_scoped_recipe_build
+        good = SimpleNamespace(link="build", kind="recipe", archive="archive", series="noble")
+        with patch("launchpad_desktop.build_management.read_build", return_value=good):
+            self.assertIs(read_scoped_recipe_build("build", "archive", "ubuntu/noble", Event()), good)
+            with self.assertRaises(ValueError):
+                read_scoped_recipe_build("build", "other", "ubuntu/noble", Event())
+            with self.assertRaises(ValueError):
+                read_scoped_recipe_build("build", "archive", "ubuntu/jammy", Event())
+
 if __name__ == "__main__":
     unittest.main()

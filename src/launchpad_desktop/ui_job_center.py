@@ -384,8 +384,9 @@ class JobCenter(QDialog):
             if history:
                 self.primary.setText(tr("Rezept-Builds öffnen"))
             self.primary.setEnabled(history or (active and self.window.authenticated))
-            self.secondary.setVisible(active)
-            self.secondary.setText(tr("Auftrag anhalten"))
+            direct = bool(not active and row.payload.sync_build)
+            self.secondary.setVisible(active or direct)
+            self.secondary.setText(tr("Build-Details öffnen") if direct else tr("Auftrag anhalten"))
         elif row.kind == "repair":
             self.secondary.setVisible(row.phase in ("waiting", "paused", "stopped"))
             self.secondary.setText(tr("Verfolgung pausieren") if row.phase == "waiting" else
@@ -448,7 +449,9 @@ class JobCenter(QDialog):
         if row is None:
             self.reload()
             return
-        if row.kind == "setup" and row.phase not in ("complete", "cancelled") and not w.write_in_progress():
+        if row.kind == "setup" and row.phase in ("complete", "cancelled") and row.payload.sync_build and not w.write_in_progress():
+            w.setup_job_action("build", row.payload.progress.job_id)
+        elif row.kind == "setup" and row.phase not in ("complete", "cancelled") and not w.write_in_progress():
             w.setup_job_action("cancel", row.payload.progress.job_id)
         elif row.kind == "repair":
             context, receipt = row.payload

@@ -288,6 +288,15 @@ def read_build(link, kind, cancelled):
     return result
 
 
+def read_scoped_recipe_build(link, archive, series, cancelled):
+    """Read the exact receipt target, never guess from the recipe history."""
+    details = read_build(link, "recipe", cancelled)
+    if (not archive or not series or details.link != link or details.kind != "recipe"
+            or details.archive != archive or details.series != series.rstrip("/").rsplit("/", 1)[-1]):
+        raise ValueError("Build target does not match the synchronization receipt")
+    return details
+
+
 def _same_attempt(before, current):
     return (before.link, before.kind, before.archive, before.series,
             before.architecture, before.state, before.started, before.finished) == (

@@ -548,7 +548,11 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
         elif mode == "dashboard":
             data = dashboard(account, target, offset, cancelled, current=source_name != "history")
         elif mode == "build_details":
-            data = read_build(*target, cancelled)
+            if len(target) == 3:
+                from .build_management import read_scoped_recipe_build
+                data = read_scoped_recipe_build(*target, cancelled)
+            else:
+                data = read_build(*target, cancelled)
         elif mode == "change_build":
             data = change_build(account, target, cancelled)
         elif mode == "export_log":

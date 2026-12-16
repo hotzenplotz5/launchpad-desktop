@@ -6327,12 +6327,16 @@ class MainWindow(QMainWindow):
     def setup_job_action(self, action, job_id):
         if not self.active_account or self.write_in_progress():
             return
-        if action == "history":
+        if action in ("history", "build"):
             if self.setup_jobs_account != self.active_account:
                 return
             job = next((j for j in self.home_panel.setup_jobs if j.progress.job_id == job_id), None)
             if job and job.sync_recipe:
-                self.request_detail("recipe_builds", job.sync_recipe, 0)
+                if action == "history":
+                    self.request_detail("recipe_builds", job.sync_recipe, 0)
+                elif job.sync_build:
+                    self.enqueue_detail("build_details", (job.sync_build, job.archive, job.sync_series),
+                                        source_name=("sync_build", job.sync_recipe))
             return
         self.enqueue_detail("project_assistant_setup_" + action, job_id)
 
@@ -6449,6 +6453,9 @@ class MainWindow(QMainWindow):
         cancel = buttons.addButton("Build abbrechen", QDialogButtonBox.ButtonRole.ActionRole)
         copy = buttons.addButton("Build-Link kopieren", QDialogButtonBox.ButtonRole.ActionRole)
         log = buttons.addButton(tr("Log öffnen"), QDialogButtonBox.ButtonRole.ActionRole)
+        if recipe_hint and details.kind == "recipe" and details.state in FAILED_BUILD_STATES:
+            diagnose = buttons.addButton(tr("Fehler analysieren und beheben"), QDialogButtonBox.ButtonRole.ActionRole)
+            diagnose.clicked.connect(lambda: dialog.done(9))
         if getattr(details, "can_lookup_source_publication", False):
             source = buttons.addButton(tr("Quellpublikation öffnen"), QDialogButtonBox.ButtonRole.ActionRole)
             if not details.has_source_publication:
@@ -6488,6 +6495,8 @@ class MainWindow(QMainWindow):
                                              self.detail_query, details.link, details.kind)
                 self.enqueue_detail("log", details.log_url, source_name=origin,
                                     build_state=(details.link, details.kind, recipe))
+            elif choice == 9 and recipe_hint and details.kind == "recipe" and details.state in FAILED_BUILD_STATES:
+                self.repair_build(details.link, details.kind, details.log_url, recipe_hint)
             elif choice == 8 and getattr(details, "can_lookup_source_publication", False):
                 self.request_detail("source_chain_builds", details, 0)
             elif choice in (5, 6, 7) and project_context is not None:

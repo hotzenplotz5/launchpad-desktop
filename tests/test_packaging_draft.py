@@ -413,6 +413,8 @@ class PackagingDraftTests(TestCase):
                 job = poll_package_setups("lp", cache, Event(), now=10**12+2000)[0]
                 self.assertEqual(job.progress.state, "complete")
                 self.assertEqual(job.sync_recipe, row.recipe_link)
+                self.assertEqual(job.sync_build, "build")
+                self.assertEqual(job.sync_series, "noble")
                 builder.assert_called_once()
 
     def test_sync_job_cancelled_or_changed_does_not_dispatch_build(self):

@@ -1440,7 +1440,9 @@ class PackageHome(QWidget):
         history = bool(job and job.sync_recipe and not active)
         self.setup_job_check.setText(tr("Rezept-Builds öffnen") if history else tr("Fortsetzen / erneut prüfen"))
         self.setup_job_check.setEnabled(active or history)
-        self.setup_job_cancel.setEnabled(active)
+        direct = bool(job and job.sync_build and not active)
+        self.setup_job_cancel.setText(tr("Build-Details öffnen") if direct else tr("Auftrag anhalten"))
+        self.setup_job_cancel.setEnabled(active or direct)
         if job is None:
             self.setup_job_status.setText(tr("Keine bestätigten Paketierungsaufträge geladen."))
         else:
@@ -1452,8 +1454,11 @@ class PackageHome(QWidget):
         index = self.setup_job_list.currentRow()
         if 0 <= index < len(self.setup_jobs):
             job = self.setup_jobs[index]
-            if action == "advance" and job.sync_recipe and job.progress.state in ("complete", "cancelled"):
-                action = "history"
+            if job.progress.state in ("complete", "cancelled"):
+                if action == "advance" and job.sync_recipe:
+                    action = "history"
+                elif action == "cancel" and job.sync_build:
+                    action = "build"
             self.window.setup_job_action(action, job.progress.job_id)
 
     def set_setup_archives(self, account, archives):

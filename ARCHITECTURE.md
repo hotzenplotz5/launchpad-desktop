@@ -1699,3 +1699,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.363: the fork-watch reader advances one persisted creation-ordered page per destination, alongside the current updated page and bounded known-PR reads. Cursor and evidence commit together in existing SQLite. Mobile PR creation uses the same reviewed relation and authenticated write/readback owner; mobile PR notifications share the Android notification bridge with independent channel/ID and opt-in. No background service or new provider transport.
 
 0.1.364: PackageSetupJob projects the exact recipe link from the existing account/digest-validated sync journal. Desktop setup views and mobile setup jobs reuse the recipe build history read/navigation owner; no new API, storage, timer or write authority. Completed sync requests are labelled as build requested, not publication success.
+
+0.1.365: accepted sync-build journal step projects the exact link and series. Existing read_build owns resource identity; shared scoped reader additionally checks archive and series before existing details/repair UI. No new mutation, persistence or polling owner.

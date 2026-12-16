@@ -96,6 +96,7 @@ class Request:
     planned_ppa_targets: tuple = ()
     planned_repository_targets: tuple = ()
     expected_archive: str = ""
+    sync_build_series: str = ""
     setup_inputs: tuple = ()
     adoption_input: tuple = ()
     adoption_receipt: tuple = ()
@@ -840,7 +841,11 @@ def read_page(request, cancelled, cache=None):
         if view == "repository_recipes":
             return repository_recipes((value, ""), offset, cancelled, account=request.lp_account)
     if kind == "build" and view == "build_details":
-        b = read_build(value, request.build_kind, cancelled)
+        if request.sync_build_series:
+            from launchpad_desktop.build_management import read_scoped_recipe_build
+            b = read_scoped_recipe_build(value, request.expected_archive, request.sync_build_series, cancelled)
+        else:
+            b = read_build(value, request.build_kind, cancelled)
         fields = (("Archive", b.archive), ("Series", b.series), ("Architecture", b.architecture),
                   ("State", b.state), ("Created", b.created), ("Started", b.started),
                   ("Finished", b.finished), ("Duration", b.duration))
@@ -905,7 +910,11 @@ def child_requests(request, row):
         from launchpad_desktop.project_assistant import PackageSetupJob
         job = row.reviewed
         if isinstance(job, PackageSetupJob) and job.sync_recipe:
-            return {"recipe_builds": Request("recipe", job.sync_recipe, "recipe_builds")}
+            actions = {"recipe_builds": Request("recipe", job.sync_recipe, "recipe_builds")}
+            if job.sync_build:
+                actions["build_details"] = Request("build", job.sync_build, "build_details", build_kind="recipe",
+                    analysis_recipe=job.sync_recipe, expected_archive=job.archive, sync_build_series=job.sync_series)
+            return actions
         return {}
     if kind == "assistant" and view == "setup_sync_committed" and isinstance(row, AdminRow):
         if len(request.adoption_receipt) == 2 and row.reviewed == request.adoption_receipt:
@@ -1068,6 +1077,11 @@ def child_requests(request, row):
         return {v: Request("repository", row.repository_link, v) for v in ("import_details", "repository_recipes", "delete_preview")}
     if view in ("builds", "dashboard", "multi_dashboard", "current_activity", "recipe_builds", "source_builds", "source_binaries", "binaries", "build_details", "repair_followup"):
         actions = {}
+        if (view == "build_details" and request.sync_build_series and isinstance(row, BuildRow)
+                and isinstance(row.reviewed, BuildDetails) and row.reviewed.state in FAILED_BUILD_STATES):
+            details = row.reviewed
+            actions["sync_diagnose_build"] = Request("build", details.link, "packaging_analysis",
+                build_kind="recipe", analysis_build=details.link, analysis_recipe=request.analysis_recipe, log_url=details.log_url)
         if row.log_url:
             details = row.reviewed if isinstance(row, BuildRow) and isinstance(row.reviewed, BuildDetails) else None
             link = details.link if details else row.build_link

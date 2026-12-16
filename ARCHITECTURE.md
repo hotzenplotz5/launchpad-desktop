@@ -1646,3 +1646,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.346: the existing BuildDetails DTO carries the observed current source publication link and source name/version for binary builds. The publication_chain reader follows that exact link on explicit action, verifies source type/archive/name/version/series and shares existing collection rendering. Desktop route history and mobile Request history retain the originating context; no added automatic read or write authority.
+
+
+0.1.347: an explicit source-chain action for a binary build with no observed current source uses the documented getLatestSourcePublication method on the revalidated exact build. Inactive publication status is retained, null is displayed as no source reported; both paths share the existing source reader and navigation. No extra automatic read or write authority.

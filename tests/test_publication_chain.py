@@ -232,6 +232,41 @@ class PublicationChainTests(TestCase):
             build_publication_chain(details, "Binärpublikationen", 0, self.cancel)
         self.record.getPublishedBinaries.assert_not_called()
 
+    def test_historical_build_resolves_only_its_latest_source(self):
+        from launchpad_desktop.build_management import BuildDetails
+        from launchpad_desktop.publication_chain import build_publication_chain
+        details = BuildDetails(BASE + "build", "binary", "build", BASE + "ppa", "noble", "amd64",
+                               "Successfully built", "", "", "", "", "", "", False, False,
+                               "", "source", "1.2")
+        self.build.resource_type_link = BASE + "#build"
+        self.build.archive_link = BASE + "ppa"
+        self.record.resource_type_link = BASE + "#source_package_publishing_history"
+        self.record.status = "Superseded"
+        self.build.getLatestSourcePublication = Mock(return_value=self.record)
+        self.lp.load.return_value = self.build
+        page = build_publication_chain(details, "Binärpublikationen", 0, self.cancel)
+        self.lp.load.assert_called_once_with(details.link)
+        self.build.getLatestSourcePublication.assert_called_once_with()
+        self.assertIn("Superseded", page.summary)
+        self.assertEqual(page.rows[0].build_link, details.link)
+        self.record.getPublishedBinaries.reset_mock()
+        self.build.getLatestSourcePublication.return_value = None
+        page = build_publication_chain(details, "Binärpublikationen", 0, self.cancel)
+        self.assertFalse(page.rows)
+        self.assertIn("keine Quellpublikation", page.summary)
+        self.record.getPublishedBinaries.assert_not_called()
+        self.build.getLatestSourcePublication.reset_mock()
+        self.build.source_package_version = "other"
+        with self.assertRaises(RecipeChanged):
+            build_publication_chain(details, "Binärpublikationen", 0, self.cancel)
+        self.build.getLatestSourcePublication.assert_not_called()
+        self.build.source_package_version = "1.2"
+        self.build.getLatestSourcePublication.return_value = self.record
+        self.record.archive_link = BASE + "other"
+        with self.assertRaises(RecipeChanged):
+            build_publication_chain(details, "Binärpublikationen", 0, self.cancel)
+        self.record.getPublishedBinaries.assert_not_called()
+
     def test_exact_build_relation_keeps_original_archive(self):
         page = publication_chain("owner", self.target, "Binär-Builds", 0, self.cancel)
         self.lp.load.assert_called_once_with(self.selected.link)

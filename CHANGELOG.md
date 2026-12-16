@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.347
+
+- Historical binary builds without a current source reference can explicitly resolve their latest source publication using Launchpad devel getLatestSourcePublication. Validate exact build and source identity, show inactive status and distinguish missing publications from errors. No automatic extra reads or name-based search. Regression coverage added; CI/runtime acceptance pending.
+
 ## 0.1.346
 
 - Navigate from binary build details to its current source publication and its builds/binaries on desktop and Android. Use the observed Launchpad source link and validate the source archive, name, version and series. Preserve originating navigation. Historical builds without a current source reference are not inferred. Regression tests added; CI/runtime acceptance pending.

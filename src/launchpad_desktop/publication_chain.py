@@ -12,7 +12,7 @@ import re
 import tarfile
 
 from .build_management import FailedBuild, FAILED_BUILD_STATES, failed_build_reference
-from .launchpad import (BUILD_HEADERS, Cancelled, DetailRow, BinaryPublicationRow, SourcePublication, RecipeChanged,
+from .launchpad import (BUILD_HEADERS, Cancelled, DetailPage, DetailRow, BinaryPublicationRow, SourcePublication, RecipeChanged,
                         _api_link, _page, _tail, _text, binary_build_row, public_session)
 
 
@@ -34,14 +34,34 @@ def publication_chain(account, target, kind, offset, cancelled):
 
 
 def build_publication_chain(details, kind, offset, cancelled):
-    """Follow the source publication observed on an exact binary build."""
+    """Follow the observed current source, or ask the exact build for its latest source."""
     if cancelled.is_set():
         raise Cancelled()
-    if not details.has_source_publication:
-        raise ValueError("No current source publication for this build")
+    if not details.can_lookup_source_publication:
+        raise ValueError("No source identity for this build")
     lp = public_session()
-    record = lp.load(_api_link(details.source_publication_link))
-    if (record.self_link != details.source_publication_link
+    if details.has_source_publication:
+        record = lp.load(_api_link(details.source_publication_link))
+        expected_link = details.source_publication_link
+    else:
+        build = lp.load(_api_link(details.link))
+        if (build.self_link != details.link
+                or build.resource_type_link.rsplit("#", 1)[-1] != "build"
+                or build.archive_link != details.archive
+                or (build.source_package_name, build.source_package_version, _tail(build.distro_series_link))
+                != (details.source_name, details.source_version, details.series)):
+            raise RecipeChanged("Build identity changed")
+        if cancelled.is_set():
+            raise Cancelled()
+        record = build.getLatestSourcePublication()
+        if cancelled.is_set():
+            raise Cancelled()
+        if record is None:
+            return DetailPage(f"{details.source_name} · {details.source_version} · {kind}",
+                              ("Quellpublikation",), (), 0, False,
+                              "Launchpad meldet keine Quellpublikation für diesen Build.")
+        expected_link = _api_link(record.self_link)
+    if (record.self_link != expected_link
             or record.resource_type_link.rsplit("#", 1)[-1] != "source_package_publishing_history"
             or record.archive_link != details.archive
             or (record.source_package_name, record.source_package_version, _tail(record.distro_series_link))

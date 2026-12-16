@@ -782,7 +782,7 @@ def read_page(request, cancelled, cache=None):
                   ("Finished", b.finished), ("Duration", b.duration))
         rows = tuple(DetailRow((k, str(v))) for k,v in fields)
         rows += (BuildRow(("Log", b.web_link), log_url=b.log_url, reviewed=b),)
-        if b.has_source_publication:
+        if b.can_lookup_source_publication:
             rows += (BuildSourceRow(("Source publication", b.source_name + " · " + b.source_version), observed=b),)
         return DetailPage(b.title, ("Field", "Value"), rows, 0, False)
     if kind == "build" and view in ("source_builds", "source_binaries") and request.build_source:
@@ -838,7 +838,7 @@ def child_requests(request, row):
     """Only drill down using the current adapter DTO, never arbitrary UI IDs."""
     kind, view, value = request.kind, request.view, request.value
     if kind == "build" and view == "build_details" and isinstance(row, BuildSourceRow):
-        if row.observed and row.observed.has_source_publication and row.observed.link == value:
+        if row.observed and row.observed.can_lookup_source_publication and row.observed.link == value:
             return {v: Request("build", value, v, build_source=row.observed)
                     for v in ("source_builds", "source_binaries")}
         return {}

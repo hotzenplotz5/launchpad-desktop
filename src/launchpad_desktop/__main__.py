@@ -6328,8 +6328,10 @@ class MainWindow(QMainWindow):
         cancel = buttons.addButton("Build abbrechen", QDialogButtonBox.ButtonRole.ActionRole)
         copy = buttons.addButton("Build-Link kopieren", QDialogButtonBox.ButtonRole.ActionRole)
         log = buttons.addButton(tr("Log öffnen"), QDialogButtonBox.ButtonRole.ActionRole)
-        if getattr(details, "has_source_publication", False):
+        if getattr(details, "can_lookup_source_publication", False):
             source = buttons.addButton(tr("Quellpublikation öffnen"), QDialogButtonBox.ButtonRole.ActionRole)
+            if not details.has_source_publication:
+                source.setToolTip(tr("Auch historische Quellpublikationen suchen"))
             source.clicked.connect(lambda: dialog.done(8))
         log.setEnabled(bool(details.log_url))
         if not details.log_url:
@@ -6365,7 +6367,7 @@ class MainWindow(QMainWindow):
                                              self.detail_query, details.link, details.kind)
                 self.enqueue_detail("log", details.log_url, source_name=origin,
                                     build_state=(details.link, details.kind, recipe))
-            elif choice == 8 and getattr(details, "has_source_publication", False):
+            elif choice == 8 and getattr(details, "can_lookup_source_publication", False):
                 self.request_detail("source_chain_builds", details, 0)
             elif choice in (5, 6, 7) and project_context is not None:
                 self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])

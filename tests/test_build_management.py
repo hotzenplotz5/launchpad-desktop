@@ -204,7 +204,10 @@ class BuildManagementTests(unittest.TestCase):
         self.assertTrue(details.has_source_publication)
         self.assertEqual((details.source_publication_link, details.source_name, details.source_version),
                          (ref, "example", "1"))
-        self.assertFalse(_details(build(current_source_publication_link=None), "binary", LINK).has_source_publication)
+        historical = _details(build(current_source_publication_link=None), "binary", LINK)
+        self.assertFalse(historical.has_source_publication)
+        self.assertTrue(historical.can_lookup_source_publication)
+        self.assertFalse(_details(build(kind="recipe"), "recipe", LINK).can_lookup_source_publication)
 
     def test_recipe_details_distinguish_source_build(self):
         with patch("launchpad_desktop.build_management.public_session",

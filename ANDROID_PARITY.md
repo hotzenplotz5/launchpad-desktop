@@ -249,3 +249,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.346: binary build details expose current-source builds and binaries through the shared publication-chain reader and existing request history. Missing current source references are not inferred. Host regression added; CI/device acceptance pending.
+
+
+0.1.347: binary build details also offer source navigation without an active source link when exact build identity is available. The shared reader resolves historical publications on explicit action; missing source is reported. Host regression added; CI/device acceptance pending.

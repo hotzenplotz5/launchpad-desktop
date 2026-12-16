@@ -252,7 +252,11 @@ class BuildDetails:
 
     @property
     def has_source_publication(self):
-        return self.kind == "binary" and bool(self.source_publication_link and self.source_name
+        return self.can_lookup_source_publication and bool(self.source_publication_link)
+
+    @property
+    def can_lookup_source_publication(self):
+        return self.kind == "binary" and bool(self.link and self.source_name
                                               and self.source_version and self.series and self.archive)
 
 

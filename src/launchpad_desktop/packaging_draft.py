@@ -386,7 +386,7 @@ def prepare_debian_editor(snapshot, edits, cancelled, *, getter=None, reviewer=N
         recipe_text=fresh.text, import_link=fresh.import_link, archive=fresh.archive, series=fresh.series, draft=draft)
 
 
-def adoption_version(donor, versions, requested="") :
+def adoption_version(donor, versions, requested=""):
     """Increase the observed maximum without claiming a different upstream release."""
     from functools import cmp_to_key
     from .build_management import compare_debian_versions, _version_parts
@@ -415,13 +415,15 @@ def adoption_changelog(original, package, version, candidate, author, distributi
     if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", distribution):
         raise PackageSetupValidation("Ubuntu-Serie nicht bestätigt.")
     date = format_datetime(now or datetime.now(timezone.utc))
+    provenance = getattr(candidate, "link", "")
     return (f"{package} ({version}) {distribution}; urgency=medium\n\n"
             f"  * Adopt Debian packaging from {candidate.archive} ({candidate.version}).\n"
-            "  * Build using the selected GitHub source.\n\n"
+            + (f"  * Packaging source publication: {provenance}\n" if provenance else "")
+            + "  * Build using the selected GitHub source.\n\n"
             f" -- {author}  {date}\n\n" + original)
 
 
-def prepare_adoption(account, source, request, candidate, author, cancelled, *, getter=None, requested_version="") :
+def prepare_adoption(account, source, request, candidate, author, cancelled, *, getter=None, requested_version=""):
     from .launchpad import public_session, _api_link
     from .publication_chain import reconstruct_published_source
     from .packaging_templates import adoption_versions
@@ -438,12 +440,15 @@ def prepare_adoption(account, source, request, candidate, author, cancelled, *, 
     snapshot = reconstruct_published_source(record, (), cancelled, collect_packaging=True)
     if snapshot is None or not snapshot.packaging_files:
         raise PackageSetupValidation("Kein vollständig lesbarer DSC-geprüfter Debian-Dateibaum.")
-    base = _repo_path(source.github)
+    destination = source.packaging_github or source.github
+    destination_branch = source.packaging_branch or source.branch
+    destination_head = source.packaging_head or source.head
+    base = _repo_path(destination)
     metadata, _ = getter(base, cancelled)
-    if (str(metadata.get("full_name", "")).casefold() != source.github.casefold()
+    if (str(metadata.get("full_name", "")).casefold() != destination.casefold()
             or metadata.get("private") is not False or metadata.get("archived") is not False or not metadata.get("node_id")):
-        raise PackageSetupValidation("Öffentliche GitHub-Quelle nicht bestätigt.")
-    pinned = PinnedTree(base, source.head, cancelled, getter)
+        raise PackageSetupValidation("Öffentliches Packaging-Repository nicht bestätigt.")
+    pinned = PinnedTree(base, destination_head, cancelled, getter)
     if any(name.casefold() == "debian" for name in pinned._tree(pinned.root)):
         raise PackageSetupValidation("debian/ ist bereits vorhanden. Bestehenden Editor verwenden.")
     raw = {path: (value, mode) for path, value, mode in snapshot.packaging_files}
@@ -468,12 +473,16 @@ def prepare_adoption(account, source, request, candidate, author, cancelled, *, 
     repo_id, tree, changes, diff, projected = _finalize_files(source, metadata, pinned, changed, preserve_modes=True)
     if projected.package != candidate.name or projected.version != version:
         raise PackageSetupValidation("Übernommene Paketidentität stimmt nicht.")
-    evidence = review_quilt(pinned, changed, cancelled)
+    source_tree = PinnedTree(_repo_path(source.github), source.head, cancelled, getter) if source.packaging_github else pinned
+    evidence = review_quilt(source_tree, changed, cancelled)
     args = list(request[:9])
     args[1] = source.branch
     args[2] = version + "+{revtime}"
-    setup = review_package_setup(account, *args, cancelled, prepared_source=projected)
-    draft = PackagingDraft(source.github, source.branch, source.head, repo_id, tree, changes, diff, tuple(args), setup,
+    packaging = request[9] if len(request) > 9 else None
+    setup = review_package_setup(account, *args, cancelled, prepared_source=projected, packaging=packaging)
+    if packaging and any(packaging):
+        args.append(packaging)
+    draft = PackagingDraft(destination, destination_branch, destination_head, repo_id, tree, changes, diff, tuple(args), setup,
                            quilt_evidence=evidence)
     return draft, notes
 
@@ -500,17 +509,28 @@ def revise_adoption(draft, path, text, cancelled, *, getter=None):
         raise RecipeChanged()
     files[path] = replace(files[path], after=text)
     _, _, changes, diff, _ = _finalize_files(draft.setup.source, metadata, pinned, files, preserve_modes=True)
-    return replace(draft, files=changes, diff=diff, quilt_evidence=review_quilt(pinned, files, cancelled))
+    source = draft.setup.source
+    source_tree = PinnedTree(_repo_path(source.github), source.head, cancelled, getter) if source.packaging_github else pinned
+    return replace(draft, files=changes, diff=diff, quilt_evidence=review_quilt(source_tree, files, cancelled))
 
 
 def commit_setup_draft(actor, account, draft, cancelled):
     from .git_discovery import commit_packaging_draft
-    if draft.setup.account != account or draft.setup.source.github != draft.repository:
-        raise ValueError("Paketierungsentwurf gehört nicht zu diesem Konto.")
+    source = draft.setup.source
+    if (draft.setup.account != account or (source.packaging_github or source.github) != draft.repository
+            or (source.packaging_branch or source.branch) != draft.branch
+            or (source.packaging_head or source.head) != draft.head):
+        raise ValueError("Paketierungsentwurf gehört nicht zu diesem Konto oder Quellstand.")
+    if source.packaging_github:
+        ref, _ = _github_get(_repo_path(source.github) + "/branches/" + quote(source.branch, safe=""), cancelled)
+        if ref.get("name") != source.branch or (ref.get("commit") or {}).get("sha") != source.head:
+            raise RecipeChanged("Quellbranch wurde geändert.")
     sha = commit_packaging_draft(actor, draft, cancelled)
     try:
-        setup = review_package_setup(account, *draft.request, cancelled)
-        if setup.source.head != sha:
+        setup = review_package_setup(account, *draft.request[:9], cancelled,
+                                     packaging=draft.request[9] if len(draft.request) > 9 else None)
+        if ((setup.source.packaging_head or setup.source.head) != sha
+                or (source.packaging_github and setup.source.head != source.head)):
             raise ValueError("GitHub-Branch wurde nach dem Commit geändert.")
         return sha, setup, ""
     except Cancelled:
@@ -518,6 +538,97 @@ def commit_setup_draft(actor, account, draft, cancelled):
     except Exception as exc:
         from .application import error_summary
         return sha, None, error_summary(exc)
+
+
+def packaging_sync_state(old, local, new):
+    """Compare complete text and Git modes; never infer permission to delete."""
+    if local == new:
+        return "identical"
+    if old == new:
+        return "local-only"
+    if local == old:
+        return "donor-delete" if new == (None, None) else "donor-update"
+    return "conflict"
+
+
+def compare_adoption(repository, branch, old_link, new_link, cancelled, *, getter=None):
+    """Read-only three-way comparison against two exact published source trees."""
+    from .launchpad import public_session, _api_link
+    from .publication_chain import reconstruct_published_source
+    from .build_management import compare_debian_versions
+    getter = getter or _github_get
+    base = _repo_path(repository)
+    metadata, _ = getter(base, cancelled)
+    if (str(metadata.get("full_name", "")).casefold() != repository.casefold()
+            or metadata.get("private") is not False or metadata.get("archived") is not False):
+        raise PackageSetupValidation("Öffentliche GitHub-Quelle nicht bestätigt.")
+    ref, _ = getter(base + "/branches/" + quote(branch, safe=""), cancelled)
+    if ref.get("name") != branch:
+        raise RecipeChanged("Branch nicht bestätigt.")
+    head = _sha((ref.get("commit") or {}).get("sha"))
+    pinned = PinnedTree(base, head, cancelled, getter)
+    changelog, _ = pinned.read("debian/changelog")
+    if not changelog:
+        raise PackageSetupValidation("Kein vorhandenes Debian-Changelog.")
+    if not old_link:
+        match = re.search(r"^  \* Packaging source publication: (\S+)$", changelog, re.MULTILINE)
+        old_link = match.group(1) if match else ""
+    def source_link(link):
+        canonical = _api_link(link)
+        if not re.fullmatch(r"https://api\.launchpad\.net/devel/(?:~[A-Za-z0-9.+-]+/\+archive/ubuntu/[A-Za-z0-9.+-]+|ubuntu/\+archive/primary)/\+sourcepub/[0-9]+", canonical):
+            raise PackageSetupValidation("Exakte Launchpad-Quellpublikationsreferenz erforderlich.")
+        return canonical
+    old_link, new_link = source_link(old_link), source_link(new_link)
+    lp = public_session()
+    old_record, new_record = lp.load(old_link), lp.load(new_link)
+    if (old_record.self_link != old_link or new_record.self_link != new_link
+            or old_record.archive_link != new_record.archive_link
+            or old_record.source_package_name != new_record.source_package_name
+            or old_record.distro_series_link != new_record.distro_series_link
+            or old_record.hasRestrictedFiles() or new_record.hasRestrictedFiles()
+            or compare_debian_versions(new_record.source_package_version, old_record.source_package_version) <= 0):
+        raise PackageSetupValidation("Keine neuere öffentliche Publikation derselben Paketierung bestätigt.")
+    control, _ = pinned.read("debian/control")
+    issues = []
+    package, _ = packaging_identity({"control": control or "", "changelog": changelog}, issues)
+    if issues or package != old_record.source_package_name:
+        raise PackageSetupValidation("Lokale Paketidentität weicht von der Vorlage ab.")
+    def snapshot(record):
+        value = reconstruct_published_source(record, (), cancelled, collect_packaging=True)
+        if value is None or not value.packaging_files:
+            raise PackageSetupValidation("Kein DSC-geprüfter Debian-Dateibaum.")
+        return {p: (text, mode) for p, text, mode in value.packaging_files
+                if p != "debian/git-build-recipe.manifest"}
+    old, new = snapshot(old_record), snapshot(new_record)
+    absent = (None, None)
+    labels = {"identical": "Unverändert / bereits übernommen", "local-only": "Eigene Änderung behalten",
+              "donor-update": "Neue Fremdänderung übernehmbar", "donor-delete": "Fremddatei entfernt – separat entscheiden",
+              "conflict": "Konflikt – eigene und fremde Änderungen prüfen"}
+    lines = [repository + " · " + branch + " @ " + head,
+             "Basis: " + old_link + " · " + old_record.source_package_version,
+             "Neu: " + new_link + " · " + new_record.source_package_version,
+             "Nur Vergleich; keine Dateien geändert. Eigene zusätzliche Dateien bleiben erhalten.\n"]
+    for path in sorted(set(old) | set(new)):
+        _check(cancelled)
+        try:
+            local = pinned.read(path)
+        except (PackageSetupValidation, UnicodeError, ValueError) as exc:
+            lines.append(path + " · nicht eindeutig prüfbar: " + str(exc))
+            continue
+        before, after = old.get(path, absent), new.get(path, absent)
+        state = packaging_sync_state(before, local, after)
+        if path == "debian/changelog" and state != "identical":
+            lines.append(path + " · Historie zusammenführen, nicht ersetzen")
+        else:
+            lines.append(path + " · " + labels[state])
+        if state in ("donor-update", "conflict", "donor-delete"):
+            for title, left, right in (("Fremdänderung", before, after), ("Eigene Änderung", before, local)):
+                if left == right:
+                    continue
+                diff = "".join(unified_diff((left[0] or "").splitlines(keepends=True), (right[0] or "").splitlines(keepends=True),
+                            fromfile=title + "/alt", tofile=title + "/neu"))
+                lines.append(title + " · Modi: " + str(left[1]) + " → " + str(right[1]) + "\n" + diff[:6000] + ("\nDiff gekürzt." if len(diff) > 6000 else ""))
+    return "\n".join(lines)
 
 
 def prepare_draft(account, source, result, request, cancelled):

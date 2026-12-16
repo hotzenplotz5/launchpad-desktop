@@ -184,7 +184,7 @@ def admin_page(request, cancelled, cache=None):
                                          **({"packaging": request.setup_inputs[8]} if len(request.setup_inputs) > 8 else {}))
         except PackagingTemplateResult as exc:
             result = replace(exc.result, adoption_source=exc.source,
-                             adoption_request=(request.plan, *request.setup_inputs[:8]))
+                             adoption_request=(request.plan, *request.setup_inputs))
             return adoption_result_page(result)
         summary = package_setup_summary(setup)
         return page(request.plan.full_name + " · Review setup plan", [

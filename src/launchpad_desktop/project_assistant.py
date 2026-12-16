@@ -535,9 +535,14 @@ def review_package_setup(account, plan, branch, version, project_payload,
         if packaging_plan is None and not packaging_branch and import_name:
             raise PackageSetupValidation("Separaten Packaging-Branch oder Repository auswählen.")
     if prepared_source is not None:
-        if (packaging_plan or packaging_branch or prepared_source.github != plan.full_name
-                or prepared_source.branch != branch or not prepared_source.ready):
-            raise PackageSetupValidation("KI-Paketierungsentwurf stimmt nicht mit der gewählten Quelle überein.")
+        provider = packaging_plan or plan
+        separate = bool(packaging_plan or (packaging_branch and packaging_branch != branch))
+        if (prepared_source.github != plan.full_name or prepared_source.branch != branch or not prepared_source.ready
+                or (separate and (prepared_source.packaging_github != provider.full_name
+                    or (packaging_branch and prepared_source.packaging_branch != packaging_branch)
+                    or not prepared_source.packaging_head or not prepared_source.packaging_branch))
+                or (not separate and prepared_source.packaging_github)):
+            raise PackageSetupValidation("Paketierungsentwurf stimmt nicht mit der gewählten Quelle überein.")
         source = prepared_source
     else:
         source = (inspect_packaging_source(plan, branch, cancelled, packaging_plan=packaging_plan,
@@ -545,7 +550,7 @@ def review_package_setup(account, plan, branch, version, project_payload,
                   if packaging_plan is not None or packaging_branch else inspect_packaging_source(plan, branch, cancelled))
     if not source.ready:
         message = "\n".join(source.issues)
-        if not packaging_plan and not packaging_branch:
+        if (not packaging_plan and not packaging_branch) or template_owners is not None:
             from .packaging_templates import search_templates, template_summary
             candidate_name = source.package or plan.repository
             result = search_templates(candidate_name, series, cancelled, owners=template_owners,

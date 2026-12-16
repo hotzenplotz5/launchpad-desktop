@@ -1658,3 +1658,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.350: explicit version override remains compared to observed versions; adoption draft edits reuse pinned-tree finalization and Quilt review. Mobile template and draft requests delegate to existing core readers, explicit GitHub commit uses shared commit_setup_draft readback with no new mutation owner. Account/revision binding and separate Launchpad confirmation retained. No inferred upstream version or patch removal.
+
+
+0.1.351: adopted packaging can target an existing separate branch/repository via the existing setup recipe nest-part contract. The draft is pinned to the packaging HEAD; Quilt uses the source HEAD, which is independently checked before commit and after readback. The changelog records the exact donor publication link. Read-only sync comparison uses two DSC-verified donor trees and the pinned local packaging tree with explicit per-file state/diff. No sync writer yet; future application reuses the existing draft owner.

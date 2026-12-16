@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.351
+
+- Adopt published Debian packaging into an existing separate packaging branch or repository, review Quilt against the pinned source branch and confirm both heads after commit. Preserve exact donor publication provenance in changelog and expose a desktop read-only three-way packaging comparison, distinguishing local edits, incoming changes and conflicts. Sync application and device/runtime acceptance pending.
+
 ## 0.1.350
 
 - Add explicit manual version selection and increment existing adoption suffixes, review edited Quilt files before committing, and route Android source-template selection, draft review and confirmed GitHub commit into the existing package setup plan. CI and real provider/device acceptance pending.

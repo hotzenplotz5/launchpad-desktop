@@ -216,7 +216,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     if len(target) > 11:
                         from .packaging_templates import search_github_templates
                         result = search_github_templates(result, exc.source, target[11], cancelled)
-                    if len(target) > 12 and target[12]:
+                    if len(target) > 12 and target[12] and not exc.source.packaging_github:
                         from .codex_repair import add_packaging_draft
                         result = add_packaging_draft(result, exc.source, target[6], target[12], cancelled)
                     from .packaging_draft import prepare_draft
@@ -225,7 +225,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                         from dataclasses import replace
                         result = replace(result, notes=result.notes + ("KI-Übernahme nicht möglich: " + reason,))
                     from dataclasses import replace
-                    result = replace(result, adoption_source=exc.source, adoption_request=tuple(target[:9]))
+                    result = replace(result, adoption_source=exc.source, adoption_request=tuple(target[:10]))
                     if not cancelled.is_set():
                         publish("package_setup_templates", (str(exc), result, draft))
                     return
@@ -251,6 +251,9 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 if not cancelled.is_set():
                     publish("package_setup_templates", ("Patch-Entwurf erneut geprüft", result, draft))
                 return
+            elif action == "compare_adoption":
+                from .packaging_draft import compare_adoption
+                data = compare_adoption(*target, cancelled)
             elif action == "commit_draft":
                 from .packaging_draft import commit_setup_draft
                 actor, draft = target

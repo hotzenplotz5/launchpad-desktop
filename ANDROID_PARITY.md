@@ -258,3 +258,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.350: source template selection, changelog author/version, shared adoption draft preview and explicit GitHub commit followed by existing setup plan available in mobile. Patch editing before commit currently desktop only. APK staging includes packaging_templates; CI/device/live acceptance pending.
+
+
+0.1.351: existing Android setup form preserves separate packaging repository/branch/import configuration into the shared adoption draft and commit readback. Read-only three-way donor synchronization comparison currently desktop only; device/live acceptance pending.

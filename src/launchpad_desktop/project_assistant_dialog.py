@@ -583,6 +583,10 @@ class PackageSetupDialog(QDialog):
         self.advanced_fields.hide()
         self.advanced.toggled.connect(self.advanced_fields.setVisible)
         form.addRow(self.advanced_fields)
+        self.sync_button = QPushButton(tr("Fremdpaketierung auf Updates vergleichen …"))
+        self.sync_button.setObjectName("compareAdoptedPackaging")
+        self.sync_button.clicked.connect(self.compare_adopted_packaging)
+        form.addRow(self.sync_button)
         layout.addWidget(self.form_widget)
         self.preview = QTextBrowser()
         self.preview.setOpenExternalLinks(True)
@@ -699,6 +703,33 @@ class PackageSetupDialog(QDialog):
         if self.preferred_target and self.target.currentData() != self.preferred_target:
             note += "\n" + tr("Drop-Ziel nicht verfügbar; bitte eine andere PPA ausdrücklich auswählen.")
         self.status.setText(note.strip() or tr("Quelle und Ziel konfigurieren."))
+
+    def compare_adopted_packaging(self):
+        if self.running:
+            return
+        repository = self.packaging_repository.text().strip() or self.github
+        branch = self.packaging_branch.text().strip() or (self.branch.currentText().strip() if repository == self.github else "")
+        if not branch:
+            self.status.setText(tr("Bitte den exakten Packaging-Branch angeben."))
+            return
+        old, ok = QInputDialog.getText(self, tr("Bisherige Quellpublikation"), tr("Launchpad-Quellpublikationslink (leer: Changelog-Herkunft verwenden)"))
+        if not ok:
+            return
+        new, ok = QInputDialog.getText(self, tr("Neue Quellpublikation"), tr("Launchpad-Quellpublikationslink"))
+        if ok and new.strip():
+            self.request("compare_adoption", (repository, branch, old.strip(), new.strip()))
+
+    def show_adoption_comparison(self, report):
+        self.draft = self.reviewed = None
+        self.form_widget.hide()
+        self.preview.setPlainText(report)
+        self.preview.show()
+        self.reload.hide()
+        self.review_button.hide()
+        self.ai_review_button.hide()
+        self.confirm_button.hide()
+        self.edit_button.show()
+        self.status.setText(tr("Drei-Wege-Vergleich: Eigene Änderungen prüfen; noch keine Dateien geändert."))
 
     def adopt_template(self):
         if self.running or not self.adoption_result or self.adoption_choices.currentData() is None:

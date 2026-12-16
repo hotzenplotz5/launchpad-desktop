@@ -7654,6 +7654,8 @@ class MainWindow(QMainWindow):
                 dialog.show_review(data)
             elif kind == "package_setup_templates" and dialog is not None:
                 dialog.show_templates(*data)
+            elif kind == "package_setup_compare_adoption" and dialog is not None:
+                dialog.show_adoption_comparison(data)
             elif kind == "package_setup_commit_draft":
                 if dialog is not None:
                     dialog.show_draft_commit(*data)

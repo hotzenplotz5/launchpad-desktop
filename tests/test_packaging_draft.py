@@ -49,6 +49,43 @@ class PackagingDraftTests(TestCase):
         self.assertTrue(text.endswith(old))
         self.assertIn("Example <example@example.org>", text)
 
+    def test_sync_classification_preserves_local_changes_and_deletions(self):
+        from launchpad_desktop.packaging_draft import packaging_sync_state
+        absent = (None, None)
+        old, local, new = ("old", "100644"), ("local", "100644"), ("new", "100644")
+        self.assertEqual(packaging_sync_state(old, old, new), "donor-update")
+        self.assertEqual(packaging_sync_state(old, local, old), "local-only")
+        self.assertEqual(packaging_sync_state(old, local, new), "conflict")
+        self.assertEqual(packaging_sync_state(old, old, absent), "donor-delete")
+        self.assertEqual(packaging_sync_state(old, absent, new), "conflict")
+        self.assertEqual(packaging_sync_state(absent, absent, new), "donor-update")
+        self.assertEqual(packaging_sync_state(old, new, new), "identical")
+        self.assertEqual(packaging_sync_state(old, local, ("old", "100755")), "conflict")
+
+    def test_separate_adoption_commit_checks_both_heads(self):
+        from dataclasses import replace
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch
+        from launchpad_desktop.packaging_draft import PackagingDraft, commit_setup_draft
+        from launchpad_desktop.launchpad import RecipeChanged
+        source = replace(self.source, package="demo", version="1-1", issues=(),
+                         packaging_github="owner/packaging", packaging_branch="debian", packaging_head="c"*40)
+        request = (None, "main", "1-1", (), "", "archive", (), False, True, ("owner/packaging", "debian", "pkg"))
+        setup = NS(account="lp", source=source)
+        draft = PackagingDraft("owner/packaging", "debian", "c"*40, "id", "b"*40, (), "", request, setup)
+        with patch("launchpad_desktop.packaging_draft._github_get", return_value=({"name":"main","commit":{"sha":self.head}}, False)), \
+             patch("launchpad_desktop.git_discovery.commit_packaging_draft", return_value="d"*40) as write, \
+             patch("launchpad_desktop.packaging_draft.review_package_setup", return_value=NS(source=replace(source, packaging_head="d"*40))) as review:
+            sha, confirmed, error = commit_setup_draft("actor", "lp", draft, Event())
+            self.assertEqual((sha, confirmed.source.head, error), ("d"*40, self.head, ""))
+            write.assert_called_once()
+            self.assertEqual(review.call_args.kwargs["packaging"], request[9])
+        with patch("launchpad_desktop.packaging_draft._github_get", return_value=({"name":"main","commit":{"sha":"e"*40}}, False)), \
+             patch("launchpad_desktop.git_discovery.commit_packaging_draft") as write:
+            with self.assertRaises(RecipeChanged):
+                commit_setup_draft("actor", "lp", draft, Event())
+            write.assert_not_called()
+
     def test_exact_new_files_and_executable_rules(self):
         repo, tree, files, diff, projected = prepare_files(self.source, self.complete(), Event(), self.getter)
         self.assertEqual(repo, "id")

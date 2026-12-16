@@ -7678,7 +7678,24 @@ class MainWindow(QMainWindow):
             action.clicked.connect(confirm)
             layout.addWidget(action)
         from .package_refresh import MAX_REPAIR_ATTEMPTS
-        if receipt.repair.auto_followup:
+        if (page and page.phase == "waiting" and page.observed_target is not None
+                and not receipt.repair.recipe_update and not self.repair_cycle_active
+                and receipt.repair.attempt <= MAX_REPAIR_ATTEMPTS):
+            resume = QPushButton(tr("Automatische Fortsetzung starten …"))
+            resume.setEnabled(bool(lp_account and actor and self.authenticated))
+            def resume_confirmed():
+                if not same_context() or not self.authenticated or self.repair_cycle_active:
+                    return
+                question = receipt.link + "\n" + receipt.repair.archive + " · " + receipt.repair.series
+                if QMessageBox.question(dialog, tr("Reparaturfortsetzung bestätigen"), question,
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+                    if same_context() and self.authenticated and not self.repair_cycle_active:
+                        dialog.close()
+                        self.start_repair_cycle(replace(receipt, repair=replace(receipt.repair, auto_followup=True)))
+            resume.clicked.connect(resume_confirmed)
+            layout.addWidget(resume)
+        if receipt.repair.auto_followup or (page and page.new_failures):
             links = {f.link for f in page.new_failures} if page else set()
             failures = [row for row in page.rows if row.build_link in links] if page and receipt.repair.attempt < MAX_REPAIR_ATTEMPTS else []
         else:
@@ -7694,7 +7711,7 @@ class MainWindow(QMainWindow):
                     return
                 row = failure_choices.currentData()
                 self.repair_build(row.build_link, row.build_kind, row.log_url, receipt.repair.recipe,
-                                  attempt=receipt.repair.attempt + 1 if receipt.repair.auto_followup else 1)
+                                  attempt=receipt.repair.attempt + 1 if receipt.repair.auto_followup or (page and page.new_failures) else 1)
                 dialog.close()
             inspect.clicked.connect(inspect_failure)
             layout.addWidget(inspect)

@@ -300,3 +300,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.365: accepted synchronization job can open exact build details after archive/series verification; failed build exposes existing repair analysis. Device/live acceptance pending.
 
 0.1.366: synchronization job links to its unique exact tracked repair receipt and existing repair followup view. No new automatic writes; device/live acceptance pending.
+
+0.1.367: exact observed subsequent repair failure opens analysis with incremented attempt; linked sync job follows unique repair lineage. Existing explicit automatic followup remains available after fresh read; device/live acceptance pending.

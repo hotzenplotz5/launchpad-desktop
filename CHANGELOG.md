@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.367
+
+- Follow subsequent repairs from the original synchronization job only through observed failed build identities and exact prior repair commits. Keep failure evidence across restarts and changed HEAD observations. Desktop can explicitly resume automatic follow-up after a fresh review; Android exposes the next observed repair attempt. Existing receipts remain authoritative; no restored write permission. CI and live/device acceptance pending.
+
 ## 0.1.366
 
 - Link a persisted synchronization job to an unambiguous tracked repair receipt for its exact failed recipe build, recipe text, archive, series and original source/component refs. Desktop and Android reopen the existing repair follow-up, including observed publication status, without dispatching a second build or restoring write authority. CI and live/device acceptance pending.

@@ -68,7 +68,7 @@ def job_rows(window):
                     detail += "\n" + tr("Änderungsfingerabdruck: ") + p.fix_digest
             if signature:
                 try:
-                    steps, message = json.loads(signature)
+                    steps, message = json.loads(signature)[:2]
                     detail += "\n\n" + str(message) + "\n" + "\n".join(
                         str(state) + " · " + str(label) for state, label in steps)
                 except (ValueError, TypeError):

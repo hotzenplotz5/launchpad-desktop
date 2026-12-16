@@ -82,36 +82,70 @@ def known_repair_matches(rows, records):
     return tuple(matches)
 
 
-def sync_job_repair(job, records, account):
-    """Match only the original accepted recipe build and exact source context.
+def _observed_failures(signature):
+    """Only structured, previously observed failure identities; old records remain readable."""
+    try:
+        data = json.loads(signature)
+        if not isinstance(data, list) or len(data) != 3 or not isinstance(data[2], list):
+            return ()
+        return tuple((item[0], item[1]) for item in data[2]
+                     if isinstance(item, list) and len(item) == 2
+                     and item[0] in ("recipe", "binary") and isinstance(item[1], str) and item[1])
+    except (ValueError, TypeError):
+        return ()
 
-    A match is read-only navigation to the existing repair owner, not a new
-    build receipt or permission to resume a persisted mutation.
-    """
+
+def sync_job_repair(job, records, account):
+    """Follow a unique observed repair lineage, never infer from timestamps."""
+    from .package_refresh import MAX_REPAIR_ATTEMPTS
     if not (account and job.sync_build and job.sync_recipe and job.sync_series
             and job.sync_imports and job.sync_text):
         return None
-    matches = []
-    for receipt, phase, signature in records:
-        p = receipt.repair
-        if (p.failure_kind != "recipe" or p.failure_build != job.sync_build
-                or p.recipe != job.sync_recipe or p.archive != job.archive
-                or p.series != job.sync_series or p.recipe_owner.casefold() != account.casefold()
-                or p.recipe_text != job.sync_text or p.recipe_update):
-            continue
-        component = (p.lp_repository, p.repository.casefold(), p.branch, p.base_sha, p.import_link)
-        imports = tuple((lp, github.casefold(), branch, sha, link)
-                        for lp, github, branch, sha, link in job.sync_imports)
-        if p.component:
-            root = p.component
-            if (len(imports) != 2 or component != imports[1]
-                    or imports[0][:4] != (root.root_repository, root.root_github.casefold(),
-                                          root.root_branch, root.root_sha)):
+    imports = tuple((lp, github.casefold(), branch, sha, link)
+                    for lp, github, branch, sha, link in job.sync_imports)
+    def candidates(refs, failures):
+        matches = []
+        for receipt, phase, signature in records:
+            p = receipt.repair
+            if ((p.failure_kind, p.failure_build) not in failures
+                    or p.recipe != job.sync_recipe or p.archive != job.archive
+                    or p.series != job.sync_series or p.recipe_owner.casefold() != account.casefold()
+                    or p.recipe_text != job.sync_text or p.recipe_update):
                 continue
-        elif len(imports) != 1 or imports[0] != component:
-            continue
-        matches.append((receipt, phase, signature))
-    return matches[0] if len(matches) == 1 else None
+            component = (p.lp_repository, p.repository.casefold(), p.branch, p.base_sha, p.import_link)
+            if p.component:
+                root = p.component
+                if (len(refs) != 2 or component != refs[1]
+                        or refs[0][:4] != (root.root_repository, root.root_github.casefold(),
+                                            root.root_branch, root.root_sha)):
+                    continue
+            elif len(refs) != 1 or refs[0] != component:
+                continue
+            matches.append((receipt, phase, signature))
+        return matches
+    matches = candidates(imports, (("recipe", job.sync_build),))
+    if len(matches) != 1:
+        return None
+    current = matches[0]
+    seen = {tracking_key(current[0])}
+    for _ in range(MAX_REPAIR_ATTEMPTS - 1):
+        receipt, phase, signature = current
+        if phase not in ("failed", "stopped"):
+            break
+        failures = _observed_failures(signature)
+        if not failures:
+            break
+        lp, github, branch, _, link = imports[-1]
+        imports = (*imports[:-1], (lp, github, branch, receipt.commit, link))
+        matches = candidates(imports, failures)
+        if len(matches) != 1:
+            break
+        successor = matches[0]
+        if tracking_key(successor[0]) in seen or successor[0].commit == receipt.commit:
+            break
+        seen.add(tracking_key(successor[0]))
+        current = successor
+    return current
 
 
 def tracking_scope(account, actor):
@@ -190,6 +224,15 @@ def record_tracking(settings, scope, receipt, phase=None, signature=None, *, cre
                 field: getattr(old.repair, field) for field in EVIDENCE_FIELDS}))
         next_phase = old_phase if phase is None else phase
         next_signature = old_signature if signature is None else signature
+        # A later read can lose the old target after a corrective commit moves HEAD.
+        # Preserve its already observed failed-build identities for lineage only.
+        if signature is not None and not _observed_failures(signature) and _observed_failures(old_signature):
+            try:
+                current = json.loads(signature)
+                if isinstance(current, list) and len(current) == 2:
+                    next_signature = json.dumps([*current, _observed_failures(old_signature)], ensure_ascii=False)
+            except (TypeError, ValueError):
+                pass
         if ((next_phase, next_signature) == (old_phase, old_signature)
                 and encode_receipt(old) == encode_receipt(receipt)):
             return False, old_phase
@@ -205,4 +248,5 @@ def record_tracking(settings, scope, receipt, phase=None, signature=None, *, cre
 
 def observation_signature(receipt, page, cycle=None):
     rows, summary = repair_progress(receipt, page, cycle, german=False)
-    return json.dumps([rows, summary], ensure_ascii=False)
+    failures = [(f.kind, f.link) for f in getattr(page, "new_failures", ()) if f.link] if getattr(page, "phase", "") == "failed" else []
+    return json.dumps([rows, summary, failures] if failures else [rows, summary], ensure_ascii=False)

@@ -104,6 +104,7 @@ class Request:
     resume_setup: bool = False
     analysis_build: str = ""
     analysis_recipe: str = ""
+    repair_attempt: int = 1
     analysis_preview: LogPreview | None = None
     repair_receipt: RepairReceipt | None = None
     preflight_targets: tuple = ()
@@ -779,8 +780,16 @@ def read_page(request, cancelled, cache=None):
     if view == "packaging_analysis" and kind == "build":
         from launchpad_desktop.package_refresh import analyze_failed_packaging
         with package_github_reads(request.github_account):
-            return analyze_failed_packaging(request.analysis_build, request.build_kind, request.log_url,
+            page = analyze_failed_packaging(request.analysis_build, request.build_kind, request.log_url,
                                             request.analysis_preview, request.analysis_recipe, cancelled)
+            if request.repair_attempt == 1:
+                return page
+            from launchpad_desktop.package_refresh import RepairSourceRow
+            return replace(page, rows=tuple(
+                replace(row, reviewed=replace(row.reviewed, attempt=request.repair_attempt))
+                if isinstance(row, (PackagingRepairRow, RepairExistingSourceRow)) and row.reviewed else
+                replace(row, target=replace(row.target, attempt=request.repair_attempt))
+                if isinstance(row, RepairSourceRow) and row.target else row for row in page.rows))
     if view == "build_log" and kind in ("ppa", "build", "recipe", "account"):
         return read_public_log(request.log_url, cancelled)
     if view == "delete_preview" and kind in ("github", "repository"):
@@ -2021,6 +2030,15 @@ class RemoteViews(QObject):
             targets = package_history_targets(row, self._package_reviews.get(self._package_key(row)))
             if len(targets) == 1:
                 actions["recipe_builds"] = Request("recipe", targets[0][0], "recipe_builds")
+        if self._request.view == "repair_followup" and self._request.repair_receipt and row.build_link:
+            from launchpad_desktop.package_refresh import MAX_REPAIR_ATTEMPTS
+            receipt = self._request.repair_receipt
+            if (receipt.repair.attempt < MAX_REPAIR_ATTEMPTS and any(
+                    (f.link, f.kind) == (row.build_link, row.build_kind)
+                    for f in getattr(self._page, "new_failures", ()))):
+                actions["sync_diagnose_build"] = Request("build", row.build_link, "packaging_analysis",
+                    build_kind=row.build_kind, analysis_build=row.build_link, analysis_recipe=receipt.repair.recipe,
+                    log_url=row.log_url, repair_attempt=receipt.repair.attempt + 1)
         lp_actor, github_actor = self._actors()
         if not lp_actor or lp_actor != self._request.lp_account or (self._request.kind == "ppa" and self._request.value.split("/", 1)[0] != lp_actor):
             actions.pop("remove_source", None)

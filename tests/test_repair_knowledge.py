@@ -109,3 +109,36 @@ class RepairKnowledgeTests(TestCase):
             self.assertIsNone(sync_job_repair(changed, (record,), "owner"))
         self.assertIsNone(sync_job_repair(job, (record,), "other"))
         self.assertIsNone(sync_job_repair(job, (record, (replace(receipt, commit="c"*40), "waiting", "")), "owner"))
+
+    def test_sync_job_follows_only_observed_successor_after_restart(self):
+        from types import SimpleNamespace
+        from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
+        from launchpad_desktop.repair_tracking import sync_job_repair, observation_signature
+        p = replace(self.receipt.repair, failure_kind="recipe")
+        first = replace(self.receipt, repair=p)
+        job = PackageSetupJob(p.repository, p.branch, p.archive,
+            PackageSetupProgress("sync", "complete", "", ()),
+            sync_recipe=p.recipe, sync_build=p.failure_build, sync_series=p.series,
+            sync_imports=((p.lp_repository, p.repository, p.branch, p.base_sha, p.import_link),),
+            sync_text=p.recipe_text)
+        second = RepairReceipt(replace(p, base_sha=first.commit, head=first.commit,
+            failure_build="next-build", attempt=2), "c"*40)
+        page = SimpleNamespace(phase="failed", new_failures=(SimpleNamespace(kind="recipe", link="next-build"),))
+        evidence = observation_signature(first, page)
+        old = (first, "failed", evidence)
+        new = (second, "waiting", "")
+        self.assertEqual(sync_job_repair(job, (old, new), "owner"), new)
+        self.assertEqual(sync_job_repair(job, ((first, "failed", ""), new), "owner")[0], first)
+        wrong = (replace(second, repair=replace(second.repair, base_sha="d"*40)), "waiting", "")
+        self.assertEqual(sync_job_repair(job, (old, wrong), "owner"), old)
+        ambiguous = (replace(second, commit="d"*40), "waiting", "")
+        self.assertEqual(sync_job_repair(job, (old, new, ambiguous), "owner"), old)
+        settings = Mock()
+        stored = {}
+        settings.value.side_effect = lambda key, default="", **kw: stored.get(key, default)
+        settings.setValue.side_effect = lambda key, value: stored.__setitem__(key, value)
+        scope = tracking_scope("owner", "actor")
+        record_tracking(settings, scope, first, "failed", evidence, create=True)
+        record_tracking(settings, scope, first, "stopped", json.dumps([[], "HEAD changed"]))
+        record_tracking(settings, scope, second, "waiting", "", create=True)
+        self.assertEqual(sync_job_repair(job, load_tracking(settings, scope), "owner")[0].commit, second.commit)

@@ -305,7 +305,7 @@ def _archive_priority(archive):
 
 
 def search_templates(package, series, cancelled, *, owners=None, session_factory=None, github="",
-                     discover=None):
+                     discover=None, target_archive=""):
     """Search exact source names in preferred public PPAs and Ubuntu.
 
     A name match is only a candidate, not confirmed upstream identity.
@@ -333,6 +333,33 @@ def search_templates(package, series, cancelled, *, owners=None, session_factory
         raise
     except Exception:
         return TemplateSearch((), 0, True, global_url, ("Launchpad nicht erreichbar.",))
+    dependency_links = []
+    if target_archive:
+        try:
+            if not target_archive.startswith(API) or not ARCHIVE_PATH.fullmatch(urlsplit(target_archive).path.removeprefix("/devel")):
+                raise ValueError("Invalid target archive")
+            target = lp.load(target_archive)
+            if target.self_link != target_archive or getattr(target, "private", True) is not False:
+                raise ValueError("Target archive not public")
+            entries = target.dependencies[:9]
+            incomplete |= len(entries) > 8
+            for dependency in entries[:8]:
+                _check(cancelled)
+                link = str(dependency.dependency_link)
+                if (link == target_archive or link in dependency_links or not link.startswith(API)
+                        or not ARCHIVE_PATH.fullmatch(urlsplit(link).path.removeprefix("/devel"))):
+                    continue
+                archive = lp.load(link)
+                if archive.self_link == link and getattr(archive, "private", True) is False and getattr(archive, "enabled", True):
+                    archives.append(archive)
+                    dependency_links.append(link)
+            if dependency_links:
+                notes.append("Konfigurierte PPA-Abhängigkeiten: " + ", ".join(dependency_links))
+        except Cancelled:
+            raise
+        except Exception as exc:
+            incomplete = True
+            notes.append("PPA-Abhängigkeiten: " + type(exc).__name__)
     try:
         global_links, global_state = (discover or discover_public_ppas)(package, cancelled)
     except Cancelled:
@@ -440,7 +467,7 @@ def search_templates(package, series, cancelled, *, owners=None, session_factory
                           else candidate.archive == API + "~" + owner.replace("/", "/+archive/ubuntu/", 1))), len(owners))
         target_names = {str(s).rsplit("/", 1)[-1] for s in selected}
         return (candidate.series.rsplit("/", 1)[-1] not in target_names,
-                candidate.status != "Published", owner)
+                candidate.status != "Published", candidate.archive not in dependency_links, owner)
     candidates.sort(key=key)
     inspected = []
     for i, candidate in enumerate(candidates[:MAX_RESULTS]):

@@ -1649,3 +1649,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.347: an explicit source-chain action for a binary build with no observed current source uses the documented getLatestSourcePublication method on the revalidated exact build. Inactive publication status is retained, null is displayed as no source reported; both paths share the existing source reader and navigation. No extra automatic read or write authority.
+
+
+0.1.348: guided repository entry cards delegate to the existing repository links, source browser, local expectation editor and package setup owner; no new writer or persistent workflow engine. Existing template search accepts the explicit target PPA and prioritizes bounded observed public archive dependencies over generic candidates; dependency failures are reported without blocking other sources. Full source packaging adoption will reuse the DSC reconstruction and existing draft/commit owners. Design and all later stages are recorded in WF.6; runtime acceptance pending.

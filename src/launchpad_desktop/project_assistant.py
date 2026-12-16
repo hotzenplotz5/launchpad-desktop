@@ -549,7 +549,7 @@ def review_package_setup(account, plan, branch, version, project_payload,
             from .packaging_templates import search_templates, template_summary
             candidate_name = source.package or plan.repository
             result = search_templates(candidate_name, series, cancelled, owners=template_owners,
-                                      github=source.github)
+                                      github=source.github, target_archive=target)
             if template_owners is not None:
                 raise PackagingTemplateResult(message, result, source)
             message += "\n\n" + template_summary(result)

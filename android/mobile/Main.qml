@@ -4256,6 +4256,34 @@ ApplicationWindow {
                             artifactSaveDialog.open()
                         }
                     }
+                    ColumnLayout {
+                        objectName: "guidedRepositoryActions"
+                        visible: resultCard.repositoryOverview
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.tr("What would you like to do next?", "Was möchtest du als Nächstes tun?")
+                            color: root.ink; font.pixelSize: 17; font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
+                        }
+                        ActionButton {
+                            objectName: "guidedRepository_existing"
+                            visible: resultCard.rowData.actions.includes("repository_recipes")
+                            text: root.tr("Update existing package\nFind associated recipes and check package status", "Vorhandenes Paket aktualisieren\nZugeordnete Rezepte und Paketstatus prüfen") + " ›"
+                            Layout.minimumHeight: 66
+                            enabled: !remote.busy
+                            onClicked: root.followResult(resultCard.rowData.index, "repository_recipes", resultCard.rowData.revision)
+                        }
+                        ActionButton {
+                            objectName: "guidedRepository_setup"
+                            visible: resultCard.rowData.actions.includes("package_refresh")
+                            text: root.tr("Adopt packaging or create a package\nChoose target PPA and search for existing packaging", "Paketierung übernehmen oder neues Paket erstellen\nZiel-PPA wählen und vorhandene Paketierung suchen") + " ›"
+                            Layout.minimumHeight: 66
+                            enabled: !remote.busy && !remote.commandBusy
+                            onClicked: root.openAutomaticPackage(resultCard.rowData.index, resultCard.rowData.revision)
+                        }
+                    }
                     Secondary {
                         visible: resultCard.repositoryOverview
                         text: "GitHub"

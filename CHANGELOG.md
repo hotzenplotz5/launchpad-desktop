@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.348
+
+- Begin guided repository workflows on desktop and Android, retaining expert tools and routing to existing recipe and package setup operations. Prioritize observed target PPA dependencies in missing-packaging template search. Full packaging adoption and subsequent guided steps remain planned. CI/runtime acceptance pending.
+
 ## 0.1.347
 
 - Historical binary builds without a current source reference can explicitly resolve their latest source publication using Launchpad devel getLatestSourcePublication. Validate exact build and source identity, show inactive status and distinguish missing publications from errors. No automatic extra reads or name-based search. Regression coverage added; CI/runtime acceptance pending.

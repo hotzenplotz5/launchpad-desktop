@@ -2163,6 +2163,30 @@ class MainWindow(QMainWindow):
             add_nav(control)
 
         standalone = self.view_mode == "github_workspace"
+        if standalone and data.kind == "tree" and not data.path:
+            guided = QWidget(dialog)
+            guided_layout = QVBoxLayout(guided)
+            guided_layout.setContentsMargins(0, 0, 0, 0)
+            heading = QLabel(tr("Was möchtest du als Nächstes tun?"))
+            heading.setObjectName("guidedRepositoryHeading")
+            guided_layout.addWidget(heading)
+            choices = (
+                ("existing", "Vorhandenes Paket aktualisieren", "Zugeordnete Launchpad-Rezepte und Paketstatus prüfen",
+                 lambda: self.open_standalone_launchpad_links(scope, key, data.repository)),
+                ("setup", "Paketierung übernehmen oder neues Paket erstellen", "Ziel-PPA wählen und vorhandene Paketierung suchen",
+                 lambda: self.open_dashboard_package_setup(data.repository)),
+                ("upstream", "Mit Upstream vergleichen", "Fork-Herkunft und Änderungen prüfen", lambda: request("upstreams")),
+                ("targets", "Paketierungsziele verwalten", "Repository, Branch, Rezept und PPA zuordnen",
+                 lambda: self.open_standalone_target_editor(scope, key, data.repository)),
+            )
+            for action, label, description, callback in choices:
+                card = QPushButton(tr(label) + "\n" + tr(description) + "  ›", guided)
+                card.setObjectName("guidedRepository_" + action)
+                card.setMinimumHeight(54)
+                card.setEnabled(bool(self.active_account) or action == "upstream")
+                card.clicked.connect(lambda _, callback=callback: callback() if self.github_source_matches(scope, key, data.repository) else None)
+                guided_layout.addWidget(card)
+            layout.insertWidget(1, guided)
         button("← Zurück", self.navigate_back)
         button("Repository-Wurzel", lambda: request("tree"))
         can_go_up = bool(data.path) and data.kind in ("tree", "blob")
@@ -5063,21 +5087,27 @@ class MainWindow(QMainWindow):
             self.project_assistant_dialog.raise_()
             return
         selected = self.project_profiles.selected
-        if (self.view_mode != "home" or selected is None or github not in selected.repositories
-                or github.endswith("/*")):
+        standalone = self.view_mode == "github_workspace" and self.github_workspace_repository == github
+        if not standalone and (self.view_mode != "home" or selected is None or github not in selected.repositories
+                               or github.endswith("/*")):
             return
         from .project_assistant_dialog import PackageSetupDialog
         from .project_profiles import load_package_expectations
         from .package_overview import project_assistant_defaults, project_package_rows
         recipe, archive, series, preferred_branch = project_assistant_defaults(
-            load_package_expectations(self.settings, self.active_account, selected), github)
+            load_package_expectations(self.settings, self.active_account, selected), github) if not standalone else ("", "", (), "")
         account = self.active_account
         identity = self.home_panel.project_identity
-        project_name = selected.projects[0] if len(selected.projects) == 1 else ""
+        source_scope = self.github_workspace_scope if standalone else None
+        def context_valid():
+            return self.active_account == account and (
+                self.view_mode == "github_workspace" and self.github_workspace_scope == source_scope
+                and self.github_workspace_repository == github if standalone else self.home_panel.project_identity == identity)
+        project_name = selected.projects[0] if not standalone and len(selected.projects) == 1 else ""
         import_name = ""
         # Reuse an unambiguous already observed source/recipe association; the
         # shared plan review will revalidate the exact identities and settings.
-        observed = [row[5] for row in project_package_rows((github,), self.home_panel.project_reviews)
+        observed = [] if standalone else [row[5] for row in project_package_rows((github,), self.home_panel.project_reviews)
                     if row[5] is not None and row[5].recipe_check == "base_target_confirmed"
                     and (not target or row[5].archive == target)
                     and (not recipe or row[5].name == recipe)]
@@ -5098,7 +5128,7 @@ class MainWindow(QMainWindow):
         attempted = False
         def submit(action, payload):
             nonlocal attempted
-            if self.active_account != account or self.home_panel.project_identity != identity:
+            if not context_valid():
                 dialog.show_error(tr("Konto oder Projekt wurde gewechselt."))
                 dialog.busy(False)
                 return
@@ -5130,7 +5160,7 @@ class MainWindow(QMainWindow):
         def closed():
             if self.project_assistant_dialog is dialog:
                 self.project_assistant_dialog = None
-            if attempted and self.active_account == account and self.home_panel.project_identity == identity:
+            if attempted and not standalone and context_valid():
                 self.project_correction_readback = (identity, (github,), False)
                 if self.job is None and self.pending is None:
                     self.project_correction_readback = None

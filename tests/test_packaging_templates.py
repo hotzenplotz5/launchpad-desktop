@@ -43,6 +43,24 @@ class TemplateSearchTests(TestCase):
         external.getPublishedSources.assert_called_once_with(
             source_name="vdr-plugin-web", exact_match=True, status="Published")
 
+    def test_selected_target_dependencies_are_preferred(self):
+        base = "https://api.launchpad.net/devel/"
+        target_link = base + "~mine/+archive/ubuntu/daily"
+        dependency_link = base + "~other/+archive/ubuntu/dependency"
+        record = NS(source_package_name="demo", archive_link=dependency_link, status="Published",
+                    source_package_version="1", distro_series_link="noble", self_link=dependency_link + "/+sourcepub/1",
+                    getBuilds=Mock(return_value=[]), hasRestrictedFiles=Mock(return_value=True))
+        target = NS(self_link=target_link, private=False, dependencies=[NS(dependency_link=dependency_link)])
+        dependency = NS(self_link=dependency_link, private=False, name="dependency", enabled=True,
+                        getPublishedSources=Mock(return_value=[record]))
+        lp = NS(load=Mock(side_effect={target_link: target, dependency_link: dependency}.__getitem__),
+                distributions={}, people={})
+        result = search_templates("demo", ("noble",), Event(), owners=(), target_archive=target_link,
+                                  session_factory=lambda: lp, discover=lambda *args: ((), "abgefragt"))
+        self.assertEqual(result.candidates[0].archive, dependency_link)
+        dependency.getPublishedSources.assert_called_once_with(source_name="demo", exact_match=True, status="Published")
+        self.assertIn(dependency_link, " ".join(result.notes))
+
     def test_configured_sources_and_historical_fallback(self):
         self.assertEqual(preferred_sources("ppa:Seahawk1986-hotmail/vdr-2.8.4, yavdr; ~yavdr"),
                          ("seahawk1986-hotmail/vdr-2.8.4", "yavdr"))

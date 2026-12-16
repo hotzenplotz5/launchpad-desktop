@@ -110,6 +110,11 @@ class StartupNavigationTests(unittest.TestCase):
         workspace = w.github_workspace
         table = workspace.findChild(QTableWidget)
         self.assertEqual(table.item(0, 0).text(), "README.md")
+        setup = workspace.findChild(QPushButton, "guidedRepository_setup")
+        self.assertIsNotNone(setup)
+        with patch.object(w, "open_dashboard_package_setup") as guided:
+            setup.click()
+            guided.assert_called_once_with(repo)
         more = workspace.findChild(QPushButton, "repositoryMoreFunctions")
         lp = workspace.findChild(QPushButton, "repositoryLaunchpadMenu")
         self.assertIsNotNone(more)

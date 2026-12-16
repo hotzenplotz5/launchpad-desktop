@@ -2908,3 +2908,21 @@ BuildDetails übernimmt die dokumentierte devel-Referenz current_source_publicat
 
 ### LPD.8.0.UX.5 / UX.6 – Historische Quellpublikationen (0.1.347, IN_PROGRESS)
 Die dokumentierte devel-GET-Operation getLatestSourcePublication liefert auch inaktive Quellpublikationen (https://api.launchpad.net/devel/#build). Fehlt die aktuelle Referenz, bieten Desktop und Android bei vollständiger beobachteter Binär-Build-Identität den bisherigen Quellpfad an. Erst auf Nutzeraktion exakten Build erneut lesen, Typ/Archiv/Name/Version/Serie prüfen, latest-Operation auf diesem Build ausführen und Quellidentität erneut prüfen. Null-Ergebnis explizit anzeigen, keine Paketnamenssuche, keine zusätzlichen automatischen Reads oder Mutationen. Fokusregressionen ergänzt. 0.1.346 CI Windows 49706137849, Linux 49706137811, Android 49706137770 success; neue CI/Live/Geräteabnahme offen.
+
+
+## LPD.8.0.WF.6 – Guided Development & Packaging Workflows (beauftragt 2026-12-16)
+Maintainer bestätigt die Designreferenz Screenshot 1000097411.webp: „Was möchtest du als Nächstes tun?“, große native Aktionskarten mit Titel, kurzer Erklärung und nächstem Schritt. Kontextabhängig aus Repository/Branch, PPA, Quellpaket, Rezept, Build und Quilt; tatsächliche Beobachtungen von Möglichkeiten trennen, vorhandene Schritte überspringen, jederzeit zurück/Alternativen/Expertenwerkzeuge. Kein zusätzlicher Gate. Zusammenhängende Änderungen in einem Versionscommit bündeln; UX.7 echte Abnahme bleibt offen.
+
+| Slice | Inhalt | Status |
+| --- | --- | --- |
+| WF.6.1 | Kontextbezogene Handlungskarten, bestehende Owner | IN_PROGRESS |
+| WF.6.2 | Geführte vorhandene Paketaktualisierung | IN_PROGRESS |
+| WF.6.3 | Ziel-PPA-Abhängigkeiten durchsuchen, vollständige Debian-Struktur aus ausgewähltem Quellpaket übernehmen | IN_PROGRESS |
+| WF.6.4 | Fork-/Upstream-/Quilt-Abgleich, getrennte Packaging-Branches | PLANNED |
+| WF.6.5 | Debian-Version oberhalb relevanter vorhandener Versionen, Changelog-Historie und Urheber erhalten | PLANNED |
+| WF.6.6 | Geführte Rezept-/Import-/Build-Kette mit vorhandenen Ownern | PLANNED |
+| WF.6.7 | Geführte Fehlerbehebung | PLANNED |
+| WF.6.8 | Spätere Synchronisierung fremder Paketierungen | PLANNED |
+| WF.6.9 | Desktop-/Android-Parität und Abnahme | IN_PROGRESS |
+
+0.1.348: erste Repository-Handlungskarten Desktop und Android, bestehende Rezeptansicht und Paketierungsassistent direkt vom eigenständigen Repository erreichbar; Desktop Upstream und lokale Ziele ebenfalls direkt. Vorlagensuche priorisiert bis zu acht beobachtete öffentliche Abhängigkeiten der ausgewählten Ziel-PPA, bei Fehler bleiben unabhängige Kandidaten verfügbar. Keine behauptete vollständige Übernahme: vollständiger DSC-geprüfter debian/-Baum mit Modi/Lizenz/Changelog, deterministische Versionierung, Patch-Replay und Review/Commit über bestehende Owner folgen. CI/Live/Geräteabnahme offen; UX.5/6 bleiben bis tatsächlicher Abnahme IN_PROGRESS.

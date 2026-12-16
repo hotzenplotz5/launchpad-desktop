@@ -2135,11 +2135,14 @@ class RemoteViews(QObject):
 
     @Slot(int, int, result=bool)
     def openAutomaticSetup(self, index, revision):
-        if (self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision or not self._is_repository_list():
+        standalone = bool(self._request and self._request.kind == "github" and self._request.view == "repository_workspace")
+        if (self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision or not (self._is_repository_list() or standalone):
             return False
         row = self._command_row(index)
         account = self._request.lp_account
         if row is None or not row.github_name or not row.github_clone_url or not account:
+            return False
+        if standalone and row.github_name != self._request.value:
             return False
         owner, repository = row.github_name.split("/", 1)
         name = re.sub(r"[^a-z0-9.+-]", "-", repository.lower()).strip(".+-")

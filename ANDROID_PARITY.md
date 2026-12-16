@@ -252,3 +252,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.347: binary build details also offer source navigation without an active source link when exact build identity is available. The shared reader resolves historical publications on explicit action; missing source is reported. Host regression added; CI/device acceptance pending.
+
+
+0.1.348: guided cards on the standalone repository overview route to associated recipes and the existing automatic package setup options using the observed repository row and revision. Existing expert actions preserved. Full dependency adoption and guided stages remain open; CI/device acceptance pending.

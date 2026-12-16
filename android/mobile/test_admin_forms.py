@@ -71,7 +71,7 @@ class AdminTests(unittest.TestCase):
              patch("admin_forms.package_setup_choices") as choices:
             page = admin_page(request, Event(), cache=object())
             choices.assert_called_once()
-            self.assertEqual(page.rows[0].commands, ("assistant_setup_review",))
+            self.assertEqual(page.rows[0].commands, ("assistant_setup_review", "assistant_compare_adoption"))
         with patch("admin_forms.package_setup_jobs", return_value=(other, active, finished)):
             page = admin_page(Request("account", "alice", "setup_jobs", lp_account="alice", plan=plan), Event(), cache=object())
             self.assertEqual([setup_job_data(row)["jobId"] for row in page.rows], ["active", "done"])

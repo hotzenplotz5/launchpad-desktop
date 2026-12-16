@@ -49,6 +49,22 @@ class PackagingDraftTests(TestCase):
         self.assertTrue(text.endswith(old))
         self.assertIn("Example <example@example.org>", text)
 
+    def test_sync_changelog_merges_new_donor_entries_and_preserves_local(self):
+        from launchpad_desktop.packaging_draft import merge_adoption_history
+        def stanza(v, text):
+            return f"demo ({v}) noble; urgency=medium\n\n  * {text}\n\n -- A <a@example.org>  Wed, 16 Dec 2026 10:00:00 +0000\n\n"
+        local = stanza("1-2+local1", "own") + stanza("1-1", "old")
+        donor = stanza("1-3", "new donor") + stanza("1-1", "old")
+        text, notes = merge_adoption_history(local, donor, "demo")
+        self.assertIn("new donor", text)
+        self.assertIn("own", text)
+        self.assertEqual(text.count("demo (1-1)"), 1)
+        self.assertFalse(notes)
+        text, notes = merge_adoption_history(local, stanza("1-1", "changed donor"), "demo")
+        self.assertIn("own", text)
+        self.assertNotIn("changed donor", text)
+        self.assertTrue(notes)
+
     def test_sync_classification_preserves_local_changes_and_deletions(self):
         from launchpad_desktop.packaging_draft import packaging_sync_state
         absent = (None, None)

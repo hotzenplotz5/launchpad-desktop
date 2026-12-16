@@ -593,6 +593,19 @@ class PackageSetupDialog(QDialog):
         self.preview.hide()
         layout.addWidget(self.preview, 1)
         self.adoption_result = None
+        self.sync_review = None
+        self.sync_edits = {}
+        self.sync_choices = QListWidget()
+        self.sync_choices.hide()
+        layout.addWidget(self.sync_choices)
+        self.sync_edit = QPushButton(tr("Ausgewählte Konfliktdatei bearbeiten …"))
+        self.sync_edit.clicked.connect(self.edit_sync_file)
+        self.sync_edit.hide()
+        layout.addWidget(self.sync_edit)
+        self.sync_prepare = QPushButton(tr("Synchronisierungsentwurf erstellen …"))
+        self.sync_prepare.clicked.connect(self.prepare_sync)
+        self.sync_prepare.hide()
+        layout.addWidget(self.sync_prepare)
         self.adoption_choices = QComboBox()
         self.adoption_choices.hide()
         layout.addWidget(self.adoption_choices)
@@ -658,7 +671,7 @@ class PackageSetupDialog(QDialog):
         if self.running:
             return
         self.busy(True)
-        self.status.setText(tr("Auftrag läuft …") if mode in ("commit_draft", "confirm", "advance", "cancel")
+        self.status.setText(tr("Auftrag läuft …") if mode in ("commit_draft", "commit_sync", "confirm", "advance", "cancel")
                             else tr("Abfrage läuft …"))
         self.submit(mode, payload)
 
@@ -715,14 +728,28 @@ class PackageSetupDialog(QDialog):
         old, ok = QInputDialog.getText(self, tr("Bisherige Quellpublikation"), tr("Launchpad-Quellpublikationslink (leer: Changelog-Herkunft verwenden)"))
         if not ok:
             return
-        new, ok = QInputDialog.getText(self, tr("Neue Quellpublikation"), tr("Launchpad-Quellpublikationslink"))
-        if ok and new.strip():
-            self.request("compare_adoption", (repository, branch, old.strip(), new.strip()))
+        new, ok = QInputDialog.getText(self, tr("Neue Quellpublikation"), tr("Launchpad-Quellpublikationslink (leer: neueste gefundene Version)"))
+        if ok:
+            self.request("compare_adoption", (repository, branch, old.strip(), new.strip(), (self.github, self.branch.currentText().strip())))
 
     def show_adoption_comparison(self, report):
         self.draft = self.reviewed = None
+        self.sync_review = report
+        self.sync_edits = {}
+        self.sync_choices.clear()
+        for f in report.files:
+            if f.path == "debian/changelog" or f.new[0] is None or f.state not in ("donor-update", "conflict"):
+                continue
+            item = QListWidgetItem(f.path + (" · Konflikt" if f.state == "conflict" else " · übernehmbar"))
+            item.setData(Qt.ItemDataRole.UserRole, f.path)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if f.state == "donor-update" else Qt.CheckState.Unchecked)
+            self.sync_choices.addItem(item)
+        self.sync_choices.show()
+        self.sync_edit.show()
+        self.sync_prepare.show()
         self.form_widget.hide()
-        self.preview.setPlainText(report)
+        self.preview.setPlainText(report.report)
         self.preview.show()
         self.reload.hide()
         self.review_button.hide()
@@ -730,6 +757,53 @@ class PackageSetupDialog(QDialog):
         self.confirm_button.hide()
         self.edit_button.show()
         self.status.setText(tr("Drei-Wege-Vergleich: Eigene Änderungen prüfen; noch keine Dateien geändert."))
+
+    def edit_sync_file(self):
+        item = self.sync_choices.currentItem()
+        if self.running or not self.sync_review or not item:
+            return
+        path = item.data(Qt.ItemDataRole.UserRole)
+        f = next(f for f in self.sync_review.files if f.path == path)
+        text, ok = QInputDialog.getMultiLineText(self, tr("Datei zusammenführen"), path, self.sync_edits.get(path, f.local[0] or f.new[0]))
+        if ok:
+            self.sync_edits[path] = text
+            item.setCheckState(Qt.CheckState.Unchecked)
+            item.setText(path + " · eigener Entwurf")
+
+    def prepare_sync(self):
+        if self.running or not self.sync_review:
+            return
+        target = self.target.currentData()
+        series = tuple(self.series.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.series.count())
+                       if self.series.item(i).checkState() == Qt.CheckState.Checked)
+        if not target or not series:
+            self.status.setText(tr("Zurück: Ziel-PPA und Ubuntu-Serien für Versionsprüfung auswählen."))
+            return
+        author, ok = QInputDialog.getText(self, tr("Changelog-Autor"), tr("Name <E-Mail>"))
+        if not ok or not author.strip():
+            return
+        version, ok = QInputDialog.getText(self, tr("Debian-Version"), tr("Leer: automatische höhere Version"))
+        if not ok:
+            return
+        selected = tuple(self.sync_choices.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.sync_choices.count())
+                         if self.sync_choices.item(i).checkState() == Qt.CheckState.Checked)
+        self.request("prepare_sync", (self.sync_review, selected, tuple((p, v) for p, v in self.sync_edits.items() if p not in selected), author.strip(), version.strip(), target, series))
+
+    def show_sync_draft(self, draft):
+        self.draft = draft
+        self.sync_choices.hide()
+        self.sync_edit.hide()
+        self.sync_prepare.hide()
+        self.preview.setPlainText(draft.repository + " · " + draft.branch + " @ " + draft.head + "\n\n" + "\n".join(draft.quilt_evidence) + "\n\n" + draft.diff)
+        self.confirm_button.setText(tr("Synchronisierung in GitHub committen"))
+        self.confirm_button.show()
+        self.status.setText(tr("Entwurf prüfen. Noch keine Änderungen in GitHub oder Launchpad."))
+
+    def show_sync_commit(self, sha):
+        self.preview.setPlainText(tr("GitHub-Commit bestätigt: ") + sha + "\n\n" + tr("Nächster Schritt: Vorhandenes Rezept und Versionsmuster prüfen, Git-Import aktualisieren und Paket bauen."))
+        self.status.setText(tr("Paketierung synchronisiert. Launchpad-Build noch nicht gestartet."))
+        self.confirm_button.hide()
+        self.edit_button.show()
 
     def adopt_template(self):
         if self.running or not self.adoption_result or self.adoption_choices.currentData() is None:
@@ -824,6 +898,11 @@ class PackageSetupDialog(QDialog):
         self.adoption_button.hide()
         self.adoption_version.hide()
         self.adoption_patch_button.hide()
+        self.sync_choices.hide()
+        self.sync_edit.hide()
+        self.sync_prepare.hide()
+        self.sync_review = None
+        self.sync_edits = {}
         self.draft = None
         self.reviewed = None
         self.form_widget.show()
@@ -840,7 +919,7 @@ class PackageSetupDialog(QDialog):
             self.draft = None
             self.adoption_patch_button.hide()
             self.confirm_button.hide()
-            self.request("commit_draft", draft)
+            self.request("commit_sync" if draft.setup is None else "commit_draft", draft)
             return
         if self.reviewed is not None and not self.job_id:
             self.job_id = self.reviewed.job_id
@@ -877,6 +956,9 @@ class PackageSetupDialog(QDialog):
         self.adoption_button.setEnabled(not value)
         self.adoption_version.setEnabled(not value)
         self.adoption_patch_button.setEnabled(not value)
+        self.sync_choices.setEnabled(not value)
+        self.sync_edit.setEnabled(not value)
+        self.sync_prepare.setEnabled(not value)
         self.form_widget.setEnabled(not value)
         for button in (self.reload, self.edit_button, self.confirm_button, self.check_button, self.cancel_button):
             button.setEnabled(not value)

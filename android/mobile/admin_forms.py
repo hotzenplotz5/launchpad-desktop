@@ -173,8 +173,21 @@ def admin_page(request, cancelled, cache=None):
         return page(request.plan.full_name + " · Package setup", [
             row("Configuration", "Select source, PPA and Ubuntu series / Quelle, PPA und Ubuntu-Serien auswählen",
                 AutomaticSetupReview(request.plan, choices, request.setup_preferred),
-                ("assistant_setup_review",), request.plan.full_name)],
+                ("assistant_setup_review", "assistant_compare_adoption"), request.plan.full_name)],
             "Read-only configuration / Lesende Konfiguration; no changes yet.")
+    if kind == "assistant" and request.plan and view == "setup_sync_compare":
+        from launchpad_desktop.packaging_draft import compare_adoption
+        repository, branch, old, new, source_branch, target, series = request.adoption_input
+        comparison = compare_adoption(repository, branch, old, new, cancelled, source_context=(request.plan.full_name, source_branch))
+        return page("Compare packaging / Fremdpaketierung vergleichen", [row("Three-way comparison", comparison.report,
+                     (comparison, target, series), ("assistant_prepare_sync",), comparison.report)])
+    if kind == "assistant" and view == "setup_sync_draft":
+        from launchpad_desktop.packaging_draft import prepare_sync_draft
+        draft = prepare_sync_draft(*request.adoption_input, cancelled)
+        detail = "\n".join((draft.repository + " · " + draft.branch + " @ " + draft.head, *draft.quilt_evidence, draft.diff))
+        return page("Review synchronization", [row("Synchronization draft", detail, draft, ("assistant_commit_sync",), detail)])
+    if kind == "assistant" and view == "setup_sync_committed":
+        return page("GitHub commit confirmed", [row("Commit", request.adoption_receipt[0])], "Review existing recipe and refresh package / Vorhandenes Rezept prüfen und Paket aktualisieren.")
     if kind == "assistant" and request.plan and view == "setup_review":
         from dataclasses import replace
         from launchpad_desktop.packaging_templates import preferred_sources, DEFAULT_SOURCES
@@ -312,7 +325,10 @@ def admin_page(request, cancelled, cache=None):
 def admin_options(request, row, actor, github_actor=""):
     if not isinstance(row, AdminRow):
         return []
-    public = [c for c in ("compare_copy", "inspect_project", "assistant_setup_review", "assistant_adopt_template") if c in row.commands]
+    public = [c for c in ("compare_copy", "inspect_project", "assistant_setup_review", "assistant_adopt_template", "assistant_compare_adoption", "assistant_prepare_sync") if c in row.commands]
+    if "assistant_commit_sync" in row.commands:
+        return ["assistant_commit_sync"] if (request.view == "setup_sync_draft" and actor and actor == request.lp_account
+                 and github_actor and github_actor == request.github_account) else []
     if "assistant_commit_adoption" in row.commands:
         return ["assistant_commit_adoption"] if (request.view == "setup_adoption" and actor and actor == request.lp_account
                  and github_actor and github_actor == request.github_account and row.reviewed.setup.account == actor) else []
@@ -341,6 +357,23 @@ def form_fields(row, command):
     if not isinstance(row, AdminRow):
         return []
     b = row.reviewed
+    if command == "assistant_compare_adoption":
+        p, choices = b.plan, b.choices
+        return [field("source_branch", "Source branch", "Quellbranch", value=choices.default_branch),
+                field("repository", "Packaging repository", "Packaging-Repository", value=p.full_name),
+                field("branch", "Packaging branch", "Packaging-Branch", value=choices.default_branch),
+                field("old", "Old source publication (blank: changelog)", "Alte Quellpublikation (leer: Changelog)"),
+                field("new", "New source publication (blank: search)", "Neue Quellpublikation (leer: Suche)"),
+                field("archive", "Target PPA", "Ziel-PPA", "select", "", [("", "Select"), *options(choices.options.archives)]),
+                field("series", "Ubuntu series", "Ubuntu-Serien", "multi", [], options(choices.options.series))]
+    if command == "assistant_prepare_sync":
+        comparison, _, _ = b
+        candidates = [(f.path, f.path + " · " + f.state) for f in comparison.files if f.path != "debian/changelog"
+                      and f.new[0] is not None and f.state in ("donor-update", "conflict")]
+        selected = [f.path for f in comparison.files if f.path != "debian/changelog" and f.state == "donor-update"]
+        return [field("selected", "Use incoming files", "Fremddateien übernehmen", "multi", selected, candidates),
+                field("author", "Changelog author (Name <email>)", "Changelog-Autor (Name <E-Mail>)"),
+                field("version", "Debian version (blank: automatic)", "Debian-Version (leer: automatisch)")]
     if command == "assistant_adopt_template":
         return [field("author", "Changelog author (Name <email>)", "Changelog-Autor (Name <E-Mail>)"),
                 field("version", "Debian version (blank: automatic)", "Debian-Version (leer: automatisch)")]

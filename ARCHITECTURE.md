@@ -1661,3 +1661,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.351: adopted packaging can target an existing separate branch/repository via the existing setup recipe nest-part contract. The draft is pinned to the packaging HEAD; Quilt uses the source HEAD, which is independently checked before commit and after readback. The changelog records the exact donor publication link. Read-only sync comparison uses two DSC-verified donor trees and the pinned local packaging tree with explicit per-file state/diff. No sync writer yet; future application reuses the existing draft owner.
+
+
+0.1.352: donor sync comparison returns immutable per-file evidence and a bounded latest-publication selection. Explicit incoming/local/edited decisions feed the existing draft finalizer and commit writer; changelog history is merged with local precedence. Sync commit has no independent Launchpad writer; existing recipe and refresh workflow remains the next action. Both clients use shared core; combined Quilt replay for split source trees and runtime acceptance pending.

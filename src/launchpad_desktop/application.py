@@ -253,7 +253,13 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 return
             elif action == "compare_adoption":
                 from .packaging_draft import compare_adoption
-                data = compare_adoption(*target, cancelled)
+                data = compare_adoption(*target[:4], cancelled, source_context=target[4] if len(target) > 4 else ())
+            elif action == "prepare_sync":
+                from .packaging_draft import prepare_sync_draft
+                data = prepare_sync_draft(*target, cancelled)
+            elif action == "commit_sync":
+                from .packaging_draft import commit_sync_draft
+                data = commit_sync_draft(*target, cancelled)
             elif action == "commit_draft":
                 from .packaging_draft import commit_setup_draft
                 actor, draft = target

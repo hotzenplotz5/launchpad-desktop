@@ -261,3 +261,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.351: existing Android setup form preserves separate packaging repository/branch/import configuration into the shared adoption draft and commit readback. Read-only three-way donor synchronization comparison currently desktop only; device/live acceptance pending.
+
+
+0.1.352: mobile package setup configuration offers donor update comparison, incoming-file multi-selection, author/version fields, reviewed sync draft and confirmed GitHub commit. Manual merged text editing remains desktop only; recipe refresh follow-up not yet directly wired. Device acceptance pending.

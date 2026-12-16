@@ -37,6 +37,7 @@ class PackagingDraft:
     setup: object
     repair_paths: tuple[str, ...] = ()
     quilt_evidence: tuple[str, ...] = ()
+    sync_source: tuple = ()
 
 
 def _check(cancelled):
@@ -551,7 +552,31 @@ def packaging_sync_state(old, local, new):
     return "conflict"
 
 
-def compare_adoption(repository, branch, old_link, new_link, cancelled, *, getter=None):
+@dataclass(frozen=True)
+class SyncFile:
+    path: str
+    old: tuple
+    local: tuple
+    new: tuple
+    state: str
+
+
+@dataclass(frozen=True)
+class SyncReview:
+    repository: str
+    branch: str
+    head: str
+    repo_id: str
+    tree: str
+    package: str
+    version: str
+    candidate: object
+    files: tuple[SyncFile, ...]
+    report: str
+    source_context: tuple = ()
+
+
+def compare_adoption(repository, branch, old_link, new_link, cancelled, *, getter=None, source_context=()):
     """Read-only three-way comparison against two exact published source trees."""
     from .launchpad import public_session, _api_link
     from .publication_chain import reconstruct_published_source
@@ -578,9 +603,31 @@ def compare_adoption(repository, branch, old_link, new_link, cancelled, *, gette
         if not re.fullmatch(r"https://api\.launchpad\.net/devel/(?:~[A-Za-z0-9.+-]+/\+archive/ubuntu/[A-Za-z0-9.+-]+|ubuntu/\+archive/primary)/\+sourcepub/[0-9]+", canonical):
             raise PackageSetupValidation("Exakte Launchpad-Quellpublikationsreferenz erforderlich.")
         return canonical
-    old_link, new_link = source_link(old_link), source_link(new_link)
+    from functools import cmp_to_key
+    from .packaging_templates import TemplateCandidate
+    old_link = source_link(old_link)
     lp = public_session()
-    old_record, new_record = lp.load(old_link), lp.load(new_link)
+    old_record = lp.load(old_link)
+    if old_record.self_link != old_link or old_record.hasRestrictedFiles():
+        raise PackageSetupValidation("Bisherige öffentliche Quellpublikation nicht bestätigt.")
+    discovery_note = ""
+    if not new_link:
+        archive = lp.load(old_record.archive_link)
+        if archive.self_link != old_record.archive_link or getattr(archive, "private", True) is not False:
+            raise PackageSetupValidation("Fremdarchiv nicht öffentlich bestätigt.")
+        rows = archive.getPublishedSources(source_name=old_record.source_package_name, exact_match=True, status="Published")[:51]
+        if len(rows) > 50:
+            discovery_note = "Weitere Fremdpublikationen nicht geprüft (50er-Grenze)."
+        candidates = [r for r in rows[:50] if r.archive_link == old_record.archive_link
+                      and r.source_package_name == old_record.source_package_name and r.status == "Published"
+                      and r.distro_series_link == old_record.distro_series_link
+                      and compare_debian_versions(r.source_package_version, old_record.source_package_version) > 0]
+        if not candidates:
+            raise PackageSetupValidation("Keine neuere Veröffentlichung in den geprüften Fremdpublikationen gefunden. " + discovery_note)
+        latest = max(candidates, key=cmp_to_key(lambda a, b: compare_debian_versions(a.source_package_version, b.source_package_version)))
+        new_link = latest.self_link
+    new_link = source_link(new_link)
+    new_record = lp.load(new_link)
     if (old_record.self_link != old_link or new_record.self_link != new_link
             or old_record.archive_link != new_record.archive_link
             or old_record.source_package_name != new_record.source_package_name
@@ -590,7 +637,7 @@ def compare_adoption(repository, branch, old_link, new_link, cancelled, *, gette
         raise PackageSetupValidation("Keine neuere öffentliche Publikation derselben Paketierung bestätigt.")
     control, _ = pinned.read("debian/control")
     issues = []
-    package, _ = packaging_identity({"control": control or "", "changelog": changelog}, issues)
+    package, local_version = packaging_identity({"control": control or "", "changelog": changelog}, issues)
     if issues or package != old_record.source_package_name:
         raise PackageSetupValidation("Lokale Paketidentität weicht von der Vorlage ab.")
     def snapshot(record):
@@ -604,10 +651,22 @@ def compare_adoption(repository, branch, old_link, new_link, cancelled, *, gette
     labels = {"identical": "Unverändert / bereits übernommen", "local-only": "Eigene Änderung behalten",
               "donor-update": "Neue Fremdänderung übernehmbar", "donor-delete": "Fremddatei entfernt – separat entscheiden",
               "conflict": "Konflikt – eigene und fremde Änderungen prüfen"}
+    source_snapshot = ()
+    if source_context and tuple(source_context) != (repository, branch):
+        source_repo, source_branch = source_context
+        source_base = _repo_path(source_repo)
+        source_meta, _ = getter(source_base, cancelled)
+        source_ref, _ = getter(source_base + "/branches/" + quote(source_branch, safe=""), cancelled)
+        if (str(source_meta.get("full_name", "")).casefold() != source_repo.casefold()
+                or source_meta.get("private") is not False or source_meta.get("archived") is not False
+                or source_ref.get("name") != source_branch):
+            raise PackageSetupValidation("Separater Quellbranch nicht bestätigt.")
+        source_snapshot = (source_repo, source_branch, _sha((source_ref.get("commit") or {}).get("sha")))
+    files = []
     lines = [repository + " · " + branch + " @ " + head,
              "Basis: " + old_link + " · " + old_record.source_package_version,
              "Neu: " + new_link + " · " + new_record.source_package_version,
-             "Nur Vergleich; keine Dateien geändert. Eigene zusätzliche Dateien bleiben erhalten.\n"]
+             discovery_note, "Nur Vergleich; keine Dateien geändert. Eigene zusätzliche Dateien bleiben erhalten.\n"]
     for path in sorted(set(old) | set(new)):
         _check(cancelled)
         try:
@@ -617,6 +676,7 @@ def compare_adoption(repository, branch, old_link, new_link, cancelled, *, gette
             continue
         before, after = old.get(path, absent), new.get(path, absent)
         state = packaging_sync_state(before, local, after)
+        files.append(SyncFile(path, before, local, after, state))
         if path == "debian/changelog" and state != "identical":
             lines.append(path + " · Historie zusammenführen, nicht ersetzen")
         else:
@@ -628,7 +688,107 @@ def compare_adoption(repository, branch, old_link, new_link, cancelled, *, gette
                 diff = "".join(unified_diff((left[0] or "").splitlines(keepends=True), (right[0] or "").splitlines(keepends=True),
                             fromfile=title + "/alt", tofile=title + "/neu"))
                 lines.append(title + " · Modi: " + str(left[1]) + " → " + str(right[1]) + "\n" + diff[:6000] + ("\nDiff gekürzt." if len(diff) > 6000 else ""))
-    return "\n".join(lines)
+    candidate = TemplateCandidate(package, new_record.source_package_version, new_record.archive_link,
+                                  new_record.distro_series_link, new_link, new_record.status)
+    return SyncReview(repository, branch, head, metadata["node_id"], pinned.root, package, local_version,
+                      candidate, tuple(files), "\n".join(lines), source_snapshot)
+
+
+def merge_adoption_history(local, incoming, package):
+    """Preserve existing entries, add unseen donor versions, and keep local on same-version differences."""
+    from functools import cmp_to_key
+    from .build_management import compare_debian_versions
+    pattern = re.compile(r"^" + re.escape(package) + r" \(([^()\s]+)\)[ \t]+\S+;", re.MULTILINE)
+    def entries(text):
+        matches = list(pattern.finditer(text))
+        if not matches or text[:matches[0].start()].strip():
+            raise PackageSetupValidation("Changelog-Historie nicht eindeutig lesbar.")
+        return [(m.group(1), text[m.start():matches[i+1].start() if i+1 < len(matches) else len(text)])
+                for i, m in enumerate(matches)]
+    old = entries(local)
+    merged = list(old)
+    notes = []
+    for version, stanza in entries(incoming):
+        equal = [s for v, s in merged if compare_debian_versions(v, version) == 0]
+        if equal:
+            if not any(s.strip() == stanza.strip() for s in equal):
+                notes.append("Changelog " + version + ": lokale Fassung beibehalten; Fremdfassung abweichend.")
+            continue
+        index = next((i for i, (v, _) in enumerate(merged) if compare_debian_versions(version, v) > 0), len(merged))
+        merged.insert(index, (version, stanza))
+    return "\n\n".join(s.rstrip("\n") for _, s in merged) + "\n", tuple(notes)
+
+
+def prepare_sync_draft(review, selected, edits, author, requested_version, target, series, cancelled, *, getter=None):
+    from .launchpad import public_session
+    from .packaging_templates import adoption_versions
+    from .project_assistant import PackagingSource
+    from .quilt_review import review_quilt
+    getter = getter or _github_get
+    if not target or not series:
+        raise PackageSetupValidation("Ziel-PPA und Ubuntu-Serien für Versionsprüfung auswählen.")
+    base = _repo_path(review.repository)
+    metadata, _ = getter(base, cancelled)
+    ref, _ = getter(base + "/branches/" + quote(review.branch, safe=""), cancelled)
+    if (metadata.get("node_id") != review.repo_id or metadata.get("private") is not False
+            or metadata.get("archived") is not False or ref.get("name") != review.branch
+            or (ref.get("commit") or {}).get("sha") != review.head):
+        raise RecipeChanged("Packaging-Branch wurde geändert. Vergleich erneut öffnen.")
+    pinned = PinnedTree(base, review.head, cancelled, getter)
+    if pinned.root != review.tree:
+        raise RecipeChanged()
+    files = {f.path: f for f in review.files}
+    chosen = set(selected)
+    overrides = dict(edits)
+    if any(p not in files or p == "debian/changelog" or files[p].new[0] is None
+           or files[p].state not in ("donor-update", "conflict") for p in chosen | overrides.keys()):
+        raise PackageSetupValidation("Dateiauswahl stimmt nicht mit dem Vergleich überein.")
+    changed = {}
+    for path in sorted(chosen | overrides.keys()):
+        _check(cancelled)
+        item = files[path]
+        if pinned.read(path) != item.local:
+            raise RecipeChanged("Datei geändert: " + path)
+        text = overrides.get(path, item.new[0])
+        mode = item.new[1] if path in chosen else item.local[1] or item.new[1]
+        if not _path_ok(path) or not isinstance(text, str) or "\x00" in text or "\r" in text or len(text.encode("utf-8")) > 65536:
+            raise PackageSetupValidation("Nicht unterstützte Dateiänderung: " + path)
+        if (text, mode) != item.local:
+            changed[path] = DraftFile(path, item.local[0], text, mode)
+    item = files.get("debian/changelog")
+    if not item or not item.local[0] or not item.new[0] or pinned.read(item.path) != item.local:
+        raise PackageSetupValidation("Changelog nicht bestätigt.")
+    history, history_notes = merge_adoption_history(item.local[0], item.new[0], review.package)
+    versions, notes = adoption_versions(public_session(), target, review.package, series, cancelled)
+    version = adoption_version(review.candidate.version, (*versions, review.version), requested_version)
+    log = adoption_changelog(history, review.package, version, review.candidate, author, str(series[0]).rsplit("/", 1)[-1])
+    if len(log.encode("utf-8")) > 65536:
+        raise PackageSetupValidation("Zusammengeführtes Changelog überschreitet das Textlimit.")
+    changed[item.path] = DraftFile(item.path, item.local[0], log, item.local[1])
+    source = PackagingSource(review.repository, review.branch, review.head, review.package, review.version, ())
+    repo_id, tree, changes, diff, projected = _finalize_files(source, metadata, pinned, changed, preserve_modes=True)
+    if projected.package != review.package or projected.version != version:
+        raise PackageSetupValidation("Synchronisierte Paketidentität stimmt nicht.")
+    quilt = review_quilt(pinned, changed, cancelled) if not review.source_context else ("Quilt: separater Quell-/Packaging-Baum – kombinierte Prüfung noch nicht verfügbar.",)
+    if review.source_context:
+        repo, branch, head = review.source_context
+        ref, _ = getter(_repo_path(repo) + "/branches/" + quote(branch, safe=""), cancelled)
+        if ref.get("name") != branch or (ref.get("commit") or {}).get("sha") != head:
+            raise RecipeChanged("Separater Quellbranch wurde geändert.")
+    return PackagingDraft(review.repository, review.branch, review.head, repo_id, tree, changes, diff, (), None,
+                          quilt_evidence=(*notes, *history_notes, *quilt), sync_source=review.source_context)
+
+
+def commit_sync_draft(actor, draft, cancelled):
+    from .git_discovery import commit_packaging_draft
+    if draft.setup is not None or not draft.files or not any(f.path == "debian/changelog" for f in draft.files):
+        raise PackageSetupValidation("Kein geprüfter Synchronisierungsentwurf.")
+    if draft.sync_source:
+        repo, branch, head = draft.sync_source
+        ref, _ = _github_get(_repo_path(repo) + "/branches/" + quote(branch, safe=""), cancelled)
+        if ref.get("name") != branch or (ref.get("commit") or {}).get("sha") != head:
+            raise RecipeChanged("Separater Quellbranch wurde geändert.")
+    return commit_packaging_draft(actor, draft, cancelled)
 
 
 def prepare_draft(account, source, result, request, cancelled):

@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.352
+
+- Find newer publications in the observed donor archive, select incoming files or keep local versions, merge changelog histories and prepare a reviewed synchronization commit. Desktop supports manual conflict-file edits; Android exposes comparison, file selection and commit. Existing recipe/import/build follow-up remains explicit. CI/runtime acceptance pending.
+
 ## 0.1.351
 
 - Adopt published Debian packaging into an existing separate packaging branch or repository, review Quilt against the pinned source branch and confirm both heads after commit. Preserve exact donor publication provenance in changelog and expose a desktop read-only three-way packaging comparison, distinguishing local edits, incoming changes and conflicts. Sync application and device/runtime acceptance pending.

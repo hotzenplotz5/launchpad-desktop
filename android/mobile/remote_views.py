@@ -332,7 +332,7 @@ def command_actor(command, row, lp_actor, github_actor):
         return lp_actor
     if command in ("package_refresh", "advance_repair_followup", "use_existing_repair"):
         return lp_actor
-    if command in ("assistant_repository", "assistant_commit_adoption"):
+    if command in ("assistant_repository", "assistant_commit_adoption", "assistant_commit_sync"):
         return github_actor
     if command == "compare_copy":
         return row.reviewed.owner
@@ -405,6 +405,11 @@ def command_options(request, row, lp_actor="", github_actor=""):
 
 
 def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=None):
+    if command == "assistant_commit_sync":
+        if command not in command_options(request, row, request.lp_account, actor):
+            raise ValueError("Invalid reviewed synchronization")
+        from launchpad_desktop.packaging_draft import commit_sync_draft
+        return commit_sync_draft(actor, row.reviewed, cancelled)
     if command == "assistant_commit_adoption":
         if command not in command_options(request, row, request.lp_account, actor):
             raise ValueError("Invalid reviewed adoption")
@@ -1161,6 +1166,9 @@ class CommandJob(QThread):
                                 "issue_metadata_add", "issue_metadata_remove", "issue_metadata_set"):
                 self.issue_result = result
                 result = "Issue #" + result.path + " · confirmed / bestätigt"
+            if self.command == "assistant_commit_sync":
+                self.sync_receipt = result
+                result = "GitHub commit confirmed: " + result
             if self.command == "assistant_commit_adoption":
                 self.adoption_receipt = result
                 result = "GitHub commit confirmed: " + result[0]
@@ -3160,7 +3168,7 @@ class RemoteViews(QObject):
     @Property(str, notify=changed)
     def setupView(self):
         view = self._request.view if self._request else ""
-        return view if view in ("setup_options", "setup_review", "setup_jobs", "setup_adoption", "setup_committed") else ""
+        return view if view in ("setup_options", "setup_review", "setup_jobs", "setup_adoption", "setup_committed", "setup_sync_compare", "setup_sync_draft", "setup_sync_committed") else ""
 
     def _package_source_name(self, row):
         if not self._is_team_package_list():
@@ -3721,6 +3729,29 @@ class RemoteViews(QObject):
                                  lp_account=self.workspace.account, plan=plan,
                                  package_setup=True, setup_inputs=payload, github_account=self._actors()[1]))
             return True
+        if action in ("assistant_compare_adoption", "assistant_prepare_sync"):
+            try:
+                f = validated_fields(row, action, inputs)
+                if self._request.lp_account != self.workspace.account:
+                    raise ValueError()
+                if action == "assistant_compare_adoption":
+                    if not all(f[key].strip() for key in ("repository", "branch", "source_branch", "archive")) or not f["series"]:
+                        raise ValueError()
+                    payload = (f["repository"].strip(), f["branch"].strip(), f["old"].strip(), f["new"].strip(), f["source_branch"].strip(), f["archive"], tuple(f["series"]))
+                    view = "setup_sync_compare"
+                else:
+                    comparison, target, series = row.reviewed
+                    if not f["author"].strip():
+                        raise ValueError()
+                    payload = (comparison, tuple(f["selected"]), (), f["author"].strip(), f["version"].strip(), target, series)
+                    view = "setup_sync_draft"
+            except (ValueError, TypeError):
+                self._command_message = "Bitte Branch, Ziel-PPA, Serie bzw. Changelog-Autor auswählen."
+                self.changed.emit()
+                return False
+            self._history.append(self._request)
+            self._submit(replace(self._request, view=view, adoption_input=payload, github_account=self._actors()[1]))
+            return True
         if action == "assistant_adopt_template":
             try:
                 fields = validated_fields(row, action, inputs)
@@ -3784,7 +3815,7 @@ class RemoteViews(QObject):
         actor = command_actor(job.command, job.row, lp_actor, github_actor)
         same_actor = (actor == job.actor and (job.command != "use_existing_repair"
                       or github_actor == job.request.github_account)
-                      and (job.command != "assistant_commit_adoption" or lp_actor == job.request.lp_account))
+                      and (job.command not in ("assistant_commit_adoption", "assistant_commit_sync") or lp_actor == job.request.lp_account))
         same_repair_scope = (job.request.lp_account == self.workspace.account == lp_actor
                              and job.request.github_account == github_actor)
         if (success and same_actor and same_repair_scope and getattr(job, "repair_receipt", None)):
@@ -3823,6 +3854,12 @@ class RemoteViews(QObject):
                                  initial_page=issue_page(target, result))
                 elif not self.busy:
                     self._submit(self._request, preserve=True)
+            elif job.command == "assistant_commit_sync":
+                if success and getattr(job, "sync_receipt", None):
+                    self._submit(replace(self._request, view="setup_sync_committed", adoption_input=(), adoption_receipt=(job.sync_receipt,)))
+                else:
+                    self._page = replace(self._page, rows=tuple(replace(r, commands=()) if isinstance(r, AdminRow) else r for r in self._page.rows))
+                    self._revision += 1
             elif job.command == "assistant_commit_adoption":
                 if success and getattr(job, "adoption_receipt", None):
                     target = replace(self._request, view="setup_committed", adoption_input=(), adoption_receipt=job.adoption_receipt)

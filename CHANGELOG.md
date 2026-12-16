@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.358
+
+- Synchronization review observes the exact returned build receipts for selected series, including uncertainty and current Launchpad state. Confirmed build identities lead directly to existing build details, logs and failure analysis on desktop and Android. No inferred publication success or automatic retry. CI/runtime acceptance pending.
+
 ## 0.1.357
 
 - Guided synchronization can apply the reviewed recipe version, request an exact component import, and request a build for a selected series after fresh verification of both refs. Existing mutation adapters and local import/build receipts are reused, including uncertainty handling. Desktop and Android actions retain the synchronization context. CI/runtime acceptance pending.

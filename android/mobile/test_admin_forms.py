@@ -148,3 +148,15 @@ class AdminTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 execute_admin(request, row, "sync_build", "alice", '{"series":"other"}', Event())
             writer.assert_called_once()
+
+
+    def test_sync_receipt_build_navigation_uses_exact_recipe_and_build(self):
+        from remote_views import child_requests
+        from launchpad_desktop.launchpad import DetailRow
+        req = Request("assistant", "alice", "setup_sync_recipes", lp_account="alice")
+        row = DetailRow(("Build", "owner", "Failed to build"), recipe_link="recipe", build_link="build",
+                        build_kind="recipe", log_url="log")
+        actions = child_requests(req, row)
+        self.assertEqual(actions["build_details"].value, "build")
+        self.assertEqual(actions["sync_diagnose_build"].analysis_recipe, "recipe")
+        self.assertEqual(actions["sync_diagnose_build"].analysis_build, "build")

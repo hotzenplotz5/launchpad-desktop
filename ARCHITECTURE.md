@@ -1679,3 +1679,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.357: guided sync mutations reuse existing recipe text, import and build adapters. Exact current recipe/branch/target verification and the existing import/build receipt cache retain uncertain results; the build receipt identity includes both pinned refs. No independent transport or automatic external mutation.
+
+
+0.1.358: post-sync review projects existing build receipts, reuses the bounded build detail reader and navigates to existing error analysis for the exact failed build and recipe. No independent repair or automatic retry authority.

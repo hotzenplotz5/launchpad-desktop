@@ -642,6 +642,18 @@ class PackageSetupDialog(QDialog):
         self.sync_build_request.clicked.connect(lambda: self.request_sync_action("sync_build"))
         self.sync_build_request.hide()
         layout.addWidget(self.sync_build_request)
+        self.sync_build_observations = QComboBox()
+        self.sync_build_observations.currentIndexChanged.connect(self.update_sync_build_details)
+        self.sync_build_observations.hide()
+        layout.addWidget(self.sync_build_observations)
+        self.sync_build_detail = QPushButton(tr("Angeforderten Build öffnen"))
+        self.sync_build_detail.clicked.connect(lambda: self.open_sync_build("build_details"))
+        self.sync_build_detail.hide()
+        layout.addWidget(self.sync_build_detail)
+        self.sync_build_diagnose = QPushButton(tr("Fehler analysieren und beheben"))
+        self.sync_build_diagnose.clicked.connect(lambda: self.open_sync_build("diagnose"))
+        self.sync_build_diagnose.hide()
+        layout.addWidget(self.sync_build_diagnose)
         self.sync_recipe_build = QPushButton(tr("Paketstatus / Import und Build prüfen"))
         self.sync_recipe_build.clicked.connect(lambda: self.follow_sync_recipe("status"))
         self.sync_recipe_build.hide()
@@ -856,7 +868,7 @@ class PackageSetupDialog(QDialog):
         if self.running or not self.sync_receipt:
             return
         self.sync_recipes.clear()
-        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request):
+        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request, self.sync_build_observations, self.sync_build_detail, self.sync_build_diagnose):
             widget.hide()
         self.request("sync_recipes", self.sync_receipt)
 
@@ -866,7 +878,7 @@ class PackageSetupDialog(QDialog):
         for row in page.rows:
             self.sync_recipes.addItem(row.cells[0] + " · " + row.cells[-1], row)
         available = bool(page.rows and self.open_sync_recipe)
-        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request):
+        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request, self.sync_build_observations, self.sync_build_detail, self.sync_build_diagnose):
             widget.setVisible(available)
         self.update_sync_import_actions()
         self.status.setText(tr("Rezept auswählen oder erneut prüfen. Keine Remote-Änderung."))
@@ -884,6 +896,7 @@ class PackageSetupDialog(QDialog):
         self.sync_imports.setVisible(available)
         self.sync_import_open.setVisible(available)
         self.update_sync_request_actions()
+        self.update_sync_build_observations()
 
     def update_sync_request_actions(self, *_):
         if not hasattr(self, "sync_build_request"):
@@ -893,6 +906,28 @@ class PackageSetupDialog(QDialog):
         self.sync_version_apply.setVisible(bool(getattr(row, "proposed_text", "")))
         self.sync_import_request.setVisible(bool(item and not item.ready))
         self.sync_build_request.setVisible(bool(getattr(row, "imports_ready", False)))
+
+    def update_sync_build_observations(self):
+        if not hasattr(self, "sync_build_observations"):
+            return
+        self.sync_build_observations.clear()
+        for observation in getattr(self.sync_recipes.currentData(), "builds", ()):
+            self.sync_build_observations.addItem(observation.summary, observation)
+        self.sync_build_observations.setVisible(bool(self.sync_build_observations.count()))
+        self.update_sync_build_details()
+
+    def update_sync_build_details(self, *_):
+        if not hasattr(self, "sync_build_diagnose"):
+            return
+        observation = self.sync_build_observations.currentData()
+        self.sync_build_detail.setVisible(bool(observation and observation.details and self.open_sync_recipe))
+        self.sync_build_diagnose.setVisible(bool(observation and observation.failed and self.open_sync_recipe))
+
+    def open_sync_build(self, action):
+        observation = self.sync_build_observations.currentData()
+        if not self.running and self.sync_receipt and self.open_sync_recipe and observation and observation.details:
+            if action != "diagnose" or observation.failed:
+                self.open_sync_recipe(action, observation)
 
     def request_sync_action(self, action):
         row = self.sync_recipes.currentData()
@@ -927,7 +962,7 @@ class PackageSetupDialog(QDialog):
         self.sync_recipes.clear()
         for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history,
                        self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request,
-                       self.sync_build_request):
+                       self.sync_build_request, self.sync_build_observations, self.sync_build_detail, self.sync_build_diagnose):
             widget.hide()
         self.preview.setPlainText(message + "\n\n" + tr("Vorhandene Rezepte erneut prüfen, um den Ablauf fortzusetzen."))
         self.status.setText(message)
@@ -1033,7 +1068,7 @@ class PackageSetupDialog(QDialog):
     def edit(self):
         self.sync_receipt = self.sync_pending = None
         self.sync_recipes.clear()
-        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request):
+        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request, self.sync_build_observations, self.sync_build_detail, self.sync_build_diagnose):
             widget.hide()
         self.adoption_choices.hide()
         self.adoption_button.hide()
@@ -1102,7 +1137,7 @@ class PackageSetupDialog(QDialog):
         self.sync_choices.setEnabled(not value)
         self.sync_edit.setEnabled(not value)
         self.sync_prepare.setEnabled(not value)
-        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request):
+        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request, self.sync_build_observations, self.sync_build_detail, self.sync_build_diagnose):
             widget.setEnabled(not value)
         self.form_widget.setEnabled(not value)
         for button in (self.reload, self.edit_button, self.confirm_button, self.check_button, self.cancel_button):

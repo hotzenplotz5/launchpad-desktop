@@ -5168,6 +5168,10 @@ class MainWindow(QMainWindow):
                 self.request_detail("team_package_status", (account, row.recipe_link, row.archive_link), 0)
             elif action == "history":
                 self.request_detail("recipe_builds", row.recipe_link, 0)
+            elif action == "build_details" and row.details:
+                self.enqueue_detail("build_details", (row.details.link, "recipe"), source_name=("sync_build", row.recipe))
+            elif action == "diagnose" and row.failed:
+                self.repair_build(row.details.link, "recipe", row.details.log_url, row.recipe)
         dialog = PackageSetupDialog(account, github, submit, self, target=target, open_sync_recipe=open_sync_recipe,
                                     branch=branch or preferred_branch,
                                     project=project_name, import_name=import_name,
@@ -6351,7 +6355,7 @@ class MainWindow(QMainWindow):
             return
         self.enqueue_detail("build_details", (row.build_link, row.build_kind))
 
-    def show_build_details(self, details, project_context=None):
+    def show_build_details(self, details, project_context=None, recipe_hint=""):
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Build-Details"))
         dialog.resize(780, 480)
@@ -6422,9 +6426,9 @@ class MainWindow(QMainWindow):
                 action = "retry" if choice == 2 else "cancel"
                 self.enqueue_detail("change_build", (details, action), source_name=project_context or "")
             elif choice == 4 and details.log_url:
-                recipe = project_context.recipe if project_context else (
+                recipe = project_context.recipe if project_context else (recipe_hint or (
                     self.detail_query[1] if details.kind == "recipe" and self.detail_query
-                    and self.detail_query[0] == "recipe_builds" else "")
+                    and self.detail_query[0] == "recipe_builds" else ""))
                 origin = project_context or ("build_log_parent", account, self.view_mode,
                                              self.detail_query, details.link, details.kind)
                 self.enqueue_detail("log", details.log_url, source_name=origin,
@@ -8113,8 +8117,11 @@ class MainWindow(QMainWindow):
             context = self.current_dashboard_build_context()
             if isinstance(getattr(self.job, "source_name", None), DashboardBuildContext) and context is None:
                 return
+            marker = getattr(self.job, "source_name", None)
             if context is not None:
                 self.show_build_details(data, project_context=context)
+            elif isinstance(marker, tuple) and len(marker) == 2 and marker[0] == "sync_build":
+                self.show_build_details(data, recipe_hint=marker[1])
             else:
                 self.show_build_details(data)
             return

@@ -854,6 +854,17 @@ def child_requests(request, row):
         if len(request.adoption_receipt) == 2 and row.reviewed == request.adoption_receipt:
             return {"sync_recipes": replace(request, view="setup_sync_recipes")}
         return {}
+    if kind == "assistant" and view == "setup_sync_recipes" and row.build_kind == "recipe" and row.build_link:
+        actions = {"build_details": Request("build", row.build_link, "build_details", build_kind="recipe",
+                                            analysis_recipe=row.recipe_link)}
+        if row.log_url:
+            actions["log"] = Request("build", row.build_link, "build_log", build_kind="recipe",
+                                     analysis_build=row.build_link, analysis_recipe=row.recipe_link, log_url=row.log_url)
+        if len(row.cells) > 2 and row.cells[2] in FAILED_BUILD_STATES:
+            actions["sync_diagnose_build"] = Request("build", row.build_link, "packaging_analysis", build_kind="recipe",
+                                                     analysis_build=row.build_link, analysis_recipe=row.recipe_link,
+                                                     log_url=row.log_url)
+        return actions
     if kind == "assistant" and view == "setup_sync_recipes" and row.recipe_link:
         reviewed = row.reviewed if isinstance(row, AdminRow) else row
         actions = {"recipe_details": Request("recipe", row.recipe_link, "recipe_details", adoption_receipt=(reviewed,)),

@@ -194,7 +194,7 @@ def admin_page(request, cancelled, cache=None):
         from launchpad_desktop.packaging_draft import sync_recipe_matches
         sha, draft = request.adoption_receipt
         from dataclasses import replace
-        reviewed = sync_recipe_matches(value, draft, sha, cancelled)
+        reviewed = sync_recipe_matches(value, draft, sha, cancelled, cache=cache)
         rows = []
         for item in reviewed.rows:
             commands = []
@@ -209,6 +209,13 @@ def admin_page(request, cancelled, cache=None):
                 context += "\n\n" + item.previous_text + "\n→\n" + item.proposed_text
             rows.append(AdminRow(item.cells, recipe_link=item.recipe_link, repository_link=item.repository_link,
                                  archive_link=item.archive_link, reviewed=item, commands=tuple(commands), target=context))
+            for build in item.builds:
+                detail = build.details
+                rows.append(DetailRow(("Build · " + build.series.rsplit("/", 1)[-1], item.cells[1],
+                                       build.state or build.outcome, item.archive_link, build.note, build.link),
+                                      recipe_link=item.recipe_link if detail else "", archive_link=item.archive_link,
+                                      build_link=detail.link if detail else "", build_kind="recipe" if detail else "",
+                                      log_url=detail.log_url if detail else ""))
         return replace(reviewed, rows=tuple(rows))
     if kind == "assistant" and request.plan and view == "setup_review":
         from dataclasses import replace

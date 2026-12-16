@@ -830,11 +830,35 @@ class SyncImport:
 
 
 @dataclass(frozen=True)
+class SyncBuildObservation:
+    recipe: str
+    series: str
+    outcome: str
+    link: str = ""
+    state: str = ""
+    details: object = None
+    note: str = ""
+
+    @property
+    def failed(self):
+        from .build_management import FAILED_BUILD_STATES
+        return bool(self.details and self.details.state in FAILED_BUILD_STATES)
+
+    @property
+    def summary(self):
+        return ("Build · " + self.series.rsplit("/", 1)[-1] + " · " + self.outcome
+                + (" · " + self.state if self.state else "")
+                + (" · " + self.link if self.link else "")
+                + (" · " + self.note if self.note else ""))
+
+
+@dataclass(frozen=True)
 class SyncRecipeRow(DetailRow):
     previous_text: str = ""
     proposed_text: str = ""
     imports: tuple[SyncImport, ...] = ()
     selected_series: tuple[str, ...] = ()
+    builds: tuple[SyncBuildObservation, ...] = ()
 
     @property
     def imports_ready(self):
@@ -880,7 +904,7 @@ def _sync_import(repo, github, branch, expected, cancelled):
     return SyncImport(repo.self_link, github, branch, expected, imported, str(repo.code_import_link or ""))
 
 
-def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None, candidate=None, lp=None):
+def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None, candidate=None, lp=None, cache=None):
     """Explicit, read-only follow-up: match the committed source and recipe scope."""
     from .launchpad import DetailPage, public_session, _api_link
     from .repository_links import account_recipe_matches, HEADERS
@@ -961,12 +985,16 @@ def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None, candidat
                + "\nUbuntu-Serien: " + ", ".join(draft.sync_series)
                + "\nVersionsvorschlag zur Prüfung: " + draft.sync_version + "+{revtime}\n"
                + note)
+    if cache is not None:
+        rows = observe_sync_builds(account, rows, cache, cancelled)
     for row in rows:
         summary += "\n\n" + row.cells[0] + " · " + row.cells[-1]
         if row.proposed_text:
             summary += "\nVersionsvorschlag: " + row.proposed_text.splitlines()[0]
         for item in row.imports:
             summary += "\n" + item.summary
+        for observation in row.builds:
+            summary += "\n" + observation.summary
     if skipped:
         summary += "\nNicht vollständig prüfbare Kandidaten: " + str(skipped)
     if not rows:
@@ -1061,6 +1089,49 @@ class SyncBuildKey:
     def identity(self):
         return ("sync-recipe", self.row.recipe_link, self.row.archive_link, self.series,
                 self.row.previous_text, tuple(item.identity for item in self.row.imports))
+
+
+def observe_sync_builds(account, rows, cache, cancelled):
+    """Read only exact returned build links; old builds are not attributed to this sync."""
+    from .package_refresh import _read_build_receipt
+    from .build_management import read_build
+    budget = 8
+    observed = {}
+    result = []
+    for row in rows:
+        builds = []
+        for series in row.selected_series:
+            _check(cancelled)
+            receipt, warning = _read_build_receipt(cache, account, SyncBuildKey(row, series))
+            if warning:
+                builds.append(SyncBuildObservation(row.recipe_link, series, "unverified", note=warning))
+            if not receipt:
+                continue
+            outcome, link, state, _ = receipt
+            details = None
+            note = ""
+            if outcome == "accepted" and link:
+                if link not in observed and budget:
+                    budget -= 1
+                    try:
+                        observed[link] = read_build(link, "recipe", cancelled)
+                    except Cancelled:
+                        raise
+                    except Exception:
+                        observed[link] = None
+                actual = observed.get(link)
+                if (actual is not None and actual.link == link and actual.kind == "recipe"
+                        and actual.archive == row.archive_link and actual.series == series.rsplit("/", 1)[-1]):
+                    details = actual
+                    state = actual.state
+                    note = "Veröffentlichung separat prüfen."
+                else:
+                    note = "Aktueller Buildstatus nicht bestätigt."
+            elif outcome == "unconfirmed":
+                note = "Kein sicher zugeordneter Build-Link; nicht erneut senden."
+            builds.append(SyncBuildObservation(row.recipe_link, series, outcome, link, state, details, note))
+        result.append(replace(row, builds=tuple(builds)))
+    return result
 
 
 def request_sync_build(account, draft, sha, row, series, cancelled, cache=None):

@@ -338,3 +338,29 @@ class PackagingDraftTests(TestCase):
             count = writer.call_count
             self.assertIn("bereits angefordert", request_sync_build("lp", draft, "d"*40, row, "noble", Event(), cache))
             self.assertEqual(writer.call_count, count)
+
+
+    def test_sync_build_status_reads_exact_receipt_and_keeps_mismatch_unknown(self):
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch, Mock
+        from launchpad_desktop.packaging_draft import SyncRecipeRow, SyncImport, observe_sync_builds
+        from dataclasses import replace
+        row = SyncRecipeRow(("demo",), recipe_link="recipe", archive_link="archive", selected_series=("ubuntu/noble",),
+                            imports=(SyncImport("root", "owner/demo", "main", self.head, self.head, "import"),))
+        cache = Mock()
+        cache.load_refresh_build.return_value = {"outcome": "accepted", "link": "build", "state": "Needs building", "checked_at": "now"}
+        details = NS(link="build", kind="recipe", archive="archive", series="noble", state="Failed to build", log_url="log")
+        with patch("launchpad_desktop.build_management.read_build", return_value=details) as reader:
+            observed = observe_sync_builds("lp", (row,), cache, Event())[0].builds[0]
+            self.assertTrue(observed.failed)
+            self.assertEqual(observed.details, details)
+            reader.assert_called_once_with("build", "recipe", reader.call_args.args[2])
+            reader.return_value = NS(link="build", kind="recipe", archive="other", series="noble", state="Failed to build")
+            wrong = observe_sync_builds("lp", (row,), cache, Event())[0].builds[0]
+            self.assertIsNone(wrong.details)
+            self.assertFalse(wrong.failed)
+            cache.load_refresh_build.return_value = {"outcome": "unconfirmed", "link": "", "state": "", "checked_at": "now"}
+            count = reader.call_count
+            unknown = observe_sync_builds("lp", (row,), cache, Event())[0].builds[0]
+            self.assertEqual(unknown.outcome, "unconfirmed")
+            self.assertEqual(reader.call_count, count)

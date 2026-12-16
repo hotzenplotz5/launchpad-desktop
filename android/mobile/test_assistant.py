@@ -111,7 +111,9 @@ class AssistantTests(unittest.TestCase):
         with patch("admin_forms.review_package_setup", return_value=setup) as review, \
                 patch("admin_forms.start_package_setup", return_value=SimpleNamespace(message="waiting")) as start:
             entry = admin_page(review_request, cancel).rows[0]
-            review.assert_called_once_with("lp-user", p, *payload, cancel)
+            from launchpad_desktop.packaging_templates import preferred_sources, DEFAULT_SOURCES
+            review.assert_called_once_with("lp-user", p, *payload, cancel,
+                                           template_owners=preferred_sources(DEFAULT_SOURCES))
             start.assert_not_called()
             self.assertIn("alice/repo", entry.target)
             self.assertEqual(admin_options(review_request, entry, "", "alice"), [])

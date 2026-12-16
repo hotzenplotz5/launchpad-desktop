@@ -752,6 +752,7 @@ ApplicationWindow {
             sync_version: tr("Apply proposed version", "Versionsvorschlag speichern"),
             sync_import: tr("Request selected import", "Import anfordern"),
             sync_build: tr("Request verified build", "Geprüften Build anfordern"),
+            sync_continue: tr("Update imports, then request build", "Importe aktualisieren, anschließend Build anfordern"),
             sync_diagnose_build: tr("Analyze build failure", "Fehler analysieren und beheben"),
             assistant_setup_confirm: tr("Start automatic package setup", "Automatische Paketierung starten"),
             assistant_setup_advance: tr("Check again", "Erneut prüfen"),

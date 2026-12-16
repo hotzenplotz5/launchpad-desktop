@@ -1173,6 +1173,53 @@ def request_sync_build(account, draft, sha, row, series, cancelled, cache=None):
             + ("\n" + warning if warning else ""))
 
 
+def continue_sync_build(account, draft, sha, row, series, cancelled, cache=None, *,
+                        delays=(10, 20, 30)):
+    """One explicitly confirmed, bounded import-to-build operation.
+
+    Reuse the import and build adapters and their receipts. Poll only the
+    selected recipe and exact refs. A timeout ends this invocation, not the
+    remote import; continuing later requires an explicit user action.
+    """
+    if not isinstance(row, SyncRecipeRow) or not row.imports or series not in row.selected_series:
+        raise RecipeChanged("Synchronisierungsrezept oder Ubuntu-Serie nicht bestätigt.")
+    if cache is None:
+        raise ValueError("Kein lokaler Auftragsbeleg verfügbar.")
+    from .package_refresh import _read_build_receipt, report_package_progress
+    receipt, warning = _read_build_receipt(cache, account, SyncBuildKey(row, series))
+    if warning:
+        raise ValueError(warning)
+    if receipt and receipt[0] in ("accepted", "unconfirmed"):
+        return "Build bereits angefordert oder unbestätigt." + (" · " + receipt[1] if receipt[1] else "")
+    fresh = _current_sync_recipe(account, draft, sha, row, cancelled)
+    if fresh.imports_ready:
+        return request_sync_build(account, draft, sha, fresh, series, cancelled, cache=cache)
+
+    requested = set()
+    for index, item in enumerate(fresh.imports):
+        _check(cancelled)
+        key = (item.repository, item.import_link)
+        if item.ready or key in requested:
+            continue
+        requested.add(key)
+        report_package_progress("Git-Import prüfen/anfordern · " + item.github + " · " + item.branch)
+        message = request_sync_import(account, draft, sha, fresh, index, cancelled, cache=cache)
+        if message.startswith("Import: not_reviewed"):
+            return message + " · Kein Build angefordert."
+
+    for delay in (0, *delays):
+        if delay and cancelled.wait(delay):
+            raise Cancelled()
+        _check(cancelled)
+        report_package_progress("Auf bestätigte Quell- und Packaging-Refs prüfen")
+        fresh = _current_sync_recipe(account, draft, sha, row, cancelled)
+        if fresh.imports_ready:
+            report_package_progress("Importe bestätigt · ausgewählten Build anfordern")
+            return request_sync_build(account, draft, sha, fresh, series, cancelled, cache=cache)
+    return ("Import noch nicht vollständig bestätigt. Kein Build angefordert. "
+            "Erneut prüfen oder Import und Build fortsetzen; vorhandene Auftragsbelege bleiben erhalten.")
+
+
 def prepare_draft(account, source, result, request, cancelled):
     if not result.proposal_patch:
         return None, ""

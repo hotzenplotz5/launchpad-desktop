@@ -244,6 +244,7 @@ class ProjectAssistantDialogTests(TestCase):
 
 
     def test_sync_commit_exposes_existing_recipe_followup_without_write(self):
+        from types import SimpleNamespace
         from launchpad_desktop.project_assistant_dialog import PackageSetupDialog
         from launchpad_desktop.launchpad import DetailRow, DetailPage
         commands, opened = [], []

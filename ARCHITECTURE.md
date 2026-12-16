@@ -1682,3 +1682,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.358: post-sync review projects existing build receipts, reuses the bounded build detail reader and navigates to existing error analysis for the exact failed build and recipe. No independent repair or automatic retry authority.
+
+
+0.1.359: explicit sync continuation runs in the existing worker, deduplicates selected import identities, observes only the pinned recipe refs with bounded cancellation-aware backoff, and invokes the existing verified build owner. No persistent authorization or separate scheduler. Timeout is not a failed remote import.

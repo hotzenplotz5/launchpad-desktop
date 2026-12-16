@@ -364,3 +364,47 @@ class PackagingDraftTests(TestCase):
             unknown = observe_sync_builds("lp", (row,), cache, Event())[0].builds[0]
             self.assertEqual(unknown.outcome, "unconfirmed")
             self.assertEqual(reader.call_count, count)
+
+
+    def test_continue_sync_build_waits_for_both_refs_and_deduplicates_import(self):
+        from unittest.mock import patch, Mock
+        from dataclasses import replace
+        from launchpad_desktop.packaging_draft import SyncRecipeRow, SyncImport, continue_sync_build
+        root = SyncImport("repo", "owner/demo", "main", self.head, "", "import")
+        pack = SyncImport("repo", "owner/demo", "debian", self.root, "", "import")
+        row = SyncRecipeRow(("demo",), recipe_link="recipe", archive_link="archive",
+                            selected_series=("noble",), imports=(root, pack))
+        partial = replace(row, imports=(replace(root, imported=self.head), pack))
+        ready = replace(partial, imports=(partial.imports[0], replace(pack, imported=self.root)))
+        cache = Mock()
+        cache.load_refresh_build.return_value = None
+        with patch("launchpad_desktop.packaging_draft._current_sync_recipe",
+                   side_effect=(row, partial, ready)), \
+             patch("launchpad_desktop.packaging_draft.request_sync_import", return_value="Import: accepted") as importer, \
+             patch("launchpad_desktop.packaging_draft.request_sync_build", return_value="built") as builder:
+            self.assertEqual(continue_sync_build("lp", "draft", self.root, row, "noble",
+                                                Event(), cache, delays=(0,)), "built")
+            importer.assert_called_once()
+            self.assertEqual(importer.call_args.args[4], 0)
+            builder.assert_called_once()
+            self.assertEqual(builder.call_args.args[3], ready)
+
+    def test_continue_sync_build_timeout_and_cancellation_never_dispatch_build(self):
+        from unittest.mock import patch, Mock
+        from launchpad_desktop.packaging_draft import SyncRecipeRow, SyncImport, continue_sync_build
+        from launchpad_desktop.launchpad import Cancelled
+        row = SyncRecipeRow(("demo",), recipe_link="recipe", archive_link="archive",
+                            selected_series=("noble",),
+                            imports=(SyncImport("repo", "owner/demo", "main", self.head, "", "import"),))
+        cache = Mock()
+        cache.load_refresh_build.return_value = None
+        with patch("launchpad_desktop.packaging_draft._current_sync_recipe", return_value=row), \
+             patch("launchpad_desktop.packaging_draft.request_sync_import", return_value="Import: accepted") as importer, \
+             patch("launchpad_desktop.packaging_draft.request_sync_build") as builder:
+            self.assertIn("Kein Build angefordert", continue_sync_build("lp", "draft", self.root, row,
+                                                                       "noble", Event(), cache, delays=()))
+            cancelled = Event()
+            importer.side_effect = lambda *a, **k: (cancelled.set() or "Import: accepted")
+            with self.assertRaises(Cancelled):
+                continue_sync_build("lp", "draft", self.root, row, "noble", cancelled, cache, delays=())
+            builder.assert_not_called()

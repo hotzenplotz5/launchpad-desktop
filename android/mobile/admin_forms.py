@@ -204,6 +204,8 @@ def admin_page(request, cancelled, cache=None):
                 commands.append("sync_import")
             if item.imports_ready:
                 commands.append("sync_build")
+            elif item.imports:
+                commands.append("sync_continue")
             context = item.recipe_link + "\n" + item.archive_link + "\n" + "\n".join(i.summary for i in item.imports)
             if item.proposed_text:
                 context += "\n\n" + item.previous_text + "\n→\n" + item.proposed_text
@@ -358,7 +360,7 @@ def admin_options(request, row, actor, github_actor=""):
     if not isinstance(row, AdminRow):
         return []
     public = [c for c in ("compare_copy", "inspect_project", "assistant_setup_review", "assistant_adopt_template", "assistant_compare_adoption", "assistant_prepare_sync") if c in row.commands]
-    if any(c in row.commands for c in ("sync_version", "sync_import", "sync_build")):
+    if any(c in row.commands for c in ("sync_version", "sync_import", "sync_build", "sync_continue")):
         return list(row.commands) if (request.view == "setup_sync_recipes" and actor
                                      and actor == request.lp_account) else []
     if "assistant_commit_sync" in row.commands:
@@ -397,7 +399,7 @@ def form_fields(row, command):
     if command == "sync_import":
         return [field("component", "Git import", "Git-Import", "select", "",
                       [("", "Select"), *((str(i), item.github + " · " + item.branch) for i, item in enumerate(b.imports) if not item.ready)])]
-    if command == "sync_build":
+    if command in ("sync_build", "sync_continue"):
         return [field("series", "Ubuntu series", "Ubuntu-Serie", "select", "",
                       [("", "Select"), *((link, link.rsplit("/", 1)[-1]) for link in b.selected_series)])]
     if command == "assistant_compare_adoption":
@@ -601,10 +603,10 @@ def execute_admin(request, row, command, actor, inputs, cancelled, cache=None):
         raise ValueError("Invalid reviewed administration command")
     v = validated_fields(row, command, inputs)
     b = row.reviewed
-    if command in ("sync_version", "sync_import", "sync_build"):
+    if command in ("sync_version", "sync_import", "sync_build", "sync_continue"):
         if request.view != "setup_sync_recipes" or len(request.adoption_receipt) != 2:
             raise ValueError("Invalid reviewed synchronization")
-        from launchpad_desktop.packaging_draft import apply_sync_version, request_sync_import, request_sync_build
+        from launchpad_desktop.packaging_draft import apply_sync_version, request_sync_import, request_sync_build, continue_sync_build
         sha, draft = request.adoption_receipt
         if command == "sync_version":
             return apply_sync_version(actor, draft, sha, b, cancelled)
@@ -614,6 +616,8 @@ def execute_admin(request, row, command, actor, inputs, cancelled, cache=None):
             return request_sync_import(actor, draft, sha, b, int(v["component"]), cancelled, cache=cache)
         if not v["series"]:
             raise ValueError("Ubuntu series required")
+        if command == "sync_continue":
+            return continue_sync_build(actor, draft, sha, b, v["series"], cancelled, cache=cache)
         return request_sync_build(actor, draft, sha, b, v["series"], cancelled, cache=cache)
     if command == "assistant_setup_confirm":
         return start_package_setup(actor, b, cache, cancelled).message

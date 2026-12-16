@@ -279,3 +279,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.358: confirmed sync build receipts expose direct build details, logs and existing packaging error analysis, with the originating recipe preserved. CI/device acceptance pending.
+
+
+0.1.359: the selected sync recipe exposes a confirmed import-then-build command for an explicit series; the shared worker bounds polling and retains existing receipts. Corrected the observed obsolete automatic setup test expectation. New CI/device acceptance pending.

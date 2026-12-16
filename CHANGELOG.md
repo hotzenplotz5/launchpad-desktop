@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.359
+
+- Add an explicitly confirmed import-to-build continuation on desktop and Android. Reuse component import/build receipts, check both exact refs with bounded cancellable backoff, and dispatch the selected build only after current confirmation. A timeout leaves the remote import alone and requires another explicit continuation. Fix the two observed Windows/Android regression-test errors from 0.1.358. CI/live acceptance pending.
+
 ## 0.1.358
 
 - Synchronization review observes the exact returned build receipts for selected series, including uncertainty and current Launchpad state. Confirmed build identities lead directly to existing build details, logs and failure analysis on desktop and Android. No inferred publication success or automatic retry. CI/runtime acceptance pending.

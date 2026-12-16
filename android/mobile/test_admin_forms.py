@@ -160,3 +160,19 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(actions["build_details"].value, "build")
         self.assertEqual(actions["sync_diagnose_build"].analysis_recipe, "recipe")
         self.assertEqual(actions["sync_diagnose_build"].analysis_build, "build")
+
+    def test_sync_continue_dispatches_only_reviewed_series(self):
+        from launchpad_desktop.packaging_draft import SyncRecipeRow, SyncImport
+        reviewed = SyncRecipeRow(("recipe",), recipe_link="recipe", archive_link="archive",
+                                 selected_series=("noble",),
+                                 imports=(SyncImport("root", "alice/plugin", "main", "a"*40),))
+        row = AdminRow(reviewed.cells, reviewed=reviewed, commands=("sync_continue",), target="recipe")
+        request = Request("assistant", "alice", "setup_sync_recipes", lp_account="alice",
+                          adoption_receipt=("d"*40, "draft"))
+        with patch("launchpad_desktop.packaging_draft.continue_sync_build", return_value="waiting") as writer:
+            self.assertEqual(execute_admin(request, row, "sync_continue", "alice",
+                                           '{"series":"noble"}', Event()), "waiting")
+            self.assertEqual(writer.call_args.args[4], "noble")
+            with self.assertRaises(ValueError):
+                execute_admin(request, row, "sync_continue", "alice", '{"series":"other"}', Event())
+            writer.assert_called_once()

@@ -639,7 +639,8 @@ class PackageSetupDialog(QDialog):
         self.sync_import_request.hide()
         layout.addWidget(self.sync_import_request)
         self.sync_build_request = QPushButton(tr("Build für geprüfte Serie anfordern"))
-        self.sync_build_request.clicked.connect(lambda: self.request_sync_action("sync_build"))
+        self.sync_build_request.clicked.connect(lambda: self.request_sync_action(
+            "sync_build" if getattr(self.sync_recipes.currentData(), "imports_ready", False) else "sync_continue"))
         self.sync_build_request.hide()
         layout.addWidget(self.sync_build_request)
         self.sync_build_observations = QComboBox()
@@ -727,7 +728,7 @@ class PackageSetupDialog(QDialog):
         if self.running:
             return
         self.busy(True)
-        self.status.setText(tr("Auftrag läuft …") if mode in ("commit_draft", "commit_sync", "confirm", "advance", "cancel", "sync_version", "sync_import", "sync_build")
+        self.status.setText(tr("Auftrag läuft …") if mode in ("commit_draft", "commit_sync", "confirm", "advance", "cancel", "sync_version", "sync_import", "sync_build", "sync_continue")
                             else tr("Abfrage läuft …"))
         self.submit(mode, payload)
 
@@ -905,7 +906,10 @@ class PackageSetupDialog(QDialog):
         item = self.sync_imports.currentData()
         self.sync_version_apply.setVisible(bool(getattr(row, "proposed_text", "")))
         self.sync_import_request.setVisible(bool(item and not item.ready))
-        self.sync_build_request.setVisible(bool(getattr(row, "imports_ready", False)))
+        ready = bool(getattr(row, "imports_ready", False))
+        self.sync_build_request.setText(tr("Build für geprüfte Serie anfordern") if ready else
+                                        tr("Import aktualisieren und anschließend Build anfordern"))
+        self.sync_build_request.setVisible(bool(getattr(row, "imports", ())))
 
     def update_sync_build_observations(self):
         if not hasattr(self, "sync_build_observations"):
@@ -944,8 +948,8 @@ class PackageSetupDialog(QDialog):
                 return
             extra = (self.sync_imports.currentIndex(),)
             message = item.summary
-        elif action == "sync_build":
-            if not getattr(row, "imports_ready", False):
+        elif action in ("sync_build", "sync_continue"):
+            if not getattr(row, "imports", ()) or (action == "sync_build" and not row.imports_ready):
                 return
             series, ok = QInputDialog.getItem(self, tr("Ubuntu-Serie"), tr("Build-Ziel"),
                                               list(row.selected_series), 0, False)
@@ -953,6 +957,8 @@ class PackageSetupDialog(QDialog):
                 return
             extra = (series,)
             message = row.recipe_link + "\n" + row.archive_link + "\n" + series + "\n\n" + "\n".join(i.summary for i in row.imports)
+            if action == "sync_continue":
+                message = tr("Fehlende Importe anfordern und nach bestätigten Ref-Ständen genau einen Build starten. Bei ausstehendem Import endet dieser Versuch ohne Build.") + "\n\n" + message
         else:
             return
         if QMessageBox.question(self, tr("Aktion bestätigen"), message) == QMessageBox.StandardButton.Yes:

@@ -46,7 +46,7 @@ def job_rows(window):
         for job in window.home_panel.setup_jobs:
             p = job.progress
             rows.append(JobRow("setup", ("setup", account, p.job_id), job.github, archive_label(job.archive),
-                               tr(labels.get(p.state, p.state)),
+                               tr("Build beauftragt" if job.sync_recipe and p.state == "complete" else labels.get(p.state, p.state)),
                                job.branch + "\n" + p.message + "\n" +
                                "\n".join(step + " · " + state for step, state, _ in p.steps),
                                job, p.state))
@@ -380,7 +380,10 @@ class JobCenter(QDialog):
         if row.kind == "setup":
             self.primary.setText(tr("Fortsetzen / erneut prüfen"))
             active = row.phase not in ("complete", "cancelled")
-            self.primary.setEnabled(active and self.window.authenticated)
+            history = bool(row.payload.sync_recipe and not active)
+            if history:
+                self.primary.setText(tr("Rezept-Builds öffnen"))
+            self.primary.setEnabled(history or (active and self.window.authenticated))
             self.secondary.setVisible(active)
             self.secondary.setText(tr("Auftrag anhalten"))
         elif row.kind == "repair":
@@ -424,7 +427,11 @@ class JobCenter(QDialog):
             return
         if w.write_in_progress():
             return
-        if row.kind == "setup" and row.phase not in ("complete", "cancelled") and w.authenticated:
+        if row.kind == "setup" and row.phase in ("complete", "cancelled") and row.payload.sync_recipe:
+            w.setup_job_action("history", row.payload.progress.job_id)
+            if not self.embedded:
+                self.hide()
+        elif row.kind == "setup" and row.phase not in ("complete", "cancelled") and w.authenticated:
             w.setup_job_action("advance", row.payload.progress.job_id)
         elif row.kind == "chain":
             w.check_job_chain(row.payload[0])

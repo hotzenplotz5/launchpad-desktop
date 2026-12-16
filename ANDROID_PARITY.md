@@ -294,3 +294,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.363: Android foreground fork-watch events can deliver opt-in native system notifications using the existing Android bridge and separate PR channel. Native direct PR creation and upstream creation from observed parent/source are available through the existing command dialog and shared writer. Real device notification permission/delivery and live PR creation acceptance remain open; background PR polling not promised.
+
+0.1.364: persisted sync jobs expose the exact recipe build history, including after completed request; existing history and repair navigation retained. Device/live acceptance pending.

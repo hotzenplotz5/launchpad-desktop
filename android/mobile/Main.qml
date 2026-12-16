@@ -3722,7 +3722,9 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 anchors.margins: 10
                                 objectName: "setupState_" + resultCard.rowData.index
-                                text: root.setupStateText(resultCard.setup.state || "")
+                                text: resultCard.setup.syncRecipe && resultCard.setup.state === "complete"
+                                      ? root.tr("Build requested", "Build beauftragt")
+                                      : root.setupStateText(resultCard.setup.state || "")
                                 color: root.setupStateColor(resultCard.setup.state || "")
                                 font.pixelSize: 16
                                 font.weight: Font.DemiBold

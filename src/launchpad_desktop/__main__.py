@@ -6327,6 +6327,13 @@ class MainWindow(QMainWindow):
     def setup_job_action(self, action, job_id):
         if not self.active_account or self.write_in_progress():
             return
+        if action == "history":
+            if self.setup_jobs_account != self.active_account:
+                return
+            job = next((j for j in self.home_panel.setup_jobs if j.progress.job_id == job_id), None)
+            if job and job.sync_recipe:
+                self.request_detail("recipe_builds", job.sync_recipe, 0)
+            return
         self.enqueue_detail("project_assistant_setup_" + action, job_id)
 
     @Slot()

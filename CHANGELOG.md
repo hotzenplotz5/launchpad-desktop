@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.364
+
+- Reopen the exact recipe build history from persisted synchronization jobs on desktop and Android, including after the import/build request has completed. Distinguish a requested build from a successful publication; reuse the existing build history and repair owners. CI and live/device acceptance pending.
+
 ## 0.1.363
 
 - Incremental persisted creation-order PR discovery alongside the recent page and known open PR readbacks. Android opt-in PR system notices reuse the native bridge on a separate channel; mobile same-repository/cross-fork PR creation reuses the authenticated shared writer and confirmed upstream relation. CI and device/live acceptance pending.

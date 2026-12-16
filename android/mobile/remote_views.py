@@ -901,6 +901,12 @@ class RepositorySourceRow(DetailRow):
 def child_requests(request, row):
     """Only drill down using the current adapter DTO, never arbitrary UI IDs."""
     kind, view, value = request.kind, request.view, request.value
+    if kind == "account" and view == "setup_jobs" and isinstance(row, AdminRow):
+        from launchpad_desktop.project_assistant import PackageSetupJob
+        job = row.reviewed
+        if isinstance(job, PackageSetupJob) and job.sync_recipe:
+            return {"recipe_builds": Request("recipe", job.sync_recipe, "recipe_builds")}
+        return {}
     if kind == "assistant" and view == "setup_sync_committed" and isinstance(row, AdminRow):
         if len(request.adoption_receipt) == 2 and row.reviewed == request.adoption_receipt:
             return {"sync_recipes": replace(request, view="setup_sync_recipes")}

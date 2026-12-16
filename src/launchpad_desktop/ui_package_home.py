@@ -1425,7 +1425,7 @@ class PackageHome(QWidget):
                   "conflict": "Konflikt", "complete": "Einrichtung bestätigt", "cancelled": "Angehalten"}
         for job in self.setup_jobs:
             progress = job.progress
-            item = QListWidgetItem(job.github + " · " + job.branch + " · " + tr(labels.get(progress.state, progress.state)))
+            item = QListWidgetItem(job.github + " · " + job.branch + " · " + tr("Build beauftragt" if job.sync_recipe and progress.state == "complete" else labels.get(progress.state, progress.state)))
             item.setData(Qt.ItemDataRole.UserRole, progress.job_id)
             self.setup_job_list.addItem(item)
             if progress.job_id == previous:
@@ -1437,7 +1437,9 @@ class PackageHome(QWidget):
     def show_setup_job(self, index):
         job = self.setup_jobs[index] if 0 <= index < len(self.setup_jobs) else None
         active = bool(job and job.progress.state not in ("complete", "cancelled"))
-        self.setup_job_check.setEnabled(active)
+        history = bool(job and job.sync_recipe and not active)
+        self.setup_job_check.setText(tr("Rezept-Builds öffnen") if history else tr("Fortsetzen / erneut prüfen"))
+        self.setup_job_check.setEnabled(active or history)
         self.setup_job_cancel.setEnabled(active)
         if job is None:
             self.setup_job_status.setText(tr("Keine bestätigten Paketierungsaufträge geladen."))
@@ -1449,7 +1451,10 @@ class PackageHome(QWidget):
     def setup_job_action(self, action):
         index = self.setup_job_list.currentRow()
         if 0 <= index < len(self.setup_jobs):
-            self.window.setup_job_action(action, self.setup_jobs[index].progress.job_id)
+            job = self.setup_jobs[index]
+            if action == "advance" and job.sync_recipe and job.progress.state in ("complete", "cancelled"):
+                action = "history"
+            self.window.setup_job_action(action, job.progress.job_id)
 
     def set_setup_archives(self, account, archives):
         self.setup_archive_account = account

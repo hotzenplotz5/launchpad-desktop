@@ -111,6 +111,7 @@ def setup_job_data(entry):
     return dict(jobId=progress.job_id, github=job.github, branch=job.branch,
                 archive=job.archive.rsplit("/", 1)[-1], archiveLink=job.archive,
                 state=progress.state, message=progress.message, steps=steps,
+                syncRecipe=job.sync_recipe,
                 done=sum(step["state"] in ("confirmed", "accepted", "observed") for step in steps),
                 total=len(steps))
 

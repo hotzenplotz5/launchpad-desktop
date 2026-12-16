@@ -54,7 +54,7 @@ class AdminTests(unittest.TestCase):
         from admin_forms import admin_page
         from remote_views import child_requests
         from launchpad_desktop.launchpad import DetailRow
-        from launchpad_desktop.packaging_draft import PackagingDraft
+        from launchpad_desktop.packaging_draft import PackagingDraft, SyncRecipeRow, SyncImport
         draft = PackagingDraft("alice/plugin", "main", "a"*40, "id", "b"*40, (), "", (), None,
                                sync_target="archive", sync_series=("noble",), sync_version="1-2")
         req = Request("assistant", "alice", "setup_sync_committed", lp_account="alice",
@@ -62,10 +62,15 @@ class AdminTests(unittest.TestCase):
         page = admin_page(req, Event())
         target = child_requests(req, page.rows[0])["sync_recipes"]
         self.assertEqual(target.adoption_receipt, req.adoption_receipt)
-        row = DetailRow(("recipe",), recipe_link="recipe", archive_link="archive")
+        row = SyncRecipeRow(("recipe",), recipe_link="recipe", archive_link="archive",
+                            imports=(SyncImport("root", "alice/plugin", "main", "a"*40, "a"*40),
+                                     SyncImport("pack", "alice/plugin", "debian", "d"*40, "b"*40)))
         actions = child_requests(target, row)
         self.assertEqual(actions["team_package_status"].expected_archive, "archive")
         self.assertEqual(actions["recipe_details"].value, "recipe")
+        self.assertEqual(actions["recipe_details"].adoption_receipt, (row,))
+        self.assertEqual(actions["sync_source_import"].value, "root")
+        self.assertEqual(actions["sync_packaging_import"].value, "pack")
 
     def test_setup_resume_uses_only_matching_unfinished_journal_jobs(self):
         from admin_forms import admin_page, setup_job_data

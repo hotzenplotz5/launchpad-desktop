@@ -270,3 +270,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.354: committed synchronization exposes explicit recipe review and existing recipe details, target status and build history actions. The shared core verifies the selected source and packaging branch scope. Device/live acceptance pending.
+
+
+0.1.356: post-sync recipe review exposes source and separate packaging import details and passes the reviewed version proposal into the existing recipe form only if its current text and archive still match. Device/live acceptance pending.

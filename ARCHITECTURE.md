@@ -1673,3 +1673,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.355: desktop post-sync recipe navigation includes existing build history and error analysis; explicit recheck clears the former selection. Existing navigation takes precedence over dialog-close refresh. No separate diagnostic or write owner.
+
+
+0.1.356: sync recipe rows carry immutable observed import identities and exact refs plus a header-only version proposal. Existing recipe editor/form and import details own all explicit changes; stale recipe text never receives an old proposal. No added persistent state or write owner.

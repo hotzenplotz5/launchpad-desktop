@@ -29,6 +29,7 @@ class AdminRow(DetailRow):
 class RecipeReview:
     details: object
     config: RecipeConfig
+    proposed_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -308,9 +309,12 @@ def admin_page(request, cancelled, cache=None):
     if kind == "recipe" and view == "recipe_details":
         details = read_recipe_details(request.lp_account, value, cancelled)
         config = recipe_config(request.lp_account, value, cancelled)
-        review = RecipeReview(details, config)
+        from launchpad_desktop.packaging_draft import applicable_sync_version
+        proposed = applicable_sync_version(request.adoption_receipt[0], details) if len(request.adoption_receipt) == 1 else ""
+        review = RecipeReview(details, config, proposed)
         return page(details.name, [
             row("Recipe", details.text, review, ("save_recipe_text",), value),
+            *([row("Version proposal / Versionsvorschlag", proposed)] if proposed else []),
             row("Daily target", details.current_target, review, ("set_recipe_target",), value),
             row("Daily / series", str(config.settings.daily) + " / " + ", ".join(config.settings.series),
                 review, ("save_recipe_settings",), value),
@@ -481,7 +485,7 @@ def form_fields(row, command):
     if command == "priority_dependency":
         return [field("priority", "Pin priority", "Pin-Priorität", value=row.dependency[3])]
     if command == "save_recipe_text":
-        return [field("text", "Recipe text", "Rezepttext", "multiline", b.details.text)]
+        return [field("text", "Recipe text", "Rezepttext", "multiline", b.proposed_text or b.details.text)]
     if command == "set_recipe_target":
         return [field("archive", "Daily target", "Daily-Ziel", "select", b.details.current_target, options(b.details.targets))]
     if command == "request_recipe_build":

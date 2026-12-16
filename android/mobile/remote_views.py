@@ -855,10 +855,16 @@ def child_requests(request, row):
             return {"sync_recipes": replace(request, view="setup_sync_recipes")}
         return {}
     if kind == "assistant" and view == "setup_sync_recipes" and row.recipe_link:
-        return {"recipe_details": Request("recipe", row.recipe_link, "recipe_details"),
-                "team_package_status": Request("recipe", row.recipe_link, "team_package_status",
-                                               package_owner=value, expected_archive=row.archive_link),
-                "recipe_builds": Request("recipe", row.recipe_link, "recipe_builds")}
+        actions = {"recipe_details": Request("recipe", row.recipe_link, "recipe_details", adoption_receipt=(row,)),
+                   "team_package_status": Request("recipe", row.recipe_link, "team_package_status",
+                                                  package_owner=value, expected_archive=row.archive_link),
+                   "recipe_builds": Request("recipe", row.recipe_link, "recipe_builds")}
+        imports = getattr(row, "imports", ())
+        if imports:
+            actions["sync_source_import"] = Request("repository", imports[0].repository, "import_details")
+        if len(imports) > 1:
+            actions["sync_packaging_import"] = Request("repository", imports[1].repository, "import_details")
+        return actions
     if kind == "build" and view == "build_details" and isinstance(row, BuildSourceRow):
         if row.observed and row.observed.can_lookup_source_publication and row.observed.link == value:
             return {v: Request("build", value, v, build_source=row.observed)

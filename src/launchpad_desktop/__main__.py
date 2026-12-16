@@ -5157,7 +5157,9 @@ class MainWindow(QMainWindow):
             attempted = False
             dialog.reject()
             if action == "edit":
-                self.enqueue_detail("recipe_details", row.recipe_link)
+                self.enqueue_detail("recipe_details", row.recipe_link, source_name=("sync_recipe", row))
+            elif action == "import":
+                self.enqueue_detail("import_details", row.repository)
             elif action == "status":
                 self.request_detail("team_package_status", (account, row.recipe_link, row.archive_link), 0)
             elif action == "history":
@@ -5912,7 +5914,7 @@ class MainWindow(QMainWindow):
             return
         self.enqueue_detail("recipe_details", row.recipe_link)
 
-    def show_recipe_editor(self, details, project_identity=None):
+    def show_recipe_editor(self, details, project_identity=None, sync_row=None):
         embedded = project_identity is not None
         if embedded:
             previous = self.home_panel.recipe_page
@@ -5952,6 +5954,18 @@ class MainWindow(QMainWindow):
         editor = QPlainTextEdit(details.text)
         editor.setReadOnly(not self.authenticated)
         layout.addWidget(QLabel("Rezepttext"))
+        if sync_row is not None:
+            from .packaging_draft import applicable_sync_version
+            proposed = applicable_sync_version(sync_row, details)
+            if proposed:
+                suggestion = QPushButton(tr("Versionsvorschlag übernehmen: ") + proposed.splitlines()[0])
+                suggestion.setEnabled(self.authenticated)
+                suggestion.clicked.connect(lambda: editor.setPlainText(proposed))
+                layout.addWidget(suggestion)
+            else:
+                hint = QLabel(tr("Kein unveränderter Versionsvorschlag verfügbar. Rezept manuell prüfen."))
+                hint.setWordWrap(True)
+                layout.addWidget(hint)
         layout.addWidget(editor, 1)
         if getattr(details, "component_notes", ()):
             layout.addWidget(QLabel(tr("Rezeptprüfung · geladener Stand, keine Build-Garantie")))
@@ -7943,6 +7957,8 @@ class MainWindow(QMainWindow):
                 if self.view_mode != "home" or marker[1] != self.home_panel.project_identity:
                     return
                 self.show_recipe_editor(data, project_identity=marker[1])
+            elif isinstance(marker, tuple) and len(marker) == 2 and marker[0] == "sync_recipe":
+                self.show_recipe_editor(data, sync_row=marker[1])
             else:
                 self.show_recipe_editor(data)
             self.status.setText("Rezeptdetails geladen.")

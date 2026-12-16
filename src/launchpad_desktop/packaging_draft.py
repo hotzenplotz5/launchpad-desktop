@@ -7,7 +7,7 @@ import re
 from urllib.parse import quote
 
 from .git_discovery import _github_get, _repo_path
-from .launchpad import Cancelled, RecipeChanged
+from .launchpad import Cancelled, RecipeChanged, DetailRow
 from .project_assistant import PackageSetupValidation, packaging_identity, review_package_setup
 from .source_patches import parse_unified_patch, _apply_hunks, SourcePatchUnsupported
 from .quilt_series import valid_patch_name, series_rows
@@ -801,6 +801,76 @@ def commit_sync_draft(actor, draft, cancelled):
     return commit_packaging_draft(actor, draft, cancelled)
 
 
+@dataclass(frozen=True)
+class SyncImport:
+    repository: str
+    github: str
+    branch: str
+    expected: str
+    imported: str = ""
+
+    @property
+    def ready(self):
+        return bool(self.expected and self.imported == self.expected)
+
+    @property
+    def summary(self):
+        return (self.github + " · " + self.branch + "\n  GitHub: " + self.expected
+                + "\n  Launchpad: " + (self.imported or "Nicht bestätigt")
+                + (" · Import aktuell" if self.ready else " · Import prüfen"))
+
+
+@dataclass(frozen=True)
+class SyncRecipeRow(DetailRow):
+    previous_text: str = ""
+    proposed_text: str = ""
+    imports: tuple[SyncImport, ...] = ()
+    selected_series: tuple[str, ...] = ()
+
+    @property
+    def imports_ready(self):
+        return bool(self.imports and all(item.ready for item in self.imports))
+
+
+def sync_version_proposal(text, current_template, version):
+    """Replace only the exact existing header token; unsupported headers stay manual."""
+    from .build_management import _version_parts
+    try:
+        _version_parts(version)
+    except (ValueError, TypeError):
+        return ""
+    if not text or not version or any(c.isspace() for c in version):
+        return ""
+    first, separator, rest = text.partition("\n")
+    match = re.fullmatch(r"(# git-build-recipe format [0-9]+\.[0-9]+ deb-version )(\S+)([ \t\r]*)", first)
+    if not match or match[2] != current_template:
+        return ""
+    proposed = match[1] + version + "+{revtime}" + match[3] + separator + rest
+    return proposed if proposed != text else ""
+
+
+def applicable_sync_version(row, details):
+    """Never prefill a proposal over a recipe that changed after its review."""
+    if (isinstance(row, SyncRecipeRow) and row.recipe_link == details.link
+            and row.archive_link == details.current_target and row.previous_text == details.text):
+        return row.proposed_text
+    return ""
+
+
+def _sync_import(repo, github, branch, expected, cancelled):
+    _check(cancelled)
+    try:
+        ref = repo.getRefByPath(path="refs/heads/" + branch)
+        value = str(getattr(ref, "commit_sha1", "") or "").lower()
+        imported = value if SHA.fullmatch(value) else ""
+    except Cancelled:
+        raise
+    except Exception:
+        imported = ""
+    _check(cancelled)
+    return SyncImport(repo.self_link, github, branch, expected, imported)
+
+
 def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None):
     """Explicit, read-only follow-up: match the committed source and recipe scope."""
     from .launchpad import DetailPage, public_session, _api_link
@@ -823,6 +893,12 @@ def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None):
     person = lp.people[account]
     rows = []
     skipped = 0
+    observed_imports = {}
+    def observe(repo, github, branch, expected):
+        key = (repo.self_link, github, branch, expected)
+        if key not in observed_imports:
+            observed_imports[key] = _sync_import(repo, github, branch, expected, cancelled)
+        return observed_imports[key]
     scoped = [row for row in candidates if row.archive_link == draft.sync_target]
     if len(scoped) > 8:
         note += " Weitere passende PPA-Kandidaten nicht geprüft (8er-Grenze)."
@@ -844,16 +920,27 @@ def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None):
             series = {str(getattr(item, "self_link", item)) for item in recipe.distroseries}
             if not set(draft.sync_series).issubset(series):
                 continue
+            packaging_repo = None
             if draft.sync_source:
-                _, _, component, branch = _resolve_packaging_component(lp, recipe, root, cancelled)
+                _, packaging_repo, component, branch = _resolve_packaging_component(lp, recipe, root, cancelled)
                 if component.casefold() != draft.repository.casefold() or branch != draft.branch:
                     continue
             elif len([line for line in recipe.recipe_text.splitlines()
                       if line.strip() and not line.lstrip().startswith("#")]) != 1:
                 continue
-            rows.append(replace(row, cells=(recipe.name, person.self_link, "Basis und Packaging bestätigt",
-                                            draft.sync_target, "Ja" if recipe.build_daily else "Nein",
-                                            str(recipe.deb_version_template or ""))))
+            imports = [observe(root, source_repo, source_branch, source_head)]
+            if packaging_repo is not None:
+                imports.append(observe(packaging_repo, draft.repository, draft.branch, sha))
+            current = str(recipe.deb_version_template or "")
+            proposal = sync_version_proposal(recipe.recipe_text, current, draft.sync_version)
+            import_note = ("Import-Refs aktuell" if all(item.ready for item in imports)
+                           else "Import-Refs noch nicht vollständig bestätigt")
+            rows.append(SyncRecipeRow(
+                (recipe.name, person.self_link, "Basis und Packaging bestätigt · " + import_note,
+                 draft.sync_target, "Ja" if recipe.build_daily else "Nein", current),
+                recipe_link=row.recipe_link, repository_link=root.self_link, archive_link=draft.sync_target,
+                previous_text=recipe.recipe_text, proposed_text=proposal, imports=tuple(imports),
+                selected_series=tuple(draft.sync_series)))
         except Cancelled:
             raise
         except Exception:
@@ -862,6 +949,12 @@ def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None):
                + "\nUbuntu-Serien: " + ", ".join(draft.sync_series)
                + "\nVersionsvorschlag zur Prüfung: " + draft.sync_version + "+{revtime}\n"
                + note)
+    for row in rows:
+        summary += "\n\n" + row.cells[0] + " · " + row.cells[-1]
+        if row.proposed_text:
+            summary += "\nVersionsvorschlag: " + row.proposed_text.splitlines()[0]
+        for item in row.imports:
+            summary += "\n" + item.summary
     if skipped:
         summary += "\nNicht vollständig prüfbare Kandidaten: " + str(skipped)
     if not rows:

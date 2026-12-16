@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.356
+
+- Post-sync recipe review shows the exact expected and imported source/packaging branch SHAs and opens each existing import manager. A header-only version proposal can be adopted in the existing desktop editor and is prefilled in the Android review form only while the observed recipe text and target still match. No automatic save or build. CI/runtime acceptance pending.
+
 ## 0.1.355
 
 - Desktop synchronization continuation also links directly to the selected recipe's build history and existing error diagnosis. Clear prior recipe candidates during explicit recheck, preserve the selected navigation on dialog close, and correct the recipe-review summary line breaks. CI/runtime acceptance pending.

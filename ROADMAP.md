@@ -2954,3 +2954,7 @@ Bestätigter GitHub-Sync-Commit erhält Ziel-PPA, Serien, Debian-Version und Que
 
 ### LPD.8.0.WF.6.6 / 6.7 / 6.9 – Direkter Buildverlauf (0.1.355, IN_PROGRESS)
 Desktop erhält zusätzlich zur Rezept-/Paketstatusaktion direkten Buildverlauf des ausgewählten Rezepts mit vorhandener Fehlerdiagnose (Android bereits 0.1.354). Erneute Rezeptprüfung verwirft vorherige Auswahl, Zeilenumbrüche der Zusammenfassung korrigiert, explizite Navigation hat Vorrang vor Dialog-Schließen-Refresh. Keine neue Analyse-/Schreibautorität; geführte Fehlerbehebung selbst und automatische kombinierte Import-/Build-Fortsetzung bleiben offen. Regressionen ergänzt; CI/Live/Geräteabnahme offen.
+
+
+### LPD.8.0.WF.6.5 / 6.6 / 6.9 – Versionsvorschlag und getrennte Import-Refs (0.1.356, IN_PROGRESS)
+Rezeptprüfung enthält tatsächliche importierte Ref-SHAs beider Komponenten (deduplizierte Reads innerhalb des Reviews); fehlende/abweichende SHAs bleiben unbestätigt. Direkter Einstieg in vorhandene Git-Importverwaltung für jede Komponente. Versionsvorschlag ersetzt ausschließlich den beobachteten deb-version-Token; Desktop Übernahmebutton im bestehenden Editor, Android vorbereiteter bestehender Formulartext nur bei unveränderter Rezeptidentität, Text und PPA. Bestehende Speicher-/Importowner bleiben unverändert. Kein automatischer Build; durchgängige Build-Fortsetzung und WF.6.7 noch offen. Regressionen ergänzt; CI/Live/Geräteabnahme offen.

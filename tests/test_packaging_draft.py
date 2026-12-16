@@ -261,9 +261,10 @@ class PackagingDraftTests(TestCase):
         row = DetailRow(("demo", "person", "base", "archive", "Nein", "old"), recipe_link="recipe",
                         repository_link="root", archive_link="archive")
         recipe = NS(self_link="recipe", owner_link="person", base_git_repository_link="root",
-                    daily_build_archive_link="archive", recipe_text="base main", distroseries=("noble",),
+                    daily_build_archive_link="archive", recipe_text="# git-build-recipe format 0.4 deb-version old\nbase main\nnest-part package source debian debian debian\n", distroseries=("noble",),
                     name="demo", build_daily=False, deb_version_template="old")
-        root = NS(self_link="root", code_import_link="import")
+        root = NS(self_link="root", code_import_link="import", getRefByPath=lambda **kw: NS(commit_sha1=self.head))
+        pack = NS(self_link="pack", code_import_link="pack-import", getRefByPath=lambda **kw: NS(commit_sha1=sha))
         entry = NS(self_link="import", git_repository_link="root", review_status="Reviewed",
                    url="https://github.com/owner/demo.git")
         lp = NS(people={"lp": NS(self_link="person")}, load=lambda link: {"recipe": recipe, "root": root, "import": entry}[link])
@@ -271,11 +272,34 @@ class PackagingDraftTests(TestCase):
              patch("launchpad_desktop.launchpad.public_session", return_value=lp), \
              patch("launchpad_desktop.launchpad._api_link", side_effect=lambda link: link), \
              patch("launchpad_desktop.package_refresh.recipe_branch", return_value="main"), \
-             patch("launchpad_desktop.package_refresh._resolve_packaging_component", return_value=("pack", None, "owner/pack", "debian")) as component:
+             patch("launchpad_desktop.package_refresh._resolve_packaging_component", return_value=("pack", pack, "owner/pack", "debian")) as component:
             result = sync_recipe_matches("lp", draft, sha, Event(), getter=getter)
             self.assertEqual(len(result.rows), 1)
             self.assertEqual(result.rows[0].recipe_link, "recipe")
             self.assertIn("1-2+{revtime}", result.summary)
             self.assertIn("\nZiel-PPA: archive", result.summary)
-            component.return_value = ("pack", None, "owner/other", "debian")
+            observed = result.rows[0]
+            self.assertTrue(observed.imports_ready)
+            self.assertEqual([item.repository for item in observed.imports], ["root", "pack"])
+            self.assertEqual(observed.proposed_text, recipe.recipe_text.replace("deb-version old", "deb-version 1-2+{revtime}"))
+            pack.getRefByPath = lambda **kw: NS(commit_sha1=self.head)
+            stale = sync_recipe_matches("lp", draft, sha, Event(), getter=getter).rows[0]
+            self.assertFalse(stale.imports_ready)
+            self.assertEqual(stale.imports[1].imported, self.head)
+            component.return_value = ("pack", pack, "owner/other", "debian")
             self.assertFalse(sync_recipe_matches("lp", draft, sha, Event(), getter=getter).rows)
+
+
+    def test_sync_version_changes_only_header_and_never_overwrites_changed_recipe(self):
+        from types import SimpleNamespace as NS
+        from launchpad_desktop.packaging_draft import sync_version_proposal, applicable_sync_version, SyncRecipeRow
+        original = "# git-build-recipe format 0.4 deb-version old\n# retain old\nlp:demo main\nnest-part p lp:demo debian debian pack\n"
+        proposed = sync_version_proposal(original, "old", "1-2")
+        self.assertEqual(proposed, original.replace("deb-version old", "deb-version 1-2+{revtime}"))
+        self.assertEqual(sync_version_proposal(original, "different", "1-2"), "")
+        row = SyncRecipeRow(("demo",), recipe_link="recipe", archive_link="archive",
+                            previous_text=original, proposed_text=proposed)
+        detail = NS(link="recipe", current_target="archive", text=original)
+        self.assertEqual(applicable_sync_version(row, detail), proposed)
+        detail.text += "# changed"
+        self.assertEqual(applicable_sync_version(row, detail), "")

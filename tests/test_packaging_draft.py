@@ -36,6 +36,10 @@ class PackagingDraftTests(TestCase):
         from types import SimpleNamespace
         from launchpad_desktop.packaging_draft import adoption_version, adoption_changelog
         self.assertEqual(adoption_version("1.0-1", ("1.0-10", "1.0-2")), "1.0-10+lpdesktop1")
+        self.assertEqual(adoption_version("1.0-1", ("1.0-1+lpdesktop9",)), "1.0-1+lpdesktop10")
+        self.assertEqual(adoption_version("1.0-1", ("2.0-1",), "2.0-2"), "2.0-2")
+        with self.assertRaises(PackageSetupValidation):
+            adoption_version("1.0-1", ("2.0-1",), "2.0-1")
         with self.assertRaises(PackageSetupValidation):
             adoption_version("1.0-1", ("2.0-1",))
         old = "demo (1.0-1) noble; urgency=medium\n\n  * Original\n"

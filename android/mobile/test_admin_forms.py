@@ -33,6 +33,23 @@ class AdminTests(unittest.TestCase):
         values["first_build"] = False
         self.assertIs(automatic_setup_inputs(row, json.dumps(values))[1][7], False)
 
+    def test_adoption_template_and_commit_actor_scope(self):
+        from types import SimpleNamespace as NS
+        from admin_forms import adoption_result_page, admin_options
+        from launchpad_desktop.packaging_templates import TemplateCandidate, TemplateSearch
+        candidate = TemplateCandidate("plugin", "1-1", "archive", "noble", "sourcepub")
+        result = TemplateSearch((candidate,), 1, False)
+        page = adoption_result_page(result)
+        self.assertEqual(page.rows[0].reviewed, (result, candidate))
+        req = Request("assistant", "alice", "setup_review", lp_account="alice")
+        self.assertIn("assistant_adopt_template", admin_options(req, page.rows[0], ""))
+        draft = NS(setup=NS(account="alice"))
+        row = AdminRow(("review",), reviewed=draft, commands=("assistant_commit_adoption",))
+        req = Request("assistant", "alice", "setup_adoption", lp_account="alice", github_account="github-alice")
+        self.assertEqual(admin_options(req, row, "alice", "github-alice"), ["assistant_commit_adoption"])
+        self.assertEqual(admin_options(req, row, "alice", "other"), [])
+        self.assertEqual(admin_options(req, row, "other", "github-alice"), [])
+
     def test_setup_resume_uses_only_matching_unfinished_journal_jobs(self):
         from admin_forms import admin_page, setup_job_data
         from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupJob, PackageSetupProgress

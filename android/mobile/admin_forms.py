@@ -14,7 +14,7 @@ from launchpad_desktop.operations import (save_recipe_text, request_recipe_build
 from launchpad_desktop.copy_workflow import batch_requests, copy_batch, submit_copy
 from launchpad_desktop.project_assistant import (ProjectPlan, inspect_project, recipe_template, execute_project_step,
     package_setup_choices, review_package_setup, package_setup_summary, start_package_setup,
-    run_package_setup, package_setup_jobs)
+    run_package_setup, package_setup_jobs, PackagingTemplateResult)
 
 
 @dataclass(frozen=True)
@@ -131,6 +131,31 @@ def setup_jobs_page(account, jobs, plan=None):
                 "Confirmed setup jobs / Bestätigte Paketierungsaufträge · Import, recipe and build status are separate.")
 
 
+def adoption_result_page(result):
+    return page("Packaging templates / Paketierungsvorlagen", [
+        row(candidate.name + " " + candidate.version,
+            candidate.archive + "\n" + candidate.series + "\n" + candidate.status + "\n" + candidate.upstream,
+            (result, candidate), ("assistant_adopt_template",), candidate.link)
+        for candidate in result.candidates], "\n".join(result.notes) or "Select a source publication / Quellpublikation auswählen")
+
+
+def adopted_draft_page(draft, notes):
+    summary = package_setup_summary(draft.setup).replace("Keine GitHub-Änderungen. ", "GitHub: reviewed Debian files will be committed. ")
+    detail = "\n".join((*notes, *draft.quilt_evidence, draft.diff, summary))
+    return page("Review adopted packaging / Übernommene Paketierung prüfen", [
+        row("Debian packaging", detail, draft, ("assistant_commit_adoption",), detail)])
+
+
+def committed_adoption_page(receipt):
+    sha, setup, error = receipt
+    if setup is None:
+        return page("GitHub commit confirmed", [row("Commit", sha + "\n" + error)],
+                    "Reopen setup to review the Launchpad plan / Paketierungsplan erneut prüfen.")
+    summary = package_setup_summary(setup)
+    return page("Review setup plan", [row("Package setup plan", summary, setup,
+                ("assistant_setup_confirm",), summary)], "GitHub commit confirmed: " + sha)
+
+
 def admin_page(request, cancelled, cache=None):
     kind, view, value = request.kind, request.view, request.value
     if kind == "account" and view == "setup_jobs":
@@ -151,12 +176,30 @@ def admin_page(request, cancelled, cache=None):
                 ("assistant_setup_review",), request.plan.full_name)],
             "Read-only configuration / Lesende Konfiguration; no changes yet.")
     if kind == "assistant" and request.plan and view == "setup_review":
-        setup = review_package_setup(value, request.plan, *request.setup_inputs[:8], cancelled,
-                                     **({"packaging": request.setup_inputs[8]} if len(request.setup_inputs) > 8 else {}))
+        from dataclasses import replace
+        from launchpad_desktop.packaging_templates import preferred_sources, DEFAULT_SOURCES
+        try:
+            setup = review_package_setup(value, request.plan, *request.setup_inputs[:8], cancelled,
+                                         template_owners=preferred_sources(DEFAULT_SOURCES),
+                                         **({"packaging": request.setup_inputs[8]} if len(request.setup_inputs) > 8 else {}))
+        except PackagingTemplateResult as exc:
+            result = replace(exc.result, adoption_source=exc.source,
+                             adoption_request=(request.plan, *request.setup_inputs[:8]))
+            return adoption_result_page(result)
         summary = package_setup_summary(setup)
         return page(request.plan.full_name + " · Review setup plan", [
             row("Package setup plan", summary, setup, ("assistant_setup_confirm",), summary)],
             "Review the complete plan; one confirmation starts automatic setup / Einmal bestätigen.")
+    if kind == "assistant" and view == "setup_adoption":
+        from launchpad_desktop.packaging_draft import prepare_adoption
+        result, candidate, author, version = request.adoption_input
+        if candidate not in result.candidates or not result.adoption_source or result.adoption_request[0] != request.plan:
+            raise ValueError("Invalid selected template")
+        draft, notes = prepare_adoption(value, result.adoption_source, result.adoption_request,
+                                        candidate, author, cancelled, requested_version=version)
+        return adopted_draft_page(draft, notes)
+    if kind == "assistant" and view == "setup_committed":
+        return committed_adoption_page(request.adoption_receipt)
     if kind == "account" and view == "project_assistant":
         return page(value + " · Project assistant", [row("Project chain", value, commands=("inspect_project",), target=value)],
                     "Inspect first; every creation/build step requires explicit confirmation.")
@@ -269,7 +312,10 @@ def admin_page(request, cancelled, cache=None):
 def admin_options(request, row, actor, github_actor=""):
     if not isinstance(row, AdminRow):
         return []
-    public = [c for c in ("compare_copy", "inspect_project", "assistant_setup_review") if c in row.commands]
+    public = [c for c in ("compare_copy", "inspect_project", "assistant_setup_review", "assistant_adopt_template") if c in row.commands]
+    if "assistant_commit_adoption" in row.commands:
+        return ["assistant_commit_adoption"] if (request.view == "setup_adoption" and actor and actor == request.lp_account
+                 and github_actor and github_actor == request.github_account and row.reviewed.setup.account == actor) else []
     if ("assistant_repository" in row.commands and github_actor
             and github_actor.casefold() == row.reviewed.plan.github_owner.casefold()):
         public.append("assistant_repository")
@@ -295,6 +341,9 @@ def form_fields(row, command):
     if not isinstance(row, AdminRow):
         return []
     b = row.reviewed
+    if command == "assistant_adopt_template":
+        return [field("author", "Changelog author (Name <email>)", "Changelog-Autor (Name <E-Mail>)"),
+                field("version", "Debian version (blank: automatic)", "Debian-Version (leer: automatisch)")]
     if command == "assistant_setup_review":
         p, choices = b.plan, b.choices
         archive, series, branch = b.preferred or ("", (), "")

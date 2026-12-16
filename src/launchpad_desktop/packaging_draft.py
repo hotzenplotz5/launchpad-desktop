@@ -386,15 +386,22 @@ def prepare_debian_editor(snapshot, edits, cancelled, *, getter=None, reviewer=N
         recipe_text=fresh.text, import_link=fresh.import_link, archive=fresh.archive, series=fresh.series, draft=draft)
 
 
-def adoption_version(donor, versions):
+def adoption_version(donor, versions, requested="") :
     """Increase the observed maximum without claiming a different upstream release."""
     from functools import cmp_to_key
     from .build_management import compare_debian_versions, _version_parts
     candidates = (donor, *versions)
     highest = max(candidates, key=cmp_to_key(compare_debian_versions))
+    if requested:
+        _version_parts(requested)
+        if any(compare_debian_versions(requested, value) <= 0 for value in candidates):
+            raise PackageSetupValidation("Gewählte Version muss höher als alle beobachteten Versionen sein.")
+        return requested
     if _version_parts(highest)[:2] != _version_parts(donor)[:2]:
         raise PackageSetupValidation("Eine andere Upstream-Version ist bereits veröffentlicht. Passende Paketierung auswählen.")
-    proposal = highest + "+lpdesktop1"
+    suffix = re.search(r"\+lpdesktop([0-9]+)$", highest)
+    proposal = (highest[:suffix.start()] + "+lpdesktop" + str(int(suffix.group(1)) + 1)
+                if suffix else highest + "+lpdesktop1")
     if any(compare_debian_versions(proposal, value) <= 0 for value in candidates):
         raise PackageSetupValidation("Keine höhere Debian-Version bestätigt.")
     return proposal
@@ -414,7 +421,7 @@ def adoption_changelog(original, package, version, candidate, author, distributi
             f" -- {author}  {date}\n\n" + original)
 
 
-def prepare_adoption(account, source, request, candidate, author, cancelled, *, getter=None):
+def prepare_adoption(account, source, request, candidate, author, cancelled, *, getter=None, requested_version="") :
     from .launchpad import public_session, _api_link
     from .publication_chain import reconstruct_published_source
     from .packaging_templates import adoption_versions
@@ -444,7 +451,7 @@ def prepare_adoption(account, source, request, candidate, author, cancelled, *, 
     if any(not raw.get(path, ("", ""))[0] for path in required):
         raise PackageSetupValidation("Paketierung unvollständig (Control, Rules, Changelog oder Lizenz fehlt).")
     versions, notes = adoption_versions(lp, request[5], candidate.name, request[6], cancelled)
-    version = adoption_version(candidate.version, versions)
+    version = adoption_version(candidate.version, versions, requested_version)
     distribution = str(request[6][0]).rsplit("/", 1)[-1]
     old, mode = raw["debian/changelog"]
     raw["debian/changelog"] = (adoption_changelog(old, candidate.name, version, candidate, author, distribution), mode)
@@ -469,6 +476,48 @@ def prepare_adoption(account, source, request, candidate, author, cancelled, *, 
     draft = PackagingDraft(source.github, source.branch, source.head, repo_id, tree, changes, diff, tuple(args), setup,
                            quilt_evidence=evidence)
     return draft, notes
+
+
+def revise_adoption(draft, path, text, cancelled, *, getter=None):
+    """Review one explicit edit in the uncommitted adopted tree."""
+    from .quilt_review import review_quilt
+    getter = getter or _github_get
+    if not draft.setup or not draft.request or any(item.before is not None for item in draft.files):
+        raise PackageSetupValidation("Kein übernommener Paketierungsentwurf.")
+    files = {item.path: item for item in draft.files}
+    if (path not in files or not path.startswith("debian/patches/") or not text
+            or "\x00" in text or "\r" in text or len(text.encode("utf-8")) > 65536):
+        raise PackageSetupValidation("Nicht unterstützte Patch-Änderung.")
+    base = _repo_path(draft.repository)
+    metadata, _ = getter(base, cancelled)
+    branch, _ = getter(base + "/branches/" + quote(draft.branch, safe=""), cancelled)
+    if (metadata.get("node_id") != draft.repo_id or metadata.get("private") is not False
+            or metadata.get("archived") is not False or branch.get("name") != draft.branch
+            or (branch.get("commit") or {}).get("sha") != draft.head):
+        raise RecipeChanged("Quellbranch wurde geändert.")
+    pinned = PinnedTree(base, draft.head, cancelled, getter)
+    if pinned.root != draft.tree:
+        raise RecipeChanged()
+    files[path] = replace(files[path], after=text)
+    _, _, changes, diff, _ = _finalize_files(draft.setup.source, metadata, pinned, files, preserve_modes=True)
+    return replace(draft, files=changes, diff=diff, quilt_evidence=review_quilt(pinned, files, cancelled))
+
+
+def commit_setup_draft(actor, account, draft, cancelled):
+    from .git_discovery import commit_packaging_draft
+    if draft.setup.account != account or draft.setup.source.github != draft.repository:
+        raise ValueError("Paketierungsentwurf gehört nicht zu diesem Konto.")
+    sha = commit_packaging_draft(actor, draft, cancelled)
+    try:
+        setup = review_package_setup(account, *draft.request, cancelled)
+        if setup.source.head != sha:
+            raise ValueError("GitHub-Branch wurde nach dem Commit geändert.")
+        return sha, setup, ""
+    except Cancelled:
+        raise
+    except Exception as exc:
+        from .application import error_summary
+        return sha, None, error_summary(exc)
 
 
 def prepare_draft(account, source, result, request, cancelled):

@@ -232,31 +232,29 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             elif action == "adopt_template":
                 from dataclasses import replace
                 from .packaging_draft import prepare_adoption
-                result, candidate, author = target
+                result, candidate, author, version = target
                 if candidate not in result.candidates or not result.adoption_source or not result.adoption_request:
                     raise ValueError("Paketierungsvorlage nicht bestätigt.")
                 draft, notes = prepare_adoption(account, result.adoption_source, result.adoption_request,
-                                                candidate, author, cancelled)
+                                                candidate, author, cancelled, requested_version=version)
                 result = replace(result, notes=result.notes + notes + draft.quilt_evidence,
                                  proposal="", proposal_patch="")
                 if not cancelled.is_set():
                     publish("package_setup_templates", ("Übernommene Paketierung", result, draft))
                 return
-            elif action == "commit_draft":
-                from .git_discovery import commit_packaging_draft
-                actor, draft = target
-                if draft.setup.account != account or draft.setup.source.github != draft.repository:
+            elif action == "revise_adoption":
+                from .packaging_draft import revise_adoption
+                result, draft, path, text = target
+                if draft.setup.account != account:
                     raise ValueError("Paketierungsentwurf gehört nicht zu diesem Konto.")
-                sha = commit_packaging_draft(actor, draft, cancelled)
-                try:
-                    setup = review_package_setup(account, *draft.request, cancelled)
-                    if setup.source.head != sha:
-                        raise ValueError("GitHub-Branch wurde nach dem Commit geändert.")
-                    data = (sha, setup, "")
-                except Cancelled:
-                    raise
-                except Exception as exc:
-                    data = (sha, None, error_summary(exc))
+                draft = revise_adoption(draft, path, text, cancelled)
+                if not cancelled.is_set():
+                    publish("package_setup_templates", ("Patch-Entwurf erneut geprüft", result, draft))
+                return
+            elif action == "commit_draft":
+                from .packaging_draft import commit_setup_draft
+                actor, draft = target
+                data = commit_setup_draft(actor, account, draft, cancelled)
             elif action == "confirm":
                 data = start_package_setup(account, target, cache, cancelled)
             elif action == "advance":

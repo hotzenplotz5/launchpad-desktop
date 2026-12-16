@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.350
+
+- Add explicit manual version selection and increment existing adoption suffixes, review edited Quilt files before committing, and route Android source-template selection, draft review and confirmed GitHub commit into the existing package setup plan. CI and real provider/device acceptance pending.
+
 ## 0.1.349
 
 - Desktop package setup can select a published source template and prepare a deterministic DSC-verified Debian packaging draft, preserve supported file modes and changelog history, propose a higher version from bounded target/dependency observations and review Quilt against the pinned fork. Existing commit and setup owners remain authoritative. Android adoption UI, broader archive formats and runtime acceptance pending.

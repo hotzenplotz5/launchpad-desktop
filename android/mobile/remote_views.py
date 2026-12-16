@@ -53,7 +53,8 @@ from launchpad_desktop.preflight import (run_preflight, project_dependency_graph
 from launchpad_desktop.package_overview import (project_package_rows, project_failure_candidates, group_project_failures,
                                                 activity_failure_candidates, failure_signature_summary)
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
-                         assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data)
+                         assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data,
+                         validated_fields, committed_adoption_page)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
 from launchpad_desktop.preflight import _chain_steps
 from launchpad_desktop.chain_execution import (inspect_chain, execute_chain_step, automatic_chain_tick,
@@ -96,6 +97,8 @@ class Request:
     planned_repository_targets: tuple = ()
     expected_archive: str = ""
     setup_inputs: tuple = ()
+    adoption_input: tuple = ()
+    adoption_receipt: tuple = ()
     setup_preferred: tuple = ()
     resume_setup: bool = False
     analysis_build: str = ""
@@ -329,7 +332,7 @@ def command_actor(command, row, lp_actor, github_actor):
         return lp_actor
     if command in ("package_refresh", "advance_repair_followup", "use_existing_repair"):
         return lp_actor
-    if command == "assistant_repository":
+    if command in ("assistant_repository", "assistant_commit_adoption"):
         return github_actor
     if command == "compare_copy":
         return row.reviewed.owner
@@ -402,6 +405,11 @@ def command_options(request, row, lp_actor="", github_actor=""):
 
 
 def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=None):
+    if command == "assistant_commit_adoption":
+        if command not in command_options(request, row, request.lp_account, actor):
+            raise ValueError("Invalid reviewed adoption")
+        from launchpad_desktop.packaging_draft import commit_setup_draft
+        return commit_setup_draft(actor, request.lp_account, row.reviewed, cancelled)
     gh_actor = request.github_account if command == "use_existing_repair" else actor
     if command not in command_options(request, row, actor, gh_actor):
         raise ValueError("Invalid reviewed command")
@@ -1153,6 +1161,9 @@ class CommandJob(QThread):
                                 "issue_metadata_add", "issue_metadata_remove", "issue_metadata_set"):
                 self.issue_result = result
                 result = "Issue #" + result.path + " · confirmed / bestätigt"
+            if self.command == "assistant_commit_adoption":
+                self.adoption_receipt = result
+                result = "GitHub commit confirmed: " + result[0]
             if isinstance(result, RepairReceipt):
                 self.repair_receipt = result
                 result = ("Existing source confirmed: " if self.command == "use_existing_repair" else
@@ -3149,7 +3160,7 @@ class RemoteViews(QObject):
     @Property(str, notify=changed)
     def setupView(self):
         view = self._request.view if self._request else ""
-        return view if view in ("setup_options", "setup_review", "setup_jobs") else ""
+        return view if view in ("setup_options", "setup_review", "setup_jobs", "setup_adoption", "setup_committed") else ""
 
     def _package_source_name(self, row):
         if not self._is_team_package_list():
@@ -3708,7 +3719,22 @@ class RemoteViews(QObject):
             self._history.append(self._request)
             self._submit(Request("assistant", self.workspace.account, "setup_review",
                                  lp_account=self.workspace.account, plan=plan,
-                                 package_setup=True, setup_inputs=payload))
+                                 package_setup=True, setup_inputs=payload, github_account=self._actors()[1]))
+            return True
+        if action == "assistant_adopt_template":
+            try:
+                fields = validated_fields(row, action, inputs)
+                result, candidate = row.reviewed
+                if self._request.lp_account != self.workspace.account or not fields["author"].strip():
+                    raise ValueError()
+            except (ValueError, TypeError):
+                self._command_message = "Changelog-Autor erforderlich."
+                self.changed.emit()
+                return False
+            self._history.append(self._request)
+            self._submit(replace(self._request, view="setup_adoption",
+                                 adoption_input=(result, candidate, fields["author"].strip(), fields["version"].strip()),
+                                 github_account=self._actors()[1]))
             return True
         if action == "inspect_project":
             try:
@@ -3757,7 +3783,8 @@ class RemoteViews(QObject):
         lp_actor, github_actor = self._actors()
         actor = command_actor(job.command, job.row, lp_actor, github_actor)
         same_actor = (actor == job.actor and (job.command != "use_existing_repair"
-                      or github_actor == job.request.github_account))
+                      or github_actor == job.request.github_account)
+                      and (job.command != "assistant_commit_adoption" or lp_actor == job.request.lp_account))
         same_repair_scope = (job.request.lp_account == self.workspace.account == lp_actor
                              and job.request.github_account == github_actor)
         if (success and same_actor and same_repair_scope and getattr(job, "repair_receipt", None)):
@@ -3796,6 +3823,13 @@ class RemoteViews(QObject):
                                  initial_page=issue_page(target, result))
                 elif not self.busy:
                     self._submit(self._request, preserve=True)
+            elif job.command == "assistant_commit_adoption":
+                if success and getattr(job, "adoption_receipt", None):
+                    target = replace(self._request, view="setup_committed", adoption_input=(), adoption_receipt=job.adoption_receipt)
+                    self._submit(target, initial_page=committed_adoption_page(job.adoption_receipt))
+                else:
+                    self._page = replace(self._page, rows=tuple(replace(r, commands=()) if isinstance(r, AdminRow) else r for r in self._page.rows))
+                    self._revision += 1
             elif job.command.startswith("assistant_setup_"):
                 self._setup_jobs_known = False
                 if job.command == "assistant_setup_confirm" and success:

@@ -741,6 +741,8 @@ ApplicationWindow {
             assistant_recipe: tr("Create recipe", "Rezept erstellen"),
             assistant_build: tr("Request build", "Build anfordern"),
             assistant_setup_review: tr("Configure package setup", "Paketierung konfigurieren"),
+            assistant_adopt_template: tr("Adopt Debian packaging", "Debian-Paketierung übernehmen"),
+            assistant_commit_adoption: tr("Commit reviewed packaging", "Geprüfte Paketierung committen"),
             assistant_setup_confirm: tr("Start automatic package setup", "Automatische Paketierung starten"),
             assistant_setup_advance: tr("Check again", "Erneut prüfen"),
             assistant_setup_cancel: tr("Pause setup job", "Anhalten"),
@@ -5555,7 +5557,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: commandDialog.action === "copy_batch"
                     ? (commandDialog.formValues.packages || []).length + " · " + root.tr("Submit copy orders", "Kopieraufträge senden")
-                    : ["inspect_project", "assistant_setup_review"].includes(commandDialog.action) ? root.tr("Check configuration", "Konfiguration prüfen")
+                    : ["inspect_project", "assistant_setup_review", "assistant_adopt_template"].includes(commandDialog.action) ? root.tr("Check configuration", "Konfiguration prüfen")
                     : root.tr("Confirm command", "Auftrag bestätigen")
                 enabled: !remote.commandBusy
                          && (commandDialog.action !== "copy_batch" ||

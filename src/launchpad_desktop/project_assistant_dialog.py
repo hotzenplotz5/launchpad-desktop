@@ -596,6 +596,14 @@ class PackageSetupDialog(QDialog):
         self.adoption_button.clicked.connect(self.adopt_template)
         self.adoption_button.hide()
         layout.addWidget(self.adoption_button)
+        self.adoption_version = QLineEdit()
+        self.adoption_version.setPlaceholderText(tr("Eigene Debian-Version (leer: automatisch)"))
+        self.adoption_version.hide()
+        layout.addWidget(self.adoption_version)
+        self.adoption_patch_button = QPushButton(tr("Quilt-Datei bearbeiten und erneut prüfen …"))
+        self.adoption_patch_button.clicked.connect(self.edit_adopted_patch)
+        self.adoption_patch_button.hide()
+        layout.addWidget(self.adoption_patch_button)
         self.status = QLabel(tr("GitHub-Branches, PPAs und Ubuntu-Serien werden geladen …"))
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
@@ -697,7 +705,20 @@ class PackageSetupDialog(QDialog):
             return
         author, ok = QInputDialog.getText(self, tr("Changelog-Autor"), tr("Name <E-Mail>"))
         if ok and author.strip():
-            self.request("adopt_template", (self.adoption_result, self.adoption_choices.currentData(), author.strip()))
+            self.request("adopt_template", (self.adoption_result, self.adoption_choices.currentData(), author.strip(), self.adoption_version.text().strip()))
+
+    def edit_adopted_patch(self):
+        if self.running or not self.draft:
+            return
+        files = {item.path: item.after for item in self.draft.files if item.path.startswith("debian/patches/")}
+        if not files:
+            return
+        path, ok = QInputDialog.getItem(self, tr("Quilt-Datei auswählen"), tr("Datei"), sorted(files), 0, False)
+        if not ok:
+            return
+        text, ok = QInputDialog.getMultiLineText(self, tr("Quilt-Datei bearbeiten"), path, files[path])
+        if ok and text != files[path]:
+            self.request("revise_adoption", (self.adoption_result, self.draft, path, text))
 
     def show_templates(self, message, result, draft=None):
         from .packaging_templates import template_summary
@@ -710,6 +731,9 @@ class PackageSetupDialog(QDialog):
                 self.adoption_choices.addItem(candidate.name + " " + candidate.version + " · " + candidate.archive, candidate)
         self.adoption_choices.setVisible(self.adoption_choices.count() > 0)
         self.adoption_button.setVisible(self.adoption_choices.count() > 0)
+        self.adoption_version.setVisible(self.adoption_choices.count() > 0)
+        self.adoption_patch_button.setVisible(bool(draft and result.adoption_source and not result.proposal_patch
+            and any(item.path.startswith("debian/patches/") for item in draft.files)))
         self.form_widget.hide()
         proposal = ("KI-Paketierungsvorschlag (ungeprüft)\n\n" + result.proposal + "\n\n" +
                     result.proposal_patch + "\n\n" if result.proposal else "")
@@ -717,7 +741,7 @@ class PackageSetupDialog(QDialog):
             from .project_assistant import package_setup_summary
             proposal = ("Geprüfter Datei-Entwurf (Build noch nicht getestet)\nGitHub: " +
                         draft.repository + " · " + draft.branch + " @ " + draft.head +
-                        "\n\n" + draft.diff + "\n\n" + package_setup_summary(draft.setup).replace("Keine GitHub-Änderungen. ", "GitHub: oben angezeigte Debian-Dateien committen. ") +
+                        "\n\n" + "\n".join(draft.quilt_evidence) + "\n\n" + draft.diff + "\n\n" + package_setup_summary(draft.setup).replace("Keine GitHub-Änderungen. ", "GitHub: oben angezeigte Debian-Dateien committen. ") +
                         "\n\n" + result.proposal + "\n\n")
         self.preview.setHtml("<pre style='white-space:pre-wrap'>" + escape(proposal + template_summary(result))
                              + "</pre><p><a href='" + escape(result.global_url, quote=True)
@@ -748,6 +772,8 @@ class PackageSetupDialog(QDialog):
     def show_review(self, setup):
         self.adoption_choices.hide()
         self.adoption_button.hide()
+        self.adoption_version.hide()
+        self.adoption_patch_button.hide()
         from .project_assistant import package_setup_summary
         self.draft = None
         self.reviewed = setup
@@ -765,6 +791,8 @@ class PackageSetupDialog(QDialog):
     def edit(self):
         self.adoption_choices.hide()
         self.adoption_button.hide()
+        self.adoption_version.hide()
+        self.adoption_patch_button.hide()
         self.draft = None
         self.reviewed = None
         self.form_widget.show()
@@ -779,6 +807,7 @@ class PackageSetupDialog(QDialog):
         if self.draft is not None and not self.running:
             draft = self.draft
             self.draft = None
+            self.adoption_patch_button.hide()
             self.confirm_button.hide()
             self.request("commit_draft", draft)
             return
@@ -815,6 +844,8 @@ class PackageSetupDialog(QDialog):
         self.running = value
         self.adoption_choices.setEnabled(not value)
         self.adoption_button.setEnabled(not value)
+        self.adoption_version.setEnabled(not value)
+        self.adoption_patch_button.setEnabled(not value)
         self.form_widget.setEnabled(not value)
         for button in (self.reload, self.edit_button, self.confirm_button, self.check_button, self.cancel_button):
             button.setEnabled(not value)

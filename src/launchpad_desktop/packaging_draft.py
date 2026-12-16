@@ -475,7 +475,8 @@ def prepare_adoption(account, source, request, candidate, author, cancelled, *, 
     if projected.package != candidate.name or projected.version != version:
         raise PackageSetupValidation("Übernommene Paketidentität stimmt nicht.")
     source_tree = PinnedTree(_repo_path(source.github), source.head, cancelled, getter) if source.packaging_github else pinned
-    evidence = review_quilt(source_tree, changed, cancelled)
+    evidence = review_quilt(source_tree, changed, cancelled,
+                            packaging=pinned if source.packaging_github else None)
     args = list(request[:9])
     args[1] = source.branch
     args[2] = version + "+{revtime}"
@@ -512,7 +513,8 @@ def revise_adoption(draft, path, text, cancelled, *, getter=None):
     _, _, changes, diff, _ = _finalize_files(draft.setup.source, metadata, pinned, files, preserve_modes=True)
     source = draft.setup.source
     source_tree = PinnedTree(_repo_path(source.github), source.head, cancelled, getter) if source.packaging_github else pinned
-    return replace(draft, files=changes, diff=diff, quilt_evidence=review_quilt(source_tree, files, cancelled))
+    return replace(draft, files=changes, diff=diff, quilt_evidence=review_quilt(
+        source_tree, files, cancelled, packaging=pinned if source.packaging_github else None))
 
 
 def commit_setup_draft(actor, account, draft, cancelled):
@@ -769,12 +771,16 @@ def prepare_sync_draft(review, selected, edits, author, requested_version, targe
     repo_id, tree, changes, diff, projected = _finalize_files(source, metadata, pinned, changed, preserve_modes=True)
     if projected.package != review.package or projected.version != version:
         raise PackageSetupValidation("Synchronisierte Paketidentität stimmt nicht.")
-    quilt = review_quilt(pinned, changed, cancelled) if not review.source_context else ("Quilt: separater Quell-/Packaging-Baum – kombinierte Prüfung noch nicht verfügbar.",)
+    source_tree = pinned
     if review.source_context:
         repo, branch, head = review.source_context
-        ref, _ = getter(_repo_path(repo) + "/branches/" + quote(branch, safe=""), cancelled)
+        source_base = _repo_path(repo)
+        ref, _ = getter(source_base + "/branches/" + quote(branch, safe=""), cancelled)
         if ref.get("name") != branch or (ref.get("commit") or {}).get("sha") != head:
             raise RecipeChanged("Separater Quellbranch wurde geändert.")
+        source_tree = PinnedTree(source_base, head, cancelled, getter)
+    quilt = review_quilt(source_tree, changed, cancelled, full=True,
+                         packaging=pinned if review.source_context else None)
     return PackagingDraft(review.repository, review.branch, review.head, repo_id, tree, changes, diff, (), None,
                           quilt_evidence=(*notes, *history_notes, *quilt), sync_source=review.source_context)
 

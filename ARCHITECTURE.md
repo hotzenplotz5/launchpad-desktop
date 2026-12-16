@@ -1664,3 +1664,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.352: donor sync comparison returns immutable per-file evidence and a bounded latest-publication selection. Explicit incoming/local/edited decisions feed the existing draft finalizer and commit writer; changelog history is merged with local precedence. Sync commit has no independent Launchpad writer; existing recipe and refresh workflow remains the next action. Both clients use shared core; combined Quilt replay for split source trees and runtime acceptance pending.
+
+
+0.1.353: shared Quilt review reads Debian paths from the pinned packaging tree and other paths from the pinned source tree for split recipes, overlays reviewed edits, and includes retained and new series in synchronization. Overlapping Debian roots remain unverified. Advisory only; no new writer or build claim.

@@ -46,10 +46,10 @@ def _entry(pinned, changes, path, entries, *, source=False):
         entries[path] = ("file", text)
 
 
-def _check_series(pinned, changes, name, cancelled):
+def _check_series(pinned, packaging, changes, name, cancelled):
     entries = {}
     path = _PREFIX + name
-    _entry(pinned, changes, path, entries)
+    _entry(packaging, changes, path, entries)
     if path not in entries:
         raise SourcePatchUnsupported("series-Datei nicht lesbar")
     text = entries[path][1]
@@ -68,7 +68,7 @@ def _check_series(pinned, changes, name, cancelled):
         _check(cancelled)
         if patch in ("series", name) or patch.endswith(".series"):
             raise SourcePatchUnsupported("series-Datei als Patch referenziert")
-        _entry(pinned, changes, _PREFIX + patch, entries)
+        _entry(packaging, changes, _PREFIX + patch, entries)
     entries[_PREFIX + "series"] = ("file", text)
     plan = quilt_plan(entries, "ubuntu", cancelled)
     targets = quilt_targets(plan)
@@ -76,7 +76,8 @@ def _check_series(pinned, changes, name, cancelled):
         raise SourcePatchUnsupported("Mehr als 32 Quelldateien; exakte Prüfung nicht vollständig")
     for target in sorted(targets):
         _check(cancelled)
-        _entry(pinned, changes, target, entries, source=True)
+        target_tree = packaging if target.startswith("debian/") else pinned
+        _entry(target_tree, changes, target, entries, source=True)
     # Exact replay only; absence of fuzz/offset support is not a build failure.
     apply_quilt_plan(entries, plan, cancelled)
     result = name + ": " + str(len(plan)) + " aktive Patches exakt anwendbar (kein Buildnachweis)."
@@ -88,18 +89,31 @@ def _check_series(pinned, changes, name, cancelled):
     return result
 
 
-def review_quilt(pinned, changes, cancelled):
-    if not any(path.startswith(_PREFIX) for path in changes):
+def review_quilt(pinned, changes, cancelled, *, packaging=None, full=False):
+    """Review the projected Debian tree and source tree as one recipe input.
+
+    For a split recipe, Debian paths come from the pinned packaging branch;
+    all other paths come from the pinned upstream branch. Never report a
+    successful combined replay when the base already contains debian/.
+    """
+    if not full and not any(path.startswith(_PREFIX) for path in changes):
         return ()
     try:
-        if "debian" not in pinned._tree(pinned.root):
-            names = sorted(path[len(_PREFIX):] for path in changes if path.startswith(_PREFIX)
-                           and "/" not in path[len(_PREFIX):]
-                           and (path == _PREFIX + "series" or path.endswith(".series")))
-        else:
-            table = _directory(pinned, "debian/patches", {})
-            names = sorted(name for name, item in table.items()
-                           if name == "series" or name.endswith(".series"))
+        _check(cancelled)
+        if packaging is not None and any(name.casefold() == "debian"
+                                         for name in pinned._tree(pinned.root)):
+            return ("Quilt: Quell- und Packaging-Baum überlappen bei debian/; kombinierte Prüfung nicht bestätigt.",)
+        packaging = pinned if packaging is None else packaging
+        names = {path[len(_PREFIX):] for path in changes if path.startswith(_PREFIX)
+                 and "/" not in path[len(_PREFIX):]
+                 and (path == _PREFIX + "series" or path.endswith(".series"))}
+        root = packaging._tree(packaging.root)
+        if any(name.casefold() == "debian" for name in root):
+            debian = _directory(packaging, "debian", {})
+            if any(name.casefold() == "patches" for name in debian):
+                table = _directory(packaging, "debian/patches", {})
+                names.update(name for name in table if name == "series" or name.endswith(".series"))
+        names = sorted(names)
         if not names:
             return ("Quilt: keine series-Datei im bestätigten Quellbaum; nicht geprüft.",)
         if len(names) > 4:
@@ -108,7 +122,7 @@ def review_quilt(pinned, changes, cancelled):
         for name in names:
             _check(cancelled)
             try:
-                evidence.append(_check_series(pinned, changes, name, cancelled))
+                evidence.append(_check_series(pinned, packaging, changes, name, cancelled))
             except (Cancelled, RecipeChanged):
                 raise
             except SourcePatchUnsupported as exc:

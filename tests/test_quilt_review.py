@@ -40,3 +40,31 @@ class QuiltReviewTests(TestCase):
         cancel.set()
         with self.assertRaises(Cancelled):
             review_quilt(self.pinned, self.edits, cancel)
+
+
+    def test_split_tree_reads_retained_patch_from_packaging_and_source_from_base(self):
+        source = Mock(root="d"*40)
+        source._tree.return_value = {}
+        source.read.side_effect = lambda path, **kwargs: self.files.get(path, (None, None)) if path == "foo" else (None, None)
+        result = review_quilt(source, self.edits, Event(), packaging=self.pinned)
+        self.assertIn("1 aktive Patches exakt anwendbar", result[0])
+        source.read.assert_called_once_with("foo", extra_read_paths=("foo",))
+        self.pinned.read.assert_called_once_with("debian/patches/fix.patch")
+        self.files["foo"] = ("different\n", "100644")
+        result = review_quilt(source, self.edits, Event(), packaging=self.pinned)
+        self.assertIn("Exact hunk context differs", result[0])
+
+    def test_full_review_checks_retained_series_even_without_patch_edits(self):
+        source = Mock(root="d"*40)
+        source._tree.return_value = {}
+        source.read.side_effect = lambda path, **kwargs: self.files.get(path, (None, None))
+        result = review_quilt(source, {}, Event(), packaging=self.pinned, full=True)
+        self.assertIn("1 aktive Patches exakt anwendbar", result[0])
+        source._tree.return_value = {"debian": {"type": "tree", "mode": "040000"}}
+        self.assertIn("überlappen", review_quilt(source, {}, Event(), packaging=self.pinned, full=True)[0])
+
+    def test_projected_new_series_in_existing_patch_directory(self):
+        edit = DraftFile("debian/patches/vendor.series", None, "fix.patch\n", "100644")
+        evidence = review_quilt(self.pinned, {edit.path: edit}, Event())
+        self.assertEqual(len(evidence), 2)
+        self.assertTrue(any(line.startswith("vendor.series: 1 aktive Patches") for line in evidence))

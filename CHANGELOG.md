@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.353
+
+- Synchronization reviews retained and changed Quilt series against the combined pinned source and separate packaging trees. New series are included, overlapping Debian directories are reported as unverified, and the result remains advisory. Shared by desktop and Android; regression and live acceptance pending.
+
 ## 0.1.352
 
 - Find newer publications in the observed donor archive, select incoming files or keep local versions, merge changelog histories and prepare a reviewed synchronization commit. Desktop supports manual conflict-file edits; Android exposes comparison, file selection and commit. Existing recipe/import/build follow-up remains explicit. CI/runtime acceptance pending.

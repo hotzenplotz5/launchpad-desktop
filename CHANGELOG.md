@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.366
+
+- Link a persisted synchronization job to an unambiguous tracked repair receipt for its exact failed recipe build, recipe text, archive, series and original source/component refs. Desktop and Android reopen the existing repair follow-up, including observed publication status, without dispatching a second build or restoring write authority. CI and live/device acceptance pending.
+
 ## 0.1.365
 
 - Open the exact accepted recipe build from persisted synchronization jobs on desktop and Android. Re-read the build resource and verify archive and series, then offer the existing repair analysis for failed builds. Recipe history remains available; no additional build request. CI and live/device acceptance pending.

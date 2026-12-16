@@ -1701,3 +1701,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.364: PackageSetupJob projects the exact recipe link from the existing account/digest-validated sync journal. Desktop setup views and mobile setup jobs reuse the recipe build history read/navigation owner; no new API, storage, timer or write authority. Completed sync requests are labelled as build requested, not publication success.
 
 0.1.365: accepted sync-build journal step projects the exact link and series. Existing read_build owns resource identity; shared scoped reader additionally checks archive and series before existing details/repair UI. No new mutation, persistence or polling owner.
+
+0.1.366: local sync journal projects original ref identities and recipe text already stored. Pure sync_job_repair joins only a unique account-scoped repair-tracking receipt with exact failed recipe build, archive, series, unchanged recipe text and historical single-base or composed refs. Existing repair followup remains sole mutation/publication owner. No duplicate build, storage or timer; no branch-change inference or restored write authorization.

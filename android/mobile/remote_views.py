@@ -1995,6 +1995,16 @@ class RemoteViews(QObject):
 
     def _row_actions(self, row):
         actions = child_requests(self._request, row)
+        if (self._request.kind == "account" and self._request.view == "setup_jobs"
+                and isinstance(row, AdminRow) and self._request.value == self.workspace.account):
+            from launchpad_desktop.project_assistant import PackageSetupJob
+            from launchpad_desktop.repair_tracking import sync_job_repair
+            if isinstance(row.reviewed, PackageSetupJob) and self._repair_scope():
+                linked = sync_job_repair(row.reviewed, self._chain_repairs(), self.workspace.account)
+                if linked:
+                    receipt = linked[0]
+                    actions["sync_repair_status"] = Request("build", receipt.repair.recipe, "repair_followup",
+                                                            repair_receipt=receipt)
         if self._request.kind == "github" and self._request.view == "repository_workspace" and "repository_recipes" in actions:
             actions["repository_recipes"] = replace(actions["repository_recipes"],
                                                      refresh_repository=self._saved_repository_association(row))

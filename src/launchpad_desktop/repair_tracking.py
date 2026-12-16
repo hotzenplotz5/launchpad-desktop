@@ -82,6 +82,38 @@ def known_repair_matches(rows, records):
     return tuple(matches)
 
 
+def sync_job_repair(job, records, account):
+    """Match only the original accepted recipe build and exact source context.
+
+    A match is read-only navigation to the existing repair owner, not a new
+    build receipt or permission to resume a persisted mutation.
+    """
+    if not (account and job.sync_build and job.sync_recipe and job.sync_series
+            and job.sync_imports and job.sync_text):
+        return None
+    matches = []
+    for receipt, phase, signature in records:
+        p = receipt.repair
+        if (p.failure_kind != "recipe" or p.failure_build != job.sync_build
+                or p.recipe != job.sync_recipe or p.archive != job.archive
+                or p.series != job.sync_series or p.recipe_owner.casefold() != account.casefold()
+                or p.recipe_text != job.sync_text or p.recipe_update):
+            continue
+        component = (p.lp_repository, p.repository.casefold(), p.branch, p.base_sha, p.import_link)
+        imports = tuple((lp, github.casefold(), branch, sha, link)
+                        for lp, github, branch, sha, link in job.sync_imports)
+        if p.component:
+            root = p.component
+            if (len(imports) != 2 or component != imports[1]
+                    or imports[0][:4] != (root.root_repository, root.root_github.casefold(),
+                                          root.root_branch, root.root_sha)):
+                continue
+        elif len(imports) != 1 or imports[0] != component:
+            continue
+        matches.append((receipt, phase, signature))
+    return matches[0] if len(matches) == 1 else None
+
+
 def tracking_scope(account, actor):
     return "repair_tracking/" + sha256(json.dumps([account, actor]).encode()).hexdigest()
 

@@ -6324,16 +6324,27 @@ class MainWindow(QMainWindow):
         if self.active_account and not self.write_in_progress():
             self.enqueue_detail("project_assistant_setup_targets", None)
 
+    def setup_job_repair(self, job):
+        from .repair_tracking import load_tracking, sync_job_repair
+        context = self.repair_tracking_context()
+        if context is None or self.setup_jobs_account != self.active_account:
+            return None
+        return sync_job_repair(job, load_tracking(self.settings, context[0]), self.active_account)
+
     def setup_job_action(self, action, job_id):
         if not self.active_account or self.write_in_progress():
             return
-        if action in ("history", "build"):
+        if action in ("history", "build", "repair"):
             if self.setup_jobs_account != self.active_account:
                 return
             job = next((j for j in self.home_panel.setup_jobs if j.progress.job_id == job_id), None)
             if job and job.sync_recipe:
                 if action == "history":
                     self.request_detail("recipe_builds", job.sync_recipe, 0)
+                elif action == "repair":
+                    matched = self.setup_job_repair(job)
+                    if matched:
+                        self.open_tracked_repair(self.repair_tracking_context(), matched[0])
                 elif job.sync_build:
                     self.enqueue_detail("build_details", (job.sync_build, job.archive, job.sync_series),
                                         source_name=("sync_build", job.sync_recipe))

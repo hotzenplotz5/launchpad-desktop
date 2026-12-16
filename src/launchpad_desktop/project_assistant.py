@@ -881,6 +881,8 @@ class PackageSetupJob:
     sync_recipe: str = ""
     sync_build: str = ""
     sync_series: str = ""
+    sync_imports: tuple = ()
+    sync_text: str = ""
 
 
 def _setup_progress(record, job_id, state, message):
@@ -922,7 +924,10 @@ def package_setup_jobs(account, cache):
             result.append(PackageSetupJob(draft["repository"], draft["branch"], draft["sync_target"],
                                           _setup_progress(record, job_id, state, message),
                                           sync_recipe=plan["recipe"], sync_build=build,
-                                          sync_series=plan["series"]))
+                                          sync_series=plan["series"],
+                                          sync_imports=tuple((item["repository"], item["github"], item["branch"],
+                                                              item["expected"], item["import_link"]) for item in plan["imports"]),
+                                          sync_text=plan["text"]))
             continue
         setup = PackageSetupPlan.from_payload(record["plan"])
         if setup.job_id != job_id or setup.account.casefold() != account.casefold():

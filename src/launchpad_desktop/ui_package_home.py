@@ -430,6 +430,10 @@ class PackageHome(QWidget):
         self.setup_job_cancel.clicked.connect(lambda: self.setup_job_action("cancel"))
         job_actions.addWidget(self.setup_job_check)
         job_actions.addWidget(self.setup_job_cancel)
+        self.setup_job_repair = QPushButton(tr("Reparaturstatus öffnen"))
+        self.setup_job_repair.clicked.connect(lambda: self.setup_job_action("repair"))
+        job_actions.addWidget(self.setup_job_repair)
+        self.setup_job_repair.hide()
         job_layout.addLayout(job_actions)
         self.setup_job_list.currentRowChanged.connect(self.show_setup_job)
         self.jobs_tab = QWidget()
@@ -1443,6 +1447,7 @@ class PackageHome(QWidget):
         direct = bool(job and job.sync_build and not active)
         self.setup_job_cancel.setText(tr("Build-Details öffnen") if direct else tr("Auftrag anhalten"))
         self.setup_job_cancel.setEnabled(active or direct)
+        self.setup_job_repair.setVisible(bool(direct and self.window.setup_job_repair(job)))
         if job is None:
             self.setup_job_status.setText(tr("Keine bestätigten Paketierungsaufträge geladen."))
         else:

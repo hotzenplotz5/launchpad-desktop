@@ -2992,3 +2992,6 @@ Kontogebundener, identitätsgeprüfter Sync-Auftragsbeleg projiziert das exakte 
 
 ### LPD.8.0.WF.6.7 / 6.9 – Exakter Build aus Sync-Auftrag (0.1.365, IN_PROGRESS)
 Bestätigter Build-Link aus dem bestehenden kontogebundenen Sync-Journal; Desktop und Android öffnen konkrete Details nach frischem Identitäts-/PPA-/Serienabgleich und bestehende Fehleranalyse bei beobachtetem Fehler. Rezeptverlauf bleibt verfügbar. Kein neuer POST. 0.1.364 CI Windows 49894042715, Linux 49894042888, Android 49894042620 success. Neue CI/Live/Geräteabnahme offen. Rückführung nach Reparatur in einen neuen Sync-Kontext bleibt offen.
+
+### LPD.8.0.WF.6.7 / 6.9 – Reparaturbeleg im Sync-Auftrag (0.1.366, IN_PROGRESS)
+Exakter akzeptierter Rezept-Build, Konto, Rezepttext, PPA, Serie und historische Ref-Identität verknüpfen eindeutig zugeordneten bestehenden Reparaturbeleg mit Sync-Auftrag. Desktop und Android öffnen denselben Reparaturstatus mit Import-/Build-/Publikationsprüfung; keine zweite Build-Autorität, keine automatische Wiederholung oder wiederhergestellte Schreibfreigabe. Mehrdeutige Belege, Branch-Wechsel und nicht zuordenbare Fehler bleiben getrennt. Durchgängige Live-/Geräteabnahme, weitere Reparaturversuche und dauerhafte automatische Fortsetzung nach Neustart offen. Regressionen ergänzt; CI offen.

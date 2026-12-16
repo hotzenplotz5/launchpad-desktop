@@ -89,3 +89,23 @@ class RepairKnowledgeTests(TestCase):
         records = load_tracking(settings, scope)
         self.assertEqual(records[0][0].repair.failure_signature, self.row.reviewed.failure_signature)
         self.assertEqual(known_repair_matches((self.row,), records)[0][1].commit, self.receipt.commit)
+
+    def test_sync_job_links_only_exact_original_recipe_build(self):
+        from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
+        from launchpad_desktop.repair_tracking import sync_job_repair
+        p = replace(self.receipt.repair, failure_kind="recipe")
+        receipt = replace(self.receipt, repair=p)
+        job = PackageSetupJob(p.repository, p.branch, p.archive,
+            PackageSetupProgress("sync", "complete", "", ()),
+            sync_recipe=p.recipe, sync_build=p.failure_build, sync_series=p.series,
+            sync_imports=((p.lp_repository, p.repository, p.branch, p.base_sha, p.import_link),),
+            sync_text=p.recipe_text)
+        record = (receipt, "waiting", "")
+        self.assertEqual(sync_job_repair(job, (record,), "owner"), record)
+        self.assertEqual(sync_job_repair(job, ((receipt, "published", ""),), "owner")[1], "published")
+        for changed in (replace(job, sync_build="other"), replace(job, sync_series="other"),
+                        replace(job, sync_text="other"), replace(job, archive="other"),
+                        replace(job, sync_imports=((p.lp_repository, p.repository, p.branch, "c"*40, p.import_link),))):
+            self.assertIsNone(sync_job_repair(changed, (record,), "owner"))
+        self.assertIsNone(sync_job_repair(job, (record,), "other"))
+        self.assertIsNone(sync_job_repair(job, (record, (replace(receipt, commit="c"*40), "waiting", "")), "owner"))

@@ -45,10 +45,12 @@ def job_rows(window):
                   "conflict": "Konflikt", "complete": "Einrichtung bestätigt", "cancelled": "Angehalten"}
         for job in window.home_panel.setup_jobs:
             p = job.progress
+            linked = window.setup_job_repair(job) if job.sync_build else None
+            repair_note = ("\n" + tr("Reparaturstatus: ") + linked[1] + " · " + linked[0].commit) if linked else ""
             rows.append(JobRow("setup", ("setup", account, p.job_id), job.github, archive_label(job.archive),
                                tr("Build beauftragt" if job.sync_recipe and p.state == "complete" else labels.get(p.state, p.state)),
                                job.branch + "\n" + p.message + "\n" +
-                               "\n".join(step + " · " + state for step, state, _ in p.steps),
+                               "\n".join(step + " · " + state for step, state, _ in p.steps) + repair_note,
                                job, p.state))
     context = window.repair_tracking_context()
     if context:
@@ -387,6 +389,8 @@ class JobCenter(QDialog):
             direct = bool(not active and row.payload.sync_build)
             self.secondary.setVisible(active or direct)
             self.secondary.setText(tr("Build-Details öffnen") if direct else tr("Auftrag anhalten"))
+            self.repair.setText(tr("Reparaturstatus öffnen"))
+            self.repair.setVisible(bool(direct and self.window.setup_job_repair(row.payload)))
         elif row.kind == "repair":
             self.secondary.setVisible(row.phase in ("waiting", "paused", "stopped"))
             self.secondary.setText(tr("Verfolgung pausieren") if row.phase == "waiting" else
@@ -403,6 +407,7 @@ class JobCenter(QDialog):
             self.auto.setText(tr("Automatik anhalten") if automatic else tr("Automatisch abarbeiten"))
             self.auto.setEnabled(bool(self.window.authenticated))
             state = row.payload[3]
+            self.repair.setText(tr("Buildfehler reparieren"))
             self.repair.setVisible(state == "failed")
             self.adopt.setVisible(state in ("failed", "changed", "repair"))
         elif row.kind == "project":
@@ -473,7 +478,9 @@ class JobCenter(QDialog):
 
     def repair_selected(self):
         row = self.current_selected()
-        if row and row.kind == "chain" and row.payload[3] == "failed":
+        if row and row.kind == "setup":
+            self.window.setup_job_action("repair", row.payload.progress.job_id)
+        elif row and row.kind == "chain" and row.payload[3] == "failed":
             self.window.request_chain_repair(row.payload[0], row.payload[1])
 
     def adopt_selected(self):

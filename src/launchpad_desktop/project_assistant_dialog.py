@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QInputDialog,
-    QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
+    QStackedWidget, QTextBrowser, QVBoxLayout, QWidget, QMessageBox,
 )
 
 from .project_assistant import ProjectPlan, recipe_template
@@ -623,12 +623,25 @@ class PackageSetupDialog(QDialog):
         self.sync_recipe_edit.hide()
         layout.addWidget(self.sync_recipe_edit)
         self.sync_imports = QComboBox()
+        self.sync_imports.currentIndexChanged.connect(self.update_sync_request_actions)
         self.sync_imports.hide()
         layout.addWidget(self.sync_imports)
         self.sync_import_open = QPushButton(tr("Ausgewählten Git-Import öffnen / anfordern"))
         self.sync_import_open.clicked.connect(self.open_selected_sync_import)
         self.sync_import_open.hide()
         layout.addWidget(self.sync_import_open)
+        self.sync_version_apply = QPushButton(tr("Versionsvorschlag übernehmen und speichern"))
+        self.sync_version_apply.clicked.connect(lambda: self.request_sync_action("sync_version"))
+        self.sync_version_apply.hide()
+        layout.addWidget(self.sync_version_apply)
+        self.sync_import_request = QPushButton(tr("Ausgewählten Import anfordern"))
+        self.sync_import_request.clicked.connect(lambda: self.request_sync_action("sync_import"))
+        self.sync_import_request.hide()
+        layout.addWidget(self.sync_import_request)
+        self.sync_build_request = QPushButton(tr("Build für geprüfte Serie anfordern"))
+        self.sync_build_request.clicked.connect(lambda: self.request_sync_action("sync_build"))
+        self.sync_build_request.hide()
+        layout.addWidget(self.sync_build_request)
         self.sync_recipe_build = QPushButton(tr("Paketstatus / Import und Build prüfen"))
         self.sync_recipe_build.clicked.connect(lambda: self.follow_sync_recipe("status"))
         self.sync_recipe_build.hide()
@@ -702,7 +715,7 @@ class PackageSetupDialog(QDialog):
         if self.running:
             return
         self.busy(True)
-        self.status.setText(tr("Auftrag läuft …") if mode in ("commit_draft", "commit_sync", "confirm", "advance", "cancel")
+        self.status.setText(tr("Auftrag läuft …") if mode in ("commit_draft", "commit_sync", "confirm", "advance", "cancel", "sync_version", "sync_import", "sync_build")
                             else tr("Abfrage läuft …"))
         self.submit(mode, payload)
 
@@ -843,7 +856,7 @@ class PackageSetupDialog(QDialog):
         if self.running or not self.sync_receipt:
             return
         self.sync_recipes.clear()
-        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open):
+        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request):
             widget.hide()
         self.request("sync_recipes", self.sync_receipt)
 
@@ -853,7 +866,7 @@ class PackageSetupDialog(QDialog):
         for row in page.rows:
             self.sync_recipes.addItem(row.cells[0] + " · " + row.cells[-1], row)
         available = bool(page.rows and self.open_sync_recipe)
-        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open):
+        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request):
             widget.setVisible(available)
         self.update_sync_import_actions()
         self.status.setText(tr("Rezept auswählen oder erneut prüfen. Keine Remote-Änderung."))
@@ -870,6 +883,54 @@ class PackageSetupDialog(QDialog):
         available = bool(self.sync_imports.count() and self.open_sync_recipe)
         self.sync_imports.setVisible(available)
         self.sync_import_open.setVisible(available)
+        self.update_sync_request_actions()
+
+    def update_sync_request_actions(self, *_):
+        if not hasattr(self, "sync_build_request"):
+            return
+        row = self.sync_recipes.currentData()
+        item = self.sync_imports.currentData()
+        self.sync_version_apply.setVisible(bool(getattr(row, "proposed_text", "")))
+        self.sync_import_request.setVisible(bool(item and not item.ready))
+        self.sync_build_request.setVisible(bool(getattr(row, "imports_ready", False)))
+
+    def request_sync_action(self, action):
+        row = self.sync_recipes.currentData()
+        if self.running or not self.sync_receipt or row is None:
+            return
+        extra = ()
+        if action == "sync_version":
+            if not getattr(row, "proposed_text", ""):
+                return
+            message = row.recipe_link + "\n\n" + row.previous_text + "\n→\n" + row.proposed_text
+        elif action == "sync_import":
+            item = self.sync_imports.currentData()
+            if item is None or item.ready:
+                return
+            extra = (self.sync_imports.currentIndex(),)
+            message = item.summary
+        elif action == "sync_build":
+            if not getattr(row, "imports_ready", False):
+                return
+            series, ok = QInputDialog.getItem(self, tr("Ubuntu-Serie"), tr("Build-Ziel"),
+                                              list(row.selected_series), 0, False)
+            if not ok:
+                return
+            extra = (series,)
+            message = row.recipe_link + "\n" + row.archive_link + "\n" + series + "\n\n" + "\n".join(i.summary for i in row.imports)
+        else:
+            return
+        if QMessageBox.question(self, tr("Aktion bestätigen"), message) == QMessageBox.StandardButton.Yes:
+            self.request(action, (*self.sync_receipt, row, *extra))
+
+    def show_sync_action(self, message):
+        self.sync_recipes.clear()
+        for widget in (self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history,
+                       self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request,
+                       self.sync_build_request):
+            widget.hide()
+        self.preview.setPlainText(message + "\n\n" + tr("Vorhandene Rezepte erneut prüfen, um den Ablauf fortzusetzen."))
+        self.status.setText(message)
 
     def open_selected_sync_import(self):
         item = self.sync_imports.currentData()
@@ -972,7 +1033,7 @@ class PackageSetupDialog(QDialog):
     def edit(self):
         self.sync_receipt = self.sync_pending = None
         self.sync_recipes.clear()
-        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open):
+        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request):
             widget.hide()
         self.adoption_choices.hide()
         self.adoption_button.hide()
@@ -1041,7 +1102,7 @@ class PackageSetupDialog(QDialog):
         self.sync_choices.setEnabled(not value)
         self.sync_edit.setEnabled(not value)
         self.sync_prepare.setEnabled(not value)
-        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open):
+        for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build, self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply, self.sync_import_request, self.sync_build_request):
             widget.setEnabled(not value)
         self.form_widget.setEnabled(not value)
         for button in (self.reload, self.edit_button, self.confirm_button, self.check_button, self.cancel_button):

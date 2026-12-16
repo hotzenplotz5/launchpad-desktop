@@ -1676,3 +1676,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.356: sync recipe rows carry immutable observed import identities and exact refs plus a header-only version proposal. Existing recipe editor/form and import details own all explicit changes; stale recipe text never receives an old proposal. No added persistent state or write owner.
+
+
+0.1.357: guided sync mutations reuse existing recipe text, import and build adapters. Exact current recipe/branch/target verification and the existing import/build receipt cache retain uncertain results; the build receipt identity includes both pinned refs. No independent transport or automatic external mutation.

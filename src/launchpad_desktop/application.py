@@ -263,6 +263,14 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             elif action == "sync_recipes":
                 from .packaging_draft import sync_recipe_matches
                 data = sync_recipe_matches(account, *target, cancelled)
+            elif action in ("sync_version", "sync_import", "sync_build"):
+                from .packaging_draft import apply_sync_version, request_sync_import, request_sync_build
+                if action == "sync_version":
+                    data = apply_sync_version(account, *target, cancelled)
+                elif action == "sync_import":
+                    data = request_sync_import(account, *target, cancelled, cache=cache)
+                else:
+                    data = request_sync_build(account, *target, cancelled, cache=cache)
             elif action == "commit_draft":
                 from .packaging_draft import commit_setup_draft
                 actor, draft = target

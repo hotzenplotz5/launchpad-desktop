@@ -855,11 +855,12 @@ def child_requests(request, row):
             return {"sync_recipes": replace(request, view="setup_sync_recipes")}
         return {}
     if kind == "assistant" and view == "setup_sync_recipes" and row.recipe_link:
-        actions = {"recipe_details": Request("recipe", row.recipe_link, "recipe_details", adoption_receipt=(row,)),
+        reviewed = row.reviewed if isinstance(row, AdminRow) else row
+        actions = {"recipe_details": Request("recipe", row.recipe_link, "recipe_details", adoption_receipt=(reviewed,)),
                    "team_package_status": Request("recipe", row.recipe_link, "team_package_status",
                                                   package_owner=value, expected_archive=row.archive_link),
                    "recipe_builds": Request("recipe", row.recipe_link, "recipe_builds")}
-        imports = getattr(row, "imports", ())
+        imports = getattr(reviewed, "imports", ())
         if imports:
             actions["sync_source_import"] = Request("repository", imports[0].repository, "import_details")
         if len(imports) > 1:

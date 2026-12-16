@@ -303,3 +303,38 @@ class PackagingDraftTests(TestCase):
         self.assertEqual(applicable_sync_version(row, detail), proposed)
         detail.text += "# changed"
         self.assertEqual(applicable_sync_version(row, detail), "")
+
+
+    def test_guided_build_checks_both_imports_and_reuses_receipt(self):
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch, Mock
+        from dataclasses import replace
+        from launchpad_desktop.packaging_draft import (PackagingDraft, SyncRecipeRow, SyncImport,
+                                                       request_sync_build, SyncBuildKey)
+        from launchpad_desktop.launchpad import RecipeChanged
+        draft = PackagingDraft("owner/pack", "debian", self.head, "id", self.root, (), "", (), None)
+        source = SyncImport("root", "owner/demo", "main", self.head, self.head, "source-import")
+        pack = SyncImport("pack", "owner/pack", "debian", "d"*40, "d"*40, "pack-import")
+        row = SyncRecipeRow(("demo",), recipe_link="recipe", archive_link="archive",
+                            previous_text="text", imports=(source, pack), selected_series=("noble",))
+        cache = Mock()
+        cache.load_refresh_build.return_value = None
+        recipe = NS(self_link="recipe", recipe_text="text", pending_builds=[])
+        def build(account, request, cancelled, **kwargs):
+            kwargs["verify"](None, recipe, NS(self_link="archive"), NS(self_link="noble"))
+            return "build", "Needs building"
+        with patch("launchpad_desktop.packaging_draft._current_sync_recipe", return_value=row) as review, \
+             patch("launchpad_desktop.operations.request_recipe_build", side_effect=build) as writer:
+            message = request_sync_build("lp", draft, "d"*40, row, "noble", Event(), cache)
+            self.assertIn("Build angefordert: build", message)
+            self.assertEqual(cache.save_refresh_build.call_args_list[0].args[2], "unconfirmed")
+            self.assertEqual(cache.save_refresh_build.call_args_list[1].args[2], "accepted")
+            key = cache.save_refresh_build.call_args_list[0].args[1]
+            self.assertNotEqual(key.identity, SyncBuildKey(replace(row, imports=(replace(source, expected="e"*40), pack)), "noble").identity)
+            review.return_value = replace(row, imports=(source, replace(pack, imported=self.head)))
+            with self.assertRaises(RecipeChanged):
+                request_sync_build("lp", draft, "d"*40, row, "noble", Event(), cache)
+            cache.load_refresh_build.return_value = {"outcome": "accepted", "link": "build", "state": "Needs building", "checked_at": "now"}
+            count = writer.call_count
+            self.assertIn("bereits angefordert", request_sync_build("lp", draft, "d"*40, row, "noble", Event(), cache))
+            self.assertEqual(writer.call_count, count)

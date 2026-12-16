@@ -808,6 +808,15 @@ class SyncImport:
     branch: str
     expected: str
     imported: str = ""
+    import_link: str = ""
+
+    @property
+    def github_sha(self):
+        return self.expected
+
+    @property
+    def identity(self):
+        return (self.repository, self.github.casefold(), self.branch, self.expected, self.import_link)
 
     @property
     def ready(self):
@@ -868,10 +877,10 @@ def _sync_import(repo, github, branch, expected, cancelled):
     except Exception:
         imported = ""
     _check(cancelled)
-    return SyncImport(repo.self_link, github, branch, expected, imported)
+    return SyncImport(repo.self_link, github, branch, expected, imported, str(repo.code_import_link or ""))
 
 
-def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None):
+def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None, candidate=None, lp=None):
     """Explicit, read-only follow-up: match the committed source and recipe scope."""
     from .launchpad import DetailPage, public_session, _api_link
     from .repository_links import account_recipe_matches, HEADERS
@@ -888,8 +897,11 @@ def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None):
         ref, _ = getter(_repo_path(repo) + "/branches/" + quote(branch, safe=""), cancelled)
         if ref.get("name") != branch or (ref.get("commit") or {}).get("sha") != expected:
             raise RecipeChanged("Quell- oder Packaging-Branch wurde nach dem Commit geändert.")
-    candidates, complete, note = account_recipe_matches(account, source_repo, cancelled)
-    lp = public_session()
+    if candidate is None:
+        candidates, complete, note = account_recipe_matches(account, source_repo, cancelled)
+    else:
+        candidates, complete, note = (candidate,), True, "Ausgewähltes Rezept erneut geprüft."
+    lp = public_session() if lp is None else lp
     person = lp.people[account]
     rows = []
     skipped = 0
@@ -961,6 +973,133 @@ def sync_recipe_matches(account, draft, sha, cancelled, *, getter=None):
         summary += "\nKein passendes Rezept in den geprüften Kandidaten bestätigt. Vorhandene Rezeptverwaltung bleibt verfügbar."
     summary += "\nKeine Rezeptänderung oder Build-Anforderung ausgeführt."
     return DetailPage("Vorhandene Rezepte prüfen", HEADERS, tuple(rows), 0, False, summary)
+
+
+def _current_sync_recipe(account, draft, sha, row, cancelled, *, lp=None, allowed_texts=None):
+    if not isinstance(row, SyncRecipeRow) or not row.imports:
+        raise RecipeChanged("Kein eindeutig geprüftes Synchronisierungsrezept.")
+    result = sync_recipe_matches(account, draft, sha, cancelled, candidate=row, lp=lp)
+    fresh = result.rows[0] if len(result.rows) == 1 else None
+    if (fresh is None or fresh.recipe_link != row.recipe_link or fresh.archive_link != row.archive_link
+            or fresh.selected_series != row.selected_series
+            or fresh.previous_text not in (allowed_texts if allowed_texts is not None else (row.previous_text,))
+            or tuple(item.identity for item in fresh.imports) != tuple(item.identity for item in row.imports)):
+        raise RecipeChanged("Rezept oder Quell-/Packaging-Kontext geändert. Erneut prüfen.")
+    return fresh
+
+
+def apply_sync_version(account, draft, sha, row, cancelled):
+    """Apply just the reviewed version token through the existing recipe writer."""
+    from .operations import save_recipe_text
+    if not isinstance(row, SyncRecipeRow) or not row.proposed_text:
+        raise RecipeChanged("Kein geprüfter Versionsvorschlag.")
+    old = row.previous_text.partition("\n")[0].split(" deb-version ", 1)[-1].strip()
+    if sync_version_proposal(row.previous_text, old, draft.sync_version) != row.proposed_text:
+        raise RecipeChanged("Versionsvorschlag stimmt nicht mit dem Entwurf überein.")
+    def verify(lp, recipe):
+        fresh = _current_sync_recipe(account, draft, sha, row, cancelled, lp=lp,
+                                     allowed_texts=(row.previous_text, row.proposed_text))
+        if recipe.self_link != row.recipe_link or recipe.recipe_text != fresh.previous_text:
+            raise RecipeChanged("Rezept wurde geändert.")
+    link = save_recipe_text(account, (row.recipe_link, row.previous_text, row.proposed_text),
+                            cancelled, verify=verify)
+    return "Rezeptversion von Launchpad bestätigt: " + link
+
+
+def request_sync_import(account, draft, sha, row, index, cancelled, cache=None):
+    """Explicit component import using the existing adapter and import receipts."""
+    from .recipe_admin import read_import, request_import
+    from .project_overview import github_source_name
+    from .package_refresh import _read_receipt, _save_receipt
+    fresh = _current_sync_recipe(account, draft, sha, row, cancelled)
+    if type(index) is not int or not 0 <= index < len(fresh.imports):
+        raise RecipeChanged("Importauswahl nicht bestätigt.")
+    item = fresh.imports[index]
+    if item.ready:
+        return "Import-Ref bereits aktuell: " + item.branch
+    if cache is None:
+        raise ValueError("Kein lokaler Auftragsbeleg verfügbar.")
+    related = tuple(i for i in fresh.imports if not i.ready and i.repository == item.repository
+                    and i.import_link == item.import_link)
+    for target in related:
+        receipt, warning = _read_receipt(cache, account, target)
+        if warning:
+            raise ValueError(warning)
+        if receipt:
+            return "Import bereits angefordert oder unbestätigt. Erneut prüfen."
+    details = read_import(item.repository, cancelled)
+    if (details.repository != item.repository or details.link != item.import_link
+            or details.review_status != "Reviewed"
+            or github_source_name(details.source_url).casefold() != item.github.casefold()):
+        raise RecipeChanged("Git-Importidentität geändert.")
+    for target in related:
+        warning = _save_receipt(cache, account, target, "unconfirmed")
+        if warning:
+            raise ValueError(warning)
+    try:
+        result = request_import(account, details, cancelled)
+    except (Cancelled, RecipeChanged):
+        for target in related:
+            _save_receipt(cache, account, target, "rejected")
+        raise
+    state = result.outcome if result.outcome in ("accepted", "running") else "rejected"
+    warnings = [_save_receipt(cache, account, target, state) for target in related]
+    return ("Import: " + result.outcome + " · Abschluss der Ref-Übernahme separat prüfen."
+            + "".join("\n" + warning for warning in warnings if warning))
+
+
+@dataclass(frozen=True)
+class SyncBuildKey:
+    row: SyncRecipeRow
+    series: str
+
+    @property
+    def github_sha(self):
+        return self.row.imports[-1].expected
+
+    @property
+    def identity(self):
+        return ("sync-recipe", self.row.recipe_link, self.row.archive_link, self.series,
+                self.row.previous_text, tuple(item.identity for item in self.row.imports))
+
+
+def request_sync_build(account, draft, sha, row, series, cancelled, cache=None):
+    """Request one explicitly selected build only from freshly confirmed imports."""
+    from .operations import request_recipe_build
+    from .package_refresh import _read_build_receipt, _save_build_receipt
+    if not isinstance(row, SyncRecipeRow) or not row.imports_ready or series not in row.selected_series:
+        raise RecipeChanged("Import-Refs oder gewählte Ubuntu-Serie nicht bestätigt.")
+    if cache is None:
+        raise ValueError("Kein lokaler Build-Auftragsbeleg verfügbar.")
+    key = SyncBuildKey(row, series)
+    receipt, warning = _read_build_receipt(cache, account, key)
+    if warning:
+        raise ValueError(warning)
+    if receipt and receipt[0] in ("accepted", "unconfirmed"):
+        return "Build bereits angefordert oder unbestätigt." + (" · " + receipt[1] if receipt[1] else "")
+
+    def verify(lp, recipe, archive, distroseries):
+        fresh = _current_sync_recipe(account, draft, sha, row, cancelled, lp=lp)
+        if (not fresh.imports_ready or recipe.self_link != row.recipe_link
+                or recipe.recipe_text != fresh.previous_text
+                or archive.self_link != row.archive_link or distroseries.self_link != series):
+            raise RecipeChanged("Recipe, Ziel oder importierter Commit geändert.")
+        pending = tuple(recipe.pending_builds[:51])
+        if any(b.archive_link == row.archive_link and b.distro_series_link == series and b.pocket == "Release"
+               for b in pending):
+            raise RecipeChanged("Für diese Serie läuft bereits ein Build. Buildverlauf prüfen.")
+        if len(pending) > 50:
+            raise RecipeChanged("Laufende Builds nicht vollständig geprüft.")
+        warning = _save_build_receipt(cache, account, key, "unconfirmed")
+        if warning:
+            raise ValueError(warning)
+
+    link, state = request_recipe_build(account, (row.recipe_link, row.archive_link.rsplit("/", 1)[-1],
+                                      series.rsplit("/", 1)[-1]), cancelled, target_owner=account,
+                                      expected_archive=row.archive_link, verify=verify)
+    warning = _save_build_receipt(cache, account, key, "accepted", link, state)
+    return ("Build angefordert: " + link + " · " + state + " · Veröffentlichung noch nicht bestätigt."
+            + ("\n" + warning if warning else ""))
 
 
 def prepare_draft(account, source, result, request, cancelled):

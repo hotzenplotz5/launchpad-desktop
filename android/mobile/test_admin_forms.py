@@ -130,3 +130,21 @@ class AdminTests(unittest.TestCase):
             cancel = Event()
             execute_admin(req, row, "request_import", "alice", "", cancel)
             adapter.assert_called_once_with("alice", info, cancel)
+
+
+    def test_guided_sync_actions_require_launchpad_actor_and_exact_series(self):
+        from admin_forms import admin_options, execute_admin
+        from launchpad_desktop.packaging_draft import SyncRecipeRow, SyncImport
+        reviewed = SyncRecipeRow(("recipe",), recipe_link="recipe", archive_link="archive",
+                                 selected_series=("noble",), imports=(SyncImport("root", "alice/plugin", "main", "a"*40, "a"*40),))
+        row = AdminRow(reviewed.cells, reviewed=reviewed, commands=("sync_build",), target="recipe")
+        request = Request("assistant", "alice", "setup_sync_recipes", lp_account="alice",
+                          adoption_receipt=("d"*40, "draft"))
+        self.assertEqual(admin_options(request, row, "other"), [])
+        self.assertEqual(admin_options(request, row, "alice"), ["sync_build"])
+        with patch("launchpad_desktop.packaging_draft.request_sync_build", return_value="confirmed") as writer:
+            self.assertEqual(execute_admin(request, row, "sync_build", "alice", '{"series":"noble"}', Event()), "confirmed")
+            self.assertEqual(writer.call_args.args[4], "noble")
+            with self.assertRaises(ValueError):
+                execute_admin(request, row, "sync_build", "alice", '{"series":"other"}', Event())
+            writer.assert_called_once()

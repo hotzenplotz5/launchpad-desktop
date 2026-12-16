@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.357
+
+- Guided synchronization can apply the reviewed recipe version, request an exact component import, and request a build for a selected series after fresh verification of both refs. Existing mutation adapters and local import/build receipts are reused, including uncertainty handling. Desktop and Android actions retain the synchronization context. CI/runtime acceptance pending.
+
 ## 0.1.356
 
 - Post-sync recipe review shows the exact expected and imported source/packaging branch SHAs and opens each existing import manager. A header-only version proposal can be adopted in the existing desktop editor and is prefilled in the Android review form only while the observed recipe text and target still match. No automatic save or build. CI/runtime acceptance pending.

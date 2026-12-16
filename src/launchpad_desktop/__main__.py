@@ -7696,7 +7696,11 @@ class MainWindow(QMainWindow):
                 dialog.show_sync_draft(data)
             elif kind == "package_setup_sync_recipes" and dialog is not None:
                 dialog.show_sync_recipes(data)
-            elif kind in ("package_setup_sync_version", "package_setup_sync_import", "package_setup_sync_build", "package_setup_sync_continue"):
+            elif kind == "package_setup_sync_continue":
+                self.status.setText(data.message)
+                if dialog is not None:
+                    dialog.show_progress(data)
+            elif kind in ("package_setup_sync_version", "package_setup_sync_import", "package_setup_sync_build"):
                 self.status.setText(str(data))
                 if dialog is not None:
                     dialog.show_sync_action(str(data))

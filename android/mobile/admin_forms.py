@@ -617,7 +617,7 @@ def execute_admin(request, row, command, actor, inputs, cancelled, cache=None):
         if not v["series"]:
             raise ValueError("Ubuntu series required")
         if command == "sync_continue":
-            return continue_sync_build(actor, draft, sha, b, v["series"], cancelled, cache=cache)
+            return continue_sync_build(actor, draft, sha, b, v["series"], cancelled, cache=cache).message
         return request_sync_build(actor, draft, sha, b, v["series"], cancelled, cache=cache)
     if command == "assistant_setup_confirm":
         return start_package_setup(actor, b, cache, cancelled).message

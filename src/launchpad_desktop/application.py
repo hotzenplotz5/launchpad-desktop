@@ -295,7 +295,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 raise ValueError("Unknown package setup operation")
             if not cancelled.is_set():
                 publish("package_setup_tick" if action == "list" else "package_setup_" + action, data)
-                if action in ("confirm", "advance", "cancel"):
+                if action in ("confirm", "advance", "cancel", "sync_continue"):
                     publish("package_setup_tick", package_setup_jobs(account, cache))
             return
         elif mode == "project_assistant_inspect":

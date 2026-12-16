@@ -1173,51 +1173,179 @@ def request_sync_build(account, draft, sha, row, series, cancelled, cache=None):
             + ("\n" + warning if warning else ""))
 
 
-def continue_sync_build(account, draft, sha, row, series, cancelled, cache=None, *,
-                        delays=(10, 20, 30)):
-    """One explicitly confirmed, bounded import-to-build operation.
+def sync_job_id(plan):
+    """Stable identity for the exact authorized recipe, refs and target."""
+    from hashlib import sha256
+    import json
+    return "sync-" + sha256(json.dumps(plan, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
-    Reuse the import and build adapters and their receipts. Poll only the
-    selected recipe and exact refs. A timeout ends this invocation, not the
-    remote import; continuing later requires an explicit user action.
-    """
-    if not isinstance(row, SyncRecipeRow) or not row.imports or series not in row.selected_series:
+
+def _sync_job_plan(account, draft, sha, row, series):
+    if (not isinstance(row, SyncRecipeRow) or not row.imports or series not in row.selected_series
+            or row.archive_link != draft.sync_target or tuple(row.selected_series) != tuple(draft.sync_series)):
         raise RecipeChanged("Synchronisierungsrezept oder Ubuntu-Serie nicht bestätigt.")
+    return {"kind": "sync-build", "account": account.casefold(),
+            "draft": {"repository": draft.repository, "branch": draft.branch,
+                      "sync_source": list(draft.sync_source), "sync_target": draft.sync_target,
+                      "sync_series": list(draft.sync_series), "sync_version": draft.sync_version},
+            "commit": _sha(sha), "recipe": row.recipe_link, "repository": row.repository_link,
+            "name": row.cells[0], "text": row.previous_text, "series": series,
+            "imports": [{"repository": item.repository, "github": item.github, "branch": item.branch,
+                         "expected": _sha(item.expected), "import_link": item.import_link} for item in row.imports]}
+
+
+def _sync_job_context(account, job_id, record):
+    plan = record["plan"]
+    if plan.get("kind") != "sync-build" or plan.get("account") != account.casefold() or sync_job_id(plan) != job_id:
+        raise PackageSetupValidation("Synchronisierungsauftrag stimmt nicht mit seiner Identität überein.")
+    fields = plan["draft"]
+    draft = PackagingDraft(fields["repository"], fields["branch"], plan["commit"], "", "", (), "", (), None,
+                           sync_source=tuple(fields["sync_source"]), sync_target=fields["sync_target"],
+                           sync_series=tuple(fields["sync_series"]), sync_version=fields["sync_version"])
+    row = SyncRecipeRow((plan["name"],), recipe_link=plan["recipe"], repository_link=plan["repository"],
+                        archive_link=draft.sync_target, previous_text=plan["text"],
+                        imports=tuple(SyncImport(**item) for item in plan["imports"]),
+                        selected_series=draft.sync_series)
+    return draft, plan["commit"], row, plan["series"]
+
+
+def sync_job_progress(record, job_id, state, message):
+    from .project_assistant import PackageSetupProgress
+    plan = record["plan"]
+    steps = record["steps"]
+    expected = [("sync-ref:" + str(i), item["github"] + " · " + item["branch"])
+                for i, item in enumerate(plan["imports"])]
+    expected.append(("sync-build", plan["series"].rsplit("/", 1)[-1]))
+    return PackageSetupProgress(job_id, state, message, tuple(
+        (key, steps.get(key, {}).get("state", "pending") + " · " + label
+         + (" · " + steps[key]["remote_state"] if steps.get(key, {}).get("remote_state") else ""),
+         steps.get(key, {}).get("link", "")) for key, label in expected))
+
+
+def continue_sync_build(account, draft, sha, row, series, cancelled, cache=None):
+    """Persist the authorized continuation in the existing setup journal."""
+    from .project_assistant import run_package_setup
+    _check(cancelled)
     if cache is None:
         raise ValueError("Kein lokaler Auftragsbeleg verfügbar.")
-    from .package_refresh import _read_build_receipt, report_package_progress
-    receipt, warning = _read_build_receipt(cache, account, SyncBuildKey(row, series))
+    plan = _sync_job_plan(account, draft, sha, row, series)
+    job_id = sync_job_id(plan)
+    cache.create_package_setup(account, job_id, plan)
+    return run_package_setup(account, job_id, cache, cancelled)
+
+
+def advance_sync_job(account, job_id, record, cache, cancelled):
+    """One bounded scheduler pass; all remote operations keep their existing owners."""
+    from .package_refresh import _read_build_receipt, _read_receipt
+    from .launchpad import WriteUnconfirmed
+    draft, sha, row, series = _sync_job_context(account, job_id, record)
+
+    def progress(state, message):
+        return sync_job_progress(record, job_id, state, message)
+
+    def remember(step, state, link="", remote_state=""):
+        nonlocal record
+        value = {"state": state, "link": link}
+        if remote_state:
+            value["remote_state"] = remote_state
+        if record["steps"].get(step) != value:
+            desired = dict(record, steps=dict(record["steps"], **{step: value}))
+            cache.update_package_setup(account, job_id, record, desired)
+            record = desired
+
+    def claim(step):
+        nonlocal record
+        _check(cancelled)
+        if step in record["steps"]:
+            return False
+        claimed = cache.claim_package_setup_step(account, job_id, record, step)
+        if claimed is None:
+            return False
+        record = claimed
+        return True
+
+    if record.get("cancelled"):
+        return progress("cancelled", "Synchronisierungsauftrag angehalten.")
+    if record.get("complete"):
+        return progress("complete", "Build-Auftrag bestätigt; Veröffentlichung separat prüfen.")
+
+    try:
+        fresh = _current_sync_recipe(account, draft, sha, row, cancelled)
+    except RecipeChanged as exc:
+        return progress("conflict", str(exc))
+
+    # Observe all refs first. An import may serve two branches.
+    for index, item in enumerate(fresh.imports):
+        if item.ready:
+            remember("sync-ref:" + str(index), "observed", item.repository, item.imported)
+
+    receipt, warning = _read_build_receipt(cache, account, SyncBuildKey(fresh, series))
     if warning:
         raise ValueError(warning)
-    if receipt and receipt[0] in ("accepted", "unconfirmed"):
-        return "Build bereits angefordert oder unbestätigt." + (" · " + receipt[1] if receipt[1] else "")
-    fresh = _current_sync_recipe(account, draft, sha, row, cancelled)
-    if fresh.imports_ready:
-        return request_sync_build(account, draft, sha, fresh, series, cancelled, cache=cache)
+    if receipt and receipt[0] == "accepted":
+        remember("sync-build", "accepted", receipt[1], receipt[2])
+        desired = dict(record, complete=True)
+        cache.update_package_setup(account, job_id, record, desired)
+        record = desired
+        return progress("complete", "Build-Auftrag bestätigt: " + receipt[1] + " · Veröffentlichung separat prüfen.")
+    if receipt and receipt[0] == "unconfirmed":
+        remember("sync-build", "unconfirmed")
+        return progress("unconfirmed", "Build-Auftrag unbestätigt; kein erneuter Auftrag. Buildverlauf prüfen.")
 
-    requested = set()
-    for index, item in enumerate(fresh.imports):
-        _check(cancelled)
-        key = (item.repository, item.import_link)
-        if item.ready or key in requested:
-            continue
-        requested.add(key)
-        report_package_progress("Git-Import prüfen/anfordern · " + item.github + " · " + item.branch)
-        message = request_sync_import(account, draft, sha, fresh, index, cancelled, cache=cache)
-        if message.startswith("Import: not_reviewed"):
-            return message + " · Kein Build angefordert."
+    if not fresh.imports_ready:
+        seen = set()
+        for index, item in enumerate(fresh.imports):
+            _check(cancelled)
+            key = (item.repository, item.import_link)
+            if item.ready or key in seen:
+                continue
+            seen.add(key)
+            step = "sync-import:" + str(index)
+            # Previous uncertain/accepted POSTs are never replayed, even after restart.
+            if step in record["steps"]:
+                continue
+            existing, warning = _read_receipt(cache, account, item)
+            if warning:
+                raise ValueError(warning)
+            if existing:
+                remember(step, existing["outcome"], item.import_link)
+                continue
+            if not claim(step):
+                continue
+            try:
+                message = request_sync_import(account, draft, sha, fresh, index, cancelled, cache=cache)
+            except WriteUnconfirmed:
+                return progress("waiting", "Importauftrag unbestätigt; warte auf beobachtete Ref-Stände.")
+            except RecipeChanged as exc:
+                return progress("conflict", str(exc))
+            if message.startswith("Import: not_reviewed"):
+                remember(step, "rejected", item.import_link)
+                return progress("conflict", message)
+            observed, warning = _read_receipt(cache, account, item)
+            if warning:
+                raise ValueError(warning)
+            if observed:
+                remember(step, observed["outcome"], item.import_link)
+        return progress("waiting", "Warte auf bestätigte Quell- und Packaging-Refs; kein Build angefordert.")
 
-    for delay in (0, *delays):
-        if delay and cancelled.wait(delay):
-            raise Cancelled()
-        _check(cancelled)
-        report_package_progress("Auf bestätigte Quell- und Packaging-Refs prüfen")
-        fresh = _current_sync_recipe(account, draft, sha, row, cancelled)
-        if fresh.imports_ready:
-            report_package_progress("Importe bestätigt · ausgewählten Build anfordern")
-            return request_sync_build(account, draft, sha, fresh, series, cancelled, cache=cache)
-    return ("Import noch nicht vollständig bestätigt. Kein Build angefordert. "
-            "Erneut prüfen oder Import und Build fortsetzen; vorhandene Auftragsbelege bleiben erhalten.")
+    if not claim("sync-build"):
+        return progress("unconfirmed", "Build-Schritt bereits beansprucht; Auftragsbeleg oder Buildverlauf prüfen.")
+    try:
+        message = request_sync_build(account, draft, sha, fresh, series, cancelled, cache=cache)
+    except WriteUnconfirmed:
+        return progress("unconfirmed", "Build-Auftrag unbestätigt; kein erneuter Auftrag.")
+    except RecipeChanged as exc:
+        return progress("conflict", str(exc))
+    receipt, warning = _read_build_receipt(cache, account, SyncBuildKey(fresh, series))
+    if warning:
+        raise ValueError(warning)
+    if receipt and receipt[0] == "accepted":
+        remember("sync-build", "accepted", receipt[1], receipt[2])
+        desired = dict(record, complete=True)
+        cache.update_package_setup(account, job_id, record, desired)
+        record = desired
+        return progress("complete", message)
+    return progress("unconfirmed", message + " · Auftragsbeleg noch nicht bestätigt.")
 
 
 def prepare_draft(account, source, result, request, cancelled):

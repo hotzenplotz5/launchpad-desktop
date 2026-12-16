@@ -366,45 +366,74 @@ class PackagingDraftTests(TestCase):
             self.assertEqual(reader.call_count, count)
 
 
-    def test_continue_sync_build_waits_for_both_refs_and_deduplicates_import(self):
-        from unittest.mock import patch, Mock
+    def test_sync_job_persists_waits_for_both_refs_and_reuses_scheduler(self):
+        from unittest.mock import patch
         from dataclasses import replace
-        from launchpad_desktop.packaging_draft import SyncRecipeRow, SyncImport, continue_sync_build
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.project_assistant import poll_package_setups
+        from launchpad_desktop.packaging_draft import (PackagingDraft, SyncRecipeRow, SyncImport,
+                                                       continue_sync_build, SyncBuildKey)
         root = SyncImport("repo", "owner/demo", "main", self.head, "", "import")
         pack = SyncImport("repo", "owner/demo", "debian", self.root, "", "import")
-        row = SyncRecipeRow(("demo",), recipe_link="recipe", archive_link="archive",
+        draft = PackagingDraft("owner/demo", "debian", self.head, "", "", (), "", (), None,
+                               sync_source=("owner/demo", "main", self.head), sync_target="archive",
+                               sync_series=("noble",), sync_version="1-2")
+        row = SyncRecipeRow(("demo",), recipe_link="recipe", repository_link="repo", archive_link="archive",
                             selected_series=("noble",), imports=(root, pack))
         partial = replace(row, imports=(replace(root, imported=self.head), pack))
         ready = replace(partial, imports=(partial.imports[0], replace(pack, imported=self.root)))
-        cache = Mock()
-        cache.load_refresh_build.return_value = None
-        with patch("launchpad_desktop.packaging_draft._current_sync_recipe",
-                   side_effect=(row, partial, ready)), \
-             patch("launchpad_desktop.packaging_draft.request_sync_import", return_value="Import: accepted") as importer, \
-             patch("launchpad_desktop.packaging_draft.request_sync_build", return_value="built") as builder:
-            self.assertEqual(continue_sync_build("lp", "draft", self.root, row, "noble",
-                                                Event(), cache, delays=(0,)), "built")
-            importer.assert_called_once()
-            self.assertEqual(importer.call_args.args[4], 0)
-            builder.assert_called_once()
-            self.assertEqual(builder.call_args.args[3], ready)
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cache.sqlite"
+            cache = Cache(path)
+            def import_once(account, draft, sha, fresh, index, cancelled, cache):
+                for item in fresh.imports:
+                    cache.save_refresh_import(account, item, "accepted")
+                return "Import: accepted"
+            def build_once(account, draft, sha, fresh, series, cancelled, cache):
+                cache.save_refresh_build(account, SyncBuildKey(fresh, series), "accepted", "build", "Needs building")
+                return "Build angefordert: build"
+            with patch("launchpad_desktop.packaging_draft._current_sync_recipe", side_effect=(row, partial, ready)), \
+                 patch("launchpad_desktop.packaging_draft.request_sync_import", side_effect=import_once) as importer, \
+                 patch("launchpad_desktop.packaging_draft.request_sync_build", side_effect=build_once) as builder:
+                first = continue_sync_build("lp", draft, self.root, row, "noble", Event(), cache)
+                self.assertEqual(first.state, "waiting")
+                importer.assert_called_once()
+                builder.assert_not_called()
+                # New cache instance models a restarted client.
+                cache = Cache(path)
+                self.assertEqual(poll_package_setups("other", cache, Event(), now=10**12), ())
+                self.assertEqual(poll_package_setups("lp", cache, Event(), authorized=False, now=10**12)[0].progress.state, "waiting")
+                self.assertEqual(poll_package_setups("lp", cache, Event(), now=10**12)[0].progress.state, "waiting")
+                builder.assert_not_called()
+                self.assertEqual(poll_package_setups("lp", cache, Event(), now=10**12+1000)[0].progress.state, "complete")
+                importer.assert_called_once()
+                builder.assert_called_once()
+                self.assertEqual(poll_package_setups("lp", cache, Event(), now=10**12+2000)[0].progress.state, "complete")
+                builder.assert_called_once()
 
-    def test_continue_sync_build_timeout_and_cancellation_never_dispatch_build(self):
-        from unittest.mock import patch, Mock
-        from launchpad_desktop.packaging_draft import SyncRecipeRow, SyncImport, continue_sync_build
-        from launchpad_desktop.launchpad import Cancelled
-        row = SyncRecipeRow(("demo",), recipe_link="recipe", archive_link="archive",
+    def test_sync_job_cancelled_or_changed_does_not_dispatch_build(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.project_assistant import poll_package_setups
+        from launchpad_desktop.packaging_draft import (PackagingDraft, SyncRecipeRow, SyncImport,
+                                                       continue_sync_build)
+        from launchpad_desktop.launchpad import RecipeChanged
+        draft = PackagingDraft("owner/demo", "main", self.head, "", "", (), "", (), None,
+                               sync_target="archive", sync_series=("noble",), sync_version="1-2")
+        row = SyncRecipeRow(("demo",), recipe_link="recipe", repository_link="repo", archive_link="archive",
                             selected_series=("noble",),
                             imports=(SyncImport("repo", "owner/demo", "main", self.head, "", "import"),))
-        cache = Mock()
-        cache.load_refresh_build.return_value = None
-        with patch("launchpad_desktop.packaging_draft._current_sync_recipe", return_value=row), \
-             patch("launchpad_desktop.packaging_draft.request_sync_import", return_value="Import: accepted") as importer, \
-             patch("launchpad_desktop.packaging_draft.request_sync_build") as builder:
-            self.assertIn("Kein Build angefordert", continue_sync_build("lp", "draft", self.root, row,
-                                                                       "noble", Event(), cache, delays=()))
-            cancelled = Event()
-            importer.side_effect = lambda *a, **k: (cancelled.set() or "Import: accepted")
-            with self.assertRaises(Cancelled):
-                continue_sync_build("lp", "draft", self.root, row, "noble", cancelled, cache, delays=())
-            builder.assert_not_called()
+        with TemporaryDirectory() as tmp:
+            cache = Cache(Path(tmp) / "cache.sqlite")
+            with patch("launchpad_desktop.packaging_draft._current_sync_recipe", side_effect=RecipeChanged("changed")), \
+                 patch("launchpad_desktop.packaging_draft.request_sync_build") as builder:
+                first = continue_sync_build("lp", draft, self.head, row, "noble", Event(), cache)
+                self.assertEqual(first.state, "conflict")
+                self.assertEqual(poll_package_setups("lp", cache, Event(), now=10**12)[0].progress.state, "conflict")
+                cache.cancel_package_setup("lp", first.job_id)
+                self.assertEqual(poll_package_setups("lp", cache, Event(), now=10**12)[0].progress.state, "cancelled")
+                builder.assert_not_called()

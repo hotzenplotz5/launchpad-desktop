@@ -628,6 +628,9 @@ def advance_package_setup(account, job_id, cache, cancelled):
     record = cache.load_package_setup(account, job_id)
     if record is None:
         raise PackageSetupValidation("Kein bestätigter Paketierungsauftrag für dieses Konto.")
+    if record["plan"].get("kind") == "sync-build":
+        from .packaging_draft import advance_sync_job
+        return advance_sync_job(account, job_id, record, cache, cancelled)
     setup = PackageSetupPlan.from_payload(record["plan"])
     if setup.job_id != job_id or setup.account.casefold() != account.casefold():
         raise PackageSetupValidation("Paketierungsauftrag stimmt nicht mit seiner Identität überein.")
@@ -878,6 +881,9 @@ class PackageSetupJob:
 
 
 def _setup_progress(record, job_id, state, message):
+    if record["plan"].get("kind") == "sync-build":
+        from .packaging_draft import sync_job_progress
+        return sync_job_progress(record, job_id, state, message)
     setup = PackageSetupPlan.from_payload(record["plan"])
     expected = ["project", "import", "import_ref"]
     if setup.packaging_project:
@@ -898,6 +904,19 @@ def package_setup_jobs(account, cache):
     """Local journal projection; not a remote inventory."""
     result = []
     for job_id, record in cache.list_package_setups(account):
+        if record["plan"].get("kind") == "sync-build":
+            from .packaging_draft import sync_job_id
+            plan = record["plan"]
+            if sync_job_id(plan) != job_id or plan.get("account") != account.casefold():
+                continue
+            state = ("cancelled" if record.get("cancelled") else "complete" if record.get("complete")
+                     else record.get("last_state", "waiting"))
+            message = ("Synchronisierungsauftrag angehalten; Remote-Aufträge bleiben erhalten."
+                       if state == "cancelled" else record.get("last_message", "Bestätigte Import-/Build-Fortsetzung."))
+            draft = plan["draft"]
+            result.append(PackageSetupJob(draft["repository"], draft["branch"], draft["sync_target"],
+                                          _setup_progress(record, job_id, state, message)))
+            continue
         setup = PackageSetupPlan.from_payload(record["plan"])
         if setup.job_id != job_id or setup.account.casefold() != account.casefold():
             continue

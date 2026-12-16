@@ -275,6 +275,13 @@ class Cache:
 
     @staticmethod
     def _setup_step_identity(plan, step):
+        if plan.get("kind") == "sync-build":
+            if step.startswith("sync-import:"):
+                item = plan["imports"][int(step.split(":", 1)[1])]
+                return ("sync-import", item["repository"], item["import_link"])
+            if step == "sync-build":
+                return ("build", plan["name"].casefold(), plan["draft"]["sync_target"], plan["series"].rsplit("/", 1)[-1])
+            return None
         primary = plan["project"]
         if step == "project":
             return ("project", primary["project"].casefold())

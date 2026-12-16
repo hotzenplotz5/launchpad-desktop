@@ -169,7 +169,8 @@ class AdminTests(unittest.TestCase):
         row = AdminRow(reviewed.cells, reviewed=reviewed, commands=("sync_continue",), target="recipe")
         request = Request("assistant", "alice", "setup_sync_recipes", lp_account="alice",
                           adoption_receipt=("d"*40, "draft"))
-        with patch("launchpad_desktop.packaging_draft.continue_sync_build", return_value="waiting") as writer:
+        from types import SimpleNamespace
+        with patch("launchpad_desktop.packaging_draft.continue_sync_build", return_value=SimpleNamespace(message="waiting")) as writer:
             self.assertEqual(execute_admin(request, row, "sync_continue", "alice",
                                            '{"series":"noble"}', Event()), "waiting")
             self.assertEqual(writer.call_args.args[4], "noble")

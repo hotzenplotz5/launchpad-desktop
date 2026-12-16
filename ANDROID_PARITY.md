@@ -282,3 +282,6 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 
 
 0.1.359: the selected sync recipe exposes a confirmed import-then-build command for an explicit series; the shared worker bounds polling and retains existing receipts. Corrected the observed obsolete automatic setup test expectation. New CI/device acceptance pending.
+
+
+0.1.360: confirmed import/build continuation opens existing package setup jobs, survives app restart in the account-scoped journal, and advances through the existing authorized scheduler. Existing cancel and manual check actions apply. Device/live acceptance pending.

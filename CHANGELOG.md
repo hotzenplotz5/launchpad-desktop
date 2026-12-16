@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.360
+
+- Persist confirmed synchronization import/build continuations in the existing account-scoped package setup journal. The existing worker resumes due jobs with bounded backoff, rechecks both pinned refs, preserves uncertain receipts and stops on changed scope or cancellation. Desktop and Android use the existing setup-job progress and cancellation views. CI/live acceptance pending.
+
 ## 0.1.359
 
 - Add an explicitly confirmed import-to-build continuation on desktop and Android. Reuse component import/build receipts, check both exact refs with bounded cancellable backoff, and dispatch the selected build only after current confirmation. A timeout leaves the remote import alone and requires another explicit continuation. Fix the two observed Windows/Android regression-test errors from 0.1.358. CI/live acceptance pending.

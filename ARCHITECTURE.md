@@ -1685,3 +1685,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.359: explicit sync continuation runs in the existing worker, deduplicates selected import identities, observes only the pinned recipe refs with bounded cancellation-aware backoff, and invokes the existing verified build owner. No persistent authorization or separate scheduler. Timeout is not a failed remote import.
+
+
+0.1.360: the existing package setup journal and scheduler own the durable sync-build job type. Persist the minimal authorized recipe and pinned import identities, use existing CAS claims and operation receipts, and project the same progress DTO. No extra database, transport or worker. Existing setup jobs remain compatible.

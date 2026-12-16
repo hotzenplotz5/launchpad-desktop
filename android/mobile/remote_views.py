@@ -3894,6 +3894,13 @@ class RemoteViews(QObject):
                 else:
                     self._page = replace(self._page, rows=tuple(replace(r, commands=()) if isinstance(r, AdminRow) else r for r in self._page.rows))
                     self._revision += 1
+            elif job.command == "sync_continue":
+                self._setup_jobs_known = False
+                if success:
+                    self._history.append(self._request)
+                    self._submit(Request("account", job.actor, "setup_jobs", lp_account=job.actor))
+                elif not self.busy:
+                    self._submit(self._request, preserve=True)
             elif job.command.startswith("assistant_setup_"):
                 self._setup_jobs_known = False
                 if job.command == "assistant_setup_confirm" and success:

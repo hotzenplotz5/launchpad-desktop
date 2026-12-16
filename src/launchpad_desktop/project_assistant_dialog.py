@@ -958,7 +958,7 @@ class PackageSetupDialog(QDialog):
             extra = (series,)
             message = row.recipe_link + "\n" + row.archive_link + "\n" + series + "\n\n" + "\n".join(i.summary for i in row.imports)
             if action == "sync_continue":
-                message = tr("Fehlende Importe anfordern und nach bestätigten Ref-Ständen genau einen Build starten. Bei ausstehendem Import endet dieser Versuch ohne Build.") + "\n\n" + message
+                message = tr("Fehlende Importe anfordern und nach bestätigten Ref-Ständen genau einen Build starten. Auftrag bleibt gespeichert und wird bei aktiver Anmeldung fortgesetzt; jederzeit anhaltbar.") + "\n\n" + message
         else:
             return
         if QMessageBox.question(self, tr("Aktion bestätigen"), message) == QMessageBox.StandardButton.Yes:
@@ -1113,6 +1113,13 @@ class PackageSetupDialog(QDialog):
 
     def show_progress(self, progress):
         self.job_id = progress.job_id
+        if progress.job_id.startswith("sync-"):
+            self.sync_recipes.clear()
+            for widget in (self.sync_next, self.sync_recipes, self.sync_recipe_edit, self.sync_recipe_build,
+                           self.sync_recipe_history, self.sync_imports, self.sync_import_open, self.sync_version_apply,
+                           self.sync_import_request, self.sync_build_request, self.sync_build_observations,
+                           self.sync_build_detail, self.sync_build_diagnose):
+                widget.hide()
         self.form_widget.hide()
         self.reload.hide()
         self.review_button.hide()

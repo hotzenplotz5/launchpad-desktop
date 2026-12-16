@@ -386,6 +386,91 @@ def prepare_debian_editor(snapshot, edits, cancelled, *, getter=None, reviewer=N
         recipe_text=fresh.text, import_link=fresh.import_link, archive=fresh.archive, series=fresh.series, draft=draft)
 
 
+def adoption_version(donor, versions):
+    """Increase the observed maximum without claiming a different upstream release."""
+    from functools import cmp_to_key
+    from .build_management import compare_debian_versions, _version_parts
+    candidates = (donor, *versions)
+    highest = max(candidates, key=cmp_to_key(compare_debian_versions))
+    if _version_parts(highest)[:2] != _version_parts(donor)[:2]:
+        raise PackageSetupValidation("Eine andere Upstream-Version ist bereits veröffentlicht. Passende Paketierung auswählen.")
+    proposal = highest + "+lpdesktop1"
+    if any(compare_debian_versions(proposal, value) <= 0 for value in candidates):
+        raise PackageSetupValidation("Keine höhere Debian-Version bestätigt.")
+    return proposal
+
+
+def adoption_changelog(original, package, version, candidate, author, distribution, now=None):
+    from datetime import datetime, timezone
+    from email.utils import format_datetime
+    if not re.fullmatch(r"[^<>\r\n]+ <[^<>\s@]+@[^<>\s@]+>", author):
+        raise PackageSetupValidation("Changelog-Autor als Name <E-Mail> angeben.")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", distribution):
+        raise PackageSetupValidation("Ubuntu-Serie nicht bestätigt.")
+    date = format_datetime(now or datetime.now(timezone.utc))
+    return (f"{package} ({version}) {distribution}; urgency=medium\n\n"
+            f"  * Adopt Debian packaging from {candidate.archive} ({candidate.version}).\n"
+            "  * Build using the selected GitHub source.\n\n"
+            f" -- {author}  {date}\n\n" + original)
+
+
+def prepare_adoption(account, source, request, candidate, author, cancelled, *, getter=None):
+    from .launchpad import public_session, _api_link
+    from .publication_chain import reconstruct_published_source
+    from .packaging_templates import adoption_versions
+    from .quilt_review import review_quilt
+    getter = getter or _github_get
+    _check(cancelled)
+    lp = public_session()
+    record = lp.load(_api_link(candidate.link))
+    if (record.self_link != candidate.link or record.archive_link != candidate.archive
+            or record.source_package_name != candidate.name or record.source_package_version != candidate.version
+            or record.distro_series_link != candidate.series or record.status != candidate.status
+            or record.hasRestrictedFiles()):
+        raise PackageSetupValidation("Ausgewählte öffentliche Quellpublikation nicht bestätigt.")
+    snapshot = reconstruct_published_source(record, (), cancelled, collect_packaging=True)
+    if snapshot is None or not snapshot.packaging_files:
+        raise PackageSetupValidation("Kein vollständig lesbarer DSC-geprüfter Debian-Dateibaum.")
+    base = _repo_path(source.github)
+    metadata, _ = getter(base, cancelled)
+    if (str(metadata.get("full_name", "")).casefold() != source.github.casefold()
+            or metadata.get("private") is not False or metadata.get("archived") is not False or not metadata.get("node_id")):
+        raise PackageSetupValidation("Öffentliche GitHub-Quelle nicht bestätigt.")
+    pinned = PinnedTree(base, source.head, cancelled, getter)
+    if any(name.casefold() == "debian" for name in pinned._tree(pinned.root)):
+        raise PackageSetupValidation("debian/ ist bereits vorhanden. Bestehenden Editor verwenden.")
+    raw = {path: (value, mode) for path, value, mode in snapshot.packaging_files}
+    required = (*REQUIRED, "debian/copyright")
+    if any(not raw.get(path, ("", ""))[0] for path in required):
+        raise PackageSetupValidation("Paketierung unvollständig (Control, Rules, Changelog oder Lizenz fehlt).")
+    versions, notes = adoption_versions(lp, request[5], candidate.name, request[6], cancelled)
+    version = adoption_version(candidate.version, versions)
+    distribution = str(request[6][0]).rsplit("/", 1)[-1]
+    old, mode = raw["debian/changelog"]
+    raw["debian/changelog"] = (adoption_changelog(old, candidate.name, version, candidate, author, distribution), mode)
+    # The recipe builder generates this provenance file for the new source.
+    raw.pop("debian/git-build-recipe.manifest", None)
+    changed = {}
+    for path, (value, mode) in raw.items():
+        _check(cancelled)
+        if not _path_ok(path) or len(value.encode("utf-8")) > 65536:
+            raise PackageSetupValidation("Nicht unterstützte Debian-Datei: " + path)
+        if path.casefold() in {key.casefold() for key in changed}:
+            raise PackageSetupValidation("Mehrdeutige Debian-Dateipfade.")
+        changed[path] = DraftFile(path, None, value, mode)
+    repo_id, tree, changes, diff, projected = _finalize_files(source, metadata, pinned, changed, preserve_modes=True)
+    if projected.package != candidate.name or projected.version != version:
+        raise PackageSetupValidation("Übernommene Paketidentität stimmt nicht.")
+    evidence = review_quilt(pinned, changed, cancelled)
+    args = list(request[:9])
+    args[1] = source.branch
+    args[2] = version + "+{revtime}"
+    setup = review_package_setup(account, *args, cancelled, prepared_source=projected)
+    draft = PackagingDraft(source.github, source.branch, source.head, repo_id, tree, changes, diff, tuple(args), setup,
+                           quilt_evidence=evidence)
+    return draft, notes
+
+
 def prepare_draft(account, source, result, request, cancelled):
     if not result.proposal_patch:
         return None, ""

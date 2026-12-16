@@ -135,6 +135,9 @@ class PublicationChainTests(TestCase):
             self.assertNotIn("addon/old", result.files)
             self.assertNotIn("debian/obsolete", result.files)
             self.assertIn("no literal entry", result.states["debian/obsolete"])
+            adoption = reconstruct_published_source(record, (), Event(), collect_packaging=True)
+            self.assertEqual(dict((path, value) for path, value, mode in adoption.packaging_files),
+                             {"debian/control": "Source: demo\n", "debian/patches/series": "fix.patch\n"})
             payloads["demo_1.orig.tar.gz"] += b"x"
             with self.assertRaises(SourceIntegrityError):
                 reconstruct_published_source(record, paths, Event())

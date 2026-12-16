@@ -32,7 +32,12 @@ def _entry(pinned, changes, path, entries, *, source=False):
         raise SourcePatchUnsupported("Nicht unterstützter Pfad: " + path)
     parent = path.rpartition("/")[0]
     if parent:
-        _directory(pinned, parent, entries)
+        if path in changes and changes[path].before is None and path.startswith("debian/"):
+            parts = parent.split("/")
+            for i in range(1, len(parts)+1):
+                entries["/".join(parts[:i])] = ("directory", None)
+        else:
+            _directory(pinned, parent, entries)
     if path in changes:
         text = changes[path].after
     else:
@@ -87,9 +92,14 @@ def review_quilt(pinned, changes, cancelled):
     if not any(path.startswith(_PREFIX) for path in changes):
         return ()
     try:
-        table = _directory(pinned, "debian/patches", {})
-        names = sorted(name for name, item in table.items()
-                       if name == "series" or name.endswith(".series"))
+        if "debian" not in pinned._tree(pinned.root):
+            names = sorted(path[len(_PREFIX):] for path in changes if path.startswith(_PREFIX)
+                           and "/" not in path[len(_PREFIX):]
+                           and (path == _PREFIX + "series" or path.endswith(".series")))
+        else:
+            table = _directory(pinned, "debian/patches", {})
+            names = sorted(name for name, item in table.items()
+                           if name == "series" or name.endswith(".series"))
         if not names:
             return ("Quilt: keine series-Datei im bestätigten Quellbaum; nicht geprüft.",)
         if len(names) > 4:

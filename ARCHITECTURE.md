@@ -1652,3 +1652,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.348: guided repository entry cards delegate to the existing repository links, source browser, local expectation editor and package setup owner; no new writer or persistent workflow engine. Existing template search accepts the explicit target PPA and prioritizes bounded observed public archive dependencies over generic candidates; dependency failures are reported without blocking other sources. Full source packaging adoption will reuse the DSC reconstruction and existing draft/commit owners. Design and all later stages are recorded in WF.6; runtime acceptance pending.
+
+
+0.1.349: deterministic source-template adoption extends the existing DSC reconstruction reader with bounded packaging collection, then feeds the existing PackagingDraft finalizer and commit/setup owners. Explicit candidate selection, observed current target/dependency versions and user changelog author; no new API transport or write authority. Quilt review supports newly projected Debian directories without treating replay as a build. Desktop entry only; Android adoption UI pending.

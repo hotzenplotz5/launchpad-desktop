@@ -224,9 +224,24 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                     if reason:
                         from dataclasses import replace
                         result = replace(result, notes=result.notes + ("KI-Übernahme nicht möglich: " + reason,))
+                    from dataclasses import replace
+                    result = replace(result, adoption_source=exc.source, adoption_request=tuple(target[:9]))
                     if not cancelled.is_set():
                         publish("package_setup_templates", (str(exc), result, draft))
                     return
+            elif action == "adopt_template":
+                from dataclasses import replace
+                from .packaging_draft import prepare_adoption
+                result, candidate, author = target
+                if candidate not in result.candidates or not result.adoption_source or not result.adoption_request:
+                    raise ValueError("Paketierungsvorlage nicht bestätigt.")
+                draft, notes = prepare_adoption(account, result.adoption_source, result.adoption_request,
+                                                candidate, author, cancelled)
+                result = replace(result, notes=result.notes + notes + draft.quilt_evidence,
+                                 proposal="", proposal_patch="")
+                if not cancelled.is_set():
+                    publish("package_setup_templates", ("Übernommene Paketierung", result, draft))
+                return
             elif action == "commit_draft":
                 from .git_discovery import commit_packaging_draft
                 actor, draft = target

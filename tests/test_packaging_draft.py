@@ -31,6 +31,20 @@ class PackagingDraftTests(TestCase):
                 self.patch("debian/changelog", ["demo (1.0-1) unstable; urgency=medium"]) +
                 self.patch("debian/rules", ["#!/usr/bin/make -f", "%:", "\tdh $@"]))
 
+    def test_adoption_version_and_changelog_preserve_history(self):
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        from launchpad_desktop.packaging_draft import adoption_version, adoption_changelog
+        self.assertEqual(adoption_version("1.0-1", ("1.0-10", "1.0-2")), "1.0-10+lpdesktop1")
+        with self.assertRaises(PackageSetupValidation):
+            adoption_version("1.0-1", ("2.0-1",))
+        old = "demo (1.0-1) noble; urgency=medium\n\n  * Original\n"
+        text = adoption_changelog(old, "demo", "1.0-2", SimpleNamespace(archive="ppa", version="1.0-1"),
+                                  "Example <example@example.org>", "noble", datetime(2026, 12, 16, tzinfo=timezone.utc))
+        self.assertTrue(text.startswith("demo (1.0-2) noble;"))
+        self.assertTrue(text.endswith(old))
+        self.assertIn("Example <example@example.org>", text)
+
     def test_exact_new_files_and_executable_rules(self):
         repo, tree, files, diff, projected = prepare_files(self.source, self.complete(), Event(), self.getter)
         self.assertEqual(repo, "id")

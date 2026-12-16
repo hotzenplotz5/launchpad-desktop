@@ -6,7 +6,7 @@ from html import escape
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
+    QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QInputDialog,
     QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
@@ -588,6 +588,14 @@ class PackageSetupDialog(QDialog):
         self.preview.setOpenExternalLinks(True)
         self.preview.hide()
         layout.addWidget(self.preview, 1)
+        self.adoption_result = None
+        self.adoption_choices = QComboBox()
+        self.adoption_choices.hide()
+        layout.addWidget(self.adoption_choices)
+        self.adoption_button = QPushButton(tr("Ausgewählte Debian-Paketierung übernehmen …"))
+        self.adoption_button.clicked.connect(self.adopt_template)
+        self.adoption_button.hide()
+        layout.addWidget(self.adoption_button)
         self.status = QLabel(tr("GitHub-Branches, PPAs und Ubuntu-Serien werden geladen …"))
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
@@ -684,10 +692,24 @@ class PackageSetupDialog(QDialog):
             note += "\n" + tr("Drop-Ziel nicht verfügbar; bitte eine andere PPA ausdrücklich auswählen.")
         self.status.setText(note.strip() or tr("Quelle und Ziel konfigurieren."))
 
+    def adopt_template(self):
+        if self.running or not self.adoption_result or self.adoption_choices.currentData() is None:
+            return
+        author, ok = QInputDialog.getText(self, tr("Changelog-Autor"), tr("Name <E-Mail>"))
+        if ok and author.strip():
+            self.request("adopt_template", (self.adoption_result, self.adoption_choices.currentData(), author.strip()))
+
     def show_templates(self, message, result, draft=None):
         from .packaging_templates import template_summary
         self.reviewed = None
         self.draft = draft
+        self.adoption_result = result
+        self.adoption_choices.clear()
+        if result.adoption_source and not draft:
+            for candidate in result.candidates:
+                self.adoption_choices.addItem(candidate.name + " " + candidate.version + " · " + candidate.archive, candidate)
+        self.adoption_choices.setVisible(self.adoption_choices.count() > 0)
+        self.adoption_button.setVisible(self.adoption_choices.count() > 0)
         self.form_widget.hide()
         proposal = ("KI-Paketierungsvorschlag (ungeprüft)\n\n" + result.proposal + "\n\n" +
                     result.proposal_patch + "\n\n" if result.proposal else "")
@@ -705,7 +727,7 @@ class PackageSetupDialog(QDialog):
         self.review_button.hide()
         self.ai_review_button.show()
         self.confirm_button.setVisible(draft is not None)
-        self.confirm_button.setText("KI-Paketierung in GitHub committen" if draft else tr("Paketierung bestätigen und starten"))
+        self.confirm_button.setText(tr("Paketierung in GitHub committen") if draft else tr("Paketierung bestätigen und starten"))
         self.edit_button.show()
         self.status.setText("KI-Paketierungsvorschlag erstellt (noch nicht geprüft)." if result.proposal_patch else
                             "Paketierung fehlt. Vorlagenkandidaten gefunden." if result.candidates or result.github_candidates
@@ -724,6 +746,8 @@ class PackageSetupDialog(QDialog):
             self.status.setText("GitHub-Commit " + sha[:12] + " bestätigt; Launchpad-Plan erneut prüfen: " + error)
 
     def show_review(self, setup):
+        self.adoption_choices.hide()
+        self.adoption_button.hide()
         from .project_assistant import package_setup_summary
         self.draft = None
         self.reviewed = setup
@@ -739,6 +763,8 @@ class PackageSetupDialog(QDialog):
         self.status.setText(tr("Noch keine Änderungen in Launchpad. Bitte den konkreten Plan bestätigen."))
 
     def edit(self):
+        self.adoption_choices.hide()
+        self.adoption_button.hide()
         self.draft = None
         self.reviewed = None
         self.form_widget.show()
@@ -787,6 +813,8 @@ class PackageSetupDialog(QDialog):
 
     def busy(self, value):
         self.running = value
+        self.adoption_choices.setEnabled(not value)
+        self.adoption_button.setEnabled(not value)
         self.form_widget.setEnabled(not value)
         for button in (self.reload, self.edit_button, self.confirm_button, self.check_button, self.cancel_button):
             button.setEnabled(not value)

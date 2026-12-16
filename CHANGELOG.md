@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.349
+
+- Desktop package setup can select a published source template and prepare a deterministic DSC-verified Debian packaging draft, preserve supported file modes and changelog history, propose a higher version from bounded target/dependency observations and review Quilt against the pinned fork. Existing commit and setup owners remain authoritative. Android adoption UI, broader archive formats and runtime acceptance pending.
+
 ## 0.1.348
 
 - Begin guided repository workflows on desktop and Android, retaining expert tools and routing to existing recipe and package setup operations. Prioritize observed target PPA dependencies in missing-packaging template search. Full packaging adoption and subsequent guided steps remain planned. CI/runtime acceptance pending.

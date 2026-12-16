@@ -469,7 +469,7 @@ def commit_packaging_draft(actor, draft, cancelled):
     for item in draft.files:
         if (not _path_ok(item.path, draft.repair_paths)
                 or (draft.repair_paths and item.path not in draft.repair_paths)
-                or item.mode not in ("100644", "100755") or not item.after):
+                or item.mode not in ("100644", "100755") or not isinstance(item.after, str)):
             raise ValueError("Invalid reviewed file")
         before, _ = pinned.read(item.path)
         if before != item.before:

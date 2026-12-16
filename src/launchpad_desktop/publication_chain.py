@@ -517,6 +517,7 @@ class ReconstructedSource:
     applied_patches: tuple[str, ...] = ()
     patched_files: dict = field(default_factory=dict)
     patched_states: dict = field(default_factory=dict)
+    packaging_files: tuple = ()
     # The source archive set, not a local build or OpenPGP signature, is verified.
 
 
@@ -576,7 +577,7 @@ def _source_filename(url):
     return unquote(urlsplit(url).path.rsplit("/", 1)[-1])
 
 
-def _source_archive_entries(data, wanted, cancelled, *, strip_root, read_patch_files=False):
+def _source_archive_entries(data, wanted, cancelled, *, strip_root, read_patch_files=False, packaging_modes=None):
     """Inspect one logical archive tree. No extraction, links or executables."""
     expanded = _expanded_source(data)
     if not expanded:
@@ -610,9 +611,16 @@ def _source_archive_entries(data, wanted, cancelled, *, strip_root, read_patch_f
                     continue
                 raise SourceReconstructionUnavailable("Duplicate archive path")
             value = None
+            packaging = packaging_modes is not None and path.startswith("debian/")
+            if packaging and kind != "directory":
+                if kind != "file" or member.size > _MANIFEST_LIMIT:
+                    raise SourceReconstructionUnavailable("Unsupported packaging entry: " + path)
+                packaging_modes[path] = "100755" if member.mode & 0o111 else "100644"
+                if len(packaging_modes) > 256:
+                    raise SourceReconstructionUnavailable("Packaging file limit")
             patch_text = (read_patch_files and path.startswith("debian/patches/")
                           and patch_bytes + member.size <= 2 * 1024 * 1024)
-            if kind == "file" and (path in wanted or patch_text) and 0 <= member.size <= _MANIFEST_LIMIT:
+            if kind == "file" and (path in wanted or patch_text or packaging) and 0 <= member.size <= _MANIFEST_LIMIT:
                 if patch_text:
                     patch_bytes += member.size
                 stream = archive.extractfile(member)
@@ -658,7 +666,7 @@ def _selected_source_states(tree, wanted):
     return files, states
 
 
-def reconstruct_published_source(record, paths, cancelled):
+def reconstruct_published_source(record, paths, cancelled, *, collect_packaging=False):
     """Checksum-verified archive overlay with bounded exact Quilt text replay.
 
     None means the publication does not expose a unique DSC. A mismatching
@@ -726,6 +734,7 @@ def reconstruct_published_source(record, paths, cancelled):
                                  *paths)))[:16]
     from .source_patches import SourcePatchUnsupported, quilt_plan, quilt_targets, apply_quilt_plan
     tree = {}
+    packaging_modes = {} if collect_packaging else None
     verified = []
     def fetch_verified(name):
         _source_check(cancelled)
@@ -762,7 +771,7 @@ def reconstruct_published_source(record, paths, cancelled):
         if component is None:
             continue
         if component == "debian overlay":
-            entries = _source_archive_entries(payload, read_paths, cancelled, strip_root=False)
+            entries = _source_archive_entries(payload, read_paths, cancelled, strip_root=False, packaging_modes=packaging_modes)
             if not any(path.startswith("debian/") for path in entries):
                 raise SourceReconstructionUnavailable("Debian archive has no debian directory")
             tree = {path: entry for path, entry in tree.items()
@@ -777,11 +786,21 @@ def reconstruct_published_source(record, paths, cancelled):
             entries = {prefix + path: entry for path, entry in entries.items()}
             entries[component] = ("directory", None)
         else:
-            entries = _source_archive_entries(payload, read_paths, cancelled, strip_root=True)
+            entries = _source_archive_entries(payload, read_paths, cancelled, strip_root=True,
+                                               packaging_modes=packaging_modes if fmt == "3.0 (native)" else None)
         _overlay_source_entries(tree, entries)
         if len(tree) > 40000:
             raise SourceReconstructionUnavailable("Combined archive entry limit")
     files, states = _selected_source_states(tree, wanted)
+    if collect_packaging:
+        packaging = []
+        for path, mode in sorted(packaging_modes.items()):
+            selected_files, _ = _selected_source_states(tree, (path,))
+            value = selected_files.get(path)
+            if value is None or "\x00" in value or "\r" in value:
+                raise SourceReconstructionUnavailable("Unsupported packaging text: " + path)
+            packaging.append((path, value, mode))
+        return ReconstructedSource(fmt, tuple(verified), files, states, len(tree), packaging_files=tuple(packaging))
     if fmt == "3.0 (native)":
         return ReconstructedSource(fmt, tuple(verified), files, states, len(tree),
                                    "native", "No Quilt replay required.")

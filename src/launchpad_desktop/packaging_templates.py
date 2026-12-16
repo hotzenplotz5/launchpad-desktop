@@ -57,6 +57,8 @@ class TemplateSearch:
     proposal: str = ""
     proposal_patch: str = ""
     global_state: str = "nicht abgefragt"
+    adoption_source: object = None
+    adoption_request: tuple = ()
 
 
 class PublicPPAResults(HTMLParser):
@@ -492,6 +494,51 @@ def search_templates(package, series, cancelled, *, owners=None, session_factory
     return TemplateSearch(tuple(inspected), checked,
                           incomplete or len(candidates) > MAX_RESULTS, global_url, tuple(notes),
                           global_state=global_state)
+
+
+def adoption_versions(lp, target, package, series, cancelled):
+    """Read bounded current source versions in the target and its public dependencies."""
+    selected = {str(s).rsplit("/", 1)[-1] for s in series}
+    archive = lp.load(target)
+    if archive.self_link != target or getattr(archive, "private", True) is not False:
+        raise ValueError("Target archive not confirmed")
+    archives = [archive]
+    notes = []
+    try:
+        dependencies = archive.dependencies[:9]
+        if len(dependencies) > 8:
+            notes.append("Weitere PPA-Abhängigkeiten nicht geprüft.")
+        seen = {target}
+        for dependency in dependencies[:8]:
+            _check(cancelled)
+            link = str(dependency.dependency_link)
+            if link in seen or not link.startswith(API) or not ARCHIVE_PATH.fullmatch(urlsplit(link).path.removeprefix("/devel")):
+                continue
+            seen.add(link)
+            other = lp.load(link)
+            if other.self_link == link and getattr(other, "private", True) is False:
+                archives.append(other)
+            else:
+                notes.append("Abhängigkeit nicht öffentlich bestätigt: " + link)
+    except Cancelled:
+        raise
+    except Exception as exc:
+        notes.append("Abhängigkeiten nicht vollständig geprüft: " + type(exc).__name__)
+    versions = []
+    for item in archives:
+        _check(cancelled)
+        try:
+            rows = item.getPublishedSources(source_name=package, exact_match=True, status="Published")[:51]
+            if len(rows) > 50:
+                notes.append("Weitere Publikationen nicht geprüft: " + item.self_link)
+            for row in rows[:50]:
+                if row.archive_link == item.self_link and row.source_package_name == package and row.status == "Published" and str(row.distro_series_link).rsplit("/", 1)[-1] in selected:
+                    versions.append(str(row.source_package_version))
+        except Cancelled:
+            raise
+        except Exception as exc:
+            notes.append("Versionsabfrage nicht vollständig: " + type(exc).__name__)
+    return tuple(versions), tuple(notes)
 
 
 def template_summary(result):

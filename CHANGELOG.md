@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.346
+
+- Navigate from binary build details to its current source publication and its builds/binaries on desktop and Android. Use the observed Launchpad source link and validate the source archive, name, version and series. Preserve originating navigation. Historical builds without a current source reference are not inferred. Regression tests added; CI/runtime acceptance pending.
+
 ## 0.1.345
 
 - Keep binary-publication identity separate from the producing build, including multiple binary packages from one build. Build command readback updates only build state, not publication cells. Regression tests added; CI/runtime acceptance pending.

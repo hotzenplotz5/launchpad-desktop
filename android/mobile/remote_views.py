@@ -31,7 +31,7 @@ from launchpad_desktop.launchpad import (WriteUnconfirmed, format_build_log_find
                                          format_build_log_repair_hints, build_log_search_needle, upload_collision_summary,
                                          build_log_problem_summary)
 from launchpad_desktop.operations import CopyResult, list_binary_publications
-from launchpad_desktop.publication_chain import publication_chain
+from launchpad_desktop.publication_chain import publication_chain, build_publication_chain
 from launchpad_desktop.repository_links import repository_recipes, package_read_progress
 from launchpad_desktop.repository_preferences import read_association, remember_review_association
 # Import at startup so an omitted APK module cannot silently blank the dashboard.
@@ -116,6 +116,7 @@ class Request:
     bug_actor: str = ""
     comparison_candidates: tuple = ()
     comparison_heads: tuple = ()
+    build_source: BuildDetails | None = None
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -286,6 +287,11 @@ class SourceRow(DetailRow):
 @dataclass(frozen=True)
 class BuildRow(DetailRow):
     reviewed: BuildDetails | None = None
+
+
+@dataclass(frozen=True)
+class BuildSourceRow(DetailRow):
+    observed: BuildDetails | None = None
 
 
 @dataclass(frozen=True)
@@ -774,8 +780,17 @@ def read_page(request, cancelled, cache=None):
         fields = (("Archive", b.archive), ("Series", b.series), ("Architecture", b.architecture),
                   ("State", b.state), ("Created", b.created), ("Started", b.started),
                   ("Finished", b.finished), ("Duration", b.duration))
-        return DetailPage(b.title, ("Field", "Value"), tuple(DetailRow((k, str(v))) for k,v in fields)
-                          + (BuildRow(("Log", b.web_link), log_url=b.log_url, reviewed=b),), 0, False)
+        rows = tuple(DetailRow((k, str(v))) for k,v in fields)
+        rows += (BuildRow(("Log", b.web_link), log_url=b.log_url, reviewed=b),)
+        if b.has_source_publication:
+            rows += (BuildSourceRow(("Source publication", b.source_name + " · " + b.source_version), observed=b),)
+        return DetailPage(b.title, ("Field", "Value"), rows, 0, False)
+    if kind == "build" and view in ("source_builds", "source_binaries") and request.build_source:
+        if request.build_source.link != value:
+            raise ValueError("Build selection changed")
+        return build_publication_chain(request.build_source,
+                                       "Binär-Builds" if view == "source_builds" else "Binärpublikationen",
+                                       offset, cancelled)
     if kind == "project" and view == "repositories":
         return list_project_repositories(value, offset, cancelled)
     if kind == "ppa":
@@ -822,6 +837,11 @@ class RepositorySourceRow(DetailRow):
 def child_requests(request, row):
     """Only drill down using the current adapter DTO, never arbitrary UI IDs."""
     kind, view, value = request.kind, request.view, request.value
+    if kind == "build" and view == "build_details" and isinstance(row, BuildSourceRow):
+        if row.observed and row.observed.has_source_publication and row.observed.link == value:
+            return {v: Request("build", value, v, build_source=row.observed)
+                    for v in ("source_builds", "source_binaries")}
+        return {}
     if kind == "account" and view == "copy_history" and isinstance(row, AdminRow) and isinstance(row.reviewed, CopyResult):
         return {"copy_details": Request("account", value, "copy_details", copy_result=row.reviewed)}
     if kind == "github_owner" and view == "organizations" and row.project_name:

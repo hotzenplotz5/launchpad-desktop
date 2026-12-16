@@ -3912,12 +3912,26 @@ class MainWindow(QMainWindow):
     def switch_publication_chain(self):
         if self.detail_query and self.detail_query[0] in ("source_chain_builds", "source_chain_binaries"):
             mode, target = self.detail_query[:2]
-            self.request_detail("source_chain_binaries" if mode == "source_chain_builds" else "source_chain_builds", target, 0)
+            from .build_management import BuildDetails
+            next_mode = "source_chain_binaries" if mode == "source_chain_builds" else "source_chain_builds"
+            if isinstance(target, BuildDetails):
+                restoring = self.navigation_restoring
+                self.navigation_restoring = True
+                try:
+                    self.request_detail(next_mode, target, 0)
+                finally:
+                    self.navigation_restoring = restoring
+            else:
+                self.request_detail(next_mode, target, 0)
 
     @Slot()
     def back_publication_chain(self):
         if self.detail_query and self.detail_query[0] in ("source_chain_builds", "source_chain_binaries"):
             target = self.detail_query[1]
+            from .build_management import BuildDetails
+            if isinstance(target, BuildDetails):
+                self.navigate_back()
+                return
             ppa, _, offset = target[:3]
             if len(target) == 4:
                 self.request_detail("profile_ppa_sources", (target[3], ppa), offset)
@@ -6314,6 +6328,9 @@ class MainWindow(QMainWindow):
         cancel = buttons.addButton("Build abbrechen", QDialogButtonBox.ButtonRole.ActionRole)
         copy = buttons.addButton("Build-Link kopieren", QDialogButtonBox.ButtonRole.ActionRole)
         log = buttons.addButton(tr("Log öffnen"), QDialogButtonBox.ButtonRole.ActionRole)
+        if getattr(details, "has_source_publication", False):
+            source = buttons.addButton(tr("Quellpublikation öffnen"), QDialogButtonBox.ButtonRole.ActionRole)
+            source.clicked.connect(lambda: dialog.done(8))
         log.setEnabled(bool(details.log_url))
         if not details.log_url:
             log.setToolTip(tr("Launchpad stellt derzeit keinen Buildlog bereit."))
@@ -6348,6 +6365,8 @@ class MainWindow(QMainWindow):
                                              self.detail_query, details.link, details.kind)
                 self.enqueue_detail("log", details.log_url, source_name=origin,
                                     build_state=(details.link, details.kind, recipe))
+            elif choice == 8 and getattr(details, "has_source_publication", False):
+                self.request_detail("source_chain_builds", details, 0)
             elif choice in (5, 6, 7) and project_context is not None:
                 self.open_dashboard_build_action(project_context, {5: "recipe", 6: "github", 7: "ppa"}[choice])
         if project_context is not None:

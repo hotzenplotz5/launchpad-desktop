@@ -484,6 +484,22 @@ class BuildLogEntryTests(unittest.TestCase):
             remote._page = LogPreview("Failed to upload", False)
             self.assertFalse(remote.logCanOpenRecipe)
 
+    def test_build_details_source_navigation_uses_observed_reference(self):
+        from launchpad_desktop.build_management import BuildDetails
+        request = Request("build", "build/1", "build_details", build_kind="binary")
+        cancelled = Event()
+        details = BuildDetails(request.value, "binary", "title", "archive", "noble", "amd64",
+                               "Successfully built", "", "", "", "", "", "", False, False,
+                               "sourcepub/1", "src", "1")
+        with patch("remote_views.read_build", return_value=details):
+            page = read_page(request, cancelled)
+        actions = [child_requests(request, row) for row in page.rows]
+        target = next(action["source_binaries"] for action in actions if "source_binaries" in action)
+        self.assertEqual(target.build_source, details)
+        with patch("remote_views.build_publication_chain") as reader:
+            read_page(target, cancelled)
+            reader.assert_called_once_with(details, "Binärpublikationen", 0, cancelled)
+
     def test_build_details_log_navigation_uses_exact_observed_url(self):
         from launchpad_desktop.build_management import BuildDetails
         request = Request("build", "build/1", "build_details", build_kind="binary")

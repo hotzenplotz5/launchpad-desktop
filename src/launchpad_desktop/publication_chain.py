@@ -12,7 +12,7 @@ import re
 import tarfile
 
 from .build_management import FailedBuild, FAILED_BUILD_STATES, failed_build_reference
-from .launchpad import (BUILD_HEADERS, Cancelled, DetailRow, BinaryPublicationRow, RecipeChanged,
+from .launchpad import (BUILD_HEADERS, Cancelled, DetailRow, BinaryPublicationRow, SourcePublication, RecipeChanged,
                         _api_link, _page, _tail, _text, binary_build_row, public_session)
 
 
@@ -30,6 +30,31 @@ def publication_chain(account, target, kind, offset, cancelled):
         raise RecipeChanged()
     if cancelled.is_set():
         raise Cancelled()
+    return _publication_page(record, selected, ppa, kind, offset, cancelled)
+
+
+def build_publication_chain(details, kind, offset, cancelled):
+    """Follow the source publication observed on an exact binary build."""
+    if cancelled.is_set():
+        raise Cancelled()
+    if not details.has_source_publication:
+        raise ValueError("No current source publication for this build")
+    lp = public_session()
+    record = lp.load(_api_link(details.source_publication_link))
+    if (record.self_link != details.source_publication_link
+            or record.resource_type_link.rsplit("#", 1)[-1] != "source_package_publishing_history"
+            or record.archive_link != details.archive
+            or (record.source_package_name, record.source_package_version, _tail(record.distro_series_link))
+            != (details.source_name, details.source_version, details.series)):
+        raise RecipeChanged("Source publication does not match the observed build")
+    if cancelled.is_set():
+        raise Cancelled()
+    selected = SourcePublication(details.source_name, details.source_version, details.series,
+                                 _text(record.pocket), _text(record.status), record.self_link)
+    return _publication_page(record, selected, details.archive, kind, offset, cancelled)
+
+
+def _publication_page(record, selected, ppa, kind, offset, cancelled):
     title = f"{selected.name} · {selected.version} · {kind}"
     summary = (f"Quellpublikation: {ppa} / {selected.series} / {selected.pocket} · {record.status}\n"
                f"{record.self_link}\n"

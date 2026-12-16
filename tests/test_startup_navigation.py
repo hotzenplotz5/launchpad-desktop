@@ -346,6 +346,21 @@ class StartupNavigationTests(unittest.TestCase):
                 self.assertEqual(w.detail_rows, (row,))
                 self.assertIn("Needs building", w.status.text())
 
+    def test_build_source_chain_switch_and_back_preserve_origin(self):
+        from launchpad_desktop.build_management import BuildDetails
+        w = self.window
+        w.request_detail("profile_ppa_binaries", ("other", "daily"), 50)
+        w.detail_offset = 50
+        details = BuildDetails("build", "binary", "title", "archive", "noble", "amd64",
+                               "Successfully built", "", "", "", "", "", "", False, False,
+                               "sourcepub", "src", "1")
+        w.request_detail("source_chain_builds", details, 0)
+        w.switch_publication_chain()
+        self.assertEqual(w.detail_query[:2], ("source_chain_binaries", details))
+        w.back_publication_chain()
+        self.assertEqual(w.detail_query[:2], ("profile_ppa_binaries", ("other", "daily")))
+        self.assertEqual(w.pending[3], 50)
+
     def test_scoped_ppa_source_chain_keeps_owner_publication_and_page(self):
         from launchpad_desktop.launchpad import SourcePublication, SourceDetailRow
         w = self.window

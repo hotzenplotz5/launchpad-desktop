@@ -198,6 +198,14 @@ class BuildManagementTests(unittest.TestCase):
                             page = list_public_recipe_builds(LINK, 0, Event())
                         self.assertEqual(page.rows[0].log_url, expected)
 
+    def test_binary_details_keep_current_source_publication(self):
+        ref = ROOT + "/+sourcepub/42"
+        details = _details(build(current_source_publication_link=ref), "binary", LINK)
+        self.assertTrue(details.has_source_publication)
+        self.assertEqual((details.source_publication_link, details.source_name, details.source_version),
+                         (ref, "example", "1"))
+        self.assertFalse(_details(build(current_source_publication_link=None), "binary", LINK).has_source_publication)
+
     def test_recipe_details_distinguish_source_build(self):
         with patch("launchpad_desktop.build_management.public_session",
                    return_value=Mock(load=Mock(return_value=build(kind="recipe")))):

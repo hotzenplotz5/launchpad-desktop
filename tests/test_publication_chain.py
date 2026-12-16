@@ -215,6 +215,23 @@ class PublicationChainTests(TestCase):
         self.addCleanup(p.stop)
         self.target = ("ppa", self.selected, 0)
 
+    def test_build_navigation_uses_exact_current_source_reference(self):
+        from launchpad_desktop.build_management import BuildDetails
+        from launchpad_desktop.publication_chain import build_publication_chain
+        details = BuildDetails(BASE + "build", "binary", "build", BASE + "ppa", "noble", "amd64",
+                               "Successfully built", "", "", "", "", "", "", False, False,
+                               self.selected.link, "source", "1.2")
+        self.record.resource_type_link = BASE + "#source_package_publishing_history"
+        page = build_publication_chain(details, "Binärpublikationen", 0, self.cancel)
+        self.lp.load.assert_called_once_with(self.selected.link)
+        self.person.getPPAByName.assert_not_called()
+        self.assertEqual(page.rows[0].build_link, details.link)
+        self.record.getPublishedBinaries.reset_mock()
+        self.record.archive_link = BASE + "other"
+        with self.assertRaises(RecipeChanged):
+            build_publication_chain(details, "Binärpublikationen", 0, self.cancel)
+        self.record.getPublishedBinaries.assert_not_called()
+
     def test_exact_build_relation_keeps_original_archive(self):
         page = publication_chain("owner", self.target, "Binär-Builds", 0, self.cancel)
         self.lp.load.assert_called_once_with(self.selected.link)

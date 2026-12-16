@@ -2900,3 +2900,7 @@ Auch die direkte Binärpaketliste einer PPA übernimmt den beobachteten Build-Li
 
 ### LPD.8.0.UX.5 – Eigenständige Identität der Binärpublikation (0.1.345, IN_PROGRESS)
 Die beiden Binärpublikationslisten übernehmen die exakte Publikationsreferenz getrennt vom Build-Link. Tabellenidentität bleibt eindeutig, auch wenn ein Build mehrere Pakete erzeugt. Bestätigter Build-Zustand überschreibt keine Publikationsdaten (Pocket/Quellname/Status); bestehender Build-Detailowner bleibt unverändert. Fokusregressionen ergänzt; CI/Live/Geräteabnahme offen.
+
+
+### LPD.8.0.UX.5 / UX.6 – Binär-Build → aktuelle Quellpublikation (0.1.346, IN_PROGRESS)
+BuildDetails übernimmt die dokumentierte devel-Referenz current_source_publication_link und Quellname/-version. Desktop und Android öffnen darüber die bestehende Publikationskette; der Reader prüft Ressourcentyp, exakte Referenz, Build-Archiv, Quellname, Version und Serie. Rücknavigation zur ursprünglichen Ansicht; keine automatische Zusatzabfrage oder Mutation. Historische Builds ohne aktuelle Referenz bleiben offen (getLatestSourcePublication ist separat dokumentiert). Fokusregressionen ergänzt. 0.1.345 CI Windows 49643083362, Linux 49643083344, Android 49643083526 success; neue CI/Live/Geräteabnahme offen.

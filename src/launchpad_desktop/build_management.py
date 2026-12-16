@@ -246,6 +246,14 @@ class BuildDetails:
     log_url: str
     can_retry: bool
     can_cancel: bool
+    source_publication_link: str = ""
+    source_name: str = ""
+    source_version: str = ""
+
+    @property
+    def has_source_publication(self):
+        return self.kind == "binary" and bool(self.source_publication_link and self.source_name
+                                              and self.source_version and self.series and self.archive)
 
 
 def _details(build, kind, link):
@@ -253,6 +261,8 @@ def _details(build, kind, link):
     if (build.resource_type_link.rsplit("#", 1)[-1] != expected_type
             or build.self_link != link):
         raise ValueError("Unexpected build resource")
+    source_link = getattr(build, "current_source_publication_link", None) if kind == "binary" else None
+    source_link = source_link if isinstance(source_link, str) else ""
     return BuildDetails(
         link, kind, _text(build.title), _text(build.archive_link),
         _tail(build.distro_series_link),
@@ -260,7 +270,9 @@ def _details(build, kind, link):
         _text(build.buildstate), _text(build.datecreated), _text(build.date_started),
         _text(build.datebuilt), _text(build.duration), _text(build.web_link),
         preferred_build_log(build),
-        bool(build.can_be_retried), bool(build.can_be_cancelled),
+        bool(build.can_be_retried), bool(build.can_be_cancelled), source_link,
+        _text(getattr(build, "source_package_name", "")) if kind == "binary" else "",
+        _text(getattr(build, "source_package_version", "")) if kind == "binary" else "",
     )
 
 

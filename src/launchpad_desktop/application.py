@@ -299,9 +299,12 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .github_actions import export_job_log
             data = export_job_log(*target, cancelled)
         elif mode in ("source_chain_builds", "source_chain_binaries"):
-            from .publication_chain import publication_chain
+            from .publication_chain import publication_chain, build_publication_chain
+            from .build_management import BuildDetails
             kind = "Binär-Builds" if mode == "source_chain_builds" else "Binärpublikationen"
-            if len(target) == 4:
+            if isinstance(target, BuildDetails):
+                data = build_publication_chain(target, kind, offset, cancelled)
+            elif len(target) == 4:
                 ppa, selected, parent_offset, owner = target
                 data = publication_chain(owner, (ppa, selected, parent_offset), kind, offset, cancelled)
             else:

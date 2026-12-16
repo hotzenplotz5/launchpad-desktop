@@ -1643,3 +1643,6 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 
 
 0.1.345: BinaryPublicationRow retains distinct observed publication and build identities. Desktop selection restoration uses publication identity rather than a potentially shared build, and build command readback leaves publication cells unchanged. No new read or mutation owner.
+
+
+0.1.346: the existing BuildDetails DTO carries the observed current source publication link and source name/version for binary builds. The publication_chain reader follows that exact link on explicit action, verifies source type/archive/name/version/series and shares existing collection rendering. Desktop route history and mobile Request history retain the originating context; no added automatic read or write authority.

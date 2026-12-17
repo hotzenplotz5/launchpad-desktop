@@ -3061,3 +3061,6 @@ Expliziter Branch hat Vorrang vor gespeicherter Projekt-Branchvorgabe; Rezept/PP
 
 ### LPD.8.0.WF.6.3 / 6.9 – Erweiterte öffentliche PPA-Suche (0.1.388, IN_PROGRESS)
 Mobile Suchergebnisse erhalten den vom gemeinsamen Suchowner erzeugten Launchpad-Suchlink auch ohne Kandidaten. Expliziter externer Einstieg wie Desktop, keine künstliche Kandidatenzeile, keine Provider-Mutation. Navigationstest prüft tatsächliche Setup-Aktion mit Quellen-Snapshot sowie Link und Kontextwechsel. CI/Live-/Geräteabnahme offen.
+
+### LPD.8.0.WF.6 / LPD.WF.5.3 – Fortsetzbare Upstream-Reaktionspagination (0.1.389, IN_PROGRESS)
+Die vorhandene Fork-Überwachung liest pro Reaktionsart weiterhin höchstens eine Seite je PR und Prüflauf, setzt aber beim gespeicherten Cursor fort und beginnt nach letzter Seite neu. Reviews laut GitHub REST chronologisch; während Teilscan bisherigen Status bewahren, nach Abschluss letzte beobachtete Stimmen zusammenführen. Bestehender kontogebundener Beleg speichert nur Cursor, Reaktions-IDs und vorübergehend Reviewer-Digest/Status, keine Inhalte. Neustart-/Deduplizierungsregression ergänzt. Dynamische Listen bleiben beobachtungsbasiert; Live-/Geräteabnahme und weitere mobile PR-Schreibparität offen. CI ausstehend.

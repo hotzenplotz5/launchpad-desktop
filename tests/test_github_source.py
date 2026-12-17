@@ -561,6 +561,58 @@ class GitHubSourceTests(TestCase):
             self.assertEqual(fork_pull_watch("me/fork", "me", Event(), cache).unread, ())
 
 
+    def test_fork_reaction_pages_resume_after_restart_without_extra_requests(self):
+        from launchpad_desktop.git_discovery import fork_pull_watch
+        from launchpad_desktop.cache import Cache
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Event
+        from unittest.mock import patch
+        fork = {"id": 2, "full_name": "me/fork"}
+        upstream = {"id": 1, "full_name": "up/repo"}
+        pull = {"number": 7, "head": {"repo": fork}, "base": {"repo": upstream},
+                "state": "open", "user": {"login": "me"}, "title": "fix"}
+        calls = []
+        def read(path, cancel, params=None, token=None):
+            if path == "/repos/me/fork":
+                return dict(fork, fork=True, parent=upstream, source=upstream), False
+            if path == "/repos/me/fork/pulls":
+                return [], False
+            if path == "/repos/up/repo/pulls":
+                return [pull], False
+            calls.append((path, params["page"]))
+            page = params["page"]
+            if path.endswith("/reviews"):
+                return [{"id": page, "user": {"login": "maintainer"}, "author_association": "OWNER",
+                         "state": "APPROVED" if page == 1 else "CHANGES_REQUESTED"}], page == 1
+            if path.endswith("/issues/7/comments"):
+                return ([{"id": 9, "user": {"login": "maintainer"}, "author_association": "OWNER"}]
+                        if page == 2 else []), page == 1
+            return [], False
+        with TemporaryDirectory() as tmp, patch("launchpad_desktop.git_discovery._github_get", side_effect=read), \
+             patch("launchpad_desktop.git_discovery._github_token", return_value="token"):
+            path = Path(tmp) / "watch.sqlite"
+            cache = Cache(path)
+            first = fork_pull_watch("me/fork", "me", Event(), cache)
+            self.assertTrue(first.partial)
+            self.assertEqual(first.rows[0][4], "COMMENT")  # no complete review scan yet
+            self.assertEqual(len(calls), 3)
+            saved = cache.fork_pull_evidence("me", "me/fork")["up/repo#7"]
+            self.assertEqual(saved["reaction_pages"], {"review": 2, "comment": 2, "inline": 1})
+            self.assertNotIn("maintainer", str(saved))
+            cache = Cache(path)
+            observed = fork_pull_watch("me/fork", "me", Event(), cache)
+            self.assertEqual(len(calls), 6)
+            self.assertEqual([p for _, p in calls[3:]], [2, 2, 1])
+            self.assertEqual(observed.rows[0][4], "CHANGES_REQUESTED")
+            self.assertEqual(len(observed.changes), 1)
+            saved = cache.fork_pull_evidence("me", "me/fork")["up/repo#7"]
+            self.assertIn("comment:9:", saved["reactions"])
+            self.assertEqual(saved["review_votes"], {})
+            self.assertEqual(saved["reaction_pages"], {"review": 1, "comment": 1, "inline": 1})
+            self.assertEqual(fork_pull_watch("me/fork", "me", Event(), cache).changes, ())
+            self.assertEqual(fork_pull_watch("me/fork", "me", Event(), cache).changes, ())
+
     def test_fork_discovery_cursor_reaches_older_unknown_pr(self):
         from launchpad_desktop.git_discovery import fork_pull_watch
         from launchpad_desktop.cache import Cache

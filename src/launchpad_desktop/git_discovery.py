@@ -613,6 +613,7 @@ class ForkPullWatch:
 def fork_pull_watch(repository, actor, cancelled, cache=None):
     """Bounded fork-specific PR observation, using existing GitHub REST owner."""
     from datetime import datetime, timezone
+    from hashlib import sha256
     token = _github_token(actor) if actor else None
     base = _repo_path(repository)
     meta, _ = _github_get(base, cancelled, token=token)
@@ -701,20 +702,28 @@ def fork_pull_watch(repository, actor, cancelled, cache=None):
             old = previous.get(key, {})
             reactions, verdict = None, old.get("verdict", "")
             reaction_checked = ""
+            reaction_pages = dict(old.get("reaction_pages", {}))
+            review_votes = dict(old.get("review_votes", {}))
             if direction == "outgoing" and (state == "open" or old.get("state") == "open"):
                 if reaction_budget > 0:
                     reaction_budget -= 1
                     reaction_checked = now
                     observed = []
-                    verdicts = {}
+                    completed_review = None
                     for category, suffix in (("review", "/pulls/" + str(number) + "/reviews"),
                                              ("comment", "/issues/" + str(number) + "/comments"),
                                              ("inline", "/pulls/" + str(number) + "/comments")):
+                        # Keep the existing request budget: one page per category
+                        # and pass. Continue a persisted scan before restarting.
+                        cursor = max(1, int(reaction_pages.get(category, 1))) if cache is not None and actor else 1
+                        if category == "review" and cursor == 1:
+                            review_votes = {}
                         events, extra = _github_get(endpoint + suffix, cancelled,
-                                                     {"per_page": 100, "page": 1}, token)
+                                                     {"per_page": 100, "page": cursor}, token)
                         if not isinstance(events, list):
                             raise ValueError("Invalid PR reaction collection")
-                        partial |= bool(extra)
+                        reaction_pages[category] = cursor + 1 if extra else 1
+                        partial |= bool(extra) or cursor > 1
                         for event in events:
                             login = str((event.get("user") or {}).get("login") or "").casefold()
                             event_id = event.get("id")
@@ -726,15 +735,25 @@ def fork_pull_watch(repository, actor, cancelled, cache=None):
                                 continue
                             observed.append(category + ":" + str(event_id) + ":" + status)
                             if status in ("APPROVED", "CHANGES_REQUESTED"):
-                                verdicts[login] = status
+                                # Reviews are returned chronologically. Retain
+                                # only a reviewer digest and the latest vote
+                                # during a multi-page scan, never review bodies.
+                                reviewer = sha256(login.encode("utf-8")).hexdigest()
+                                review_votes[reviewer] = status
+                        if category == "review" and not extra:
+                            completed_review = ("CHANGES_REQUESTED" if "CHANGES_REQUESTED" in review_votes.values()
+                                                else "APPROVED" if "APPROVED" in review_votes.values() else "")
+                            review_votes = {}
                     reactions = sorted(set(observed))
-                    verdict = ("CHANGES_REQUESTED" if "CHANGES_REQUESTED" in verdicts.values()
-                               else "APPROVED" if "APPROVED" in verdicts.values()
-                               else "COMMENT" if reactions else "")
+                    if completed_review is not None:
+                        verdict = completed_review or ("COMMENT" if reactions or old.get("reactions") else "")
+                    elif not verdict and reactions:
+                        verdict = "COMMENT"
                 else:
                     partial = True
             evidence[key] = {"state": state, "reactions": reactions, "direction": direction,
-                             "checked_at": now, "reaction_checked": reaction_checked, "verdict": verdict}
+                             "checked_at": now, "reaction_checked": reaction_checked, "verdict": verdict,
+                             "reaction_pages": reaction_pages, "review_votes": review_votes}
             rows.append((target, str(number), direction, state, verdict,
                          str(value.get("title") or "")[:1000], str(value.get("updated_at") or "")))
     changes, unread = (), ()

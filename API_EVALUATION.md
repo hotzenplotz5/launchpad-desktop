@@ -619,3 +619,7 @@ Official devel reference https://api.launchpad.net/devel/ documents writable bug
 
 ### 0.1.316 – Launchpad project bug creation and milestone assignment
 Official devel reference https://api.launchpad.net/devel/ documents bugs.createBug(title, description, target, information_type, tags), bug.bug_tasks and project.getMilestone(name=...), bug_task.milestone_link. Project targets implemented; PPA creation via public API not confirmed by the generic createBug description, not offered as supported. Live evidence NOT_VERIFIED.
+
+
+### Fork-PR-Reaktionspagination (0.1.389)
+GitHub REST documents chronological PR reviews and page/per_page (up to 100), with paginated issue and review-comment collections: https://docs.github.com/en/rest/pulls/reviews ; https://docs.github.com/en/rest/issues/comments ; https://docs.github.com/en/rest/pulls/comments . Existing read adapter and Link-next signal reused; per-PR/category cursor advances across checks, resets at end. No atomic snapshot guarantee when lists change, no extra write or polling service. Contract regression added; live verification pending.

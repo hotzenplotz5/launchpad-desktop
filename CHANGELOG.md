@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.389
+
+- Fork PR monitoring now advances through review, discussion and inline-comment pages across successive checks using the existing account-scoped evidence store. The existing per-pass request budget is unchanged; partial review scans retain the previous verdict, and chronological review votes are combined before publishing a completed verdict. Restart/deduplication regression added; CI pending.
+
 ## 0.1.388
 
 - Android: open the shared template search's public Launchpad PPA search URL directly from the results, including an empty candidate list. Keep the link separate from selectable adoption candidates and hide it in unrelated views. Navigation regression verifies the actual setup command snapshots configured sources and retains the empty-result search URL; CI pending.

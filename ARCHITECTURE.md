@@ -1739,3 +1739,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.387: Android exposes the existing desktop packaging-template QSettings keys; explicit save/reset and per-review immutable source preferences use the existing bounded shared public searches. No additional storage, provider write or AI call.
 
 0.1.388: mobile template result specializes the existing DetailPage with the shared search URL, including empty results. The explicit external action is scoped to the current setup review; no new search owner or mutation.
+
+0.1.389: fork_pull_watch advances per-PR reaction cursors in existing evidence, one page per category per selected PR per pass. A partial chronological review scan retains the previous verdict and temporary reviewer digest/vote until the final page. No new table, timer, request budget or remote writer. Dynamic pagination is observational, not an atomic snapshot.

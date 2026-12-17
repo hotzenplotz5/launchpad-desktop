@@ -287,7 +287,9 @@ class Cache:
                 merged.pop(name, None)
                 merged[name] = dict(value, reactions=seen, unread=notices[-30:], generation=generation,
                                     reaction_checked=value.get("reaction_checked") or old.get("reaction_checked", ""),
-                                    verdict=value.get("verdict") if value["reactions"] is not None else old.get("verdict", ""))
+                                    verdict=value.get("verdict") if value["reactions"] is not None else old.get("verdict", ""),
+                                    reaction_pages=value.get("reaction_pages", {}) if value["reactions"] is not None else old.get("reaction_pages", {}),
+                                    review_votes=value.get("review_votes", {}) if value["reactions"] is not None else old.get("review_votes", {}))
             # Never evict an open or unread PR just because it falls off page one.
             closed = [key for key, v in merged.items() if v["state"] != "open" and not v.get("unread")]
             for name in closed[:-300]:

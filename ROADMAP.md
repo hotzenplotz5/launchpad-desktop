@@ -3001,3 +3001,6 @@ Beobachtete Folgefehler-Identitäten in bestehendem Reparaturstatusbeleg erhalte
 
 ### LPD.8.0.WF.6.7 – Reparaturstatus-Kompatibilität (0.1.368, IN_PROGRESS)
 0.1.367 Linux 49901843954 und Android 49901844065 success; Windows 49901844098: ein Fehler in 714 Tests (DetailPage ohne phase in show_repair_followup). Optionale typisierte Status-/Folgefehlerfelder defensiv lesen, vorhandenen Regressionstest unverändert erhalten. Neue koordinierte CI offen. Dauerhafte unbeaufsichtigte Schreibfortsetzung ist nicht Teil dieses Fehlerfixes.
+
+### LPD.8.0.WF.6.7 – Dauerhafte Reparaturfortsetzung (0.1.369, IN_PROGRESS)
+Explizite Fortsetzung eines frisch bestätigten Reparaturbelegs ohne Rezept-Branch-Wechsel als Auftragsart im vorhandenen package_setup_v1-Scheduler. Konten-/Actor-Bindung, CAS-Claim vor Import/Build, bestehender advance_repair_followup und Publikationsreadback. Nach Neustart bei gleicher aktiver Anmeldung weiter prüfen, Auftragsansicht anhaltbar; keine automatische neue Korrektur. Bestehende flüchtige initiale Reparaturkette und Branch-Wechsel noch nicht migriert. 0.1.368 CI Windows 49983969579, Linux 49983969504, Android 49983969565 success. Neue CI/Live/Geräteabnahme offen.

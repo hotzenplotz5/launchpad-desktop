@@ -623,7 +623,7 @@ def execute_admin(request, row, command, actor, inputs, cancelled, cache=None):
     if command == "assistant_setup_confirm":
         return start_package_setup(actor, b, cache, cancelled).message
     if command == "assistant_setup_advance":
-        return run_package_setup(actor, b.progress.job_id, cache, cancelled).message
+        return run_package_setup(actor, b.progress.job_id, cache, cancelled, actor=request.github_account).message
     if command == "assistant_setup_cancel":
         cache.cancel_package_setup(actor, b.progress.job_id)
         return "Paketierungsauftrag angehalten; vorhandene Ressourcen bleiben erhalten."

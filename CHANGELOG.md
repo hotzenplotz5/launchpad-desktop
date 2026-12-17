@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.369
+
+- Explicit durable same-branch repair continuation uses the existing setup journal and scheduler. Persist scoped target and claim import/build before dispatch; observe exact publication, stop on conflict, and resume under the same signed-in accounts without replaying uncertain requests. Existing live repair cycle and branch-update path remain unchanged. CI and live/device acceptance pending.
+
 ## 0.1.368
 
 - Fix the Windows regression in repair follow-up when only a generic DetailPage is available; resume and successor evidence require the typed observation fields. Existing confirmation test remains unchanged. CI pending.

@@ -366,6 +366,13 @@ class Cache:
             if step == "sync-build":
                 return ("build", plan["name"].casefold(), plan["draft"]["sync_target"], plan["series"].rsplit("/", 1)[-1])
             return None
+        if plan.get("kind") == "repair-build":
+            p = plan["receipt"]["repair"]
+            if step == "repair-import":
+                return (step, p["lp_repository"], p["import_link"], p["branch"], plan["receipt"]["commit"])
+            if step == "repair-build":
+                return (step, p["recipe"], p["archive"], p["series"], plan["receipt"]["commit"])
+            return None
         primary = plan["project"]
         if step == "project":
             return ("project", primary["project"].casefold())

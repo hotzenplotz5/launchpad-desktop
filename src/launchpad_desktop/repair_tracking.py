@@ -250,3 +250,115 @@ def observation_signature(receipt, page, cycle=None):
     rows, summary = repair_progress(receipt, page, cycle, german=False)
     failures = [(f.kind, f.link) for f in getattr(page, "new_failures", ()) if f.link] if getattr(page, "phase", "") == "failed" else []
     return json.dumps([rows, summary, failures] if failures else [rows, summary], ensure_ascii=False)
+
+
+def durable_repair_id(plan):
+    return "repair-" + _digest(json.dumps(plan, sort_keys=True, ensure_ascii=False))
+
+
+def durable_repair_context(account, job_id, record):
+    plan = record["plan"]
+    if (plan.get("kind") != "repair-build" or plan.get("account") != account.casefold()
+            or durable_repair_id(plan) != job_id):
+        raise ValueError("Repair job identity changed")
+    receipt = decode_receipt(plan["receipt"])
+    if receipt.repair.recipe_update or not plan.get("actor"):
+        raise ValueError("Repair job target not supported")
+    return receipt
+
+
+def durable_repair_progress(record, job_id, state, message):
+    from .project_assistant import PackageSetupProgress
+    steps = record["steps"]
+    return PackageSetupProgress(job_id, state, message, tuple(
+        (name, steps.get(name, {}).get("state", "pending"), steps.get(name, {}).get("link", ""))
+        for name in ("repair-import", "repair-build", "repair-publication")))
+
+
+def start_durable_repair(account, actor, receipt, cache, cancelled):
+    """Only invoked after explicit combined consent; re-read before recording authority."""
+    from .package_refresh import repair_followup_page, package_github_reads, MAX_REPAIR_ATTEMPTS
+    from .project_assistant import run_package_setup
+    from .launchpad import Cancelled, RecipeChanged
+    p = receipt.repair
+    if cancelled.is_set():
+        raise Cancelled()
+    if not account or not actor or cache is None or p.recipe_update or not 1 <= p.attempt <= MAX_REPAIR_ATTEMPTS:
+        raise RecipeChanged("Repair continuation target not confirmed")
+    with package_github_reads(actor):
+        page = repair_followup_page(receipt, cancelled, cache=cache)
+    if page.phase != "waiting" or page.observed_target is None:
+        raise RecipeChanged("Repair target changed; review again")
+    plan = {"kind": "repair-build", "account": account.casefold(), "actor": actor.casefold(),
+            "receipt": encode_receipt(receipt)}
+    job_id = durable_repair_id(plan)
+    if cancelled.is_set():
+        raise Cancelled()
+    cache.create_package_setup(account, job_id, plan)
+    record = cache.load_package_setup(account, job_id)
+    if record.get("cancelled"):
+        cache.update_package_setup(account, job_id, record, dict(record, cancelled=False, next_check=0))
+    return run_package_setup(account, job_id, cache, cancelled, actor=actor)
+
+
+def advance_durable_repair(account, actor, job_id, record, cache, cancelled):
+    """One exact read/dispatch step. Journal claim precedes the existing writer."""
+    from .package_refresh import (repair_followup_page, package_github_reads,
+                                  RepairFollowupRow, advance_repair_followup)
+    from .launchpad import Cancelled, RecipeChanged, WriteUnconfirmed
+    receipt = durable_repair_context(account, job_id, record)
+    def progress(state, message):
+        return durable_repair_progress(record, job_id, state, message)
+    def remember(name, state, link=""):
+        nonlocal record
+        value = {"state": state, "link": link}
+        if record["steps"].get(name) != value:
+            desired = dict(record, steps=dict(record["steps"], **{name: value}))
+            cache.update_package_setup(account, job_id, record, desired)
+            record = desired
+    if record.get("cancelled"):
+        return progress("cancelled", "Reparaturfortsetzung angehalten.")
+    if record.get("complete"):
+        return progress("complete", "Veröffentlichung für Reparaturcommit bestätigt.")
+    if not actor or actor.casefold() != record["plan"]["actor"]:
+        return progress("waiting", "Ursprüngliches GitHub-Konto für Reparaturfortsetzung erforderlich.")
+    if cancelled.is_set():
+        raise Cancelled()
+    with package_github_reads(actor):
+        try:
+            page = repair_followup_page(receipt, cancelled, cache=cache)
+        except RecipeChanged as exc:
+            return progress("conflict", str(exc))
+        t = page.observed_target
+        if t and t.imported_sha == receipt.commit:
+            remember("repair-import", "observed", t.repository)
+        if t and t.build_receipt and t.build_receipt[0] == "accepted":
+            remember("repair-build", "accepted", t.build_receipt[1])
+        if page.phase == "published":
+            remember("repair-publication", "observed", t.source_publication_link if t else "")
+            desired = dict(record, complete=True)
+            cache.update_package_setup(account, job_id, record, desired)
+            record = desired
+            return progress("complete", "Veröffentlichte Pakete für Reparaturcommit bestätigt.")
+        if page.phase in ("failed", "stopped"):
+            return progress("conflict", "Reparaturbuild fehlgeschlagen; neue Fehleranalyse erforderlich."
+                            if page.phase == "failed" else "Reparaturziel nicht mehr eindeutig bestätigt.")
+        row = next((r for r in page.rows if isinstance(r, RepairFollowupRow)), None)
+        if row is None:
+            return progress("waiting", "Import, Build oder Veröffentlichung wird beobachtet.")
+        name = "repair-import" if row.reviewed.state == "import_available" else "repair-build"
+        if name in record["steps"]:
+            return progress("unconfirmed", "Auftrag bereits versucht; nur Remote-Zustand erneut prüfen.")
+        if cancelled.is_set():
+            raise Cancelled()
+        claimed = cache.claim_package_setup_step(account, job_id, record, name)
+        if claimed is None:
+            return progress("unconfirmed", "Auftrag bereits beansprucht; keine Wiederholung.")
+        record = claimed
+        try:
+            message = advance_repair_followup(account, row, cancelled, cache=cache, automatic=True)
+        except WriteUnconfirmed:
+            return progress("unconfirmed", "Auftrag unbestätigt; kein erneuter Auftrag.")
+        except RecipeChanged as exc:
+            return progress("conflict", str(exc))
+        return progress("waiting", message)

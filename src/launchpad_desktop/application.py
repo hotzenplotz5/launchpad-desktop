@@ -294,13 +294,16 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 data = commit_setup_draft(actor, account, draft, cancelled)
             elif action == "confirm":
                 data = start_package_setup(account, target, cache, cancelled)
+            elif action == "repair_continue":
+                from .repair_tracking import start_durable_repair
+                data = start_durable_repair(account, build_state, target, cache, cancelled)
             elif action == "advance":
-                data = run_package_setup(account, target, cache, cancelled)
+                data = run_package_setup(account, target, cache, cancelled, actor=build_state or "")
             elif action == "list":
                 data = package_setup_jobs(account, cache)
             elif action == "tick":
                 authorized, interval = target
-                data = poll_package_setups(account, cache, cancelled, interval, authorized=authorized)
+                data = poll_package_setups(account, cache, cancelled, interval, authorized=authorized, actor=build_state or "")
             elif action == "cancel":
                 cache.cancel_package_setup(account, target)
                 jobs = package_setup_jobs(account, cache)
@@ -310,7 +313,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 raise ValueError("Unknown package setup operation")
             if not cancelled.is_set():
                 publish("package_setup_tick" if action == "list" else "package_setup_" + action, data)
-                if action in ("confirm", "advance", "cancel", "sync_continue"):
+                if action in ("confirm", "advance", "cancel", "sync_continue", "repair_continue"):
                     publish("package_setup_tick", package_setup_jobs(account, cache))
             return
         elif mode == "project_assistant_inspect":

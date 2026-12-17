@@ -918,6 +918,9 @@ def child_requests(request, row):
     if kind == "account" and view == "setup_jobs" and isinstance(row, AdminRow):
         from launchpad_desktop.project_assistant import PackageSetupJob
         job = row.reviewed
+        if isinstance(job, PackageSetupJob) and job.repair_receipt:
+            return {"sync_repair_status": Request("build", job.repair_receipt.repair.recipe, "repair_followup",
+                                                   repair_receipt=job.repair_receipt)}
         if isinstance(job, PackageSetupJob) and job.sync_recipe:
             actions = {"recipe_builds": Request("recipe", job.sync_recipe, "recipe_builds")}
             if job.sync_build:
@@ -1555,9 +1558,10 @@ class RemoteViews(QObject):
             self._setup_poll_error = ""
         if self._setup_jobs_known and (not self._setup_jobs_active or not authorized):
             return
-        request = Request("account", account, "setup_jobs", lp_account=account)
+        actor = self._actors()[1] if not self.repairAutomatic else ""
+        request = Request("account", account, "setup_jobs", lp_account=account, github_account=actor)
         def reader(req, cancelled):
-            return poll_package_setups(req.lp_account, self.cache, cancelled, authorized=authorized)
+            return poll_package_setups(req.lp_account, self.cache, cancelled, authorized=authorized, actor=req.github_account)
         # Reuse the existing worker and command slot: no concurrent setup or
         # manual provider command while the confirmed plan advances.
         job = ReadJob(request, reader, self)
@@ -2828,6 +2832,12 @@ class RemoteViews(QObject):
         if not reviewed or reviewed != self.repairAutomaticText(revision):
             return False
         receipt = self._request.repair_receipt
+        if not receipt.repair.recipe_update:
+            from launchpad_desktop.repair_tracking import start_durable_repair
+            context = self._chain_context()
+            self._start_chain_job(self._request, "repair_persist", context,
+                lambda req, stop: start_durable_repair(context[0], context[1], receipt, self.cache, stop))
+            return True
         # The existing followup page confirms the current recipe identity;
         # do not replay a branch update that has already been observed.
         receipt = RepairReceipt(replace(receipt.repair, auto_followup=True), receipt.commit)
@@ -3062,6 +3072,15 @@ class RemoteViews(QObject):
             return
         account, _, raw = job.workflow_context
         mode = job.workflow_mode
+        if mode == "repair_persist":
+            self._setup_jobs_known = False
+            self._command_message = error or (data.message if data is not None else "")
+            if not error:
+                self._history.append(self._request)
+                self._submit(Request("account", account, "setup_jobs", lp_account=account,
+                                     github_account=job.workflow_context[1]))
+            self.changed.emit()
+            return
         if mode == "repair_cycle":
             receipt = job.request.repair_receipt
             active = self.repairAutomatic and tracking_key(self._repair_auto[1].receipt) == tracking_key(receipt)

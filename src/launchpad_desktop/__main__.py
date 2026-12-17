@@ -3707,7 +3707,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_issue_write", "lp_bug_write", "lp_bug_create", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "github_job_rerun", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_commit_sync", "project_assistant_setup_sync_version", "project_assistant_setup_sync_import", "project_assistant_setup_sync_build", "project_assistant_setup_sync_continue", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_issue_write", "lp_bug_write", "lp_bug_create", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "github_job_rerun", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_commit_sync", "project_assistant_setup_sync_version", "project_assistant_setup_sync_import", "project_assistant_setup_sync_build", "project_assistant_setup_sync_continue", "project_assistant_setup_repair_continue", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -6317,8 +6317,9 @@ class MainWindow(QMainWindow):
         if not force and self.setup_jobs_known and not self.authenticated:
             return
         # The existing serialized worker is the only execution owner.
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" and not self.repair_cycle_active else ""
         self.enqueue_detail("project_assistant_setup_tick",
-                            (bool(self.authenticated), self.home_panel.setup_interval.currentData()))
+                            (bool(self.authenticated), self.home_panel.setup_interval.currentData()), build_state=actor)
 
     def load_setup_targets(self):
         if self.active_account and not self.write_in_progress():
@@ -6338,6 +6339,11 @@ class MainWindow(QMainWindow):
             if self.setup_jobs_account != self.active_account:
                 return
             job = next((j for j in self.home_panel.setup_jobs if j.progress.job_id == job_id), None)
+            if job and job.repair_receipt and action == "history":
+                context = self.repair_tracking_context()
+                if context:
+                    self.open_tracked_repair(context, job.repair_receipt)
+                return
             if job and job.sync_recipe:
                 if action == "history":
                     self.request_detail("recipe_builds", job.sync_recipe, 0)
@@ -6349,7 +6355,8 @@ class MainWindow(QMainWindow):
                     self.enqueue_detail("build_details", (job.sync_build, job.archive, job.sync_series),
                                         source_name=("sync_build", job.sync_recipe))
             return
-        self.enqueue_detail("project_assistant_setup_" + action, job_id)
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" and not self.repair_cycle_active else ""
+        self.enqueue_detail("project_assistant_setup_" + action, job_id, build_state=actor)
 
     @Slot()
     def configure_project_monitor(self):
@@ -7681,18 +7688,18 @@ class MainWindow(QMainWindow):
         if (getattr(page, "phase", "") == "waiting" and getattr(page, "observed_target", None) is not None
                 and not receipt.repair.recipe_update and not self.repair_cycle_active
                 and receipt.repair.attempt <= MAX_REPAIR_ATTEMPTS):
-            resume = QPushButton(tr("Automatische Fortsetzung starten …"))
+            resume = QPushButton(tr("Dauerhafte Reparaturfortsetzung starten …"))
             resume.setEnabled(bool(lp_account and actor and self.authenticated))
             def resume_confirmed():
                 if not same_context() or not self.authenticated or self.repair_cycle_active:
                     return
-                question = receipt.link + "\n" + receipt.repair.archive + " · " + receipt.repair.series
+                question = receipt.link + "\n" + receipt.repair.archive + " · " + receipt.repair.series + "\n\n" + tr("Import und Build für diesen Commit auch nach Neustart fortsetzen. In den Paketierungsaufträgen anhaltbar.")
                 if QMessageBox.question(dialog, tr("Reparaturfortsetzung bestätigen"), question,
                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                         QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
                     if same_context() and self.authenticated and not self.repair_cycle_active:
                         dialog.close()
-                        self.start_repair_cycle(replace(receipt, repair=replace(receipt.repair, auto_followup=True)))
+                        self.enqueue_detail("project_assistant_setup_repair_continue", receipt, build_state=actor)
             resume.clicked.connect(resume_confirmed)
             layout.addWidget(resume)
         new_failures = getattr(page, "new_failures", ())
@@ -7805,7 +7812,7 @@ class MainWindow(QMainWindow):
                 if dialog is not None:
                     dialog.show_draft_commit(*data)
                 self.status.setText("GitHub-Paketierung committet: " + data[0][:12])
-            elif kind in ("package_setup_confirm", "package_setup_advance", "package_setup_cancel"):
+            elif kind in ("package_setup_confirm", "package_setup_advance", "package_setup_cancel", "package_setup_repair_continue"):
                 self.status.setText(data.message)
                 if dialog is not None:
                     dialog.show_progress(data)

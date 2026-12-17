@@ -618,7 +618,7 @@ def confirm_package_setup(account, plan, cache, cancelled):
     return start_package_setup(account, plan, cache, cancelled)
 
 
-def advance_package_setup(account, job_id, cache, cancelled):
+def advance_package_setup(account, job_id, cache, cancelled, *, actor=""):
     """One bounded worker pass; all writes use existing adapters.
 
     The journal claims a step before its first POST. A subsequent pass only
@@ -631,6 +631,9 @@ def advance_package_setup(account, job_id, cache, cancelled):
     if record["plan"].get("kind") == "sync-build":
         from .packaging_draft import advance_sync_job
         return advance_sync_job(account, job_id, record, cache, cancelled)
+    if record["plan"].get("kind") == "repair-build":
+        from .repair_tracking import advance_durable_repair
+        return advance_durable_repair(account, actor, job_id, record, cache, cancelled)
     setup = PackageSetupPlan.from_payload(record["plan"])
     if setup.job_id != job_id or setup.account.casefold() != account.casefold():
         raise PackageSetupValidation("Paketierungsauftrag stimmt nicht mit seiner Identität überein.")
@@ -883,12 +886,16 @@ class PackageSetupJob:
     sync_series: str = ""
     sync_imports: tuple = ()
     sync_text: str = ""
+    repair_receipt: object = None
 
 
 def _setup_progress(record, job_id, state, message):
     if record["plan"].get("kind") == "sync-build":
         from .packaging_draft import sync_job_progress
         return sync_job_progress(record, job_id, state, message)
+    if record["plan"].get("kind") == "repair-build":
+        from .repair_tracking import durable_repair_progress
+        return durable_repair_progress(record, job_id, state, message)
     setup = PackageSetupPlan.from_payload(record["plan"])
     expected = ["project", "import", "import_ref"]
     if setup.packaging_project:
@@ -909,6 +916,20 @@ def package_setup_jobs(account, cache):
     """Local journal projection; not a remote inventory."""
     result = []
     for job_id, record in cache.list_package_setups(account):
+        if record["plan"].get("kind") == "repair-build":
+            from .repair_tracking import durable_repair_context
+            try:
+                receipt = durable_repair_context(account, job_id, record)
+            except (ValueError, KeyError, TypeError):
+                continue
+            p = receipt.repair
+            state = ("cancelled" if record.get("cancelled") else "complete" if record.get("complete")
+                     else record.get("last_state", "waiting"))
+            message = ("Reparaturfortsetzung angehalten." if state == "cancelled" else
+                       record.get("last_message", "Bestätigte Reparaturfortsetzung."))
+            result.append(PackageSetupJob(p.repository, p.branch, p.archive,
+                          _setup_progress(record, job_id, state, message), repair_receipt=receipt))
+            continue
         if record["plan"].get("kind") == "sync-build":
             from .packaging_draft import sync_job_id
             plan = record["plan"]
@@ -942,7 +963,7 @@ def package_setup_jobs(account, cache):
     return tuple(result)
 
 
-def run_package_setup(account, job_id, cache, cancelled, interval=30, now=None):
+def run_package_setup(account, job_id, cache, cancelled, interval=30, now=None, *, actor=""):
     """Observe/advance an authorized job once and persist bounded backoff."""
     from time import time
     from .application import error_summary
@@ -951,7 +972,9 @@ def run_package_setup(account, job_id, cache, cancelled, interval=30, now=None):
     if before is None:
         raise PackageSetupValidation("Kein bestätigter Paketierungsauftrag für dieses Konto.")
     try:
-        progress = advance_package_setup(account, job_id, cache, cancelled)
+        progress = (advance_package_setup(account, job_id, cache, cancelled, actor=actor)
+                    if before["plan"].get("kind") == "repair-build" else
+                    advance_package_setup(account, job_id, cache, cancelled))
     except Cancelled:
         raise
     except Exception as exc:
@@ -983,7 +1006,7 @@ def start_package_setup(account, setup, cache, cancelled, interval=30):
     return run_package_setup(account, setup.job_id, cache, cancelled, interval)
 
 
-def poll_package_setups(account, cache, cancelled, interval=30, *, authorized=True, now=None):
+def poll_package_setups(account, cache, cancelled, interval=30, *, authorized=True, now=None, actor=""):
     """At most one due job per pass; no sleep, no network on an empty journal."""
     from time import time
     now = time() if now is None else now
@@ -993,8 +1016,10 @@ def poll_package_setups(account, cache, cancelled, interval=30, *, authorized=Tr
                for job_id, record in cache.list_package_setups(account)
                if not record.get("complete") and not record.get("cancelled")
                and record.get("last_state") != "conflict"
+               and (record["plan"].get("kind") != "repair-build" or
+                    (actor and actor.casefold() == record["plan"].get("actor")))
                and float(record.get("next_check", 0)) <= now]
         if due:
             _, job_id = min(due)
-            run_package_setup(account, job_id, cache, cancelled, interval, now)
+            run_package_setup(account, job_id, cache, cancelled, interval, now, actor=actor)
     return package_setup_jobs(account, cache)

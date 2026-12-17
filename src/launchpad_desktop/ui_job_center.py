@@ -48,7 +48,7 @@ def job_rows(window):
             linked = window.setup_job_repair(job) if job.sync_build else None
             repair_note = ("\n" + tr("Reparaturstatus: ") + linked[1] + " · " + linked[0].commit) if linked else ""
             rows.append(JobRow("setup", ("setup", account, p.job_id), job.github, archive_label(job.archive),
-                               tr("Build beauftragt" if job.sync_recipe and p.state == "complete" else labels.get(p.state, p.state)),
+                               tr("Veröffentlicht" if job.repair_receipt and p.state == "complete" else "Build beauftragt" if job.sync_recipe and p.state == "complete" else labels.get(p.state, p.state)),
                                job.branch + "\n" + p.message + "\n" +
                                "\n".join(step + " · " + state for step, state, _ in p.steps) + repair_note,
                                job, p.state))
@@ -382,9 +382,9 @@ class JobCenter(QDialog):
         if row.kind == "setup":
             self.primary.setText(tr("Fortsetzen / erneut prüfen"))
             active = row.phase not in ("complete", "cancelled")
-            history = bool(row.payload.sync_recipe and not active)
+            history = bool((row.payload.sync_recipe or row.payload.repair_receipt) and not active)
             if history:
-                self.primary.setText(tr("Rezept-Builds öffnen"))
+                self.primary.setText(tr("Reparaturstatus öffnen") if row.payload.repair_receipt else tr("Rezept-Builds öffnen"))
             self.primary.setEnabled(history or (active and self.window.authenticated))
             direct = bool(not active and row.payload.sync_build)
             self.secondary.setVisible(active or direct)
@@ -433,7 +433,7 @@ class JobCenter(QDialog):
             return
         if w.write_in_progress():
             return
-        if row.kind == "setup" and row.phase in ("complete", "cancelled") and row.payload.sync_recipe:
+        if row.kind == "setup" and row.phase in ("complete", "cancelled") and (row.payload.sync_recipe or row.payload.repair_receipt):
             w.setup_job_action("history", row.payload.progress.job_id)
             if not self.embedded:
                 self.hide()

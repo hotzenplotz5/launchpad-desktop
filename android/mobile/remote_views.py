@@ -33,7 +33,8 @@ from launchpad_desktop.launchpad import (WriteUnconfirmed, format_build_log_find
 from launchpad_desktop.operations import CopyResult, list_binary_publications
 from launchpad_desktop.publication_chain import publication_chain, build_publication_chain
 from launchpad_desktop.repository_links import repository_recipes, package_read_progress
-from launchpad_desktop.repository_preferences import read_association, remember_review_association
+from launchpad_desktop.repository_preferences import (read_association, remember_review_association,
+                                                        save_association, forget_association)
 # Import at startup so an omitted APK module cannot silently blank the dashboard.
 from launchpad_desktop.package_overview import (overview_entries, overview_page_counts, merge_recipe_preview,
                                                 read_recipe_inventory, package_task_categories)
@@ -1923,6 +1924,47 @@ class RemoteViews(QObject):
     @Property(str, notify=changed)
     def summary(self):
         return self._page.summary if isinstance(self._page, DetailPage) else ""
+
+    @Property(bool, notify=changed)
+    def isRepositoryRecipeMapping(self):
+        r = self._request
+        return bool(r and r.kind == "github" and r.view == "repository_recipes" and r.lp_account)
+
+    @Property(str, notify=changed)
+    def repositoryMappingPath(self):
+        return self._request.refresh_repository if self.isRepositoryRecipeMapping else ""
+
+    @Property(bool, notify=changed)
+    def canRememberRepositoryMapping(self):
+        return bool(self.isRepositoryRecipeMapping and self._request.github_account
+                    and not self._error and isinstance(self._page, DetailPage)
+                    and self._page.repository_link)
+
+    @Slot(str, int, result=bool)
+    def reviewRepositoryMapping(self, source, revision):
+        if (not self.isRepositoryRecipeMapping or self.busy or self.commandBusy
+                or revision != self._revision):
+            return False
+        request = self._request
+        source = source.strip()
+        if not source and request.github_account:
+            forget_association(self.workspace.settings, (request.lp_account, request.github_account, request.value))
+        # Replace this view rather than adding a second recipe workflow/history entry.
+        self._submit(replace(request, offset=0, refresh_repository=source))
+        return True
+
+    @Slot(int, result=bool)
+    def rememberRepositoryMapping(self, revision):
+        if (not self.canRememberRepositoryMapping or self.busy or self.commandBusy
+                or revision != self._revision):
+            return False
+        request = self._request
+        try:
+            save_association(self.workspace.settings, (request.lp_account, request.github_account, request.value),
+                             self._page.repository_link)
+        except (ValueError, OSError):
+            return False
+        return True
 
     @Property(str, notify=changed)
     def knownRepairCommit(self):
@@ -4616,6 +4658,10 @@ class RemoteViews(QObject):
             if page is not None:
                 self._page = page
                 request = job.request
+                if (self.isRepositoryRecipeMapping and isinstance(page, DetailPage)
+                        and page.repository_link):
+                    # Subsequent pages and refreshes retain the resolved repository.
+                    self._request = replace(request, refresh_repository=page.repository_link)
                 if request.view == "repair_followup" and request.repair_receipt:
                     self._observe_repair(request.repair_receipt, page)
                 if (request.view == "setup_options" and request.resume_setup and request.plan

@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.382
+
+- Android: change a missing or incorrect Launchpad Git mapping directly from the guided associated-recipe view, including empty results. Reuse the existing mapping dialog, read owner and local account-scoped preferences; retain the resolved repository for pagination. Explicit local remember/reset, no provider mutation. QML regression extended; CI/device/live acceptance pending.
+
 ## 0.1.381
 
 - Android template search displays the actual search result title and the shared desktop evidence summary, including partial coverage, failed reads, candidate build/upstream evidence and reference templates. The actual plan keeps its separate confirmation text. No extra reads or mutation; tests added, CI pending.

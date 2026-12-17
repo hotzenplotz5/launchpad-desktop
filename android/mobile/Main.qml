@@ -2794,6 +2794,31 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                     }
                     ActionButton {
+                        objectName: "repositoryRecipeMapping"
+                        visible: remote.isRepositoryRecipeMapping
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.tr("Change Launchpad mapping", "Launchpad-Zuordnung ändern")
+                        onClicked: {
+                            packageMapping.rowIndex = -1
+                            packageMapping.revision = remote.revision
+                            packagePath.text = remote.repositoryMappingPath
+                            packageMapping.open()
+                        }
+                    }
+                    ActionButton {
+                        objectName: "rememberRepositoryRecipeMapping"
+                        visible: remote.canRememberRepositoryMapping
+                        enabled: !remote.busy && !remote.commandBusy
+                        property int savedRevision: -1
+                        text: savedRevision === remote.revision
+                            ? root.tr("Mapping saved locally", "Zuordnung lokal gespeichert")
+                            : root.tr("Remember mapping locally", "Zuordnung lokal merken")
+                        onClicked: {
+                            if (remote.rememberRepositoryMapping(remote.revision))
+                                savedRevision = remote.revision
+                        }
+                    }
+                    ActionButton {
                         objectName: "checkSavedChain"
                         visible: remote.isPackageChain
                         enabled: !remote.busy && !remote.commandBusy
@@ -5416,6 +5441,7 @@ ApplicationWindow {
 
     Dialog {
         id: packageMapping
+        objectName: "packageMappingDialog"
         property int rowIndex: -1
         property int revision: -1
         title: root.tr("Launchpad mapping", "Launchpad-Zuordnung")
@@ -5423,11 +5449,31 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         width: Math.min(root.width - 32, 500)
         standardButtons: Dialog.Ok | Dialog.Cancel
-        contentItem: TextField {
-            id: packagePath
-            placeholderText: "~owner/project/+git/name"
+        contentItem: ColumnLayout {
+            Label {
+                visible: packageMapping.rowIndex === -1
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.tr("Enter the Launchpad Git repository path. The import source will be checked; leave empty to forget the local mapping and search again.",
+                              "Launchpad-Git-Repository-Pfad eingeben. Die Importquelle wird geprüft; leer lassen, um die lokale Zuordnung zu vergessen und neu zu suchen.")
+            }
+            TextField {
+                id: packagePath
+                objectName: "packageMappingPath"
+                Layout.fillWidth: true
+                placeholderText: "~owner/project/+git/name"
+            }
         }
-        onAccepted: remote.comparePackage(rowIndex, revision, packagePath.text)
+        onAccepted: {
+            if (rowIndex === -1) {
+                if (remote.reviewRepositoryMapping(packagePath.text, revision)) {
+                    root.remoteSearch = ""
+                    Qt.callLater(root.resetScroll)
+                }
+            } else {
+                remote.comparePackage(rowIndex, revision, packagePath.text)
+            }
+        }
     }
 
     Dialog {

@@ -3040,3 +3040,6 @@ Mobile Erstübernahme bietet Quilt-Dateien einzeln zur Bearbeitung an; bestehend
 
 ### LPD.8.0.WF.6.3 / 6.9 – Suchbelege bei Fremdpaketierung (0.1.381, IN_PROGRESS)
 0.1.380 CI 3/3 success (Windows 50030606423, Linux 50030606401, Android 50030606448; HEAD 64e5b8e5). Android zeigt bei Vorlagensuche den tatsächlichen Ergebnistitel und die gemeinsame template_summary mit Suchgrenzen, Fehlerbelegen, Build-/Upstream-Hinweisen und GitHub-Referenzen; der echte Paketierungsplan bleibt separat gekennzeichnet. Keine zusätzliche Abfrage oder Mutation. DTO-/Textregressionen ergänzt; neue CI, Live-/Geräteabnahme und weiterer Funktionsabgleich offen.
+
+### LPD.8.0.WF.6.2 / 6.9 – Launchpad-Zuordnung im geführten Einstieg (0.1.382, IN_PROGRESS)
+0.1.381 CI 3/3 success (Windows 50033707023, Linux 50033707226, Android 50033707137; HEAD 89f0ae67). Android kann direkt aus der assoziierten Rezeptansicht einen exakten Launchpad-Git-Pfad erneut prüfen, auch bei leerem Ergebnis, lokal merken oder zurücksetzen. Bestehende Dialog-, Read- und QSettings-Owner; aufgelöste Repository-Identität für Folgeseiten erhalten. QML-Navigationsregression ergänzt. Neue CI, Live-/Geräteabnahme und weiterer Funktionsabgleich offen.

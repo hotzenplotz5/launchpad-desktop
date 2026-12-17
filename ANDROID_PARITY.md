@@ -322,3 +322,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.380: mobile repository workspace exposes the same five guided entry cards as desktop; upstream, fork PRs and packaging targets reuse existing read/navigation/editor actions. QML navigation regression extended; CI/device/live acceptance pending.
 
 0.1.381: mobile template search uses the existing desktop evidence summary and actual search result title instead of the setup-plan confirmation text. Incomplete/empty search and reference evidence remain visible; only source-publication candidates are selectable. CI/device/live acceptance pending.
+
+0.1.382: guided associated-recipe view now exposes manual Launchpad Git mapping, local remember/reset and resolved repository pagination on Android, matching the desktop entry. Empty results retain the correction action; QML navigation regression extended. CI/device/live acceptance pending.

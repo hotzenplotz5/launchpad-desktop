@@ -1725,3 +1725,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.380: mobile guided repository cards delegate to existing scoped upstream/fork PR requests and the existing packaging target editor. No new provider, persistence, authorization or mutation path.
 
 0.1.381: the mobile template search projects the existing template_summary from the observed result; QML no longer substitutes setup confirmation text for search evidence. No new data source or writer.
+
+0.1.382: mobile associated-recipe view reuses the existing mapping dialog and repository_recipes read owner. Explicit local remember/reset uses repository_preferences with the same account/repository identity; the resolved canonical repository is retained in the current request for pagination and refresh. No provider write or additional transport.

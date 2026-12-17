@@ -206,6 +206,9 @@ def scenario():
             assert request.value == "example/source"
             from launchpad_desktop.repository_links import HEADERS
             archive = "https://api.launchpad.net/devel/~other-team/+archive/ubuntu/test-ppa"
+            if request.refresh_repository == "~example/custom/+git/source":
+                return DetailPage("Associated recipes", HEADERS, (), 0, False,
+                                  "No recipes in selected import", repository_link="https://api.launchpad.net/devel/~example/custom/+git/source")
             return DetailPage("Associated recipes", HEADERS, (DetailRow(("example-recipe", "https://api.launchpad.net/devel/~recipe-owner", "Basisrepository", archive, "Ja", "{git-commit}"), recipe_link="https://api.launchpad.net/devel/~recipe-owner/+recipe/example-recipe", archive_link=archive),), 0, False)
         if request.view == "ppa_repository_links":
             assert request.value == "other-team/test-ppa"
@@ -1201,6 +1204,27 @@ def scenario():
             assert QMetaObject.invokeMethod(item("guidedRepository_existing"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].view == "repository_recipes"
+            assert remote.isRepositoryRecipeMapping
+            assert not remote.reviewRepositoryMapping("~example/custom/+git/source", remote.revision - 1)
+            wait(lambda: item("repositoryRecipeMapping") is not None and item("repositoryRecipeMapping").isVisible())
+            assert QMetaObject.invokeMethod(item("repositoryRecipeMapping"), "clicked", Qt.ConnectionType.DirectConnection)
+            mapping_dialog = root.findChild(QObject, "packageMappingDialog")
+            wait(lambda: mapping_dialog.property("opened"))
+            mapping_field = find(mapping_dialog.property("contentItem"), "packageMappingPath")
+            mapping_field.setProperty("text", "~example/custom/+git/source")
+            assert QMetaObject.invokeMethod(mapping_dialog, "accept", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy and requests[-1].refresh_repository == "~example/custom/+git/source")
+            assert not remote.rows
+            assert remote.repositoryMappingPath == "https://api.launchpad.net/devel/~example/custom/+git/source"
+            if requests[-1].github_account:
+                from launchpad_desktop.repository_preferences import read_association
+                identity = ("example", requests[-1].github_account, "example/source")
+                assert remote.rememberRepositoryMapping(remote.revision)
+                assert read_association(settings, identity) == remote.repositoryMappingPath
+            assert remote.reviewRepositoryMapping("", remote.revision)
+            wait(lambda: remote.loaded and not remote.busy and requests[-1].refresh_repository == "")
+            if requests[-1].github_account:
+                assert not read_association(settings, identity)
             assert "team_package_status" in remote.rows[0]["actions"]
             wait(lambda: item("readAction_recipe_target_ppa_0") is not None and item("readAction_recipe_target_ppa_0").isVisible())
             assert QMetaObject.invokeMethod(item("readAction_recipe_target_ppa_0"), "clicked", Qt.ConnectionType.DirectConnection)

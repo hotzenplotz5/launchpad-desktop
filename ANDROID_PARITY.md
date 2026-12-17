@@ -318,3 +318,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.378: mobile per-file manual merge in donor synchronization shares desktop's eligible files and existing pinned draft/Quilt checks; local draft retained on back navigation, discard or choose incoming explicitly. Initial adoption patch editing remains open. CI/device/live acceptance pending.
 
 0.1.379: initial adoption Quilt-file editing is available on Android using the shared pinned revise_adoption worker and separate commit confirmation. Prior reviewed draft remains in navigation history. CI/device/live acceptance pending.
+
+0.1.380: mobile repository workspace exposes the same five guided entry cards as desktop; upstream, fork PRs and packaging targets reuse existing read/navigation/editor actions. QML navigation regression extended; CI/device/live acceptance pending.

@@ -3034,3 +3034,6 @@ Mobile Drei-Wege-Ansicht bietet pro unterstützter Datei dieselbe manuelle Zusam
 
 ### LPD.8.0.WF.6.9 – Android-Quilt-Editor bei Vorlagenübernahme (0.1.379, IN_PROGRESS)
 Mobile Erstübernahme bietet Quilt-Dateien einzeln zur Bearbeitung an; bestehender revise_adoption-Owner prüft gepinnte Git-Identität und Quilt im Worker erneut. Geprüfter Entwurf und Vorversion bleiben über Rücknavigation erhalten; GitHub-Commit weiterhin separate Aktion. Host-Regression ergänzt. CI und funktionale Windows-/Android-/Live-Abnahme offen.
+
+### LPD.8.0.WF.6.1 / 6.4 / 6.9 – Geführte Repository-Einstiege (0.1.380, IN_PROGRESS)
+0.1.379 CI 3/3 success (Windows 50021160608, Linux 50021160408, Android 50021160623, HEAD d43d02ab). Desktop bietet fünf Repository-Handlungskarten, Android zuvor zwei. Mobile Upstream-/Fork-PR- und Paketierungsziel-Karten verwenden dieselben vorhandenen Request-/Editor-Owner, Expertenaktionen bleiben erhalten. QML-Regressionsvertrag für Karten, exakte Navigation und Rückweg ergänzt. Neue CI, durchgängige WF.6.1–6.9-Funktionsprüfung und Live-/Geräteabnahme offen.

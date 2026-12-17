@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.380
+
+- Complete the five guided repository entry cards on Android: upstream comparison/PR entry, fork PR overview and packaging targets now delegate to the existing actions, alongside package update and adoption. Extend the actual QML navigation regression; CI/device/live acceptance pending.
+
 ## 0.1.379
 
 - Add Android Quilt-file editing after initial Debian template adoption. Reuse the existing pinned revise_adoption worker, preserve the current reviewed draft on back navigation, and require the existing separate commit confirmation. CI pending.

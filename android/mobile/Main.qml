@@ -4357,6 +4357,30 @@ ApplicationWindow {
                             enabled: !remote.busy && !remote.commandBusy
                             onClicked: root.openAutomaticPackage(resultCard.rowData.index, resultCard.rowData.revision)
                         }
+                        ActionButton {
+                            objectName: "guidedRepository_upstream"
+                            visible: resultCard.rowData.actions.includes("upstreams")
+                            text: root.tr("Compare with upstream / create pull request\nCheck fork origin and offer changes upstream", "Mit Upstream vergleichen / Pull Request erstellen\nFork-Herkunft prüfen und Änderungen upstream anbieten") + " ›"
+                            Layout.minimumHeight: 66
+                            enabled: !remote.busy
+                            onClicked: root.followResult(resultCard.rowData.index, "upstreams", resultCard.rowData.revision)
+                        }
+                        ActionButton {
+                            objectName: "guidedRepository_fork_pulls"
+                            visible: resultCard.rowData.actions.includes("fork_pulls")
+                            text: root.tr("Fork pull requests\nCheck incoming and outgoing PRs and upstream reactions", "Pull Requests des Forks\nEingehende und ausgehende PRs sowie Upstream-Reaktionen prüfen") + " ›"
+                            Layout.minimumHeight: 66
+                            enabled: !remote.busy
+                            onClicked: root.followResult(resultCard.rowData.index, "fork_pulls", resultCard.rowData.revision)
+                        }
+                        ActionButton {
+                            objectName: "guidedRepository_targets"
+                            visible: resultCard.repositoryOverview
+                            text: root.tr("Manage packaging targets\nAssociate repository, branch, recipe and PPA", "Paketierungsziele verwalten\nRepository, Branch, Rezept und PPA zuordnen") + " ›"
+                            Layout.minimumHeight: 66
+                            enabled: repositoryTargetButton.enabled
+                            onClicked: repositoryTargetButton.clicked()
+                        }
                     }
                     Secondary {
                         visible: resultCard.repositoryOverview
@@ -4489,6 +4513,7 @@ ApplicationWindow {
                             }
                         }
                         ActionButton {
+                            id: repositoryTargetButton
                             objectName: "repositoryTargetEdit"
                             visible: resultCard.repositoryOverview
                             Layout.preferredWidth: 1

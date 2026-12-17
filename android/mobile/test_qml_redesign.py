@@ -199,6 +199,9 @@ def scenario():
             assert request.value == "example/source"
             return DetailPage("Branches", ("Branch", "Commit", "Protected", "Date"),
                               (DetailRow(("feature/test", "a" * 40, "", "2026-12-15")),), 0, False)
+        if request.kind == "github" and request.view in ("upstreams", "fork_pulls"):
+            assert request.value == "example/source"
+            return DetailPage(request.view, ("Repository",), (), 0, False)
         if request.view == "repository_recipes":
             assert request.value == "example/source"
             from launchpad_desktop.repository_links import HEADERS
@@ -1140,6 +1143,22 @@ def scenario():
             assert item("repositoryPackagingActions_0").isVisible()
             assert item("readAction_repository_recipes_0").isVisible()
             assert item("repositoryTargetEdit").isVisible()
+            for action in ("existing", "setup", "upstream", "fork_pulls", "targets"):
+                assert item("guidedRepository_" + action).isVisible()
+            for card, view in (("upstream", "upstreams"), ("fork_pulls", "fork_pulls")):
+                assert QMetaObject.invokeMethod(item("guidedRepository_" + card), "clicked", Qt.ConnectionType.DirectConnection)
+                wait(lambda: remote.loaded and not remote.busy and requests[-1].view == view)
+                assert requests[-1].value == "example/source"
+                assert remote.back()
+                wait(lambda: remote.loaded and not remote.busy and remote.repositoryTargetName == "example/source"
+                     and item("guidedRepository_" + card) is not None and item("guidedRepository_" + card).isVisible())
+            assert QMetaObject.invokeMethod(item("guidedRepository_targets"), "clicked", Qt.ConnectionType.DirectConnection)
+            guided_target_dialog = root.findChild(QObject, "repositoryTargetsDialog")
+            assert guided_target_dialog is not None
+            wait(lambda: guided_target_dialog.property("opened"))
+            assert guided_target_dialog.property("repository") == "example/source"
+            assert guided_target_dialog.property("seedBranch") == ""
+            guided_target_dialog.close()
             assert item("readAction_pulls_closed_0") is None
             before_expand = len(requests)
             assert QMetaObject.invokeMethod(item("repositoryMoreActions_0"), "clicked", Qt.ConnectionType.DirectConnection)
@@ -1179,7 +1198,7 @@ def scenario():
             wait(lambda: remote.loaded and not remote.busy and remote.repositoryTargetName == "example/source")
             from launchpad_desktop.project_profiles import planned_ppa_targets
             assert any(r.recipe == "source-daily" for _, r in planned_ppa_targets(settings, "example", "other/daily"))
-            assert QMetaObject.invokeMethod(item("readAction_repository_recipes_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert QMetaObject.invokeMethod(item("guidedRepository_existing"), "clicked", Qt.ConnectionType.DirectConnection)
             wait(lambda: remote.loaded and not remote.busy)
             assert requests[-1].view == "repository_recipes"
             assert "team_package_status" in remote.rows[0]["actions"]

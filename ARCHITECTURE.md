@@ -1721,3 +1721,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.378: Android retains transient reviewed sync context and local overrides in existing Request history. Per-file editor updates only local comparison rows and existing prepare_sync_draft validates all overrides against pinned refs and Quilt. No persistence of uncommitted text, new writer, or transport.
 
 0.1.379: mobile adoption patch edits use the same revise_adoption owner as desktop, via the existing read worker and transient Request history. No new mutation or patch storage; only existing reviewed commit action can publish the revised draft.
+
+0.1.380: mobile guided repository cards delegate to existing scoped upstream/fork PR requests and the existing packaging target editor. No new provider, persistence, authorization or mutation path.

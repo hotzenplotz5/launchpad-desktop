@@ -159,6 +159,49 @@ def committed_adoption_page(receipt):
                 ("assistant_setup_confirm",), summary)], "GitHub commit confirmed: " + sha)
 
 
+def sync_comparison_page(comparison, target, series, edits=()):
+    """Local reviewed file choices; no GitHub or Launchpad writes."""
+    context = (comparison, target, series, tuple(edits))
+    overrides = dict(edits)
+    rows = [row("Three-way comparison", comparison.report, context,
+                ("assistant_prepare_sync",), comparison.repository + " · " + comparison.branch)]
+    for item in comparison.files:
+        if item.path == "debian/changelog" or item.new[0] is None or item.state not in ("donor-update", "conflict"):
+            continue
+        detail = item.state + (" · Manual edit / Eigener Entwurf" if item.path in overrides else "")
+        rows.append(row(item.path, detail, (*context, item.path), ("assistant_edit_sync",), item.path))
+    return page("Compare packaging / Fremdpaketierung vergleichen", rows,
+                "Review files and optional manual edits before preparing the draft. / Dateien und eigene Änderungen vor Entwurf prüfen.")
+
+
+def edit_sync_context(entry, inputs):
+    comparison, target, series, edits, path = entry.reviewed
+    values = validated_fields(entry, "assistant_edit_sync", inputs)
+    item = next((f for f in comparison.files if f.path == path and f.path != "debian/changelog"
+                 and f.new[0] is not None and f.state in ("donor-update", "conflict")), None)
+    if item is None:
+        raise ValueError("File no longer reviewed")
+    overrides = dict(edits)
+    text = values["text"]
+    if values["discard"]:
+        overrides.pop(path, None)
+    else:
+        if "\x00" in text or "\r" in text or len(text.encode("utf-8")) > 65536:
+            raise ValueError("Unsupported text edit")
+        overrides[path] = text
+    return comparison, target, series, tuple(sorted(overrides.items()))
+
+
+def prepare_sync_inputs(entry, inputs):
+    comparison, target, series, edits = entry.reviewed
+    values = validated_fields(entry, "assistant_prepare_sync", inputs)
+    if not values["author"].strip():
+        raise ValueError("Changelog author required")
+    selected = tuple(values["selected"])
+    return (comparison, selected, tuple((p, text) for p, text in edits if p not in selected),
+            values["author"].strip(), values["version"].strip(), target, series)
+
+
 def admin_page(request, cancelled, cache=None):
     kind, view, value = request.kind, request.view, request.value
     if kind == "account" and view == "setup_jobs":
@@ -180,10 +223,11 @@ def admin_page(request, cancelled, cache=None):
             "Read-only configuration / Lesende Konfiguration; no changes yet.")
     if kind == "assistant" and request.plan and view == "setup_sync_compare":
         from launchpad_desktop.packaging_draft import compare_adoption
+        if request.sync_review:
+            return sync_comparison_page(*request.sync_review)
         repository, branch, old, new, source_branch, target, series = request.adoption_input
         comparison = compare_adoption(repository, branch, old, new, cancelled, source_context=(request.plan.full_name, source_branch))
-        return page("Compare packaging / Fremdpaketierung vergleichen", [row("Three-way comparison", comparison.report,
-                     (comparison, target, series), ("assistant_prepare_sync",), comparison.report)])
+        return sync_comparison_page(comparison, target, series)
     if kind == "assistant" and view == "setup_sync_draft":
         from launchpad_desktop.packaging_draft import prepare_sync_draft
         draft = prepare_sync_draft(*request.adoption_input, cancelled)
@@ -362,6 +406,8 @@ def admin_options(request, row, actor, github_actor=""):
     if not isinstance(row, AdminRow):
         return []
     public = [c for c in ("compare_copy", "inspect_project", "assistant_setup_review", "assistant_adopt_template", "assistant_compare_adoption", "assistant_prepare_sync") if c in row.commands]
+    if "assistant_edit_sync" in row.commands:
+        return ["assistant_edit_sync"] if request.view == "setup_sync_compare" else []
     if any(c in row.commands for c in ("sync_version", "sync_import", "sync_build", "sync_continue")):
         return list(row.commands) if (request.view == "setup_sync_recipes" and actor
                                      and actor == request.lp_account) else []
@@ -413,11 +459,17 @@ def form_fields(row, command):
                 field("new", "New source publication (blank: search)", "Neue Quellpublikation (leer: Suche)"),
                 field("archive", "Target PPA", "Ziel-PPA", "select", "", [("", "Select"), *options(choices.options.archives)]),
                 field("series", "Ubuntu series", "Ubuntu-Serien", "multi", [], options(choices.options.series))]
+    if command == "assistant_edit_sync":
+        comparison, _, _, edits, path = b
+        item = next(f for f in comparison.files if f.path == path)
+        text = dict(edits).get(path, item.local[0] if item.local[0] is not None else item.new[0])
+        return [field("text", "Merged file: " + path, "Zusammengeführte Datei: " + path, "multiline", text),
+                field("discard", "Discard manual edit", "Eigenen Entwurf verwerfen", "bool", False)]
     if command == "assistant_prepare_sync":
-        comparison, _, _ = b
+        comparison, _, _, edits = b
         candidates = [(f.path, f.path + " · " + f.state) for f in comparison.files if f.path != "debian/changelog"
                       and f.new[0] is not None and f.state in ("donor-update", "conflict")]
-        selected = [f.path for f in comparison.files if f.path != "debian/changelog" and f.state == "donor-update"]
+        selected = [f.path for f in comparison.files if f.path != "debian/changelog" and f.state == "donor-update" and f.path not in dict(edits)]
         return [field("selected", "Use incoming files", "Fremddateien übernehmen", "multi", selected, candidates),
                 field("author", "Changelog author (Name <email>)", "Changelog-Autor (Name <E-Mail>)"),
                 field("version", "Debian version (blank: automatic)", "Debian-Version (leer: automatisch)")]

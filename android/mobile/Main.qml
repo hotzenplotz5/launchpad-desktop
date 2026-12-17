@@ -749,6 +749,7 @@ ApplicationWindow {
             assistant_commit_adoption: tr("Commit reviewed packaging", "Geprüfte Paketierung committen"),
             assistant_compare_adoption: tr("Find packaging updates", "Fremdpaketierung auf Updates prüfen"),
             assistant_prepare_sync: tr("Prepare synchronization", "Synchronisierungsentwurf erstellen"),
+            assistant_edit_sync: tr("Merge file manually", "Datei manuell zusammenführen"),
             assistant_commit_sync: tr("Commit synchronization", "Synchronisierung committen"),
             sync_recipes: tr("Review existing recipes", "Vorhandene Rezepte prüfen"),
             sync_source_import: tr("Source import", "Quellimport"),
@@ -5627,6 +5628,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: commandDialog.action === "copy_batch"
                     ? (commandDialog.formValues.packages || []).length + " · " + root.tr("Submit copy orders", "Kopieraufträge senden")
+                    : commandDialog.action === "assistant_edit_sync" ? root.tr("Keep local draft", "Eigenen Entwurf übernehmen")
                     : ["inspect_project", "assistant_setup_review", "assistant_adopt_template", "assistant_compare_adoption", "assistant_prepare_sync"].includes(commandDialog.action) ? root.tr("Check configuration", "Konfiguration prüfen")
                     : root.tr("Confirm command", "Auftrag bestätigen")
                 enabled: !remote.commandBusy

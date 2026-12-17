@@ -314,3 +314,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.375: remove obsolete mobile in-memory repair cycle and timer slot, leaving persistent setup scheduler and manual readback. Device/live acceptance pending.
 
 0.1.376: confirmed sync commit context persists in setup jobs and opens exact existing recipe review after restart, with no automatic import/build authority. CI/device/live acceptance pending.
+
+0.1.378: mobile per-file manual merge in donor synchronization shares desktop's eligible files and existing pinned draft/Quilt checks; local draft retained on back navigation, discard or choose incoming explicitly. Initial adoption patch editing remains open. CI/device/live acceptance pending.

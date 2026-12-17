@@ -164,3 +164,34 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(tuple(actions), ("sync_recipes",))
         self.assertEqual(actions["sync_recipes"].adoption_receipt, ("a"*40, draft))
         self.assertEqual(actions["sync_recipes"].value, "lp-user")
+
+
+    def test_mobile_sync_merge_preserves_manual_edits_and_incoming_precedence(self):
+        from admin_forms import sync_comparison_page, edit_sync_context, prepare_sync_inputs
+        from launchpad_desktop.packaging_draft import SyncFile
+        files = (
+            SyncFile("debian/control", ("old", "100644"), ("local", "100644"), ("incoming", "100644"), "conflict"),
+            SyncFile("debian/rules", ("old", "100755"), ("old", "100755"), ("new", "100755"), "donor-update"),
+            SyncFile("debian/obsolete", ("old", "100644"), ("old", "100644"), (None, None), "donor-delete"),
+            SyncFile("debian/changelog", ("old", "100644"), ("local", "100644"), ("incoming", "100644"), "conflict"),
+        )
+        comparison = SimpleNamespace(repository="owner/repo", branch="main", report="review", files=files)
+        page = sync_comparison_page(comparison, "ppa", ("noble",))
+        self.assertEqual(len(page.rows), 3)
+        file_row = page.rows[1]
+        self.assertEqual(form_fields(file_row, "assistant_edit_sync")[0]["value"], "local")
+        request = Request("assistant", "lp-user", "setup_sync_compare", lp_account="lp-user")
+        self.assertEqual(admin_options(request, file_row, "", ""), ["assistant_edit_sync"])
+        context = edit_sync_context(file_row, json.dumps(dict(text="merged\n", discard=False)))
+        page = sync_comparison_page(*context)
+        self.assertEqual(form_fields(page.rows[1], "assistant_edit_sync")[0]["value"], "merged\n")
+        values = dict(selected=["debian/rules"], author="Name <example@example.invalid>", version="")
+        payload = prepare_sync_inputs(page.rows[0], json.dumps(values))
+        self.assertEqual(payload[1], ("debian/rules",))
+        self.assertEqual(payload[2], (("debian/control", "merged\n"),))
+        values["selected"].append("debian/control")
+        self.assertEqual(prepare_sync_inputs(page.rows[0], json.dumps(values))[2], ())
+        context = edit_sync_context(page.rows[1], json.dumps(dict(text="merged\n", discard=True)))
+        self.assertEqual(context[-1], ())
+        with self.assertRaises(ValueError):
+            edit_sync_context(page.rows[1], json.dumps(dict(text="bad\x00", discard=False)))

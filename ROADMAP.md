@@ -3028,3 +3028,6 @@ Alten flüchtigen Cycle, Desktop-/Android-Dispatch und Timer entfernt; Tests auf
 
 ### LPD.8.0.WF.6.8 – Wiederaufnahme-Regressionsverträge (0.1.377, IN_PROGRESS)
 Fehlenden Testklassen-Import durch vorhandene TestCase-Basis korrigiert, Desktop-/Android-Navigation aus wiederhergestelltem Commit-Beleg ohne automatische Mutation geprüft; gemeinsamer Fortschritts-DTO ergänzt. CI und Live-/Geräteabnahme offen.
+
+### LPD.8.0.WF.6.9 – Android-Dateizusammenführung (0.1.378, IN_PROGRESS)
+Mobile Drei-Wege-Ansicht bietet pro unterstützter Datei dieselbe manuelle Zusammenführung wie Desktop; lokaler Textentwurf, verwerfen, Fremdauswahl hat Vorrang, kein automatisches Löschen. Kontext bleibt bei Rücknavigation vom Entwurf erhalten; bestehender prepare_sync_draft-/Quilt-/Commit-Owner. Host-Regressionsvertrag ergänzt, CI/Live/Geräteabnahme offen. Android-Patchbearbeitung nach erstmaliger Vorlagenübernahme bleibt eigener Paritätspunkt.

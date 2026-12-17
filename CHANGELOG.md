@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.378
+
+- Android donor synchronization now offers a local per-file merge editor for the same reviewed candidates as desktop. Preserve edits when returning from draft review, allow discarding individual edits, and pass explicit overrides to the existing pinned draft and Quilt checks. No new remote writer. CI pending.
+
 ## 0.1.377
 
 - Correct the sync journal regression test base class and verify restored desktop/mobile recipe review navigation without automatic writes. Handle completed commit receipts consistently in the shared progress projection. CI pending.

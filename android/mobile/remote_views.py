@@ -54,7 +54,7 @@ from launchpad_desktop.package_overview import (project_package_rows, project_fa
                                                 activity_failure_candidates, failure_signature_summary)
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
                          assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data,
-                         validated_fields, committed_adoption_page)
+                         validated_fields, committed_adoption_page, sync_comparison_page, edit_sync_context, prepare_sync_inputs)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
 from launchpad_desktop.preflight import _chain_steps
 from launchpad_desktop.chain_execution import (inspect_chain, execute_chain_step, automatic_chain_tick,
@@ -100,6 +100,7 @@ class Request:
     setup_inputs: tuple = ()
     adoption_input: tuple = ()
     adoption_receipt: tuple = ()
+    sync_review: tuple = ()
     setup_preferred: tuple = ()
     resume_setup: bool = False
     analysis_build: str = ""
@@ -3947,6 +3948,17 @@ class RemoteViews(QObject):
                                  lp_account=self.workspace.account, plan=plan,
                                  package_setup=True, setup_inputs=payload, github_account=self._actors()[1]))
             return True
+        if action == "assistant_edit_sync":
+            if self._request.lp_account != self.workspace.account:
+                return False
+            try:
+                context = edit_sync_context(row, inputs)
+            except (ValueError, TypeError):
+                self._command_message = "Nicht unterstützte Dateiänderung."
+                self.changed.emit()
+                return False
+            self._submit(replace(self._request, sync_review=context), initial_page=sync_comparison_page(*context))
+            return True
         if action in ("assistant_compare_adoption", "assistant_prepare_sync"):
             try:
                 f = validated_fields(row, action, inputs)
@@ -3958,17 +3970,17 @@ class RemoteViews(QObject):
                     payload = (f["repository"].strip(), f["branch"].strip(), f["old"].strip(), f["new"].strip(), f["source_branch"].strip(), f["archive"], tuple(f["series"]))
                     view = "setup_sync_compare"
                 else:
-                    comparison, target, series = row.reviewed
-                    if not f["author"].strip():
-                        raise ValueError()
-                    payload = (comparison, tuple(f["selected"]), (), f["author"].strip(), f["version"].strip(), target, series)
+                    payload = prepare_sync_inputs(row, inputs)
                     view = "setup_sync_draft"
             except (ValueError, TypeError):
                 self._command_message = "Bitte Branch, Ziel-PPA, Serie bzw. Changelog-Autor auswählen."
                 self.changed.emit()
                 return False
-            self._history.append(self._request)
-            self._submit(replace(self._request, view=view, adoption_input=payload, github_account=self._actors()[1]))
+            origin = self._request
+            if action == "assistant_prepare_sync":
+                origin = replace(origin, sync_review=row.reviewed)
+            self._history.append(origin)
+            self._submit(replace(self._request, view=view, adoption_input=payload, sync_review=(), github_account=self._actors()[1]))
             return True
         if action == "assistant_adopt_template":
             try:

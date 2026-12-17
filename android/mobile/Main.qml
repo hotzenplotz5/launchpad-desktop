@@ -608,6 +608,7 @@ ApplicationWindow {
         case "packaging_import_ref": return tr("Imported packaging branch", "Packaging-Import bestätigen")
         case "packaging_ref": return tr("Packaging branch", "Packaging-Branch bestätigen")
         case "recipe": return tr("Build recipe", "Build-Rezept")
+        case "repair-recipe": return tr("Update recipe branch", "Rezeptzweig aktualisieren")
         case "repair-import": return tr("Import repaired revision", "Korrigierten Commit importieren")
         case "repair-build": return tr("Request repair build", "Reparaturbuild anfordern")
         case "repair-publication": return tr("Verify publication", "Veröffentlichung prüfen")

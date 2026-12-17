@@ -219,3 +219,45 @@ class RepairKnowledgeTests(TestCase):
                 self.assertEqual(jobs[0].repair_phase, "waiting")
                 self.assertFalse(jobs[0].repair_receipt.repair.auto_followup)
                 dispatch.assert_not_called()
+
+
+    def test_durable_recipe_update_uncertain_readback_without_replay(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Event
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.launchpad import WriteUnconfirmed
+        from launchpad_desktop.package_refresh import RecipeBranchUpdate
+        from launchpad_desktop.project_assistant import poll_package_setups
+        from launchpad_desktop.repair_tracking import register_durable_repair
+        p = self.receipt.repair
+        old_text = "lp:~owner/demo/+git/demo old\n"
+        new_text = old_text.replace(" old", " main")
+        update = RecipeBranchUpdate("old", "a"*40, old_text, (p.series,), True, "1", "c"*40)
+        receipt = RepairReceipt(replace(p, head=self.receipt.commit, recipe_text=new_text,
+                                       recipe_update=update, auto_followup=True), self.receipt.commit)
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cache.sqlite"
+            cache = Cache(path)
+            register_durable_repair("owner", "actor", receipt, cache, Event())
+            with patch("launchpad_desktop.package_refresh.observe_recipe_branch_update", return_value="previous") as observe, \
+                 patch("launchpad_desktop.package_refresh.apply_recipe_branch_update", side_effect=WriteUnconfirmed()) as write, \
+                 patch("launchpad_desktop.package_refresh.repair_followup_page") as follow, \
+                 patch("launchpad_desktop.package_refresh.package_github_reads"), \
+                 patch("launchpad_desktop.repair_tracking.observation_signature", return_value="[]"):
+                jobs = poll_package_setups("owner", cache, Event(), actor="actor", now=10**12)
+                self.assertEqual(jobs[0].progress.steps[0][1], "unconfirmed")
+                write.assert_called_once()
+                follow.assert_not_called()
+                cache = Cache(path)
+                poll_package_setups("owner", cache, Event(), actor="actor", now=10**12+1000)
+                write.assert_called_once()
+                follow.assert_not_called()
+                observe.return_value = "observed"
+                follow.return_value = SimpleNamespace(phase="waiting", observed_target=None, rows=())
+                jobs = poll_package_setups("owner", cache, Event(), actor="actor", now=10**12+2000)
+                write.assert_called_once()
+                follow.assert_called_once()
+                self.assertEqual(jobs[0].progress.steps[0], ("repair-recipe", "observed", p.recipe))

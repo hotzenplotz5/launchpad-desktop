@@ -368,6 +368,8 @@ class Cache:
             return None
         if plan.get("kind") == "repair-build":
             p = plan["receipt"]["repair"]
+            if step == "repair-recipe" and p.get("recipe_update"):
+                return (step, p["recipe"])
             if step == "repair-import":
                 return (step, p["lp_repository"], p["import_link"], p["branch"], plan["receipt"]["commit"])
             if step == "repair-build":

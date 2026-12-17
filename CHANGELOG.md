@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.372
+
+- Route explicitly reviewed recipe branch changes through the same persistent repair journal. Verify exact old/new recipe, source and configuration, claim once before existing recipe writer, and read back uncertain changes before import/build. Desktop and Android use the existing setup job flow; legacy cycle retained for compatibility while no new branch-update action dispatches through it. CI pending.
+
 ## 0.1.371
 
 - Register explicitly confirmed same-branch initial repairs directly in the existing durable scheduler after the verified source commit; existing source fixes also register there. Keep commit-only mobile actions unchanged. Project exact repair observations from the journal into existing tracking, including failure evidence. Branch-update path still uses the previous explicit owner. CI pending.

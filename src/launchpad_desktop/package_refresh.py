@@ -3299,48 +3299,72 @@ def repair_progress(receipt, page=None, cycle=None, *, german=True):
     return tuple(steps), message
 
 
+def _recipe_branch_update_target(receipt):
+    p, update = receipt.repair, receipt.repair.recipe_update
+    if (update is None or p.component or receipt.commit != p.head
+            or not _sha(update.previous_head) or not _sha(p.head)
+            or p.branch == update.previous_branch
+            or _replace_recipe_branch(update.previous_text, update.previous_branch, p.branch) != p.recipe_text):
+        raise RecipeChanged("Rezeptänderung nicht eindeutig bestätigt.")
+    return p, update
+
+
+def _verify_recipe_branch_state(lp, recipe, receipt, cancelled, *, previous, check_heads):
+    p, update = _recipe_branch_update_target(receipt)
+    _check(cancelled)
+    expected = update.previous_text if previous else p.recipe_text
+    if (recipe.self_link != p.recipe or recipe.recipe_text != expected
+            or recipe.owner_link != "https://api.launchpad.net/devel/~" + p.recipe_owner
+            or recipe.base_git_repository_link != p.lp_repository
+            or recipe.daily_build_archive_link != p.archive
+            or _recipe_update_settings(recipe) != (update.series, update.daily, update.version_template)
+            or p.series not in update.series):
+        raise RecipeChanged("Rezeptkonfiguration geändert.")
+    repo = lp.load(_api_link(p.lp_repository))
+    if repo.self_link != p.lp_repository or repo.code_import_link != p.import_link:
+        raise RecipeChanged("Git-Importzuordnung geändert.")
+    entry = lp.load(_api_link(p.import_link))
+    if (entry.self_link != p.import_link or entry.git_repository_link != p.lp_repository
+            or entry.review_status != "Reviewed"
+            or github_source_name(entry.url).casefold() != p.repository.casefold()
+            or recipe_branch(recipe.recipe_text, repo) != (update.previous_branch if previous else p.branch)):
+        raise RecipeChanged("Git-Import oder Rezeptzweig geändert.")
+    if check_heads:
+        base = _repo_path(p.repository)
+        meta, _ = _package_github_get(base, cancelled)
+        if (meta.get("node_id") != p.repo_id or meta.get("private") is not False
+                or meta.get("archived") is not False
+                or str(meta.get("full_name", "")).casefold() != p.repository.casefold()):
+            raise RecipeChanged("GitHub-Repository geändert.")
+        refs = ((update.previous_branch, update.previous_head), (p.branch, p.head)) if previous else ((p.branch, p.head),)
+        for branch, sha in refs:
+            ref, _ = _package_github_get(base + "/branches/" + quote(branch, safe=""), cancelled)
+            if ref.get("name") != branch or _sha((ref.get("commit") or {}).get("sha")) != sha:
+                raise RecipeChanged("GitHub-Branch geändert.")
+
+
+def observe_recipe_branch_update(receipt, cancelled):
+    """Read back the exact old/new recipe configuration, never issue a write."""
+    p, update = _recipe_branch_update_target(receipt)
+    _check(cancelled)
+    lp = public_session()
+    recipe = lp.load(_api_link(p.recipe))
+    previous = recipe.recipe_text == update.previous_text
+    _verify_recipe_branch_state(lp, recipe, receipt, cancelled, previous=previous, check_heads=True)
+    return "previous" if previous else "observed"
+
+
 def apply_recipe_branch_update(account, receipt, cancelled):
     """One explicit recipe mutation using the existing recipe-text owner."""
     from .operations import save_recipe_text
-    p, update = receipt.repair, receipt.repair.recipe_update
-    if (update is None or p.component or not p.auto_followup or receipt.commit != p.head
-            or not account or not _sha(update.previous_head) or not _sha(p.head)
-            or p.branch == update.previous_branch
-            or _replace_recipe_branch(update.previous_text, update.previous_branch, p.branch) != p.recipe_text):
+    p, update = _recipe_branch_update_target(receipt)
+    if not p.auto_followup or not account:
         raise RecipeChanged("Rezeptänderung nicht eindeutig bestätigt.")
     first = True
 
     def verify(lp, recipe):
         nonlocal first
-        _check(cancelled)
-        expected = update.previous_text if first else p.recipe_text
-        if (recipe.self_link != p.recipe or recipe.recipe_text != expected
-                or recipe.owner_link != "https://api.launchpad.net/devel/~" + p.recipe_owner
-                or recipe.base_git_repository_link != p.lp_repository
-                or recipe.daily_build_archive_link != p.archive
-                or _recipe_update_settings(recipe) != (update.series, update.daily, update.version_template)
-                or p.series not in update.series):
-            raise RecipeChanged("Rezeptkonfiguration geändert.")
-        repo = lp.load(_api_link(p.lp_repository))
-        if repo.self_link != p.lp_repository or repo.code_import_link != p.import_link:
-            raise RecipeChanged("Git-Importzuordnung geändert.")
-        entry = lp.load(_api_link(p.import_link))
-        if (entry.self_link != p.import_link or entry.git_repository_link != p.lp_repository
-                or entry.review_status != "Reviewed"
-                or github_source_name(entry.url).casefold() != p.repository.casefold()
-                or recipe_branch(recipe.recipe_text, repo) != (update.previous_branch if first else p.branch)):
-            raise RecipeChanged("Git-Import oder Rezeptzweig geändert.")
-        if first:
-            base = _repo_path(p.repository)
-            meta, _ = _package_github_get(base, cancelled)
-            if (meta.get("node_id") != p.repo_id or meta.get("private") is not False
-                    or meta.get("archived") is not False
-                    or str(meta.get("full_name", "")).casefold() != p.repository.casefold()):
-                raise RecipeChanged("GitHub-Repository geändert.")
-            for branch, sha in ((update.previous_branch, update.previous_head), (p.branch, p.head)):
-                ref, _ = _package_github_get(base + "/branches/" + quote(branch, safe=""), cancelled)
-                if ref.get("name") != branch or _sha((ref.get("commit") or {}).get("sha")) != sha:
-                    raise RecipeChanged("GitHub-Branch geändert.")
+        _verify_recipe_branch_state(lp, recipe, receipt, cancelled, previous=first, check_heads=first)
         first = False
 
     return save_recipe_text(account, (p.recipe, update.previous_text, p.recipe_text),

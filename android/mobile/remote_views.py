@@ -491,17 +491,8 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
         return repair_receipt(row.reviewed, commit_packaging_repair(actor, row.reviewed, cancelled))
     if command == "use_existing_repair":
         receipt = RepairReceipt(replace(row.reviewed, auto_followup=True), row.reviewed.head)
-        if not receipt.repair.recipe_update and cache is not None:
-            from launchpad_desktop.repair_tracking import register_durable_repair
-            register_durable_repair(actor, request.github_account, receipt, cache, cancelled)
-            return receipt
-        with package_github_reads(request.github_account):
-            if receipt.repair.recipe_update:
-                apply_recipe_branch_update(actor, receipt, cancelled)
-            page = repair_followup_page(receipt, cancelled, cache=cache)
-            if page.phase == "stopped":
-                from launchpad_desktop.launchpad import RecipeChanged
-                raise RecipeChanged("Reparaturziel nicht mehr bestätigt.")
+        from launchpad_desktop.repair_tracking import register_durable_repair
+        register_durable_repair(actor, request.github_account, receipt, cache, cancelled)
         return receipt
     if command == "advance_repair_followup":
         with package_github_reads(request.github_account):
@@ -2837,8 +2828,7 @@ class RemoteViews(QObject):
             return ""
         p = self._request.repair_receipt.repair
         text = p.repository + " · " + p.branch + "\n" + self._request.repair_receipt.commit + "\n" + p.recipe + "\n" + p.archive + " · " + p.series
-        if not p.recipe_update:
-            text += "\n\nImport/build continue after restart with the same accounts; pause in setup jobs. / Import und Build nach Neustart mit denselben Konten fortsetzen; in Paketierungsaufträgen anhalten."
+        text += "\n\nImport/build continue after restart with the same accounts; pause in setup jobs. / Import und Build nach Neustart mit denselben Konten fortsetzen; in Paketierungsaufträgen anhalten."
         return text
 
     @Slot(int, str, result=bool)
@@ -2846,24 +2836,10 @@ class RemoteViews(QObject):
         if not reviewed or reviewed != self.repairAutomaticText(revision):
             return False
         receipt = self._request.repair_receipt
-        if not receipt.repair.recipe_update:
-            from launchpad_desktop.repair_tracking import start_durable_repair
-            context = self._chain_context()
-            self._start_chain_job(self._request, "repair_persist", context,
-                lambda req, stop: start_durable_repair(context[0], context[1], receipt, self.cache, stop))
-            return True
-        # The existing followup page confirms the current recipe identity;
-        # do not replay a branch update that has already been observed.
-        receipt = RepairReceipt(replace(receipt.repair, auto_followup=True), receipt.commit)
-        cycle = RepairCycle(receipt, recipe_updated=bool(receipt.repair.recipe_update))
-        scope = self._repair_scope()
-        record_tracking(self.workspace.settings, scope, receipt, "waiting", create=True)
-        self._repair_auto = (self._chain_context()[:2], cycle)
-        self._repair_auto_deadline = monotonic() + 1200
-        self._repair_auto_next = 0.0
-        self._repair_auto_backoff = 10
-        self._poll_repair_cycle()
-        self.changed.emit()
+        from launchpad_desktop.repair_tracking import start_durable_repair
+        context = self._chain_context()
+        self._start_chain_job(self._request, "repair_persist", context,
+            lambda req, stop: start_durable_repair(context[0], context[1], receipt, self.cache, stop))
         return True
 
     @Slot(result=bool)
@@ -3916,7 +3892,7 @@ class RemoteViews(QObject):
             if p.recipe_update:
                 text += "\n" + p.recipe_update.previous_branch + " → " + p.branch + "\n" + "\n".join(p.recipe_update.series)
                 text += "\n\n" + p.recipe_update.previous_text + "\n→\n" + p.recipe_text
-            return text
+            return text + "\n\nImport/build continue after restart with the same accounts; pause in setup jobs. / Import und Build nach Neustart mit denselben Konten fortsetzen; in Paketierungsaufträgen anhalten."
         if isinstance(row, (PackagingRepairRow, RepairFollowupRow)):
             return row.cells[1]
         if isinstance(row, RefreshRow):
@@ -4218,7 +4194,7 @@ class RemoteViews(QObject):
                 self._revision += 1
                 if success and getattr(job, "repair_receipt", None):
                     self._history.append(self._request)
-                    if job.command == "use_existing_repair" and not job.repair_receipt.repair.recipe_update and self.cache is not None:
+                    if job.command == "use_existing_repair":
                         self._setup_jobs_known = False
                         self._submit(Request("account", job.request.lp_account, "setup_jobs", lp_account=job.request.lp_account,
                                              github_account=job.request.github_account))

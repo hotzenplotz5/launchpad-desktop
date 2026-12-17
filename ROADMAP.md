@@ -3010,3 +3010,6 @@ Reparatur-Auftragskarte zeigt Import, Build und Veröffentlichung; Statusöffnun
 
 ### LPD.8.0.WF.6.7 – Initiale Reparatur im dauerhaften Journal (0.1.371, IN_PROGRESS)
 0.1.370 CI 3/3 success (Windows 49989792379, Linux 49989792309, Android 49989792827). Initialer ausdrücklich bestätigter gleichzweigiger Commit bzw. vorhandener Quellstand wird vor Launchpad-Dispatch im bestehenden Setup-Journal registriert; kein unjournaled Fallback bei Persistenzfehler. Beobachtungsphase und genaue Fehlerbelege ins bestehende Tracking projizieren. Android reiner Commit bleibt getrennte Nutzeraktion. Rezept-Branch-Wechsel und Live-/Geräteabnahme offen. Regressionen ergänzt; CI ausstehend.
+
+### LPD.8.0.WF.6.7 – Rezeptzweigwechsel im Reparaturjournal (0.1.372, IN_PROGRESS)
+Explizit bestätigter Recipe-Branch-Wechsel nutzt selben Auftrag inklusive Recipe-Schritt. Exakte alte/neue Konfiguration, GitHub-Refs und Importzuordnung prüfen; CAS-Claim vor vorhandenem Recipe-Writer, unbestätigte Änderung nur lesen. Desktop-/Android-Aktionen gehen über vorhandenen Scheduler. Alt-Cycle für Regression/Kompatibilität noch enthalten. Sync-Linie über Branch-Wechsel und Live-/Geräteabnahme offen. Regressionen ergänzt; CI ausstehend.

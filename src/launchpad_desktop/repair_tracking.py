@@ -262,7 +262,7 @@ def durable_repair_context(account, job_id, record):
             or durable_repair_id(plan) != job_id):
         raise ValueError("Repair job identity changed")
     receipt = decode_receipt(plan["receipt"])
-    if receipt.repair.recipe_update or not plan.get("actor"):
+    if not plan.get("actor"):
         raise ValueError("Repair job target not supported")
     return receipt
 
@@ -270,9 +270,12 @@ def durable_repair_context(account, job_id, record):
 def durable_repair_progress(record, job_id, state, message):
     from .project_assistant import PackageSetupProgress
     steps = record["steps"]
+    names = ("repair-import", "repair-build", "repair-publication")
+    if record["plan"]["receipt"]["repair"].get("recipe_update"):
+        names = ("repair-recipe", *names)
     return PackageSetupProgress(job_id, state, message, tuple(
         (name, steps.get(name, {}).get("state", "pending"), steps.get(name, {}).get("link", ""))
-        for name in ("repair-import", "repair-build", "repair-publication")))
+        for name in names))
 
 
 def register_durable_repair(account, actor, receipt, cache, cancelled):
@@ -282,11 +285,14 @@ def register_durable_repair(account, actor, receipt, cache, cancelled):
     p = receipt.repair
     if cancelled.is_set():
         raise Cancelled()
-    if (not account or not actor or cache is None or p.recipe_update
+    if (not account or not actor or cache is None
             or not 1 <= p.attempt <= MAX_REPAIR_ATTEMPTS
             or not all((p.lp_repository, p.recipe, p.recipe_owner, p.recipe_text,
                         p.import_link, p.archive, p.series, receipt.commit))):
         raise RecipeChanged("Repair continuation target not confirmed")
+    if p.recipe_update:
+        from .package_refresh import _recipe_branch_update_target
+        _recipe_branch_update_target(receipt)
     plan = {"kind": "repair-build", "account": account.casefold(), "actor": actor.casefold(),
             "receipt": encode_receipt(receipt)}
     job_id = durable_repair_id(plan)
@@ -313,7 +319,8 @@ def start_durable_repair(account, actor, receipt, cache, cancelled):
 def advance_durable_repair(account, actor, job_id, record, cache, cancelled):
     """One exact read/dispatch step. Journal claim precedes the existing writer."""
     from .package_refresh import (repair_followup_page, package_github_reads,
-                                  RepairFollowupRow, advance_repair_followup)
+                                  RepairFollowupRow, advance_repair_followup,
+                                  observe_recipe_branch_update, apply_recipe_branch_update)
     from .launchpad import Cancelled, RecipeChanged, WriteUnconfirmed
     receipt = durable_repair_context(account, job_id, record)
     def progress(state, message):
@@ -334,6 +341,32 @@ def advance_durable_repair(account, actor, job_id, record, cache, cancelled):
     if cancelled.is_set():
         raise Cancelled()
     with package_github_reads(actor):
+        if receipt.repair.recipe_update and record["steps"].get("repair-recipe", {}).get("state") != "observed":
+            try:
+                observed = observe_recipe_branch_update(receipt, cancelled)
+            except RecipeChanged as exc:
+                return progress("conflict", str(exc))
+            if observed == "observed":
+                remember("repair-recipe", "observed", receipt.repair.recipe)
+            elif "repair-recipe" in record["steps"]:
+                return progress("unconfirmed", "Rezeptänderung noch nicht bestätigt; kein erneuter Auftrag.")
+            else:
+                if cancelled.is_set():
+                    raise Cancelled()
+                claimed = cache.claim_package_setup_step(account, job_id, record, "repair-recipe")
+                if claimed is None:
+                    return progress("unconfirmed", "Rezeptänderung bereits beansprucht; keine Wiederholung.")
+                record = claimed
+                # The exact journal plan, not a restored tracking receipt, authorizes this one write.
+                approved = replace(receipt, repair=replace(receipt.repair, auto_followup=True))
+                try:
+                    apply_recipe_branch_update(account, approved, cancelled)
+                except WriteUnconfirmed:
+                    return progress("unconfirmed", "Rezeptänderung unbestätigt; nur Remote-Zustand prüfen.")
+                except RecipeChanged as exc:
+                    return progress("conflict", str(exc))
+                remember("repair-recipe", "observed", receipt.repair.recipe)
+                return progress("waiting", "Rezeptänderung bestätigt. Git-Import und Paketbau werden geprüft.")
         try:
             page = repair_followup_page(receipt, cancelled, cache=cache)
         except RecipeChanged as exc:

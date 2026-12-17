@@ -6963,7 +6963,7 @@ class MainWindow(QMainWindow):
                 "It then checks the import and requests a build for the displayed target if needed.") if automatic else
                 wording("Import und Paketbau werden mit dieser Bestätigung nicht beauftragt.",
                         "This confirmation does not request an import or package build."))
-        if automatic and not recipe_update:
+        if automatic:
             effects += "\n" + wording("Der bestätigte Import-/Build-Auftrag läuft auch nach Neustart mit denselben Konten weiter; in den Paketierungsaufträgen anhaltbar.",
                 "The confirmed import/build job continues after restart with the same accounts; pause it in setup jobs.")
         label("repairConfirmationEffects", effects)
@@ -7689,7 +7689,7 @@ class MainWindow(QMainWindow):
             layout.addWidget(action)
         from .package_refresh import MAX_REPAIR_ATTEMPTS
         if (getattr(page, "phase", "") == "waiting" and getattr(page, "observed_target", None) is not None
-                and not receipt.repair.recipe_update and not self.repair_cycle_active
+                and not self.repair_cycle_active
                 and receipt.repair.attempt <= MAX_REPAIR_ATTEMPTS):
             resume = QPushButton(tr("Dauerhafte Reparaturfortsetzung starten …"))
             resume.setEnabled(bool(lp_account and actor and self.authenticated))
@@ -8736,10 +8736,7 @@ class MainWindow(QMainWindow):
                             and self.github_connection.owner() == actor and not self.write_in_progress()):
                         receipt = RepairReceipt(replace(existing, auto_followup=True, attempt=attempt), existing.head)
                         dialog.close()
-                        if receipt.repair.recipe_update:
-                            self.start_repair_cycle(receipt)
-                        else:
-                            self.enqueue_detail("project_assistant_setup_repair_register", receipt, build_state=actor)
+                        self.enqueue_detail("project_assistant_setup_repair_register", receipt, build_state=actor)
                 use_existing.clicked.connect(confirm_existing)
                 layout.insertWidget(2 if missing else 1, use_existing)
                 if update:

@@ -50,6 +50,29 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(admin_options(req, row, "alice", "other"), [])
         self.assertEqual(admin_options(req, row, "other", "github-alice"), [])
 
+    def test_template_search_preserves_partial_coverage_and_source_evidence(self):
+        from admin_forms import adoption_result_page
+        from launchpad_desktop.packaging_templates import TemplateCandidate, TemplateSearch, GitHubTemplate, template_summary
+        candidate = TemplateCandidate("plugin", "1-1", "archive", "noble", "sourcepub",
+                                      build="build observed", upstream="upstream unconfirmed",
+                                      files=(("debian/control", "text"),))
+        github = GitHubTemplate("alice/plugin", "main", "a" * 40, "reference", "license hint", ())
+        result = TemplateSearch((candidate,), 3, True, notes=("archive read failed",),
+                                github_candidates=(github,), global_state="teilweise abgefragt")
+        page = adoption_result_page(result)
+        self.assertEqual(page.summary, template_summary(result))
+        self.assertIn("Suchabdeckung begrenzt", page.summary)
+        self.assertIn("archive read failed", page.summary)
+        self.assertIn("alice/plugin", page.summary)
+        self.assertIn("build observed", page.summary)
+        self.assertIn("upstream unconfirmed", page.summary)
+        self.assertEqual(len(page.rows), 1)
+        self.assertEqual(page.rows[0].commands, ("assistant_adopt_template",))
+        empty = adoption_result_page(TemplateSearch((), 0, True))
+        self.assertEqual(empty.rows, ())
+        self.assertIn("Keine passende Vorlage", empty.summary)
+        self.assertIn("Suchabdeckung begrenzt", empty.summary)
+
     def test_sync_commit_routes_to_read_only_recipe_review(self):
         from admin_forms import admin_page
         from remote_views import child_requests

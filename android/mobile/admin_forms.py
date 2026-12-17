@@ -135,11 +135,12 @@ def setup_jobs_page(account, jobs, plan=None):
 
 
 def adoption_result_page(result):
+    from launchpad_desktop.packaging_templates import template_summary
     return page("Packaging templates / Paketierungsvorlagen", [
         row(candidate.name + " " + candidate.version,
             candidate.archive + "\n" + candidate.series + "\n" + candidate.status + "\n" + candidate.upstream,
             (result, candidate), ("assistant_adopt_template",), candidate.link)
-        for candidate in result.candidates], "\n".join(result.notes) or "Select a source publication / Quellpublikation auswählen")
+        for candidate in result.candidates], template_summary(result))
 
 
 def adopted_draft_page(draft, notes):

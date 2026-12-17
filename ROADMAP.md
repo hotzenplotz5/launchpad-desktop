@@ -3037,3 +3037,6 @@ Mobile Erstübernahme bietet Quilt-Dateien einzeln zur Bearbeitung an; bestehend
 
 ### LPD.8.0.WF.6.1 / 6.4 / 6.9 – Geführte Repository-Einstiege (0.1.380, IN_PROGRESS)
 0.1.379 CI 3/3 success (Windows 50021160608, Linux 50021160408, Android 50021160623, HEAD d43d02ab). Desktop bietet fünf Repository-Handlungskarten, Android zuvor zwei. Mobile Upstream-/Fork-PR- und Paketierungsziel-Karten verwenden dieselben vorhandenen Request-/Editor-Owner, Expertenaktionen bleiben erhalten. QML-Regressionsvertrag für Karten, exakte Navigation und Rückweg ergänzt. Neue CI, durchgängige WF.6.1–6.9-Funktionsprüfung und Live-/Geräteabnahme offen.
+
+### LPD.8.0.WF.6.3 / 6.9 – Suchbelege bei Fremdpaketierung (0.1.381, IN_PROGRESS)
+0.1.380 CI 3/3 success (Windows 50030606423, Linux 50030606401, Android 50030606448; HEAD 64e5b8e5). Android zeigt bei Vorlagensuche den tatsächlichen Ergebnistitel und die gemeinsame template_summary mit Suchgrenzen, Fehlerbelegen, Build-/Upstream-Hinweisen und GitHub-Referenzen; der echte Paketierungsplan bleibt separat gekennzeichnet. Keine zusätzliche Abfrage oder Mutation. DTO-/Textregressionen ergänzt; neue CI, Live-/Geräteabnahme und weiterer Funktionsabgleich offen.

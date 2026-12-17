@@ -2566,7 +2566,7 @@ ApplicationWindow {
                     visible: root.page === 2
                     Layout.fillWidth: true
                     Layout.margins: 16
-                    SectionTitle { text: remote.setupView === "setup_jobs" ? root.tr("Package setup jobs", "Paketierungsaufträge") : remote.setupView === "setup_review" ? root.tr("Review package setup", "Paketierungsplan prüfen") : remote.setupView === "setup_options" ? root.tr("Package configuration", "Paket konfigurieren") : remote.repositoryScope !== "" && remote.providerListKind === "repositories" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + remote.providerListOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
+                    SectionTitle { text: remote.setupView === "setup_jobs" ? root.tr("Package setup jobs", "Paketierungsaufträge") : remote.setupView === "setup_review" ? remote.displayTitle(remote.title, root.german) : remote.setupView === "setup_options" ? root.tr("Package configuration", "Paket konfigurieren") : remote.repositoryScope !== "" && remote.providerListKind === "repositories" ? root.tr("GitHub repositories", "GitHub-Repositories") + " · " + remote.providerListOwner : remote.displayTitle(remote.title, root.german); textFormat: Text.PlainText }
                     ColumnLayout {
                         visible: remote.providerListKind !== ""
                         Layout.fillWidth: true
@@ -2788,7 +2788,7 @@ ApplicationWindow {
                     Secondary {
                         objectName: "packageRawSummary"
                         visible: (!remote.isPackageStatus || root.showPackageSummaryTechnical) && remote.summary !== "" && (remote.repositoryScope === "" || remote.repositoryScope.startsWith("project:")) && (remote.dashboardMetrics.length === 0 || remote.multiDashboard)
-                        text: remote.setupView === "setup_jobs" ? root.tr("Confirmed setup jobs. Build success and publication are checked separately.", "Bestätigte Aufträge. Bauerfolg und Veröffentlichung werden separat geprüft.") : remote.setupView === "setup_review" ? root.tr("Review the plan before confirming.", "Prüfe den Plan vor der Bestätigung.") : remote.setupView === "setup_options" ? root.tr("No changes yet.", "Noch keine Änderungen in Launchpad.") : remote.displaySummary(remote.summary, root.german)
+                        text: remote.setupView === "setup_jobs" ? root.tr("Confirmed setup jobs. Build success and publication are checked separately.", "Bestätigte Aufträge. Bauerfolg und Veröffentlichung werden separat geprüft.") : remote.setupView === "setup_options" ? root.tr("No changes yet.", "Noch keine Änderungen in Launchpad.") : remote.displaySummary(remote.summary, root.german)
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap

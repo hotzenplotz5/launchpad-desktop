@@ -8,6 +8,16 @@ class MobileTextTests(TestCase):
         self.assertEqual(title_text("jobs", "owner/repo · Jobs · Versuch 3", False), "owner/repo · Jobs · Attempt 3")
         self.assertEqual(title_text("recipe_details", "test · öffentliche Rezepte", False), "test · öffentliche Rezepte")
 
+    def test_setup_template_search_title_and_evidence_are_distinct_from_plan(self):
+        title = "Packaging templates / Paketierungsvorlagen"
+        self.assertEqual(title_text("setup_review", title, True), "Paketierungsvorlagen")
+        self.assertEqual(title_text("setup_review", title, False), "Packaging templates")
+        self.assertEqual(title_text("setup_review", "alice/repo · Review setup plan", True),
+                         "alice/repo · Paketierungsplan prüfen")
+        evidence = "3 Archive per API geprüft · Suchabdeckung begrenzt."
+        self.assertEqual(summary_text("setup_review", evidence, True), evidence)
+        self.assertEqual(summary_text("setup_review", evidence, False), evidence)
+
     def test_generated_and_provider_summary_are_separate(self):
         summary = "Copy leaves the source unchanged. Binaries from another Ubuntu series may be incompatible."
         self.assertIn("Binärpakete", summary_text("copy_review", summary, True))

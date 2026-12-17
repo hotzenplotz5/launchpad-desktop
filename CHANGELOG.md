@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.381
+
+- Android template search displays the actual search result title and the shared desktop evidence summary, including partial coverage, failed reads, candidate build/upstream evidence and reference templates. The actual plan keeps its separate confirmation text. No extra reads or mutation; tests added, CI pending.
+
 ## 0.1.380
 
 - Complete the five guided repository entry cards on Android: upstream comparison/PR entry, fork PR overview and packaging targets now delegate to the existing actions, alongside package update and adoption. Extend the actual QML navigation regression; CI/device/live acceptance pending.

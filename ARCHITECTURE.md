@@ -1723,3 +1723,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.379: mobile adoption patch edits use the same revise_adoption owner as desktop, via the existing read worker and transient Request history. No new mutation or patch storage; only existing reviewed commit action can publish the revised draft.
 
 0.1.380: mobile guided repository cards delegate to existing scoped upstream/fork PR requests and the existing packaging target editor. No new provider, persistence, authorization or mutation path.
+
+0.1.381: the mobile template search projects the existing template_summary from the observed result; QML no longer substitutes setup confirmation text for search evidence. No new data source or writer.

@@ -283,6 +283,13 @@ def account_error_text(value, german):
 
 
 def title_text(view, value, german):
+    if view == "setup_review":
+        if value == "Packaging templates / Paketierungsvorlagen":
+            return "Paketierungsvorlagen" if german else "Packaging templates"
+        head, sep, suffix = value.rpartition(" · ")
+        if sep and suffix == "Review setup plan":
+            return head + sep + ("Paketierungsplan prüfen" if german else "Review setup plan")
+        return value
     if view not in _TITLES:
         return value
     if view == "multi_dashboard":
@@ -325,6 +332,9 @@ def copy_text(value, german):
 
 
 def summary_text(view, value, german):
+    if view == "setup_review" and value == "Review the complete plan; one confirmation starts automatic setup / Einmal bestätigen.":
+        return ("Vollständigen Plan prüfen; eine Bestätigung startet die automatische Einrichtung."
+                if german else "Review the complete plan; one confirmation starts automatic setup.")
     if view == "copy_details":
         return copy_text(value, german)
     if view not in _GENERATED_SUMMARIES:

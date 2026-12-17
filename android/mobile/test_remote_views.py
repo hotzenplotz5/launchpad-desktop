@@ -147,6 +147,77 @@ class MobileChainWorkflowTests(unittest.TestCase):
             self.assertFalse(remote.chainAutomatic)
 
 
+class MobilePullActionTests(unittest.TestCase):
+    def test_reviewed_pr_actions_reuse_shared_writer_and_exact_diff_line(self):
+        import json
+        from dataclasses import replace
+        from remote_views import command_options, execute_command, pull_result_page, child_requests
+        from launchpad_desktop.git_discovery import GitHubSourcePage, pull_diff_lines
+        head, identity = "a" * 40, "7@" + "b" * 40 + ":" + "c" * 40
+        detail = GitHubSourcePage("up/plugin", head, "pull_detail", identity, text="PR details")
+        request = Request("github", "up/plugin", "pull_detail", source_path="7", github_account="actor")
+        row = pull_result_page(detail).rows[0]
+        self.assertEqual(command_options(request, row, "", "actor"), ["pull_comment", "pull_review", "pull_merge"])
+        self.assertEqual(command_options(request, row, "", "other"), [])
+        self.assertEqual(command_options(replace(request, source_path="8"), row, "", "actor"), [])
+        self.assertEqual(command_options(request, DetailRow(row.cells), "", "actor"), [])
+        cancelled = Event()
+        for action, payload, expected in (
+                ("comment", {"body": "Hello"}, ("Hello",)),
+                ("review", {"event": "REQUEST_CHANGES", "body": "Please fix"}, ("REQUEST_CHANGES", "Please fix")),
+                ("merge", {"method": "squash"}, ("squash",))):
+            with patch("launchpad_desktop.git_discovery.write_github_pull", return_value=detail) as writer:
+                self.assertEqual(execute_command(request, row, "pull_" + action, "actor", "", json.dumps(payload), cancelled), detail)
+                writer.assert_called_once_with("up/plugin", head, identity, "actor", action, expected, cancelled)
+                with self.assertRaises(ValueError):
+                    execute_command(request, row, "pull_" + action, "other", "", json.dumps(payload), cancelled)
+                self.assertEqual(writer.call_count, 1)
+        files_request = replace(child_requests(request, row)["pull_files"], github_account="actor", offset=50)
+        diff = "@@ -1 +1 @@\n-old\n+new"
+        files = GitHubSourcePage("up/plugin", head, "pull_files", identity,
+                                 (("debian/rules", "modified", diff), ("binary", "modified", "")), offset=50)
+        file_row, binary = pull_result_page(files).rows
+        self.assertEqual(command_options(files_request, file_row, "", "actor"), ["pull_inline_comment"])
+        self.assertEqual(command_options(files_request, binary, "", "actor"), [])
+        self.assertEqual(command_options(replace(files_request, offset=0), file_row, "", "actor"), [])
+        with patch("launchpad_desktop.git_discovery.write_github_pull", return_value=detail) as writer:
+            execute_command(files_request, file_row, "pull_inline_comment", "actor", "",
+                            json.dumps({"anchor": "1", "body": "Why?"}), cancelled)
+            writer.assert_called_once_with("up/plugin", head, identity, "actor", "inline",
+                ("debian/rules", 50, *pull_diff_lines(diff)[1], "Why?"), cancelled)
+            with self.assertRaises(ValueError):
+                execute_command(files_request, file_row, "pull_inline_comment", "actor", "",
+                                json.dumps({"anchor": "999", "body": "Why?"}), cancelled)
+            self.assertEqual(writer.call_count, 1)
+
+    def test_confirmed_result_navigation_preserves_actor_and_pr_identity(self):
+        from unittest.mock import Mock
+        from remote_views import RemoteViews, pull_result_page
+        from launchpad_desktop.git_discovery import GitHubSourcePage
+        head, identity = "a" * 40, "7@" + "b" * 40 + ":" + "c" * 40
+        auth = Mock(launchpadAccount="", githubAccount="actor")
+        with patch.object(RemoteViews, "_sync_memberships"):
+            remote = RemoteViews(Mock(), auth=auth)
+        request = Request("github", "up/plugin", "pull_detail", source_path="7", github_account="actor")
+        result = GitHubSourcePage("up/plugin", head, "pull_detail", identity, text="Confirmed details")
+        remote._request = request
+        row = pull_result_page(result).rows[0]
+        remote._page = pull_result_page(result)
+        job = Mock(command="pull_review", actor="actor", request=request, row=row, pull_result=result, repair_receipt=None)
+        remote._command = job
+        with patch.object(remote, "_submit") as submit:
+            remote._command_received(job, "Confirmed", True)
+            target = submit.call_args.args[0]
+            self.assertEqual((target.view, target.source_path, target.github_head), ("pull_detail", identity, head))
+            self.assertEqual(submit.call_args.kwargs["initial_page"].rows[0].identity, identity)
+            self.assertEqual(remote._history, [])
+            submit.reset_mock()
+            auth.githubAccount = "different"
+            remote._command_received(job, "Confirmed", True)
+            submit.assert_not_called()
+        remote._command = None
+
+
 class TemplateSearchNavigationTests(unittest.TestCase):
     def test_setup_command_captures_settings_and_exposes_empty_search_link(self):
         import json

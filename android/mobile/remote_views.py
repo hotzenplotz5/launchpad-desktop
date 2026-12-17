@@ -329,6 +329,25 @@ class PullCreateRow(DetailRow):
 
 
 @dataclass(frozen=True)
+class PullActionRow(DetailRow):
+    identity: str = ""
+    head: str = ""
+    filename: str = ""
+    offset: int = 0
+
+
+PULL_DETAIL_COMMANDS = ("pull_comment", "pull_review", "pull_merge")
+PULL_WRITE_COMMANDS = ("pull_create", "pull_create_upstream", *PULL_DETAIL_COMMANDS, "pull_inline_comment")
+
+
+def pull_action_matches(request, row):
+    return (isinstance(row, PullActionRow)
+            and re.fullmatch(r"[1-9][0-9]{0,11}@[0-9a-f]{40}:[0-9a-f]{40}", row.identity)
+            and request.source_path in (row.identity, row.identity.split("@")[0])
+            and (not request.github_head or request.github_head == row.head))
+
+
+@dataclass(frozen=True)
 class IssueMetadataRow(DetailRow):
     reviewed: tuple = ()
 
@@ -400,6 +419,12 @@ def command_options(request, row, lp_actor="", github_actor=""):
                 return ["pull_create"]
             if request.view == "upstreams" and row.relation in ("parent", "source") and row.destination:
                 return ["pull_create_upstream"]
+        if pull_action_matches(request, row):
+            if request.view == "pull_detail" and not row.filename:
+                return list(PULL_DETAIL_COMMANDS)
+            if request.view == "pull_files" and row.filename and row.offset == request.offset and row.action_steps:
+                from launchpad_desktop.git_discovery import pull_diff_lines
+                return ["pull_inline_comment"] if pull_diff_lines(row.action_steps[0]) else []
         if (request.view in ("issue_labels", "issue_assignees", "issue_milestones")
                 and isinstance(row, IssueMetadataRow) and len(row.reviewed) == 6):
             if request.view == "issue_milestones":
@@ -466,6 +491,24 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
             values = (payload["source"].strip(), *values)
             action = "create"
         return write_github_pull(request.value, request.github_head, "", actor, action, values, cancelled)
+    if command in (*PULL_DETAIL_COMMANDS, "pull_inline_comment"):
+        from launchpad_desktop.git_discovery import write_github_pull, pull_diff_lines
+        payload = json.loads(inputs)
+        fields = {"pull_comment": ("body",), "pull_review": ("event", "body"),
+                  "pull_merge": ("method",), "pull_inline_comment": ("anchor", "body")}[command]
+        if (not isinstance(payload, dict) or set(payload) != set(fields)
+                or any(not isinstance(payload[k], str) for k in fields)):
+            raise ValueError("Invalid pull request input")
+        action = command.removeprefix("pull_")
+        values = tuple(payload[k] for k in fields)
+        if command == "pull_inline_comment":
+            anchors = pull_diff_lines(row.action_steps[0])
+            selected = payload["anchor"]
+            if not selected.isdecimal() or len(selected) > 8 or not 0 <= int(selected) < len(anchors):
+                raise ValueError("Select an observed diff line")
+            action = "inline"
+            values = (row.filename, row.offset, *anchors[int(selected)], payload["body"])
+        return write_github_pull(request.value, row.head, row.identity, actor, action, values, cancelled)
     if command in ("catalog_create", "catalog_edit"):
         from launchpad_desktop.git_discovery import write_github_issue
         return write_github_issue(request.value, "", "", actor, "catalog",
@@ -657,16 +700,7 @@ def read_page(request, cancelled, cache=None):
             rows = tuple(RepositorySourceRow((r[1], r[0], *r[2:]), path=r[0]) for r in page.rows)
             return DetailPage(value + " · Pull Requests", ("Title", "Nr.", "State", "Author", "Updated", "Draft"),
                               rows, page.offset, page.has_next, "")
-        if source_kind == "pull_detail":
-            row = RepositorySourceRow(("#" + page.path.split("@")[0],), path=page.path, action_steps=(page.text,))
-            return DetailPage(value + " · Pull Request", ("Pull Request",), (row,), 0, False, "")
-        if source_kind == "pull_files":
-            rows = tuple(DetailRow((r[0], r[1]), action_steps=(r[2],)) for r in page.rows)
-            headers = ("File", "State")
-        else:
-            rows = tuple(DetailRow((r[0], r[1], r[2]), action_steps=(r[3],)) for r in page.rows)
-            headers = ("Author", "State", "Updated")
-        return DetailPage(value + " · Pull Request", headers, rows, page.offset, page.has_next, "")
+        return pull_result_page(page)
     if kind == "github_owner" and view == "organizations":
         return github_organizations(value, offset, cancelled)
     if kind == "github_owner" and view == "repositories":
@@ -914,6 +948,22 @@ class RepositorySourceRow(DetailRow):
     entry_kind: str = ""
 
 
+def pull_result_page(page):
+    if page.kind in ("pull_detail", "upstream_created"):
+        repository = page.rows[0][0] if page.kind == "upstream_created" else page.repository
+        row = PullActionRow(("#" + page.path.split("@")[0],), identity=page.path,
+                            head=page.head if page.kind == "pull_detail" else "", action_steps=(page.text,))
+        return DetailPage(repository + " · Pull Request", ("Pull Request",), (row,), 0, False, "")
+    if page.kind == "pull_files":
+        rows = tuple(PullActionRow((r[0], r[1]), identity=page.path, head=page.head,
+                                   filename=r[0], offset=page.offset, action_steps=(r[2],)) for r in page.rows)
+        headers = ("File", "State")
+    else:
+        rows = tuple(DetailRow((r[0], r[1], r[2]), action_steps=(r[3],)) for r in page.rows)
+        headers = ("Author", "State", "Updated")
+    return DetailPage(page.repository + " · Pull Request", headers, rows, page.offset, page.has_next, "")
+
+
 def child_requests(request, row):
     """Only drill down using the current adapter DTO, never arbitrary UI IDs."""
     kind, view, value = request.kind, request.view, request.value
@@ -997,8 +1047,8 @@ def child_requests(request, row):
         return {"pull_detail": Request(kind, row.github_name, "pull_detail", source_path=row.path)}
     if kind == "github" and view == "pulls" and isinstance(row, RepositorySourceRow):
         return {"pull_detail": Request(kind, value, "pull_detail", source_path=row.path)}
-    if kind == "github" and view == "pull_detail" and isinstance(row, RepositorySourceRow):
-        return {v: Request(kind, value, v, source_path=row.path)
+    if kind == "github" and view == "pull_detail" and isinstance(row, PullActionRow):
+        return {v: Request(kind, value, v, source_path=row.identity, github_head=row.head)
                 for v in ("pull_files", "pull_reviews", "pull_comments", "pull_inline")}
     if kind == "github_owner" and view == "repositories" and row.github_name:
         return {"repository_workspace": Request("github", row.github_name, "repository_workspace", repository_entry=row), **({"package_refresh": Request("github", row.github_name, "package_refresh")} if request.lp_account and request.repository_scope not in ("organization", "team_public") else {}),
@@ -1279,7 +1329,7 @@ class CommandJob(QThread):
             if self.command in ("lp_bug_edit", "lp_bug_task", "lp_bug_comment", "lp_bug_create", "lp_bug_milestone"):
                 self.bug_result = result
                 result = "Launchpad bug confirmed / Launchpad-Bug bestätigt"
-            if self.command in ("pull_create", "pull_create_upstream"):
+            if self.command in PULL_WRITE_COMMANDS:
                 self.pull_result = result
                 result = "Pull request #" + result.path.split("@")[0] + " · confirmed / bestätigt"
             if self.command in ("catalog_create", "catalog_edit"):
@@ -3901,6 +3951,8 @@ class RemoteViews(QObject):
             return self._request.value + (" · " + row.reviewed[0] if row.reviewed else "")
         if isinstance(row, PullCreateRow):
             return self._request.value + (" → " + row.destination if row.destination else "")
+        if isinstance(row, PullActionRow):
+            return self._request.value + " · #" + row.identity + ("\n" + row.filename if row.filename else "")
         if isinstance(row, (CreateRow, IssueCreateRow, LaunchpadBugCreateRow)):
             return self._request.value
         if action.startswith("lp_bug_"):
@@ -3966,6 +4018,21 @@ class RemoteViews(QObject):
                              field("title", "Title", "Titel"),
                              field("body", "Description", "Beschreibung", "multiline"),
                              field("draft", "Draft", "Entwurf", "bool", False)]
+        if action in (*PULL_DETAIL_COMMANDS, "pull_inline_comment"):
+            from admin_forms import field
+            if action == "pull_merge":
+                return [field("method", "Merge method", "Merge-Methode", "select", "merge",
+                              (("merge", "Merge commit"), ("squash", "Squash"), ("rebase", "Rebase")))]
+            fields = []
+            if action == "pull_review":
+                fields.append(field("event", "Review", "Review", "select", "COMMENT",
+                                    (("COMMENT", "Comment"), ("APPROVE", "Approve"), ("REQUEST_CHANGES", "Request changes"))))
+            if action == "pull_inline_comment":
+                from launchpad_desktop.git_discovery import pull_diff_lines
+                anchors = pull_diff_lines(row.action_steps[0])
+                fields.append(field("anchor", "Diff line", "Diff-Zeile", "select", "0",
+                                    tuple((str(i), f"{side} {line}: {text}") for i, (side, line, text) in enumerate(anchors))))
+            return fields + [field("body", "Comment", "Kommentar", "multiline")]
         if action in ("issue_create", "issue_edit", "issue_comment"):
             from admin_forms import field
             if action == "issue_comment":
@@ -4144,19 +4211,21 @@ class RemoteViews(QObject):
                     self._submit(target, preserve=target == self._request, initial_page=job.bug_result)
                 elif not self.busy:
                     self._submit(self._request, preserve=True)
-            elif job.command in ("pull_create", "pull_create_upstream"):
+            elif job.command in PULL_WRITE_COMMANDS:
                 if success and getattr(job, "pull_result", None):
                     result = job.pull_result
                     destination = result.rows[0][0] if result.kind == "upstream_created" else result.repository
-                    target = replace(self._request, value=destination, view="pull_detail", offset=0,
-                                     source_path=result.path)
-                    self._history.append(self._request)
-                    row = RepositorySourceRow(("#" + result.path.split("@")[0],), path=result.path,
-                                              action_steps=(result.text,))
-                    self._submit(target, initial_page=DetailPage(destination + " · Pull Request",
-                                 ("Pull Request",), (row,), 0, False, ""))
+                    view = "pull_inline" if result.kind == "pull_inline" else "pull_detail"
+                    target = replace(self._request, value=destination, view=view, offset=0,
+                                     source_path=result.path, github_head="" if result.kind == "upstream_created" else result.head)
+                    if job.command in ("pull_create", "pull_create_upstream", "pull_inline_comment"):
+                        self._history.append(self._request)
+                    self._submit(target, preserve=target == self._request, initial_page=pull_result_page(result))
                 elif not self.busy:
-                    self._submit(self._request, preserve=True)
+                    target = self._request
+                    if job.command in PULL_DETAIL_COMMANDS:
+                        target = replace(target, source_path=job.row.identity.split("@")[0])
+                    self._submit(target, preserve=target == self._request)
             elif job.command in ("catalog_create", "catalog_edit"):
                 if success and getattr(job, "catalog_result", None):
                     self._submit(self._request, preserve=True, initial_page=issue_page(self._request, job.catalog_result))

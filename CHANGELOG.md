@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.390
+
+- Android: submit PR comments and reviews, select merge method, and comment on exact observed diff lines through the existing verified GitHub PR writer. Explicit action forms, pinned head/base identities, actor binding and confirmed readback navigation reuse the existing mobile command owner. Focused dispatch/navigation regressions added; CI pending.
+
 ## 0.1.389
 
 - Fork PR monitoring now advances through review, discussion and inline-comment pages across successive checks using the existing account-scoped evidence store. The existing per-pass request budget is unchanged; partial review scans retain the previous verdict, and chronological review votes are combined before publishing a completed verdict. Restart/deduplication regression added; CI pending.

@@ -1741,3 +1741,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.388: mobile template result specializes the existing DetailPage with the shared search URL, including empty results. The explicit external action is scoped to the current setup review; no new search owner or mutation.
 
 0.1.389: fork_pull_watch advances per-PR reaction cursors in existing evidence, one page per category per selected PR per pass. A partial chronological review scan retains the previous verdict and temporary reviewer digest/vote until the final page. No new table, timer, request budget or remote writer. Dynamic pagination is observational, not an atomic snapshot.
+
+0.1.390: Android PR action rows carry reviewed PR identity and, for inline comments, observed file/offset/diff. Generic mobile forms and command owner delegate comment/review/merge/inline to existing write_github_pull, with actor/revision binding and confirmed readback projection. No new writer or provider endpoint.

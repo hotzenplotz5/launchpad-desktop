@@ -813,6 +813,10 @@ ApplicationWindow {
             upstreams: tr("Upstream repositories", "Upstream-Repositories"),
             pull_create: tr("Create pull request", "Pull Request erstellen"),
             pull_create_upstream: tr("Create upstream pull request", "Pull Request zum Upstream erstellen"),
+            pull_comment: tr("Write comment", "Kommentar verfassen"),
+            pull_review: tr("Submit review", "Review abgeben"),
+            pull_merge: tr("Merge pull request", "Pull Request mergen"),
+            pull_inline_comment: tr("Write inline comment", "Inline-Kommentar verfassen"),
             pull_detail: tr("Pull request details", "Pull-Request-Details"), pull_files: tr("Changed files", "Geänderte Dateien"),
             pull_reviews: "Reviews", pull_comments: tr("Comments", "Kommentare"), pull_inline: tr("Inline comments", "Inline-Kommentare"),
             dashboard: tr("Dashboard", "Build-Übersicht"), builds: tr("Binary builds", "Binär-Builds"), packages: tr("Sources", "Quellpakete"),
@@ -5775,7 +5779,9 @@ ApplicationWindow {
                          && (!["catalog_create", "catalog_edit"].includes(commandDialog.action) ||
                              String(commandDialog.formValues.name || "").trim() !== "")
                          && (commandDialog.action !== "lp_bug_create" || (String(commandDialog.formValues.title || "").trim() !== "" && String(commandDialog.formValues.body || "").trim() !== ""))
-                         && (commandDialog.action !== "issue_comment" ||
+                         && (!["issue_comment", "pull_comment", "pull_inline_comment"].includes(commandDialog.action) ||
+                             String(commandDialog.formValues.body || "").trim() !== "")
+                         && (commandDialog.action !== "pull_review" || commandDialog.formValues.event === "APPROVE" ||
                              String(commandDialog.formValues.body || "").trim() !== "")
                          && (commandDialog.action !== "delete_repo" || (consequences.checked && typedName.text === commandDialog.targetText))
                 onClicked: {

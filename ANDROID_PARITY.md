@@ -338,3 +338,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.388: Android exposes the existing public PPA search link from the shared result even with no adoption candidates, matching desktop. Navigation regression covers source snapshot and link scope. CI/device/live acceptance pending.
 
 0.1.389: shared fork PR monitoring reaches later reaction pages on desktop and Android using persisted cursors and unchanged request budget; observed verdict and unread notices remain distinct. Restart regression added; CI/device/live acceptance pending.
+
+0.1.390: Android adds PR comment, review, merge-method selection and exact diff-line inline comments using the existing desktop writer; confirmed result navigation and actor isolation covered by focused regression tests. CI/device/live acceptance pending.

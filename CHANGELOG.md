@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.386
+
+- Preserve the explicitly selected branch when project packaging preferences contain another branch. Keep the existing repository-wide resume behavior and retain configured recipe, PPA and series. Focused mobile regression added; CI pending.
+
 ## 0.1.385
 
 - Start guided package setup directly from the selected repository branch on desktop and Android. Reuse the existing setup owner and carry the exact selected branch; Android retains the repository observation and opens configuration instead of resuming an unrelated repository-wide job. Desktop and QML navigation regressions added; CI pending.

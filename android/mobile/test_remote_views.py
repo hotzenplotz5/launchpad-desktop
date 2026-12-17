@@ -147,6 +147,39 @@ class MobileChainWorkflowTests(unittest.TestCase):
             self.assertFalse(remote.chainAutomatic)
 
 
+class BranchPackageSetupTests(unittest.TestCase):
+    def test_explicit_branch_wins_over_project_defaults_without_losing_other_preferences(self):
+        from unittest.mock import Mock
+        from remote_views import RemoteViews
+        workspace = Mock(account="alice")
+        workspace.repository_profile.return_value.projects = ("plugin",)
+        with patch.object(RemoteViews, "_sync_memberships"):
+            remote = RemoteViews(workspace)
+        row = DetailRow(("alice/plugin",), github_name="alice/plugin",
+                        github_clone_url="https://github.com/alice/plugin.git")
+        source = Request("github_owner", "alice", "repositories", lp_account="alice",
+                         repository_scope="project:profile")
+        from dataclasses import replace
+        request = replace(child_requests(source, row)["branches"], lp_account="alice")
+        remote._request = request
+        remote._page = DetailPage("Branches", (), (DetailRow(("feature/test", "a" * 40)),), 0, False)
+        with patch("launchpad_desktop.project_profiles.load_package_expectations", return_value=()), \
+                patch("launchpad_desktop.package_overview.project_assistant_defaults",
+                      return_value=("plugin-daily", "alice/daily", ("noble",), "main")), \
+                patch.object(remote, "_submit") as submit:
+            self.assertTrue(remote.openAutomaticSetup(0, remote.revision))
+            target = submit.call_args.args[0]
+            self.assertEqual(target.setup_preferred, ("alice/daily", ("noble",), "feature/test"))
+            self.assertEqual(target.plan.recipe_name, "plugin-daily")
+            self.assertFalse(target.resume_setup)
+            remote._request = source
+            remote._page = DetailPage("Repositories", (), (row,), 0, False)
+            self.assertTrue(remote.openAutomaticSetup(0, remote.revision))
+            target = submit.call_args.args[0]
+            self.assertEqual(target.setup_preferred, ("alice/daily", ("noble",), "main"))
+            self.assertTrue(target.resume_setup)
+
+
 class PublicReadTests(unittest.TestCase):
     def test_team_and_organization_navigation_uses_exact_owner(self):
         cancel = Event()

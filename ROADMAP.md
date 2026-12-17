@@ -3052,3 +3052,6 @@ Android hatte seit 0.1.381 die Beleganzeige, aber der produktive Setup-Review ri
 
 ### LPD.8.0.WF.6.1 / 6.4 / 6.9 – Branchbezogener Paketierungseinstieg (0.1.385, IN_PROGRESS)
 Desktop und Android öffnen aus der Branchliste den bestehenden Setup-Owner mit dem konkret gewählten Branch. Android erhält die Repository-Identität aus dem vorherigen Kontext und öffnet die Konfiguration, statt einen unpassenden repositoryweiten Auftrag wiederaufzunehmen. Keine Provider-Mutation beim Einstieg, bestehende Bestätigungen bleiben. Desktop-/QML-Navigationsregressionen ergänzt; CI/Live-/Geräteabnahme offen.
+
+### LPD.8.0.WF.6.1 / 6.9 – Branchvorrang bei Projektvorgaben (0.1.386, IN_PROGRESS)
+Expliziter Branch hat Vorrang vor gespeicherter Projekt-Branchvorgabe; Rezept/PPA/Serien bleiben erhalten. Repositoryweiter Einstieg behält seine bisherige Wiederaufnahme. Fokussierter Mobile-Regressionstest ergänzt; CI/Live-/Geräteabnahme offen.

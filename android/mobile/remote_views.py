@@ -2506,10 +2506,10 @@ class RemoteViews(QObject):
                     project = profile.projects[0]
                 from launchpad_desktop.project_profiles import load_package_expectations
                 from launchpad_desktop.package_overview import project_assistant_defaults
-                suggested, archive, series, branch = project_assistant_defaults(
+                suggested, archive, series, configured_branch = project_assistant_defaults(
                     load_package_expectations(self.workspace.settings, account, profile), row.github_name)
                 recipe = suggested or name
-                preferred = (archive, series, branch)
+                preferred = (archive, series, configured_branch)
         if branch:
             preferred = (*preferred[:2], branch)
         plan = ProjectPlan(owner, repository, project, import_name, recipe)

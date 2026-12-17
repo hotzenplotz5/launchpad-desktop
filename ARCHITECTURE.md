@@ -1733,3 +1733,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.384: Android setup and donor synchronization forms share the existing explicit preference resolution against observed archive and series choices. Source and packaging branches remain editable; no new read, persistence or mutation path.
 
 0.1.385: branch-list guided setup delegates to the existing desktop and mobile setup owners. Android carries the observed repository row in its existing Request; explicit branch selection seeds configuration rather than resuming a repository-wide job. No new transport, persistence or writer.
+
+0.1.386: keep explicit branch selection separate from project policy defaults in the shared mobile setup entry. Other explicit project preferences and repository-wide resume behavior remain unchanged.

@@ -3043,3 +3043,6 @@ Mobile Erstübernahme bietet Quilt-Dateien einzeln zur Bearbeitung an; bestehend
 
 ### LPD.8.0.WF.6.2 / 6.9 – Launchpad-Zuordnung im geführten Einstieg (0.1.382, IN_PROGRESS)
 0.1.381 CI 3/3 success (Windows 50033707023, Linux 50033707226, Android 50033707137; HEAD 89f0ae67). Android kann direkt aus der assoziierten Rezeptansicht einen exakten Launchpad-Git-Pfad erneut prüfen, auch bei leerem Ergebnis, lokal merken oder zurücksetzen. Bestehende Dialog-, Read- und QSettings-Owner; aufgelöste Repository-Identität für Folgeseiten erhalten. QML-Navigationsregression ergänzt. Neue CI, Live-/Geräteabnahme und weiterer Funktionsabgleich offen.
+
+### LPD.8.0.WF.6.3 / 6.9 – Tatsächliche GitHub-Vorlagensuche auf Android (0.1.383, IN_PROGRESS)
+Android hatte seit 0.1.381 die Beleganzeige, aber der produktive Setup-Review rief die öffentliche GitHub-Vorlagensuche noch nicht auf. Jetzt derselbe begrenzte, abbrechbare search_github_templates-Owner mit Desktop-Standardquellen; GitHub-Referenzen bleiben Hinweise, nur Launchpad-Quellpublikationen sind übernehmbar. Worker-Regression für ergebnislose Launchpad-Suche und GitHub-Belege ergänzt. Kein KI-Zwang oder Remote-Write. Individuelle Quellkonfiguration und Live-/Geräteabnahme offen.

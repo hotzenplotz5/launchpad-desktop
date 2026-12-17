@@ -1727,3 +1727,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.381: the mobile template search projects the existing template_summary from the observed result; QML no longer substitutes setup confirmation text for search evidence. No new data source or writer.
 
 0.1.382: mobile associated-recipe view reuses the existing mapping dialog and repository_recipes read owner. Explicit local remember/reset uses repository_preferences with the same account/repository identity; the resolved canonical repository is retained in the current request for pagination and refresh. No provider write or additional transport.
+
+0.1.383: mobile admin_page invokes the existing search_github_templates owner on PackagingTemplateResult using the shared default GitHub sources, in the existing cancellable read worker. Adoption remains restricted to observed Launchpad publication candidates. No new transport, persistence or mutation path.

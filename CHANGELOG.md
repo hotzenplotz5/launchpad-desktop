@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.383
+
+- Android: actually run the shared bounded public GitHub template search when the packaging setup review finds missing Debian files, matching desktop's default reference search. Keep reference-only GitHub evidence distinct from adoptable Launchpad source publications, including empty donor searches. No AI or provider write; worker regression added, CI pending.
+
 ## 0.1.382
 
 - Android: change a missing or incorrect Launchpad Git mapping directly from the guided associated-recipe view, including empty results. Reuse the existing mapping dialog, read owner and local account-scoped preferences; retain the resolved repository for pagination. Explicit local remember/reset, no provider mutation. QML regression extended; CI/device/live acceptance pending.

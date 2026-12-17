@@ -73,6 +73,30 @@ class AdminTests(unittest.TestCase):
         self.assertIn("Keine passende Vorlage", empty.summary)
         self.assertIn("Suchabdeckung begrenzt", empty.summary)
 
+    def test_setup_search_reads_github_references_even_without_launchpad_candidates(self):
+        from dataclasses import replace
+        from admin_forms import admin_page
+        from launchpad_desktop.project_assistant import ProjectPlan, PackagingSource, PackagingTemplateResult
+        from launchpad_desktop.packaging_templates import TemplateSearch, GitHubTemplate, DEFAULT_GITHUB_SOURCES
+        plan = ProjectPlan("alice", "plugin", "plugin", "plugin", "plugin")
+        source = PackagingSource("alice/plugin", "main", "a" * 40, "plugin", "1", ("missing debian",))
+        result = TemplateSearch((), 3, True, notes=("archive read failed",))
+        reference = GitHubTemplate("yavdr/plugin", "main", "b" * 40, "reference", "license hint", ())
+        enriched = replace(result, github_candidates=(reference,))
+        inputs = ("main", "1", ("plugin", "plugin", ""), "", "archive", ("noble",), False, True)
+        req = Request("assistant", "alice", "setup_review", lp_account="alice",
+                      plan=plan, setup_inputs=inputs)
+        cancel = Event()
+        with patch("admin_forms.review_package_setup", side_effect=PackagingTemplateResult("missing", result, source)), \
+                patch("launchpad_desktop.packaging_templates.search_github_templates", return_value=enriched) as search, \
+                patch("admin_forms.start_package_setup") as write:
+            page = admin_page(req, cancel)
+            search.assert_called_once_with(result, source, DEFAULT_GITHUB_SOURCES, cancel)
+            write.assert_not_called()
+        self.assertIn("yavdr/plugin", page.summary)
+        self.assertIn("archive read failed", page.summary)
+        self.assertEqual(page.rows, ())  # reference evidence, not an adoptable source
+
     def test_sync_commit_routes_to_read_only_recipe_review(self):
         from admin_forms import admin_page
         from remote_views import child_requests

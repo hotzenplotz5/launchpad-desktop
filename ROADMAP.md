@@ -3016,3 +3016,6 @@ Explizit bestätigter Recipe-Branch-Wechsel nutzt selben Auftrag inklusive Recip
 
 ### LPD.8.0.WF.6.7 – Reparaturlinie über Rezeptzweigwechsel (0.1.373, IN_PROGRESS)
 Exakte ursprüngliche Recipe-/PPA-/Serien-/Import-/Build-Identität und geprüfter alter Branch/Text/Commit für Single-Base-Wechsel; nach eindeutig beobachtetem Folgefehler neue Branch-/Text-/Commit-Identität für Folgereparatur übernehmen. Mehrdeutigkeit oder abweichender alter HEAD nicht automatisch zuordnen. Kein produktiver flüchtiger Fallback nach Commit. Alt-Cycle-Code für bestehende Regressionen noch enthalten; Live-/Geräteabnahme und CI offen.
+
+### LPD.8.0.WF.6.7 – Android-Regression (0.1.374, IN_PROGRESS)
+0.1.373 Windows 49996124545 und Linux 49996124546 success; Android 49996124553: APKs und Emulator success, Mobile-Workspace 1 Fehler/230 Tests (veralteter ExistingRepairSource-Test erwartet direkten Write ohne Journal). Test prüft stattdessen tatsächliche SQLite-Auftragsregistrierung, Konto/Actor und keine Remote-Mutation vor Scheduler. CI und Live-/Geräteabnahme offen.

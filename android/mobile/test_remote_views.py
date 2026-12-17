@@ -53,29 +53,41 @@ class RepairFollowupCommandTests(unittest.TestCase):
 
 
 class ExistingRepairSourceTests(unittest.TestCase):
-    def test_existing_fix_reuses_recipe_update_owner_and_never_commits(self):
+    def test_existing_fix_registers_exact_job_before_any_remote_write(self):
         from launchpad_desktop.package_refresh import PackagingRepair, RepairExistingSourceRow, RecipeBranchUpdate
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.project_assistant import package_setup_jobs
         from remote_views import command_options, execute_command
         from dataclasses import replace
-        from unittest.mock import Mock
+        old_text = "lp:~team/demo/+git/demo stable\n"
+        new_text = old_text.replace(" stable", " main")
         p = PackagingRepair("team/demo", "main", "a"*40, "b"*40, "", "", "", "id",
-                            "repo", "recipe", "team", "new recipe", "import", "ppa", "noble")
-        update = RecipeBranchUpdate("stable", "a"*40, "old recipe", ("noble",), True, "1", "tree")
+                            "repo", "recipe", "team", new_text, "import", "ppa", "noble")
+        update = RecipeBranchUpdate("stable", "a"*40, old_text, ("noble",), True, "1", "c"*40)
         request = Request("build", "build/1", "packaging_analysis", lp_account="alice", github_account="actor")
-        with patch("remote_views.repair_followup_page", return_value=Mock(phase="waiting")) as read, \
-                patch("remote_views.apply_recipe_branch_update") as write, \
+        with TemporaryDirectory() as tmp, \
+                patch("launchpad_desktop.package_refresh.repair_followup_page") as read, \
+                patch("launchpad_desktop.package_refresh.apply_recipe_branch_update") as write, \
                 patch("launchpad_desktop.git_discovery.commit_packaging_repair") as commit:
             cancel = Event()
+            path = Path(tmp) / "cache.sqlite"
+            cache = Cache(path)
             row = RepairExistingSourceRow(("Existing fix", "evidence", ""), reviewed=p)
             self.assertEqual(command_options(request, row, "alice", "actor"), ["use_existing_repair"])
             self.assertEqual(command_options(request, row, "alice", "other"), [])
-            receipt = execute_command(request, row, "use_existing_repair", "alice", "", "", cancel)
+            receipt = execute_command(request, row, "use_existing_repair", "alice", "", "", cancel, cache)
             self.assertEqual(receipt.commit, p.head)
-            write.assert_not_called()
-            self.assertTrue(read.called)
             row = replace(row, reviewed=replace(p, recipe_update=update))
-            receipt = execute_command(request, row, "use_existing_repair", "alice", "", "", cancel)
-            write.assert_called_once_with("alice", receipt, cancel)
+            receipt = execute_command(request, row, "use_existing_repair", "alice", "", "", cancel, cache)
+            jobs = package_setup_jobs("alice", Cache(path))
+            self.assertEqual(len(jobs), 2)
+            branch_job = next(j for j in jobs if j.repair_receipt.repair.recipe_update)
+            self.assertEqual(branch_job.repair_receipt.commit, receipt.commit)
+            self.assertEqual(branch_job.repair_actor, "actor")
+            self.assertEqual(branch_job.progress.steps[0], ("repair-recipe", "pending", ""))
+            self.assertEqual(package_setup_jobs("other", Cache(path)), ())
+            read.assert_not_called()
+            write.assert_not_called()
             commit.assert_not_called()
 
 

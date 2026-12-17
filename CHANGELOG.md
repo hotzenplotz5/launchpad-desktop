@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.374
+
+- Migrate the stale Android existing-source regression to the persistent repair journal; verify exact account/actor and branch-change plan with a real temporary SQLite cache and no remote mutation before scheduling. CI pending.
+
 ## 0.1.373
 
 - Link synchronization jobs to exact reviewed single-base recipe branch changes and subsequent observed failed builds on the new branch. No inference from timestamps or unrelated changes. Remove the remaining desktop automatic fallback from committed repair handling; the existing journal owns confirmed follow-up. Regression coverage added; CI pending.

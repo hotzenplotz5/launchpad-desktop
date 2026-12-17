@@ -195,3 +195,37 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(context[-1], ())
         with self.assertRaises(ValueError):
             edit_sync_context(page.rows[1], json.dumps(dict(text="bad\x00", discard=False)))
+
+
+    def test_mobile_adoption_patch_edit_uses_shared_review_without_commit(self):
+        from admin_forms import adopted_draft_page, adoption_edit_inputs, admin_page
+        from launchpad_desktop.packaging_draft import DraftFile
+        from dataclasses import replace
+        draft = SimpleNamespace(setup=SimpleNamespace(account="lp-user"), request=("reviewed",),
+            files=(DraftFile("debian/patches/fix.patch", None, "old patch", "100644"),
+                   DraftFile("debian/control", None, "control", "100644")),
+            diff="old diff", quilt_evidence=("old evidence",))
+        with patch("admin_forms.package_setup_summary", return_value="summary"), \
+             patch("launchpad_desktop.packaging_draft.revise_adoption") as review, \
+             patch("launchpad_desktop.git_discovery.commit_packaging_draft") as commit:
+            page = adopted_draft_page(draft, ("note",))
+            self.assertEqual(len(page.rows), 2)
+            self.assertEqual(page.rows[0].commands, ("assistant_commit_adoption",))
+            item = page.rows[1]
+            self.assertEqual(form_fields(item, "assistant_edit_adoption")[0]["value"], "old patch")
+            request = Request("assistant", "lp-user", "setup_adoption", lp_account="lp-user", github_account="actor")
+            self.assertEqual(admin_options(request, item, "lp-user", "actor"), ["assistant_edit_adoption"])
+            context = adoption_edit_inputs(item, json.dumps(dict(text="new patch")))
+            self.assertEqual(context, (draft, ("note",), "debian/patches/fix.patch", "new patch"))
+            changed = SimpleNamespace(**vars(draft))
+            changed.files = (replace(draft.files[0], after="new patch"), draft.files[1])
+            changed.diff = "reviewed diff"
+            review.return_value = changed
+            stop = Event()
+            result = admin_page(replace(request, adoption_revision=context), stop)
+            review.assert_called_once_with(draft, "debian/patches/fix.patch", "new patch", stop)
+            self.assertEqual(result.rows[0].reviewed, changed)
+            self.assertEqual(form_fields(result.rows[1], "assistant_edit_adoption")[0]["value"], "new patch")
+            commit.assert_not_called()
+            with self.assertRaises(ValueError):
+                adoption_edit_inputs(item, json.dumps(dict(text="")))

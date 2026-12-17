@@ -747,6 +747,7 @@ ApplicationWindow {
             assistant_setup_review: tr("Configure package setup", "Paketierung konfigurieren"),
             assistant_adopt_template: tr("Adopt Debian packaging", "Debian-Paketierung übernehmen"),
             assistant_commit_adoption: tr("Commit reviewed packaging", "Geprüfte Paketierung committen"),
+            assistant_edit_adoption: tr("Edit Quilt file", "Quilt-Datei bearbeiten"),
             assistant_compare_adoption: tr("Find packaging updates", "Fremdpaketierung auf Updates prüfen"),
             assistant_prepare_sync: tr("Prepare synchronization", "Synchronisierungsentwurf erstellen"),
             assistant_edit_sync: tr("Merge file manually", "Datei manuell zusammenführen"),
@@ -5628,6 +5629,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: commandDialog.action === "copy_batch"
                     ? (commandDialog.formValues.packages || []).length + " · " + root.tr("Submit copy orders", "Kopieraufträge senden")
+                    : commandDialog.action === "assistant_edit_adoption" ? root.tr("Review edited Quilt file", "Geänderte Quilt-Datei prüfen")
                     : commandDialog.action === "assistant_edit_sync" ? root.tr("Keep local draft", "Eigenen Entwurf übernehmen")
                     : ["inspect_project", "assistant_setup_review", "assistant_adopt_template", "assistant_compare_adoption", "assistant_prepare_sync"].includes(commandDialog.action) ? root.tr("Check configuration", "Konfiguration prüfen")
                     : root.tr("Confirm command", "Auftrag bestätigen")

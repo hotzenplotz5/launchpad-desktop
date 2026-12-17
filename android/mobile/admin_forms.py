@@ -145,8 +145,13 @@ def adoption_result_page(result):
 def adopted_draft_page(draft, notes):
     summary = package_setup_summary(draft.setup).replace("Keine GitHub-Änderungen. ", "GitHub: reviewed Debian files will be committed. ")
     detail = "\n".join((*notes, *draft.quilt_evidence, draft.diff, summary))
-    return page("Review adopted packaging / Übernommene Paketierung prüfen", [
-        row("Debian packaging", detail, draft, ("assistant_commit_adoption",), detail)])
+    rows = [row("Debian packaging", detail, draft, ("assistant_commit_adoption",), detail)]
+    if draft.setup and draft.request and all(item.before is None for item in draft.files):
+        for item in draft.files:
+            if item.path.startswith("debian/patches/"):
+                rows.append(row(item.path, "Review Quilt file / Quilt-Datei prüfen",
+                                (draft, tuple(notes), item.path), ("assistant_edit_adoption",), item.path))
+    return page("Review adopted packaging / Übernommene Paketierung prüfen", rows)
 
 
 def committed_adoption_page(receipt):
@@ -190,6 +195,15 @@ def edit_sync_context(entry, inputs):
             raise ValueError("Unsupported text edit")
         overrides[path] = text
     return comparison, target, series, tuple(sorted(overrides.items()))
+
+
+def adoption_edit_inputs(entry, inputs):
+    draft, notes, path = entry.reviewed
+    text = validated_fields(entry, "assistant_edit_adoption", inputs)["text"]
+    if (not path.startswith("debian/patches/") or not text or "\x00" in text or "\r" in text
+            or len(text.encode("utf-8")) > 65536 or not any(f.path == path for f in draft.files)):
+        raise ValueError("Unsupported Quilt edit")
+    return draft, notes, path, text
 
 
 def prepare_sync_inputs(entry, inputs):
@@ -281,6 +295,14 @@ def admin_page(request, cancelled, cache=None):
             row("Package setup plan", summary, setup, ("assistant_setup_confirm",), summary)],
             "Review the complete plan; one confirmation starts automatic setup / Einmal bestätigen.")
     if kind == "assistant" and view == "setup_adoption":
+        if request.adoption_revision:
+            from launchpad_desktop.packaging_draft import revise_adoption
+            draft, notes, *edit = request.adoption_revision
+            if draft.setup.account != value or request.lp_account != value:
+                raise ValueError("Invalid reviewed adoption account")
+            if edit:
+                draft = revise_adoption(draft, *edit, cancelled)
+            return adopted_draft_page(draft, notes)
         from launchpad_desktop.packaging_draft import prepare_adoption
         result, candidate, author, version = request.adoption_input
         if candidate not in result.candidates or not result.adoption_source or result.adoption_request[0] != request.plan:
@@ -408,6 +430,10 @@ def admin_options(request, row, actor, github_actor=""):
     public = [c for c in ("compare_copy", "inspect_project", "assistant_setup_review", "assistant_adopt_template", "assistant_compare_adoption", "assistant_prepare_sync") if c in row.commands]
     if "assistant_edit_sync" in row.commands:
         return ["assistant_edit_sync"] if request.view == "setup_sync_compare" else []
+    if "assistant_edit_adoption" in row.commands:
+        draft, _, _ = row.reviewed
+        return ["assistant_edit_adoption"] if (request.view == "setup_adoption"
+                and request.lp_account and draft.setup.account == request.lp_account) else []
     if any(c in row.commands for c in ("sync_version", "sync_import", "sync_build", "sync_continue")):
         return list(row.commands) if (request.view == "setup_sync_recipes" and actor
                                      and actor == request.lp_account) else []
@@ -459,6 +485,10 @@ def form_fields(row, command):
                 field("new", "New source publication (blank: search)", "Neue Quellpublikation (leer: Suche)"),
                 field("archive", "Target PPA", "Ziel-PPA", "select", "", [("", "Select"), *options(choices.options.archives)]),
                 field("series", "Ubuntu series", "Ubuntu-Serien", "multi", [], options(choices.options.series))]
+    if command == "assistant_edit_adoption":
+        draft, _, path = b
+        item = next(f for f in draft.files if f.path == path)
+        return [field("text", "Quilt file: " + path, "Quilt-Datei: " + path, "multiline", item.after)]
     if command == "assistant_edit_sync":
         comparison, _, _, edits, path = b
         item = next(f for f in comparison.files if f.path == path)

@@ -54,7 +54,8 @@ from launchpad_desktop.package_overview import (project_package_rows, project_fa
                                                 activity_failure_candidates, failure_signature_summary)
 from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
                          assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data,
-                         validated_fields, committed_adoption_page, sync_comparison_page, edit_sync_context, prepare_sync_inputs)
+                         validated_fields, committed_adoption_page, sync_comparison_page, edit_sync_context, prepare_sync_inputs,
+                         adoption_edit_inputs)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
 from launchpad_desktop.preflight import _chain_steps
 from launchpad_desktop.chain_execution import (inspect_chain, execute_chain_step, automatic_chain_tick,
@@ -101,6 +102,7 @@ class Request:
     adoption_input: tuple = ()
     adoption_receipt: tuple = ()
     sync_review: tuple = ()
+    adoption_revision: tuple = ()
     setup_preferred: tuple = ()
     resume_setup: bool = False
     analysis_build: str = ""
@@ -3982,6 +3984,20 @@ class RemoteViews(QObject):
             self._history.append(origin)
             self._submit(replace(self._request, view=view, adoption_input=payload, sync_review=(), github_account=self._actors()[1]))
             return True
+        if action == "assistant_edit_adoption":
+            if self._request.lp_account != self.workspace.account:
+                return False
+            try:
+                draft, notes, path, text = adoption_edit_inputs(row, inputs)
+                if draft.setup.account != self._request.lp_account:
+                    raise ValueError()
+            except (ValueError, TypeError):
+                self._command_message = "Nicht unterstützte Quilt-Dateiänderung."
+                self.changed.emit()
+                return False
+            self._history.append(replace(self._request, adoption_revision=(draft, notes)))
+            self._submit(replace(self._request, adoption_revision=(draft, notes, path, text)))
+            return True
         if action == "assistant_adopt_template":
             try:
                 fields = validated_fields(row, action, inputs)
@@ -3994,7 +4010,7 @@ class RemoteViews(QObject):
                 return False
             self._history.append(self._request)
             self._submit(replace(self._request, view="setup_adoption",
-                                 adoption_input=(result, candidate, fields["author"].strip(), fields["version"].strip()),
+                                 adoption_input=(result, candidate, fields["author"].strip(), fields["version"].strip()), adoption_revision=(),
                                  github_account=self._actors()[1]))
             return True
         if action == "inspect_project":
@@ -4104,7 +4120,7 @@ class RemoteViews(QObject):
                     self._revision += 1
             elif job.command == "assistant_commit_adoption":
                 if success and getattr(job, "adoption_receipt", None):
-                    target = replace(self._request, view="setup_committed", adoption_input=(), adoption_receipt=job.adoption_receipt)
+                    target = replace(self._request, view="setup_committed", adoption_input=(), adoption_receipt=job.adoption_receipt, adoption_revision=())
                     self._submit(target, initial_page=committed_adoption_page(job.adoption_receipt))
                 else:
                     self._page = replace(self._page, rows=tuple(replace(r, commands=()) if isinstance(r, AdminRow) else r for r in self._page.rows))

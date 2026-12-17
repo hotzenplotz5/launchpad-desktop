@@ -3031,3 +3031,6 @@ Fehlenden Testklassen-Import durch vorhandene TestCase-Basis korrigiert, Desktop
 
 ### LPD.8.0.WF.6.9 – Android-Dateizusammenführung (0.1.378, IN_PROGRESS)
 Mobile Drei-Wege-Ansicht bietet pro unterstützter Datei dieselbe manuelle Zusammenführung wie Desktop; lokaler Textentwurf, verwerfen, Fremdauswahl hat Vorrang, kein automatisches Löschen. Kontext bleibt bei Rücknavigation vom Entwurf erhalten; bestehender prepare_sync_draft-/Quilt-/Commit-Owner. Host-Regressionsvertrag ergänzt, CI/Live/Geräteabnahme offen. Android-Patchbearbeitung nach erstmaliger Vorlagenübernahme bleibt eigener Paritätspunkt.
+
+### LPD.8.0.WF.6.9 – Android-Quilt-Editor bei Vorlagenübernahme (0.1.379, IN_PROGRESS)
+Mobile Erstübernahme bietet Quilt-Dateien einzeln zur Bearbeitung an; bestehender revise_adoption-Owner prüft gepinnte Git-Identität und Quilt im Worker erneut. Geprüfter Entwurf und Vorversion bleiben über Rücknavigation erhalten; GitHub-Commit weiterhin separate Aktion. Host-Regression ergänzt. CI und funktionale Windows-/Android-/Live-Abnahme offen.

@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.379
+
+- Add Android Quilt-file editing after initial Debian template adoption. Reuse the existing pinned revise_adoption worker, preserve the current reviewed draft on back navigation, and require the existing separate commit confirmation. CI pending.
+
 ## 0.1.378
 
 - Android donor synchronization now offers a local per-file merge editor for the same reviewed candidates as desktop. Preserve edits when returning from draft review, allow discarding individual edits, and pass explicit overrides to the existing pinned draft and Quilt checks. No new remote writer. CI pending.

@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.368
+
+- Fix the Windows regression in repair follow-up when only a generic DetailPage is available; resume and successor evidence require the typed observation fields. Existing confirmation test remains unchanged. CI pending.
+
 ## 0.1.367
 
 - Follow subsequent repairs from the original synchronization job only through observed failed build identities and exact prior repair commits. Keep failure evidence across restarts and changed HEAD observations. Desktop can explicitly resume automatic follow-up after a fresh review; Android exposes the next observed repair attempt. Existing receipts remain authoritative; no restored write permission. CI and live/device acceptance pending.

@@ -2998,3 +2998,6 @@ Exakter akzeptierter Rezept-Build, Konto, Rezepttext, PPA, Serie und historische
 
 ### LPD.8.0.WF.6.7 / 6.9 – Mehrstufige Reparaturbelege (0.1.367, IN_PROGRESS)
 Beobachtete Folgefehler-Identitäten in bestehendem Reparaturstatusbeleg erhalten, auch bei später geändertem HEAD; eindeutige Folgebelege über exakten Vorgängercommit und unveränderte Ziel-/Ref-Identität verknüpfen, begrenzt auf bestehendes Reparaturlimit. Mehrdeutige Folge bleibt am letzten eindeutigen Beleg. Desktop explizite Wiederaufnahme nach frischer Prüfung ohne wiederhergestellte Schreibfreigabe; Android nächste beobachtete Reparatur mit Versuchszähler, vorhandene bestätigte Fortsetzung. Keine zweite Mutation oder neuer Timer. Rezept-Branch-Wechsel, unbeaufsichtigte Schreibfortsetzung nach Neustart und Live-/Geräteabnahme offen. Regressionen ergänzt; CI offen.
+
+### LPD.8.0.WF.6.7 – Reparaturstatus-Kompatibilität (0.1.368, IN_PROGRESS)
+0.1.367 Linux 49901843954 und Android 49901844065 success; Windows 49901844098: ein Fehler in 714 Tests (DetailPage ohne phase in show_repair_followup). Optionale typisierte Status-/Folgefehlerfelder defensiv lesen, vorhandenen Regressionstest unverändert erhalten. Neue koordinierte CI offen. Dauerhafte unbeaufsichtigte Schreibfortsetzung ist nicht Teil dieses Fehlerfixes.

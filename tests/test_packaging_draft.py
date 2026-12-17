@@ -441,3 +441,38 @@ class PackagingDraftTests(TestCase):
                 cache.cancel_package_setup("lp", first.job_id)
                 self.assertEqual(poll_package_setups("lp", cache, Event(), now=10**12)[0].progress.state, "cancelled")
                 builder.assert_not_called()
+
+
+class SyncCommitJournalTests(unittest.TestCase):
+    def test_confirmed_commit_context_survives_restart_without_write_authority(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.packaging_draft import PackagingDraft, remember_sync_commit
+        from launchpad_desktop.project_assistant import package_setup_jobs, poll_package_setups
+        draft = PackagingDraft("owner/packaging", "main", "a"*40, "id", "tree", (), "private diff", (), None,
+                               sync_source=("owner/source", "stable", "b"*40), sync_target="ppa",
+                               sync_series=("noble",), sync_version="1.2-3")
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cache.sqlite"
+            cache = Cache(path)
+            key = remember_sync_commit("alice", "actor", draft, "c"*40, cache)
+            self.assertEqual(remember_sync_commit("alice", "actor", draft, "c"*40, cache), key)
+            cache = Cache(path)
+            jobs = package_setup_jobs("alice", cache)
+            self.assertEqual(len(jobs), 1)
+            restored, sha = jobs[0].sync_commit
+            self.assertEqual(sha, "c"*40)
+            self.assertEqual(restored.sync_source, draft.sync_source)
+            self.assertEqual(restored.sync_target, draft.sync_target)
+            self.assertEqual(restored.sync_series, draft.sync_series)
+            self.assertEqual(restored.sync_version, draft.sync_version)
+            self.assertEqual(restored.files, ())
+            self.assertEqual(restored.diff, "")
+            self.assertEqual(jobs[0].progress.state, "complete")
+            self.assertEqual(package_setup_jobs("bob", cache), ())
+            with patch("launchpad_desktop.project_assistant.run_package_setup") as run:
+                self.assertEqual(poll_package_setups("alice", cache, Event()), jobs)
+                run.assert_not_called()

@@ -423,7 +423,7 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
         if command not in command_options(request, row, request.lp_account, actor):
             raise ValueError("Invalid reviewed synchronization")
         from launchpad_desktop.packaging_draft import commit_sync_draft
-        return commit_sync_draft(actor, row.reviewed, cancelled)
+        return commit_sync_draft(actor, row.reviewed, cancelled, account=request.lp_account, cache=cache)
     if command == "assistant_commit_adoption":
         if command not in command_options(request, row, request.lp_account, actor):
             raise ValueError("Invalid reviewed adoption")
@@ -913,6 +913,9 @@ def child_requests(request, row):
     if kind == "account" and view == "setup_jobs" and isinstance(row, AdminRow):
         from launchpad_desktop.project_assistant import PackageSetupJob
         job = row.reviewed
+        if isinstance(job, PackageSetupJob) and job.sync_commit:
+            draft, sha = job.sync_commit
+            return {"sync_recipes": Request("assistant", value, "setup_sync_recipes", adoption_receipt=(sha, draft))}
         if isinstance(job, PackageSetupJob) and job.repair_receipt:
             return {"sync_repair_status": Request("build", job.repair_receipt.repair.recipe, "repair_followup",
                                                    repair_receipt=job.repair_receipt)}
@@ -4082,6 +4085,7 @@ class RemoteViews(QObject):
                     self._submit(self._request, preserve=True)
             elif job.command == "assistant_commit_sync":
                 if success and getattr(job, "sync_receipt", None):
+                    self._setup_jobs_known = False
                     self._submit(replace(self._request, view="setup_sync_committed", adoption_input=(), adoption_receipt=(job.sync_receipt, job.row.reviewed)))
                 else:
                     self._page = replace(self._page, rows=tuple(replace(r, commands=()) if isinstance(r, AdminRow) else r for r in self._page.rows))

@@ -628,6 +628,9 @@ def advance_package_setup(account, job_id, cache, cancelled, *, actor=""):
     record = cache.load_package_setup(account, job_id)
     if record is None:
         raise PackageSetupValidation("Kein bestätigter Paketierungsauftrag für dieses Konto.")
+    if record["plan"].get("kind") == "sync-commit":
+        from .packaging_draft import sync_commit_progress
+        return sync_commit_progress(account, job_id, record)
     if record["plan"].get("kind") == "sync-build":
         from .packaging_draft import advance_sync_job
         return advance_sync_job(account, job_id, record, cache, cancelled)
@@ -890,6 +893,7 @@ class PackageSetupJob:
     repair_actor: str = ""
     repair_phase: str = ""
     repair_signature: str = ""
+    sync_commit: tuple = ()
 
 
 def _setup_progress(record, job_id, state, message):
@@ -919,6 +923,15 @@ def package_setup_jobs(account, cache):
     """Local journal projection; not a remote inventory."""
     result = []
     for job_id, record in cache.list_package_setups(account):
+        if record["plan"].get("kind") == "sync-commit":
+            from .packaging_draft import sync_commit_context, sync_commit_progress
+            try:
+                draft, sha = sync_commit_context(account, job_id, record)
+            except (ValueError, KeyError, TypeError):
+                continue
+            result.append(PackageSetupJob(draft.repository, draft.branch, draft.sync_target,
+                sync_commit_progress(account, job_id, record), sync_commit=(draft, sha)))
+            continue
         if record["plan"].get("kind") == "repair-build":
             from .repair_tracking import durable_repair_context
             try:
@@ -1020,7 +1033,8 @@ def poll_package_setups(account, cache, cancelled, interval=30, *, authorized=Tr
     if authorized:
         due = [(float(record.get("next_check", 0)), job_id)
                for job_id, record in cache.list_package_setups(account)
-               if not record.get("complete") and not record.get("cancelled")
+               if record["plan"].get("kind") != "sync-commit"
+               and not record.get("complete") and not record.get("cancelled")
                and record.get("last_state") != "conflict"
                and (record["plan"].get("kind") != "repair-build" or
                     (actor and actor.casefold() == record["plan"].get("actor")))

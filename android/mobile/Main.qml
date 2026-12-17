@@ -3725,6 +3725,7 @@ ApplicationWindow {
                                 objectName: "setupState_" + resultCard.rowData.index
                                 text: resultCard.setup.repairJob && resultCard.setup.state === "complete"
                                       ? root.tr("Published", "Veröffentlicht")
+                                      : resultCard.setup.syncCommit ? root.tr("Commit confirmed", "Commit bestätigt")
                                       : resultCard.setup.syncRecipe && resultCard.setup.state === "complete"
                                       ? root.tr("Build requested", "Build beauftragt")
                                       : root.setupStateText(resultCard.setup.state || "")

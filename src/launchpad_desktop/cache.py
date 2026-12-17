@@ -321,8 +321,8 @@ class Cache:
     def _setup_json(value):
         return json.dumps(value, sort_keys=True, ensure_ascii=False)
 
-    def create_package_setup(self, account, job_id, plan):
-        payload = self._setup_json({"plan": plan, "steps": {}, "complete": False, "cancelled": False})
+    def create_package_setup(self, account, job_id, plan, *, complete=False):
+        payload = self._setup_json({"plan": plan, "steps": {}, "complete": complete, "cancelled": False})
         with closing(self._connect()) as conn, conn:
             conn.execute("INSERT OR IGNORE INTO package_setup_v1 VALUES (?, ?, ?, ?)",
                          (account.casefold(), API_VERSION, job_id, payload))
@@ -359,6 +359,8 @@ class Cache:
 
     @staticmethod
     def _setup_step_identity(plan, step):
+        if plan.get("kind") == "sync-commit":
+            return None
         if plan.get("kind") == "sync-build":
             if step.startswith("sync-import:"):
                 item = plan["imports"][int(step.split(":", 1)[1])]

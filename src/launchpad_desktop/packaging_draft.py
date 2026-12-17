@@ -789,7 +789,7 @@ def prepare_sync_draft(review, selected, edits, author, requested_version, targe
                           sync_target=target, sync_series=tuple(series), sync_version=version)
 
 
-def commit_sync_draft(actor, draft, cancelled):
+def commit_sync_draft(actor, draft, cancelled, *, account="", cache=None):
     from .git_discovery import commit_packaging_draft
     if draft.setup is not None or not draft.files or not any(f.path == "debian/changelog" for f in draft.files):
         raise PackageSetupValidation("Kein geprüfter Synchronisierungsentwurf.")
@@ -798,7 +798,50 @@ def commit_sync_draft(actor, draft, cancelled):
         ref, _ = _github_get(_repo_path(repo) + "/branches/" + quote(branch, safe=""), cancelled)
         if ref.get("name") != branch or (ref.get("commit") or {}).get("sha") != head:
             raise RecipeChanged("Separater Quellbranch wurde geändert.")
-    return commit_packaging_draft(actor, draft, cancelled)
+    sha = commit_packaging_draft(actor, draft, cancelled)
+    if cache is not None and account:
+        try:
+            remember_sync_commit(account, actor, draft, sha, cache)
+        except Exception as exc:
+            raise PackageSetupValidation("GitHub-Commit " + sha + " bestätigt; lokaler Synchronisierungsbeleg konnte nicht gespeichert werden. Commit nicht erneut senden.") from exc
+    return sha
+
+
+def remember_sync_commit(account, actor, draft, sha, cache):
+    """Only a confirmed source commit, not consent to recipe/import/build writes."""
+    if not (account and actor and _sha(sha) and draft.sync_target and draft.sync_series
+            and draft.sync_version and draft.setup is None):
+        raise PackageSetupValidation("Synchronisierungsbeleg unvollständig.")
+    plan = {"kind": "sync-commit", "account": account.casefold(), "actor": actor.casefold(),
+            "commit": sha, "draft": {"repository": draft.repository, "branch": draft.branch,
+            "sync_source": list(draft.sync_source), "sync_target": draft.sync_target,
+            "sync_series": list(draft.sync_series), "sync_version": draft.sync_version}}
+    job_id = sync_job_id(plan)
+    cache.create_package_setup(account, job_id, plan, complete=True)
+    return job_id
+
+
+def sync_commit_context(account, job_id, record):
+    plan = record["plan"]
+    if (plan.get("kind") != "sync-commit" or plan.get("account") != account.casefold()
+            or sync_job_id(plan) != job_id or not record.get("complete") or not plan.get("actor")):
+        raise PackageSetupValidation("Synchronisierungsbeleg stimmt nicht mit seiner Identität überein.")
+    fields = plan["draft"]
+    sha = _sha(plan["commit"])
+    if not sha:
+        raise PackageSetupValidation("Synchronisierungscommit nicht bestätigt.")
+    draft = PackagingDraft(fields["repository"], fields["branch"], sha, "", "", (), "", (), None,
+                           sync_source=tuple(fields["sync_source"]), sync_target=fields["sync_target"],
+                           sync_series=tuple(fields["sync_series"]), sync_version=fields["sync_version"])
+    return draft, sha
+
+
+def sync_commit_progress(account, job_id, record):
+    from .project_assistant import PackageSetupProgress
+    draft, sha = sync_commit_context(account, job_id, record)
+    return PackageSetupProgress(job_id, "complete",
+        "GitHub-Commit bestätigt; Rezept prüfen. Kein Import oder Build beauftragt.",
+        (("sync-commit", "confirmed", "https://github.com/" + draft.repository + "/commit/" + sha),))
 
 
 @dataclass(frozen=True)

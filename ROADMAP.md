@@ -3022,3 +3022,6 @@ Exakte ursprüngliche Recipe-/PPA-/Serien-/Import-/Build-Identität und geprüft
 
 ### LPD.8.0.WF.6.7 – Alt-Cycle entfernt (0.1.375, IN_PROGRESS)
 Alten flüchtigen Cycle, Desktop-/Android-Dispatch und Timer entfernt; Tests auf dauerhafte Aufträge umgestellt. Bestehende lesende Tracking- und explizite manuelle Statusaktionen bleiben. Neue CI und Live-/Geräteabnahme offen.
+
+### LPD.8.0.WF.6.8 – Wiederaufnahme nach Synchronisierungscommit (0.1.376, IN_PROGRESS)
+0.1.375 CI 3/3 success (Windows 50014155725, Linux 50014155722, Android 50014155778); WF.6.7 Live-/Geräteabnahme offen. Bestätigter Sync-Commit speichert minimalen Quell-/Packaging-/Ziel-/Versionskontext als abgeschlossenen Nur-Lese-Beleg im vorhandenen Journal, ohne Patchinhalte oder Schreibautorität. Desktop/Android öffnen von der Auftragsliste vorhandene exakte Rezeptprüfung; Import/Build weiterhin separat bestätigen. Cache-Neuinstanz-Regressionsfall ergänzt. CI und Live-Abnahme offen.

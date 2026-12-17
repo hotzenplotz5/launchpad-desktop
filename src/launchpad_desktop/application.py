@@ -274,7 +274,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 data = prepare_sync_draft(*target, cancelled)
             elif action == "commit_sync":
                 from .packaging_draft import commit_sync_draft
-                data = commit_sync_draft(*target, cancelled)
+                data = commit_sync_draft(*target, cancelled, account=account, cache=cache)
             elif action == "sync_recipes":
                 from .packaging_draft import sync_recipe_matches
                 data = sync_recipe_matches(account, *target, cancelled, cache=cache)
@@ -317,7 +317,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 raise ValueError("Unknown package setup operation")
             if not cancelled.is_set():
                 publish("package_setup_tick" if action == "list" else "package_setup_" + action, data)
-                if action in ("confirm", "advance", "cancel", "sync_continue", "repair_continue", "repair_register"):
+                if action in ("confirm", "advance", "cancel", "sync_continue", "repair_continue", "repair_register", "commit_sync"):
                     publish("package_setup_tick", package_setup_jobs(account, cache))
             return
         elif mode == "project_assistant_inspect":

@@ -5096,7 +5096,7 @@ class MainWindow(QMainWindow):
         if package_setup or (repository and project and import_name and recipe_name):
             dialog.send("inspect", advance=True)
 
-    def open_dashboard_package_setup(self, github, target="", branch=""):
+    def open_dashboard_package_setup(self, github, target="", branch="", *, sync_receipt=None):
         if self.write_in_progress() or not self.active_account:
             return
         if self.project_assistant_dialog is not None:
@@ -5104,26 +5104,27 @@ class MainWindow(QMainWindow):
             return
         selected = self.project_profiles.selected
         standalone = self.view_mode == "github_workspace" and self.github_workspace_repository == github
-        if not standalone and (self.view_mode != "home" or selected is None or github not in selected.repositories
+        resumed = sync_receipt is not None
+        if not resumed and not standalone and (self.view_mode != "home" or selected is None or github not in selected.repositories
                                or github.endswith("/*")):
             return
         from .project_assistant_dialog import PackageSetupDialog
         from .project_profiles import load_package_expectations
         from .package_overview import project_assistant_defaults, project_package_rows
         recipe, archive, series, preferred_branch = project_assistant_defaults(
-            load_package_expectations(self.settings, self.active_account, selected), github) if not standalone else ("", "", (), "")
+            load_package_expectations(self.settings, self.active_account, selected), github) if not standalone and not resumed else ("", "", (), "")
         account = self.active_account
         identity = self.home_panel.project_identity
         source_scope = self.github_workspace_scope if standalone else None
         def context_valid():
-            return self.active_account == account and (
+            return self.active_account == account and (resumed or (
                 self.view_mode == "github_workspace" and self.github_workspace_scope == source_scope
-                and self.github_workspace_repository == github if standalone else self.home_panel.project_identity == identity)
-        project_name = selected.projects[0] if not standalone and len(selected.projects) == 1 else ""
+                and self.github_workspace_repository == github if standalone else self.home_panel.project_identity == identity))
+        project_name = selected.projects[0] if not standalone and not resumed and len(selected.projects) == 1 else ""
         import_name = ""
         # Reuse an unambiguous already observed source/recipe association; the
         # shared plan review will revalidate the exact identities and settings.
-        observed = [] if standalone else [row[5] for row in project_package_rows((github,), self.home_panel.project_reviews)
+        observed = [] if standalone or resumed else [row[5] for row in project_package_rows((github,), self.home_panel.project_reviews)
                     if row[5] is not None and row[5].recipe_check == "base_target_confirmed"
                     and (not target or row[5].archive == target)
                     and (not recipe or row[5].name == recipe)]
@@ -5200,14 +5201,17 @@ class MainWindow(QMainWindow):
         def closed():
             if self.project_assistant_dialog is dialog:
                 self.project_assistant_dialog = None
-            if attempted and not standalone and context_valid():
+            if attempted and not standalone and not resumed and context_valid():
                 self.project_correction_readback = (identity, (github,), False)
                 if self.job is None and self.pending is None:
                     self.project_correction_readback = None
                     self.refresh_project_repository(github)
         dialog.finished.connect(closed)
         dialog.open()
-        dialog.load()
+        if resumed:
+            dialog.restore_sync_commit(*sync_receipt)
+        else:
+            dialog.load()
 
     @Slot()
     def new_github_repository(self):
@@ -6338,6 +6342,9 @@ class MainWindow(QMainWindow):
             if self.setup_jobs_account != self.active_account:
                 return
             job = next((j for j in self.home_panel.setup_jobs if j.progress.job_id == job_id), None)
+            if job and job.sync_commit and action == "history":
+                self.open_dashboard_package_setup(job.github, job.archive, job.branch, sync_receipt=job.sync_commit)
+                return
             if job and job.repair_receipt and action == "history":
                 context = self.repair_tracking_context()
                 if context:

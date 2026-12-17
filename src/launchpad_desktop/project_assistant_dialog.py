@@ -865,6 +865,16 @@ class PackageSetupDialog(QDialog):
         self.sync_next.setVisible(self.sync_receipt is not None)
         self.edit_button.show()
 
+    def restore_sync_commit(self, draft, sha):
+        self.sync_pending = draft
+        self.form_widget.hide()
+        self.preview.show()
+        self.reload.hide()
+        self.review_button.hide()
+        self.ai_review_button.hide()
+        self.show_sync_commit(sha)
+        self.edit_button.hide()
+
     def review_sync_recipes(self):
         if self.running or not self.sync_receipt:
             return

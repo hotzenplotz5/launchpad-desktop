@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.376
+
+- Retain the confirmed external packaging synchronization commit and exact source/target context in the existing journal. Reopen recipe review from desktop and Android setup jobs after restart. Commit evidence is a completed read-only record, never automatic import/build authorization. CI pending.
+
 ## 0.1.375
 
 - Remove the obsolete in-memory repair cycle, its second desktop/mobile timer and worker dispatch. The existing persistent setup journal is the sole automatic repair execution owner. Retain read-only tracking and explicit manual follow-up. Migrate remaining old regression tests to temporary SQLite journals. CI pending.

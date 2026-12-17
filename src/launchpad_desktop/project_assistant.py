@@ -897,6 +897,9 @@ class PackageSetupJob:
 
 
 def _setup_progress(record, job_id, state, message):
+    if record["plan"].get("kind") == "sync-commit":
+        from .packaging_draft import sync_commit_progress
+        return sync_commit_progress(record["plan"]["account"], job_id, record)
     if record["plan"].get("kind") == "sync-build":
         from .packaging_draft import sync_job_progress
         return sync_job_progress(record, job_id, state, message)

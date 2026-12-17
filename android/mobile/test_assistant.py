@@ -144,3 +144,23 @@ class AssistantTests(unittest.TestCase):
         data = setup_job_data(setup_jobs_page("lp-user", (replace(job, progress=receipt),)).rows[0])
         self.assertEqual(data["steps"][0]["detail"], "Needs building")
         self.assertEqual(data["steps"][0]["state"], "accepted")
+
+
+    def test_saved_sync_commit_opens_recipe_review_only(self):
+        from admin_forms import setup_job_data, setup_jobs_page
+        from remote_views import Request, child_requests, command_options
+        from launchpad_desktop.packaging_draft import PackagingDraft
+        from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
+        draft = PackagingDraft("owner/repo", "main", "a"*40, "", "", (), "", (), None,
+                               sync_target="ppa", sync_series=("noble",), sync_version="1-1")
+        progress = PackageSetupProgress("job", "complete", "Commit confirmed", (("sync-commit", "confirmed", "commit"),))
+        job = PackageSetupJob(draft.repository, draft.branch, draft.sync_target, progress,
+                              sync_commit=(draft, "a"*40))
+        request = Request("account", "lp-user", "setup_jobs", lp_account="lp-user", github_account="actor")
+        row = setup_jobs_page("lp-user", (job,)).rows[0]
+        self.assertTrue(setup_job_data(row)["syncCommit"])
+        self.assertEqual(command_options(request, row, "lp-user", "actor"), [])
+        actions = child_requests(request, row)
+        self.assertEqual(tuple(actions), ("sync_recipes",))
+        self.assertEqual(actions["sync_recipes"].adoption_receipt, ("a"*40, draft))
+        self.assertEqual(actions["sync_recipes"].value, "lp-user")

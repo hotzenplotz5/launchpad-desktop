@@ -443,7 +443,7 @@ class PackagingDraftTests(TestCase):
                 builder.assert_not_called()
 
 
-class SyncCommitJournalTests(unittest.TestCase):
+class SyncCommitJournalTests(TestCase):
     def test_confirmed_commit_context_survives_restart_without_write_authority(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

@@ -272,6 +272,22 @@ class ProjectAssistantDialogTests(TestCase):
         self.assertEqual(len(opened), 2)
 
 
+    def test_restored_sync_commit_requires_explicit_recipe_review(self):
+        from launchpad_desktop.packaging_draft import PackagingDraft
+        from launchpad_desktop.project_assistant_dialog import PackageSetupDialog
+        commands = []
+        d = PackageSetupDialog("lp", "owner/repo", lambda *args: commands.append(args))
+        self.addCleanup(d.close)
+        draft = PackagingDraft("owner/repo", "main", "d"*40, "", "", (), "", (), None,
+                               sync_target="ppa", sync_series=("noble",), sync_version="1-1")
+        d.restore_sync_commit(draft, "d"*40)
+        self.assertEqual(commands, [])
+        self.assertEqual(d.sync_receipt, (draft, "d"*40))
+        self.assertFalse(d.sync_next.isHidden())
+        self.assertTrue(d.confirm_button.isHidden())
+        d.sync_next.click()
+        self.assertEqual(commands, [("sync_recipes", (draft, "d"*40))])
+
     def test_setup_drop_preserves_internal_source_and_exact_ppa(self):
         import json
         from types import SimpleNamespace

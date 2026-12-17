@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.377
+
+- Correct the sync journal regression test base class and verify restored desktop/mobile recipe review navigation without automatic writes. Handle completed commit receipts consistently in the shared progress projection. CI pending.
+
 ## 0.1.376
 
 - Retain the confirmed external packaging synchronization commit and exact source/target context in the existing journal. Reopen recipe review from desktop and Android setup jobs after restart. Commit evidence is a completed read-only record, never automatic import/build authorization. CI pending.

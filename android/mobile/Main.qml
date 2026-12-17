@@ -2836,6 +2836,13 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                     }
                     ActionButton {
+                        objectName: "templateSearchExternal"
+                        visible: remote.templateSearchUrl !== ""
+                        enabled: !remote.busy
+                        text: root.tr("Search more public PPAs on Launchpad", "Weitere öffentliche PPAs auf Launchpad suchen")
+                        onClicked: Qt.openUrlExternally(remote.templateSearchUrl)
+                    }
+                    ActionButton {
                         objectName: "repositoryRecipeMapping"
                         visible: remote.isRepositoryRecipeMapping
                         enabled: !remote.busy && !remote.commandBusy

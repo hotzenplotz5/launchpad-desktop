@@ -3058,3 +3058,6 @@ Expliziter Branch hat Vorrang vor gespeicherter Projekt-Branchvorgabe; Rezept/PP
 
 ### LPD.8.0.WF.6.3 / 6.9 – Individuelle Android-Vorlagenquellen (0.1.387, IN_PROGRESS)
 0.1.386 CI 3/3 success (Windows 50105336131, Linux 50105336013, Android 50105336150; HEAD 89fd716a). Mobile Einstellungen für öffentliche Launchpad-/GitHub-Vorlagenquellen, gemeinsame Desktop-Schlüssel und Standardwerte, explizit speichern/zurücksetzen; leer bleibt leer. Read-only Review erhält unveränderlichen Quellen-Snapshot und nutzt vorhandene Such-/Parser-Owner. Einstellungen-/Worker-/QML-Regressionen ergänzt; CI/Live-/Geräteabnahme offen.
+
+### LPD.8.0.WF.6.3 / 6.9 – Erweiterte öffentliche PPA-Suche (0.1.388, IN_PROGRESS)
+Mobile Suchergebnisse erhalten den vom gemeinsamen Suchowner erzeugten Launchpad-Suchlink auch ohne Kandidaten. Expliziter externer Einstieg wie Desktop, keine künstliche Kandidatenzeile, keine Provider-Mutation. Navigationstest prüft tatsächliche Setup-Aktion mit Quellen-Snapshot sowie Link und Kontextwechsel. CI/Live-/Geräteabnahme offen.

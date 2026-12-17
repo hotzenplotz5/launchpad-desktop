@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.388
+
+- Android: open the shared template search's public Launchpad PPA search URL directly from the results, including an empty candidate list. Keep the link separate from selectable adoption candidates and hide it in unrelated views. Navigation regression verifies the actual setup command snapshots configured sources and retains the empty-result search URL; CI pending.
+
 ## 0.1.387
 
 - Android: configure, persist and reset preferred public Launchpad and GitHub packaging-template sources in Settings, using the existing desktop keys and shared source parsers. The read-only review worker receives a snapshot of the configured sources; empty lists remain intentional. Settings, worker and QML regression coverage added; CI pending.

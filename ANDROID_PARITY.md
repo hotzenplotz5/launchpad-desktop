@@ -334,3 +334,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.386: selected-branch setup preserves the explicit branch despite a different project policy branch, without losing recipe/PPA/series preferences. Focused navigation regression added; CI/device/live acceptance pending.
 
 0.1.387: Android packaging-template source configuration now matches desktop keys/defaults and supports explicit save, empty lists and reset. The same read-only search owner uses the configured sources. Settings/worker/QML regressions added; CI/device/live acceptance pending.
+
+0.1.388: Android exposes the existing public PPA search link from the shared result even with no adoption candidates, matching desktop. Navigation regression covers source snapshot and link scope. CI/device/live acceptance pending.

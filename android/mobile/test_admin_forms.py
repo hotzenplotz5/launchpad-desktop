@@ -98,7 +98,9 @@ class AdminTests(unittest.TestCase):
         self.assertIn("upstream unconfirmed", page.summary)
         self.assertEqual(len(page.rows), 1)
         self.assertEqual(page.rows[0].commands, ("assistant_adopt_template",))
-        empty = adoption_result_page(TemplateSearch((), 0, True))
+        url = "https://launchpad.net/ubuntu/+ppas?name_filter=plugin"
+        empty = adoption_result_page(TemplateSearch((), 0, True, url))
+        self.assertEqual(empty.global_url, url)
         self.assertEqual(empty.rows, ())
         self.assertIn("Keine passende Vorlage", empty.summary)
         self.assertIn("Suchabdeckung begrenzt", empty.summary)

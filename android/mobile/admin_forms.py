@@ -134,13 +134,19 @@ def setup_jobs_page(account, jobs, plan=None):
                 "Confirmed setup jobs / Bestätigte Paketierungsaufträge · Import, recipe and build status are separate.")
 
 
+@dataclass(frozen=True)
+class TemplateSearchPage(DetailPage):
+    global_url: str = ""
+
+
 def adoption_result_page(result):
     from launchpad_desktop.packaging_templates import template_summary
-    return page("Packaging templates / Paketierungsvorlagen", [
-        row(candidate.name + " " + candidate.version,
-            candidate.archive + "\n" + candidate.series + "\n" + candidate.status + "\n" + candidate.upstream,
-            (result, candidate), ("assistant_adopt_template",), candidate.link)
-        for candidate in result.candidates], template_summary(result))
+    rows = tuple(row(candidate.name + " " + candidate.version,
+                     candidate.archive + "\n" + candidate.series + "\n" + candidate.status + "\n" + candidate.upstream,
+                     (result, candidate), ("assistant_adopt_template",), candidate.link)
+                 for candidate in result.candidates)
+    return TemplateSearchPage("Packaging templates / Paketierungsvorlagen", ("Field", "Value"),
+                              rows, 0, False, template_summary(result), global_url=result.global_url)
 
 
 def adopted_draft_page(draft, notes):

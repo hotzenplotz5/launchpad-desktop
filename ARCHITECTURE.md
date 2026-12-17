@@ -1737,3 +1737,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.386: keep explicit branch selection separate from project policy defaults in the shared mobile setup entry. Other explicit project preferences and repository-wide resume behavior remain unchanged.
 
 0.1.387: Android exposes the existing desktop packaging-template QSettings keys; explicit save/reset and per-review immutable source preferences use the existing bounded shared public searches. No additional storage, provider write or AI call.
+
+0.1.388: mobile template result specializes the existing DetailPage with the shared search URL, including empty results. The explicit external action is scoped to the current setup review; no new search owner or mutation.

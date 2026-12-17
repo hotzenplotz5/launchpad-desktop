@@ -53,7 +53,7 @@ from launchpad_desktop.preflight import (run_preflight, project_dependency_graph
                                         package_chain_draft, package_chain_page)
 from launchpad_desktop.package_overview import (project_package_rows, project_failure_candidates, group_project_failures,
                                                 activity_failure_candidates, failure_signature_summary)
-from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
+from admin_forms import (AdminRow, TemplateSearchPage, admin_page, admin_options, execute_admin, form_fields, assistant_plan,
                          assistant_template, automatic_setup_inputs, setup_jobs_page, setup_job_data,
                          validated_fields, committed_adoption_page, sync_comparison_page, edit_sync_context, prepare_sync_inputs,
                          adoption_edit_inputs)
@@ -1928,6 +1928,13 @@ class RemoteViews(QObject):
     @Property(str, notify=changed)
     def summary(self):
         return self._page.summary if isinstance(self._page, DetailPage) else ""
+
+    @Property(str, notify=changed)
+    def templateSearchUrl(self):
+        if (self._request and self._request.kind == "assistant" and self._request.view == "setup_review"
+                and isinstance(self._page, TemplateSearchPage)):
+            return self._page.global_url
+        return ""
 
     @Property(bool, notify=changed)
     def isRepositoryRecipeMapping(self):

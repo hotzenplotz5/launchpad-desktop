@@ -147,6 +147,48 @@ class MobileChainWorkflowTests(unittest.TestCase):
             self.assertFalse(remote.chainAutomatic)
 
 
+class TemplateSearchNavigationTests(unittest.TestCase):
+    def test_setup_command_captures_settings_and_exposes_empty_search_link(self):
+        import json
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from admin_forms import AdminRow, AutomaticSetupReview, adoption_result_page, form_fields
+        from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupChoices
+        from launchpad_desktop.recipe_admin import RecipeOptions
+        from launchpad_desktop.launchpad import RecipeTarget
+        from launchpad_desktop.packaging_templates import TemplateSearch
+        from remote_views import RemoteViews
+        workspace = Mock(account="alice")
+        stored = {"packaging/template_sources": "alice/daily", "packaging/github_template_sources": "alice/plugin"}
+        workspace.settings.value.side_effect = lambda key, default=None, **kw: stored.get(key, default)
+        with patch.object(RemoteViews, "_sync_memberships"):
+            remote = RemoteViews(workspace)
+        plan = ProjectPlan("alice", "plugin", "plugin", "plugin", "plugin")
+        archive = "https://api.launchpad.net/devel/~alice/+archive/ubuntu/daily"
+        series = "https://api.launchpad.net/devel/ubuntu/noble"
+        choices = PackageSetupChoices("main", ("main",), False,
+            RecipeOptions((RecipeTarget("daily", archive),), (RecipeTarget("noble", series),)))
+        row = AdminRow(("Configuration",), reviewed=AutomaticSetupReview(plan, choices, (archive, (series,), "main")),
+                       commands=("assistant_setup_review",), target=plan.full_name)
+        remote._request = Request("assistant", "alice", "setup_options", lp_account="alice", plan=plan)
+        remote._page = DetailPage("Configuration", (), (row,), 0, False)
+        values = {f["key"]: f["value"] for f in form_fields(row, "assistant_setup_review")}
+        self.assertEqual(remote.templateSearchUrl, "")
+        with patch.object(remote, "_submit") as submit:
+            self.assertTrue(remote.runCommand(0, "assistant_setup_review", remote.revision, "", json.dumps(values)))
+            request = submit.call_args.args[0]
+            self.assertEqual((request.template_sources, request.github_template_sources), ("alice/daily", "alice/plugin"))
+        stored["packaging/template_sources"] = ""
+        self.assertEqual(request.template_sources, "alice/daily")
+        url = "https://launchpad.net/ubuntu/+ppas?name_filter=plugin"
+        remote._request = request
+        remote._page = adoption_result_page(TemplateSearch((), 0, True, url))
+        self.assertEqual(remote.templateSearchUrl, url)
+        self.assertEqual(remote._page.rows, ())
+        remote._request = replace(request, view="setup_options")
+        self.assertEqual(remote.templateSearchUrl, "")
+
+
 class BranchPackageSetupTests(unittest.TestCase):
     def test_explicit_branch_wins_over_project_defaults_without_losing_other_preferences(self):
         from unittest.mock import Mock

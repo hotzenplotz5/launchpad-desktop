@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.387
+
+- Android: configure, persist and reset preferred public Launchpad and GitHub packaging-template sources in Settings, using the existing desktop keys and shared source parsers. The read-only review worker receives a snapshot of the configured sources; empty lists remain intentional. Settings, worker and QML regression coverage added; CI pending.
+
 ## 0.1.386
 
 - Preserve the explicitly selected branch when project packaging preferences contain another branch. Keep the existing repository-wide resume behavior and retain configured recipe, PPA and series. Focused mobile regression added; CI pending.

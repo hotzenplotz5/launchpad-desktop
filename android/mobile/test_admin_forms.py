@@ -127,6 +127,26 @@ class AdminTests(unittest.TestCase):
         self.assertIn("archive read failed", page.summary)
         self.assertEqual(page.rows, ())  # reference evidence, not an adoptable source
 
+    def test_setup_search_uses_custom_and_empty_source_preferences(self):
+        from dataclasses import replace
+        from admin_forms import admin_page
+        from launchpad_desktop.project_assistant import ProjectPlan, PackagingSource, PackagingTemplateResult
+        from launchpad_desktop.packaging_templates import TemplateSearch
+        plan = ProjectPlan("alice", "plugin", "plugin", "plugin", "plugin")
+        source = PackagingSource("alice/plugin", "main", "a" * 40, "plugin", "1", ("missing debian",))
+        result = TemplateSearch((), 0, False)
+        inputs = ("main", "1", ("plugin", "plugin", ""), "", "archive", ("noble",), False, True)
+        req = Request("assistant", "alice", "setup_review", lp_account="alice", plan=plan, setup_inputs=inputs)
+        cancel = Event()
+        for lp, gh, owners in (("other/daily, team", "other/plugin", ("other/daily", "team")), ("", "", ())):
+            with patch("admin_forms.review_package_setup", side_effect=PackagingTemplateResult("missing", result, source)) as review, \
+                    patch("launchpad_desktop.packaging_templates.search_github_templates", return_value=result) as search, \
+                    patch("admin_forms.start_package_setup") as write:
+                admin_page(replace(req, template_sources=lp, github_template_sources=gh), cancel)
+                self.assertEqual(review.call_args.kwargs["template_owners"], owners)
+                search.assert_called_once_with(result, source, gh, cancel)
+                write.assert_not_called()
+
     def test_sync_commit_routes_to_read_only_recipe_review(self):
         from admin_forms import admin_page
         from remote_views import child_requests

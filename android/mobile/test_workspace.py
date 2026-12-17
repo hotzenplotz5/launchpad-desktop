@@ -27,6 +27,22 @@ class MobileWorkspaceTests(unittest.TestCase):
         self.assertEqual((reopened.language, reopened.theme), ("de", "dark"))
         self.assertEqual(changes, [])
 
+    def test_template_preferences_persist_and_reset_without_workspace_reload(self):
+        from launchpad_desktop.packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
+        changes = []
+        self.workspace.changed.connect(lambda: changes.append(True))
+        self.assertEqual(self.workspace.templateSources, DEFAULT_SOURCES)
+        self.assertEqual(self.workspace.githubTemplateSources, DEFAULT_GITHUB_SOURCES)
+        self.workspace.saveTemplateSources("alice/daily", "alice/plugin")
+        reopened = Workspace(self.settings)
+        self.assertEqual((reopened.templateSources, reopened.githubTemplateSources), ("alice/daily", "alice/plugin"))
+        reopened.saveTemplateSources("", "")
+        self.assertEqual((self.workspace.templateSources, self.workspace.githubTemplateSources), ("", ""))
+        reopened.resetTemplateSources()
+        self.assertEqual((self.workspace.templateSources, self.workspace.githubTemplateSources),
+                         (DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES))
+        self.assertEqual(changes, [])
+
     def test_logo_is_copied_and_preserved_on_edit(self):
         source = Path(self.directory.name) / "source.png"
         image = QImage(512, 256, QImage.Format.Format_RGB32)

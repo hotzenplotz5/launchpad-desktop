@@ -58,6 +58,7 @@ from admin_forms import (AdminRow, admin_page, admin_options, execute_admin, for
                          validated_fields, committed_adoption_page, sync_comparison_page, edit_sync_context, prepare_sync_inputs,
                          adoption_edit_inputs)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
+from launchpad_desktop.packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
 from launchpad_desktop.preflight import _chain_steps
 from launchpad_desktop.chain_execution import (inspect_chain, execute_chain_step, automatic_chain_tick,
     chain_failure_choices, propose_chain_repair, load_execution, save_execution, remember_readback, remember_dispatch)
@@ -126,6 +127,8 @@ class Request:
     comparison_candidates: tuple = ()
     comparison_heads: tuple = ()
     build_source: BuildDetails | None = None
+    template_sources: str = DEFAULT_SOURCES
+    github_template_sources: str = DEFAULT_GITHUB_SOURCES
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -4002,7 +4005,9 @@ class RemoteViews(QObject):
             self._history.append(self._request)
             self._submit(Request("assistant", self.workspace.account, "setup_review",
                                  lp_account=self.workspace.account, plan=plan,
-                                 package_setup=True, setup_inputs=payload, github_account=self._actors()[1]))
+                                 package_setup=True, setup_inputs=payload, github_account=self._actors()[1],
+                                 template_sources=self.workspace.settings.value("packaging/template_sources", DEFAULT_SOURCES, type=str),
+                                 github_template_sources=self.workspace.settings.value("packaging/github_template_sources", DEFAULT_GITHUB_SOURCES, type=str)))
             return True
         if action == "assistant_edit_sync":
             if self._request.lp_account != self.workspace.account:

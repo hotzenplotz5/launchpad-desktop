@@ -1290,6 +1290,48 @@ ApplicationWindow {
                 }
 
                 ColumnLayout {
+                    objectName: "templateSourceSettings"
+                    visible: root.page === 3
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                    SectionTitle { text: root.tr("Packaging templates", "Paketierungsvorlagen") }
+                    Secondary {
+                        text: root.tr("Preferred public sources, up to four entries each. Target PPA and its dependencies are searched independently. Separate entries with commas; empty lists omit preferred sources.", "Bevorzugte öffentliche Quellen, jeweils bis zu vier Einträge. Ziel-PPA und ihre Abhängigkeiten werden unabhängig durchsucht. Einträge durch Kommas trennen; leere Listen lassen bevorzugte Quellen weg.")
+                    }
+                    Secondary { text: root.tr("Launchpad owners or owner/PPA", "Launchpad-Eigentümer oder Eigentümer/PPA") }
+                    TextField {
+                        id: templateLaunchpad
+                        objectName: "templateLaunchpadSources"
+                        Layout.fillWidth: true
+                        text: workspace.templateSources
+                        placeholderText: "yavdr, owner/ppa"
+                    }
+                    Secondary { text: root.tr("GitHub owners or owner/repository", "GitHub-Eigentümer oder Eigentümer/Repository") }
+                    TextField {
+                        id: templateGithub
+                        objectName: "templateGithubSources"
+                        Layout.fillWidth: true
+                        text: workspace.githubTemplateSources
+                        placeholderText: "yavdr, owner/repository"
+                    }
+                    ActionButton {
+                        objectName: "saveTemplateSources"
+                        text: root.tr("Save sources", "Quellen speichern")
+                        enabled: templateLaunchpad.text !== workspace.templateSources || templateGithub.text !== workspace.githubTemplateSources
+                        onClicked: workspace.saveTemplateSources(templateLaunchpad.text, templateGithub.text)
+                    }
+                    ActionButton {
+                        objectName: "resetTemplateSources"
+                        text: root.tr("Restore default sources", "Standardquellen wiederherstellen")
+                        onClicked: {
+                            workspace.resetTemplateSources()
+                            templateLaunchpad.text = workspace.templateSources
+                            templateGithub.text = workspace.githubTemplateSources
+                        }
+                    }
+                }
+
+                ColumnLayout {
                     objectName: "teamSettings"
                     visible: root.page === 3
                     Layout.fillWidth: true

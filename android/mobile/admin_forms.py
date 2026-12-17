@@ -282,16 +282,15 @@ def admin_page(request, cancelled, cache=None):
         return replace(reviewed, rows=tuple(rows))
     if kind == "assistant" and request.plan and view == "setup_review":
         from dataclasses import replace
-        from launchpad_desktop.packaging_templates import (preferred_sources, DEFAULT_SOURCES,
-                                                            search_github_templates, DEFAULT_GITHUB_SOURCES)
+        from launchpad_desktop.packaging_templates import preferred_sources, search_github_templates
         try:
             setup = review_package_setup(value, request.plan, *request.setup_inputs[:8], cancelled,
-                                         template_owners=preferred_sources(DEFAULT_SOURCES),
+                                         template_owners=preferred_sources(request.template_sources),
                                          **({"packaging": request.setup_inputs[8]} if len(request.setup_inputs) > 8 else {}))
         except PackagingTemplateResult as exc:
             # Like desktop, enrich the Launchpad candidates with bounded,
             # read-only GitHub references. Only DSC candidates are adoptable.
-            result = search_github_templates(exc.result, exc.source, DEFAULT_GITHUB_SOURCES, cancelled)
+            result = search_github_templates(exc.result, exc.source, request.github_template_sources, cancelled)
             result = replace(result, adoption_source=exc.source,
                              adoption_request=(request.plan, *request.setup_inputs))
             return adoption_result_page(result)

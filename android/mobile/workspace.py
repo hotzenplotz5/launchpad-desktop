@@ -7,6 +7,7 @@ from PySide6.QtCore import (QBuffer, QFile, QIODevice, QLocale, QObject, Propert
                             QSaveFile, QSize, QStandardPaths, Qt, QUrl, Signal, Slot)
 from PySide6.QtGui import QImageReader
 
+from launchpad_desktop.packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
 from launchpad_desktop.project_profiles import (
     LP, load_profiles, move_profile, profile, resource_entries, save_profiles,
     save_selection, selected_profile, load_owner_workspace, save_owner_workspace, owner_workspace,
@@ -52,6 +53,25 @@ class Workspace(QObject):
         if enabled != self.autoPackageCheck:
             self.settings.setValue("mobile/auto_package_check", enabled)
             self.packagePreferencesChanged.emit()
+
+    @Property(str, notify=packagePreferencesChanged)
+    def templateSources(self):
+        return self.settings.value("packaging/template_sources", DEFAULT_SOURCES, type=str)
+
+    @Property(str, notify=packagePreferencesChanged)
+    def githubTemplateSources(self):
+        return self.settings.value("packaging/github_template_sources", DEFAULT_GITHUB_SOURCES, type=str)
+
+    @Slot(str, str)
+    def saveTemplateSources(self, launchpad, github):
+        if (launchpad, github) != (self.templateSources, self.githubTemplateSources):
+            self.settings.setValue("packaging/template_sources", launchpad)
+            self.settings.setValue("packaging/github_template_sources", github)
+            self.packagePreferencesChanged.emit()
+
+    @Slot()
+    def resetTemplateSources(self):
+        self.saveTemplateSources(DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES)
 
     @Property(str, notify=appearanceChanged)
     def language(self):

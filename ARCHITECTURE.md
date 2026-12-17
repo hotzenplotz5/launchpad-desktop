@@ -1735,3 +1735,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.385: branch-list guided setup delegates to the existing desktop and mobile setup owners. Android carries the observed repository row in its existing Request; explicit branch selection seeds configuration rather than resuming a repository-wide job. No new transport, persistence or writer.
 
 0.1.386: keep explicit branch selection separate from project policy defaults in the shared mobile setup entry. Other explicit project preferences and repository-wide resume behavior remain unchanged.
+
+0.1.387: Android exposes the existing desktop packaging-template QSettings keys; explicit save/reset and per-review immutable source preferences use the existing bounded shared public searches. No additional storage, provider write or AI call.

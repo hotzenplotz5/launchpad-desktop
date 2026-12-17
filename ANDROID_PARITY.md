@@ -332,3 +332,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.385: selected-branch package setup is available on desktop and Android, retaining the exact branch and repository context. Mobile opens the existing configuration owner rather than an unrelated repository-wide resume. Navigation regressions added; CI/device/live acceptance pending.
 
 0.1.386: selected-branch setup preserves the explicit branch despite a different project policy branch, without losing recipe/PPA/series preferences. Focused navigation regression added; CI/device/live acceptance pending.
+
+0.1.387: Android packaging-template source configuration now matches desktop keys/defaults and supports explicit save, empty lists and reset. The same read-only search owner uses the configured sources. Settings/worker/QML regressions added; CI/device/live acceptance pending.

@@ -348,6 +348,18 @@ def scenario():
             root.setProperty("page", 3)
             wait(lambda: item("workspaceSettings").isVisible())
             assert not item("overviewPage").isVisible()
+            assert item("templateSourceSettings").isVisible()
+            item("templateLaunchpadSources").setProperty("text", "other/daily")
+            item("templateGithubSources").setProperty("text", "other/plugin")
+            assert QMetaObject.invokeMethod(item("saveTemplateSources"), "clicked", Qt.ConnectionType.DirectConnection)
+            assert workspace.templateSources == "other/daily"
+            assert workspace.githubTemplateSources == "other/plugin"
+            assert QMetaObject.invokeMethod(item("resetTemplateSources"), "clicked", Qt.ConnectionType.DirectConnection)
+            from launchpad_desktop.packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
+            assert workspace.templateSources == DEFAULT_SOURCES
+            assert workspace.githubTemplateSources == DEFAULT_GITHUB_SOURCES
+            assert item("templateLaunchpadSources").property("text") == DEFAULT_SOURCES
+            assert item("templateGithubSources").property("text") == DEFAULT_GITHUB_SOURCES
             field = item("launchpadAccountField")
             login = item("launchpadLogin")
             local_only = item("launchpadLocalOnly")

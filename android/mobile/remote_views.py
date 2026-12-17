@@ -973,7 +973,7 @@ def child_requests(request, row):
                 "team_recipes": Request("account", row.project_name, "recipes")}
     if kind == "github" and view == "repository_workspace" and row.github_name == value:
         return {"source_tree": Request(kind, value, "source_tree"),
-                "branches": Request(kind, value, "branches"),
+                "branches": Request(kind, value, "branches", repository_entry=row),
                 "pulls": Request(kind, value, "pulls", source_path="open"),
                 "fork_pulls": Request(kind, value, "fork_pulls"),
                 "upstreams": Request(kind, value, "upstreams"),
@@ -999,7 +999,8 @@ def child_requests(request, row):
                 for v in ("pull_files", "pull_reviews", "pull_comments", "pull_inline")}
     if kind == "github_owner" and view == "repositories" and row.github_name:
         return {"repository_workspace": Request("github", row.github_name, "repository_workspace", repository_entry=row), **({"package_refresh": Request("github", row.github_name, "package_refresh")} if request.lp_account and request.repository_scope not in ("organization", "team_public") else {}),
-                "branches": Request("github", row.github_name, "branches"),
+                "branches": Request("github", row.github_name, "branches", repository_entry=row,
+                                    repository_scope=request.repository_scope),
                 "workflows": Request("github", row.github_name, "workflows"),
                 "issues": Request("github", row.github_name, "issues"),
                 "issues_closed": Request("github", row.github_name, "issues", issue_state="closed"),
@@ -2477,13 +2478,15 @@ class RemoteViews(QObject):
     @Slot(int, int, result=bool)
     def openAutomaticSetup(self, index, revision):
         standalone = bool(self._request and self._request.kind == "github" and self._request.view == "repository_workspace")
-        if (self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision or not (self._is_repository_list() or standalone):
+        branch = self.branchTargetName(index, revision) if self.isBranchList else ""
+        if ((self.busy and not self._batch_result_ready(index)) or self.commandBusy or revision != self._revision
+                or not (self._is_repository_list() or standalone or branch)):
             return False
-        row = self._command_row(index)
+        row = self._request.repository_entry if branch else self._command_row(index)
         account = self._request.lp_account
         if row is None or not row.github_name or not row.github_clone_url or not account:
             return False
-        if standalone and row.github_name != self._request.value:
+        if (standalone or branch) and row.github_name != self._request.value:
             return False
         owner, repository = row.github_name.split("/", 1)
         name = re.sub(r"[^a-z0-9.+-]", "-", repository.lower()).strip(".+-")
@@ -2507,11 +2510,13 @@ class RemoteViews(QObject):
                     load_package_expectations(self.workspace.settings, account, profile), row.github_name)
                 recipe = suggested or name
                 preferred = (archive, series, branch)
+        if branch:
+            preferred = (*preferred[:2], branch)
         plan = ProjectPlan(owner, repository, project, import_name, recipe)
         self._history.append(self._request)
         self._submit(Request("assistant", account, "setup_options", lp_account=account,
                              plan=plan, package_setup=True, setup_preferred=preferred,
-                             resume_setup=not self._package_has_targets(row)))
+                             resume_setup=not branch and not self._package_has_targets(row)))
         return True
 
     @Slot(int, int, result=bool)
@@ -3338,6 +3343,13 @@ class RemoteViews(QObject):
     def repositoryPolicyName(self):
         request = self._request
         return request.value if request and request.kind == "github" and request.view in ("repository_workspace", "branches") else ""
+
+    @Property(bool, notify=changed)
+    def canOpenBranchSetup(self):
+        request = self._request
+        row = request.repository_entry if request else None
+        return bool(self.isBranchList and request.lp_account and row and row.github_clone_url
+                    and row.github_name == request.value)
 
     @Slot(int, int, result=str)
     def branchTargetName(self, index, revision):

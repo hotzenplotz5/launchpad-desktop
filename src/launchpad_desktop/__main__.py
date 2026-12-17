@@ -2523,8 +2523,17 @@ class MainWindow(QMainWindow):
                 if standalone and data.kind == "branches":
                     targets = QPushButton(tr("Paketierungsziele für Branch"))
                     targets.setObjectName("branchPackagingTargets")
+                    setup = QPushButton(tr("Paketierung für Branch einrichten"))
+                    setup.setObjectName("branchPackageSetup")
                     def update_targets(*_):
-                        targets.setEnabled(0 <= table.currentRow() < len(displayed_rows))
+                        selected = 0 <= table.currentRow() < len(displayed_rows)
+                        targets.setEnabled(selected)
+                        setup.setEnabled(selected and bool(self.active_account))
+                    def open_setup():
+                        index = table.currentRow()
+                        if (0 <= index < len(displayed_rows)
+                                and self.github_source_matches(scope, key, data.repository)):
+                            self.open_dashboard_package_setup(data.repository, branch=displayed_rows[index][0])
                     def open_targets():
                         index = table.currentRow()
                         if 0 <= index < len(displayed_rows):
@@ -2532,7 +2541,9 @@ class MainWindow(QMainWindow):
                                 branch=displayed_rows[index][0], observation=data)
                     table.currentCellChanged.connect(update_targets)
                     targets.clicked.connect(open_targets)
+                    setup.clicked.connect(open_setup)
                     update_targets()
+                    layout.addWidget(setup)
                     layout.addWidget(targets)
             elif data.kind == "history":
                 table.cellDoubleClicked.connect(lambda index, _: request("commit", data.rows[index][0]))

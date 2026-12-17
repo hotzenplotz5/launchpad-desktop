@@ -240,6 +240,11 @@ class StartupNavigationTests(unittest.TestCase):
         table = w.github_workspace.findChild(QTableWidget)
         table.setCurrentCell(1, 0)
         button = w.github_workspace.findChild(QPushButton, "branchPackagingTargets")
+        setup = w.github_workspace.findChild(QPushButton, "branchPackageSetup")
+        self.assertIsNotNone(setup)
+        with patch.object(w, "open_dashboard_package_setup") as open_setup:
+            setup.click()
+            open_setup.assert_called_once_with(repo, branch="feature/test")
         with patch.object(w.home_panel, "edit_project_policy") as edit:
             button.click()
             edit.assert_called_once()

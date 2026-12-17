@@ -4475,6 +4475,14 @@ ApplicationWindow {
                     }
                     }
                     ActionButton {
+                        objectName: "branchPackageSetup_" + resultCard.rowData.index
+                        visible: remote.canOpenBranchSetup
+                        Layout.fillWidth: true
+                        enabled: remote.loaded && !remote.busy && !remote.commandBusy
+                        text: root.tr("Set up packaging for branch", "Paketierung für Branch einrichten") + " ›"
+                        onClicked: root.openAutomaticPackage(resultCard.rowData.index, resultCard.rowData.revision)
+                    }
+                    ActionButton {
                         objectName: "branchTargetEdit_" + resultCard.rowData.index
                         visible: remote.isBranchList
                         Layout.fillWidth: true

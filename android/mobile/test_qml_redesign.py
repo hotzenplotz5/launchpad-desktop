@@ -1197,6 +1197,17 @@ def scenario():
             assert target_item("repositoryTargetBranchField_0").property("text") == "main"
             target_dialog.close()
             assert remote.repositoryTargetProjects(remote.revision)[0]["rules"] == [target]
+            assert not remote.openAutomaticSetup(0, remote.revision - 1)
+            assert remote.canOpenBranchSetup
+            wait(lambda: item("branchPackageSetup_0") is not None and item("branchPackageSetup_0").isVisible())
+            assert QMetaObject.invokeMethod(item("branchPackageSetup_0"), "clicked", Qt.ConnectionType.DirectConnection)
+            wait(lambda: remote.loaded and not remote.busy and remote.setupView == "setup_options")
+            assert requests[-1].plan.full_name == "example/source"
+            assert requests[-1].setup_preferred[2] == "feature/test"
+            assert requests[-1].package_setup and not requests[-1].resume_setup
+            assert remote.back()
+            wait(lambda: remote.loaded and not remote.busy and remote.isBranchList)
+            assert remote.branchTargetName(0, remote.revision) == "feature/test"
             assert remote.back()
             wait(lambda: remote.loaded and not remote.busy and remote.repositoryTargetName == "example/source")
             from launchpad_desktop.project_profiles import planned_ppa_targets

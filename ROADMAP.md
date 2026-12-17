@@ -3049,3 +3049,6 @@ Android hatte seit 0.1.381 die Beleganzeige, aber der produktive Setup-Review ri
 
 ### LPD.8.0.WF.6.8 / 6.9 – Zielkontext der Synchronisierung (0.1.384, IN_PROGRESS)
 0.1.383 CI 3/3 success (Windows 50054597782, Linux 50054597493, Android 50054597453; HEAD f136a0fd). Android-Sync-Vergleich übernimmt dieselben expliziten Branch-/PPA-/Serienvorgaben wie Setup; unbekannte Ziele bleiben leer. Quell- und Packaging-Branch bleiben separat editierbar. Formularregression ergänzt, CI/Live-/Geräteabnahme offen.
+
+### LPD.8.0.WF.6.1 / 6.4 / 6.9 – Branchbezogener Paketierungseinstieg (0.1.385, IN_PROGRESS)
+Desktop und Android öffnen aus der Branchliste den bestehenden Setup-Owner mit dem konkret gewählten Branch. Android erhält die Repository-Identität aus dem vorherigen Kontext und öffnet die Konfiguration, statt einen unpassenden repositoryweiten Auftrag wiederaufzunehmen. Keine Provider-Mutation beim Einstieg, bestehende Bestätigungen bleiben. Desktop-/QML-Navigationsregressionen ergänzt; CI/Live-/Geräteabnahme offen.

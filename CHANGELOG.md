@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.385
+
+- Start guided package setup directly from the selected repository branch on desktop and Android. Reuse the existing setup owner and carry the exact selected branch; Android retains the repository observation and opens configuration instead of resuming an unrelated repository-wide job. Desktop and QML navigation regressions added; CI pending.
+
 ## 0.1.384
 
 - Android donor synchronization now retains the explicit branch, PPA and Ubuntu series preferences of package setup. Both forms share target resolution; missing targets are not inferred. Separate source/packaging branches remain editable. Form regression added; CI pending.

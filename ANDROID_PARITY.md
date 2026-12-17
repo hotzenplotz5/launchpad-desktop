@@ -328,3 +328,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.383: Android setup review now invokes the same bounded public GitHub template search as desktop with default sources; the existing shared summary also displays reference-only results when no Launchpad donor is found. Custom source configuration and live/device acceptance remain open. Worker regression added; CI pending.
 
 0.1.384: donor synchronization on Android carries the same explicit branch, PPA and series defaults as package setup, preserving editable split-source inputs. Unknown targets remain unselected. Form regression added; CI/device/live acceptance pending.
+
+0.1.385: selected-branch package setup is available on desktop and Android, retaining the exact branch and repository context. Mobile opens the existing configuration owner rather than an unrelated repository-wide resume. Navigation regressions added; CI/device/live acceptance pending.

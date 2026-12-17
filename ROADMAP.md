@@ -3013,3 +3013,6 @@ Reparatur-Auftragskarte zeigt Import, Build und Veröffentlichung; Statusöffnun
 
 ### LPD.8.0.WF.6.7 – Rezeptzweigwechsel im Reparaturjournal (0.1.372, IN_PROGRESS)
 Explizit bestätigter Recipe-Branch-Wechsel nutzt selben Auftrag inklusive Recipe-Schritt. Exakte alte/neue Konfiguration, GitHub-Refs und Importzuordnung prüfen; CAS-Claim vor vorhandenem Recipe-Writer, unbestätigte Änderung nur lesen. Desktop-/Android-Aktionen gehen über vorhandenen Scheduler. Alt-Cycle für Regression/Kompatibilität noch enthalten. Sync-Linie über Branch-Wechsel und Live-/Geräteabnahme offen. Regressionen ergänzt; CI ausstehend.
+
+### LPD.8.0.WF.6.7 – Reparaturlinie über Rezeptzweigwechsel (0.1.373, IN_PROGRESS)
+Exakte ursprüngliche Recipe-/PPA-/Serien-/Import-/Build-Identität und geprüfter alter Branch/Text/Commit für Single-Base-Wechsel; nach eindeutig beobachtetem Folgefehler neue Branch-/Text-/Commit-Identität für Folgereparatur übernehmen. Mehrdeutigkeit oder abweichender alter HEAD nicht automatisch zuordnen. Kein produktiver flüchtiger Fallback nach Commit. Alt-Cycle-Code für bestehende Regressionen noch enthalten; Live-/Geräteabnahme und CI offen.

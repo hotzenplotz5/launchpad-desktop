@@ -96,23 +96,37 @@ def _observed_failures(signature):
 
 
 def sync_job_repair(job, records, account):
-    """Follow a unique observed repair lineage, never infer from timestamps."""
-    from .package_refresh import MAX_REPAIR_ATTEMPTS
+    """Follow a unique observed repair lineage, including reviewed branch transitions."""
+    from .package_refresh import MAX_REPAIR_ATTEMPTS, _recipe_branch_update_target
+    from .launchpad import RecipeChanged
     if not (account and job.sync_build and job.sync_recipe and job.sync_series
             and job.sync_imports and job.sync_text):
         return None
     imports = tuple((lp, github.casefold(), branch, sha, link)
                     for lp, github, branch, sha, link in job.sync_imports)
-    def candidates(refs, failures):
+    text = job.sync_text
+    def candidates(refs, recipe_text, failures):
         matches = []
         for receipt, phase, signature in records:
             p = receipt.repair
             if ((p.failure_kind, p.failure_build) not in failures
                     or p.recipe != job.sync_recipe or p.archive != job.archive
-                    or p.series != job.sync_series or p.recipe_owner.casefold() != account.casefold()
-                    or p.recipe_text != job.sync_text or p.recipe_update):
+                    or p.series != job.sync_series or p.recipe_owner.casefold() != account.casefold()):
                 continue
-            component = (p.lp_repository, p.repository.casefold(), p.branch, p.base_sha, p.import_link)
+            branch = p.branch
+            if p.recipe_update:
+                try:
+                    _, update = _recipe_branch_update_target(receipt)
+                except RecipeChanged:
+                    continue
+                # Only a single-base transition from the exact failed source.
+                if (len(refs) != 1 or update.previous_text != recipe_text
+                        or update.previous_head != p.base_sha or p.series not in update.series):
+                    continue
+                branch = update.previous_branch
+            elif p.recipe_text != recipe_text:
+                continue
+            component = (p.lp_repository, p.repository.casefold(), branch, p.base_sha, p.import_link)
             if p.component:
                 root = p.component
                 if (len(refs) != 2 or component != refs[1]
@@ -123,7 +137,7 @@ def sync_job_repair(job, records, account):
                 continue
             matches.append((receipt, phase, signature))
         return matches
-    matches = candidates(imports, (("recipe", job.sync_build),))
+    matches = candidates(imports, text, (("recipe", job.sync_build),))
     if len(matches) != 1:
         return None
     current = matches[0]
@@ -135,9 +149,11 @@ def sync_job_repair(job, records, account):
         failures = _observed_failures(signature)
         if not failures:
             break
-        lp, github, branch, _, link = imports[-1]
-        imports = (*imports[:-1], (lp, github, branch, receipt.commit, link))
-        matches = candidates(imports, failures)
+        p = receipt.repair
+        lp, github, _, _, link = imports[-1]
+        imports = (*imports[:-1], (lp, github, p.branch, receipt.commit, link))
+        text = p.recipe_text
+        matches = candidates(imports, text, failures)
         if len(matches) != 1:
             break
         successor = matches[0]

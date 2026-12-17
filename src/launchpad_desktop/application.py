@@ -605,7 +605,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .git_discovery import commit_packaging_repair
             from .package_refresh import repair_receipt
             data = repair_receipt(target[1], commit_packaging_repair(*target, cancelled))
-            if data.repair.auto_followup and not data.repair.recipe_update:
+            if data.repair.auto_followup:
                 from .repair_tracking import register_durable_repair
                 try:
                     register_durable_repair(account, target[0], data, cache, cancelled)

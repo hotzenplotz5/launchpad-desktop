@@ -308,3 +308,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.371: verified same-branch existing-source repair registers the exact durable job; commit-only action is unchanged, with separately confirmed continuation. Scheduler projects observed status and follow-up failures to tracking. Branch updates and device/live acceptance pending.
 
 0.1.372: confirmed existing-source branch changes and subsequent automatic continuation use the same persistent setup repair job, with restart consent and recipe-change progress. Device/live acceptance pending.
+
+0.1.373: shared sync lineage follows exact reviewed single-base branch transitions; same navigation/status projection for desktop and Android. CI and device/live acceptance pending.

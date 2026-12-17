@@ -8454,8 +8454,6 @@ class MainWindow(QMainWindow):
                     record_tracking(self.settings, context[0], data, "waiting", create=True)
                 self.show_repair_followup(data, message=(tr("GitHub-Commit bestätigt; Reparaturauftrag nicht gespeichert: ") + registration_error
                     if registration_error else tr("GitHub-Commit bestätigt. Dauerhafter Import-/Build-Auftrag gespeichert; in den Paketierungsaufträgen anhaltbar.")))
-            elif getattr(data.repair, "auto_followup", False):
-                self.start_repair_cycle(data)
             else:
                 self.show_repair_followup(data, message=tr("GitHub-Commit bestätigt: ") + data.link)
             return

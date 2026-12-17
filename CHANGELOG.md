@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.373
+
+- Link synchronization jobs to exact reviewed single-base recipe branch changes and subsequent observed failed builds on the new branch. No inference from timestamps or unrelated changes. Remove the remaining desktop automatic fallback from committed repair handling; the existing journal owns confirmed follow-up. Regression coverage added; CI pending.
+
 ## 0.1.372
 
 - Route explicitly reviewed recipe branch changes through the same persistent repair journal. Verify exact old/new recipe, source and configuration, claim once before existing recipe writer, and read back uncertain changes before import/build. Desktop and Android use the existing setup job flow; legacy cycle retained for compatibility while no new branch-update action dispatches through it. CI pending.

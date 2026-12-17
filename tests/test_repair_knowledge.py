@@ -261,3 +261,34 @@ class RepairKnowledgeTests(TestCase):
                 write.assert_called_once()
                 follow.assert_called_once()
                 self.assertEqual(jobs[0].progress.steps[0], ("repair-recipe", "observed", p.recipe))
+
+
+    def test_sync_lineage_follows_exact_reviewed_branch_transition(self):
+        from launchpad_desktop.package_refresh import RecipeBranchUpdate
+        from launchpad_desktop.project_assistant import PackageSetupJob, PackageSetupProgress
+        from launchpad_desktop.repair_tracking import sync_job_repair
+        p = replace(self.receipt.repair, failure_kind="recipe",
+                    branch="old", recipe_text="lp:~owner/demo/+git/demo old\n")
+        job = PackageSetupJob(p.repository, p.branch, p.archive,
+            PackageSetupProgress("sync", "complete", "", ()),
+            sync_recipe=p.recipe, sync_build=p.failure_build, sync_series=p.series,
+            sync_imports=((p.lp_repository, p.repository, p.branch, p.base_sha, p.import_link),),
+            sync_text=p.recipe_text)
+        update = RecipeBranchUpdate(p.branch, p.base_sha, p.recipe_text, (p.series,),
+                                    True, "1", "c"*40, "c"*40)
+        text = p.recipe_text.replace(" old", " main")
+        first = RepairReceipt(replace(p, branch="main", head="b"*40,
+                              recipe_text=text, recipe_update=update), "b"*40)
+        evidence = json.dumps([[], "failed", [["recipe", "next-build"]]])
+        old = (first, "failed", evidence)
+        second = RepairReceipt(replace(first.repair, base_sha=first.commit, head=first.commit,
+                               recipe_update=None, failure_build="next-build", attempt=2), "d"*40)
+        next_record = (second, "waiting", "")
+        self.assertEqual(sync_job_repair(job, (old, next_record), "owner"), next_record)
+        wrong = replace(first, repair=replace(first.repair,
+                        recipe_update=replace(update, previous_head="e"*40)))
+        self.assertIsNone(sync_job_repair(job, ((wrong, "failed", evidence), next_record), "owner"))
+        wrong_text = replace(second, repair=replace(second.repair, recipe_text=p.recipe_text))
+        self.assertEqual(sync_job_repair(job, (old, (wrong_text, "waiting", "")), "owner"), old)
+        wrong_branch = replace(second, repair=replace(second.repair, branch="old"))
+        self.assertEqual(sync_job_repair(job, (old, (wrong_branch, "waiting", "")), "owner"), old)

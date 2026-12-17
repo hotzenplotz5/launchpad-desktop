@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.384
+
+- Android donor synchronization now retains the explicit branch, PPA and Ubuntu series preferences of package setup. Both forms share target resolution; missing targets are not inferred. Separate source/packaging branches remain editable. Form regression added; CI pending.
+
 ## 0.1.383
 
 - Android: actually run the shared bounded public GitHub template search when the packaging setup review finds missing Debian files, matching desktop's default reference search. Keep reference-only GitHub evidence distinct from adoptable Launchpad source publications, including empty donor searches. No AI or provider write; worker regression added, CI pending.

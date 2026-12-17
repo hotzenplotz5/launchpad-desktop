@@ -3046,3 +3046,6 @@ Mobile Erstübernahme bietet Quilt-Dateien einzeln zur Bearbeitung an; bestehend
 
 ### LPD.8.0.WF.6.3 / 6.9 – Tatsächliche GitHub-Vorlagensuche auf Android (0.1.383, IN_PROGRESS)
 Android hatte seit 0.1.381 die Beleganzeige, aber der produktive Setup-Review rief die öffentliche GitHub-Vorlagensuche noch nicht auf. Jetzt derselbe begrenzte, abbrechbare search_github_templates-Owner mit Desktop-Standardquellen; GitHub-Referenzen bleiben Hinweise, nur Launchpad-Quellpublikationen sind übernehmbar. Worker-Regression für ergebnislose Launchpad-Suche und GitHub-Belege ergänzt. Kein KI-Zwang oder Remote-Write. Individuelle Quellkonfiguration und Live-/Geräteabnahme offen.
+
+### LPD.8.0.WF.6.8 / 6.9 – Zielkontext der Synchronisierung (0.1.384, IN_PROGRESS)
+0.1.383 CI 3/3 success (Windows 50054597782, Linux 50054597493, Android 50054597453; HEAD f136a0fd). Android-Sync-Vergleich übernimmt dieselben expliziten Branch-/PPA-/Serienvorgaben wie Setup; unbekannte Ziele bleiben leer. Quell- und Packaging-Branch bleiben separat editierbar. Formularregression ergänzt, CI/Live-/Geräteabnahme offen.

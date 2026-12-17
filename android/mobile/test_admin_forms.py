@@ -33,6 +33,36 @@ class AdminTests(unittest.TestCase):
         values["first_build"] = False
         self.assertIs(automatic_setup_inputs(row, json.dumps(values))[1][7], False)
 
+    def test_sync_and_setup_share_explicit_branch_and_target_preferences(self):
+        from admin_forms import AutomaticSetupReview
+        from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupChoices
+        from launchpad_desktop.recipe_admin import RecipeOptions
+        from launchpad_desktop.launchpad import RecipeTarget
+        base = "https://api.launchpad.net/devel/"
+        archive = base + "~alice/+archive/ubuntu/daily"
+        noble, resolute = base + "ubuntu/noble", base + "ubuntu/resolute"
+        plan = ProjectPlan("alice", "plugin", "plugin", "plugin", "plugin")
+        choices = PackageSetupChoices("main", ("main", "packaging"), False,
+            RecipeOptions((RecipeTarget("daily", archive),),
+                          (RecipeTarget("noble", noble), RecipeTarget("resolute", resolute))))
+        for preferred in (("alice/daily", ("noble", resolute), "packaging"),
+                          (archive, (noble, "resolute"), "packaging")):
+            row = AdminRow(("Configuration",), reviewed=AutomaticSetupReview(plan, choices, preferred))
+            for command in ("assistant_setup_review", "assistant_compare_adoption"):
+                values = {f["key"]: f["value"] for f in form_fields(row, command)}
+                self.assertEqual(values["branch"], "packaging")
+                self.assertEqual(values["archive"], archive)
+                self.assertEqual(values["series"], [noble, resolute])
+                if command == "assistant_compare_adoption":
+                    self.assertEqual(values["source_branch"], "packaging")
+                    self.assertEqual(values["repository"], plan.full_name)
+        for preferred in ((), ("alice/missing", ("missing",), "other")):
+            row = AdminRow(("Configuration",), reviewed=AutomaticSetupReview(plan, choices, preferred))
+            values = {f["key"]: f["value"] for f in form_fields(row, "assistant_compare_adoption")}
+            self.assertEqual(values["archive"], "")
+            self.assertEqual(values["series"], [])
+            self.assertEqual(values["source_branch"], preferred[2] if preferred else "main")
+
     def test_adoption_template_and_commit_actor_scope(self):
         from types import SimpleNamespace as NS
         from admin_forms import adoption_result_page, admin_options

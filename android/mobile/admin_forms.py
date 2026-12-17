@@ -481,15 +481,22 @@ def form_fields(row, command):
     if command in ("sync_build", "sync_continue"):
         return [field("series", "Ubuntu series", "Ubuntu-Serie", "select", "",
                       [("", "Select"), *((link, link.rsplit("/", 1)[-1]) for link in b.selected_series)])]
-    if command == "assistant_compare_adoption":
+    if command in ("assistant_compare_adoption", "assistant_setup_review"):
         p, choices = b.plan, b.choices
-        return [field("source_branch", "Source branch", "Quellbranch", value=choices.default_branch),
+        archive, series, branch = b.preferred or ("", (), "")
+        from launchpad_desktop.package_overview import archive_policy_name
+        target = next((a.link for a in choices.options.archives if archive and
+                       (a.link == archive or archive_policy_name(a.link) == archive)), "")
+        selected = [s.link for s in choices.options.series if s.link in series or s.name in series]
+        selected_branch = branch or choices.default_branch
+    if command == "assistant_compare_adoption":
+        return [field("source_branch", "Source branch", "Quellbranch", value=selected_branch),
                 field("repository", "Packaging repository", "Packaging-Repository", value=p.full_name),
-                field("branch", "Packaging branch", "Packaging-Branch", value=choices.default_branch),
+                field("branch", "Packaging branch", "Packaging-Branch", value=selected_branch),
                 field("old", "Old source publication (blank: changelog)", "Alte Quellpublikation (leer: Changelog)"),
                 field("new", "New source publication (blank: search)", "Neue Quellpublikation (leer: Suche)"),
-                field("archive", "Target PPA", "Ziel-PPA", "select", "", [("", "Select"), *options(choices.options.archives)]),
-                field("series", "Ubuntu series", "Ubuntu-Serien", "multi", [], options(choices.options.series))]
+                field("archive", "Target PPA", "Ziel-PPA", "select", target, [("", "Select"), *options(choices.options.archives)]),
+                field("series", "Ubuntu series", "Ubuntu-Serien", "multi", selected, options(choices.options.series))]
     if command == "assistant_edit_adoption":
         draft, _, path = b
         item = next(f for f in draft.files if f.path == path)
@@ -512,14 +519,7 @@ def form_fields(row, command):
         return [field("author", "Changelog author (Name <email>)", "Changelog-Autor (Name <E-Mail>)"),
                 field("version", "Debian version (blank: automatic)", "Debian-Version (leer: automatisch)")]
     if command == "assistant_setup_review":
-        p, choices = b.plan, b.choices
-        archive, series, branch = b.preferred or ("", (), "")
-        from launchpad_desktop.package_overview import archive_policy_name
-        target = next((a.link for a in choices.options.archives if a.link == archive or
-                       archive_policy_name(a.link) == archive), "")
-        selected = [s.link for s in choices.options.series if s.link in series or s.name in series]
         branches = tuple(dict.fromkeys((choices.default_branch, *choices.branches)))
-        selected_branch = branch or choices.default_branch
         return [field("branch", "Source branch", "Quellbranch", "select",
                       selected_branch if selected_branch in branches else "",
                       [(v, v) for v in branches] + [("", "Other / Anderer Branch")]),

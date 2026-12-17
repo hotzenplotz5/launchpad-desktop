@@ -887,6 +887,9 @@ class PackageSetupJob:
     sync_imports: tuple = ()
     sync_text: str = ""
     repair_receipt: object = None
+    repair_actor: str = ""
+    repair_phase: str = ""
+    repair_signature: str = ""
 
 
 def _setup_progress(record, job_id, state, message):
@@ -928,7 +931,10 @@ def package_setup_jobs(account, cache):
             message = ("Reparaturfortsetzung angehalten." if state == "cancelled" else
                        record.get("last_message", "Bestätigte Reparaturfortsetzung."))
             result.append(PackageSetupJob(p.repository, p.branch, p.archive,
-                          _setup_progress(record, job_id, state, message), repair_receipt=receipt))
+                          _setup_progress(record, job_id, state, message), repair_receipt=receipt,
+                          repair_actor=record["plan"]["actor"],
+                          repair_phase="paused" if state == "cancelled" else record.get("repair_observation", {}).get("phase", "waiting"),
+                          repair_signature=record.get("repair_observation", {}).get("signature", "")))
             continue
         if record["plan"].get("kind") == "sync-build":
             from .packaging_draft import sync_job_id

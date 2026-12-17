@@ -3007,3 +3007,6 @@ Explizite Fortsetzung eines frisch bestätigten Reparaturbelegs ohne Rezept-Bran
 
 ### LPD.8.0.WF.6.7 – Dauerhafte Reparaturaufträge: Bedienung und Regression (0.1.370, IN_PROGRESS)
 Reparatur-Auftragskarte zeigt Import, Build und Veröffentlichung; Statusöffnung und Anhalten im vorhandenen Job-Center, explizite Android-Neustart-Einwilligung. Cache-Neuinstanz-Regressionsfall mit unverändertem Actor, Konto, unbestätigter Anfrage und bestätigter Publikation ergänzt. CI und Live-/Geräteabnahme offen; initiale flüchtige Reparaturkette sowie Branch-Wechsel noch offen.
+
+### LPD.8.0.WF.6.7 – Initiale Reparatur im dauerhaften Journal (0.1.371, IN_PROGRESS)
+0.1.370 CI 3/3 success (Windows 49989792379, Linux 49989792309, Android 49989792827). Initialer ausdrücklich bestätigter gleichzweigiger Commit bzw. vorhandener Quellstand wird vor Launchpad-Dispatch im bestehenden Setup-Journal registriert; kein unjournaled Fallback bei Persistenzfehler. Beobachtungsphase und genaue Fehlerbelege ins bestehende Tracking projizieren. Android reiner Commit bleibt getrennte Nutzeraktion. Rezept-Branch-Wechsel und Live-/Geräteabnahme offen. Regressionen ergänzt; CI ausstehend.

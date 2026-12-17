@@ -491,6 +491,10 @@ def execute_command(request, row, command, actor, ref, inputs, cancelled, cache=
         return repair_receipt(row.reviewed, commit_packaging_repair(actor, row.reviewed, cancelled))
     if command == "use_existing_repair":
         receipt = RepairReceipt(replace(row.reviewed, auto_followup=True), row.reviewed.head)
+        if not receipt.repair.recipe_update and cache is not None:
+            from launchpad_desktop.repair_tracking import register_durable_repair
+            register_durable_repair(actor, request.github_account, receipt, cache, cancelled)
+            return receipt
         with package_github_reads(request.github_account):
             if receipt.repair.recipe_update:
                 apply_recipe_branch_update(actor, receipt, cancelled)
@@ -1581,6 +1585,13 @@ class RemoteViews(QObject):
             self._setup_poll_error = ""
             self._setup_jobs_known = True
             self._setup_jobs_active = any(item.progress.state not in ("complete", "cancelled", "conflict") for item in jobs)
+            scope = self._repair_scope()
+            if scope:
+                actor = self._actors()[1].casefold()
+                for item in jobs:
+                    if item.repair_receipt and item.repair_actor == actor:
+                        record_tracking(self.workspace.settings, scope, item.repair_receipt, item.repair_phase,
+                                        item.repair_signature or None, create=True)
             if (self._request and self._request.kind == "account" and self._request.view == "setup_jobs"
                     and self._request.value == job.request.lp_account == self._request.lp_account):
                 self._page = setup_jobs_page(job.request.lp_account, jobs, self._request.plan)
@@ -4207,6 +4218,12 @@ class RemoteViews(QObject):
                 self._revision += 1
                 if success and getattr(job, "repair_receipt", None):
                     self._history.append(self._request)
+                    if job.command == "use_existing_repair" and not job.repair_receipt.repair.recipe_update and self.cache is not None:
+                        self._setup_jobs_known = False
+                        self._submit(Request("account", job.request.lp_account, "setup_jobs", lp_account=job.request.lp_account,
+                                             github_account=job.request.github_account))
+                        self.changed.emit()
+                        return
                     self._submit(Request("build", self._request.value, "repair_followup",
                                          lp_account=self._request.lp_account, github_account=self._request.github_account,
                                          repair_receipt=job.repair_receipt))

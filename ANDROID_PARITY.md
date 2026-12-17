@@ -304,3 +304,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.367: exact observed subsequent repair failure opens analysis with incremented attempt; linked sync job follows unique repair lineage. Existing explicit automatic followup remains available after fresh read; device/live acceptance pending.
 
 0.1.369: explicit same-branch repair continuation moves to existing durable setup job view and scheduler; same account/actor required, no repeat of uncertain requests. Existing branch-update cycle retained. Device/live acceptance pending.
+
+0.1.371: verified same-branch existing-source repair registers the exact durable job; commit-only action is unchanged, with separately confirmed continuation. Scheduler projects observed status and follow-up failures to tracking. Branch updates and device/live acceptance pending.

@@ -170,7 +170,8 @@ class RepairKnowledgeTests(TestCase):
             cache = Cache(path)
             with patch("launchpad_desktop.package_refresh.repair_followup_page", return_value=page(pending)) as read, \
                  patch("launchpad_desktop.package_refresh.advance_repair_followup", side_effect=WriteUnconfirmed()) as dispatch, \
-                 patch("launchpad_desktop.package_refresh.package_github_reads"):
+                 patch("launchpad_desktop.package_refresh.package_github_reads"), \
+                 patch("launchpad_desktop.repair_tracking.observation_signature", return_value="[]"):
                 first = start_durable_repair("owner", "actor", receipt, cache, Event())
                 self.assertEqual(first.state, "unconfirmed")
                 self.assertEqual(dispatch.call_count, 1)
@@ -195,3 +196,26 @@ class RepairKnowledgeTests(TestCase):
                 self.assertEqual(done.repair_receipt.commit, receipt.commit)
                 self.assertEqual(done.progress.steps[-1], ("repair-publication", "observed", "publication"))
                 self.assertEqual(dispatch.call_count, 2)
+
+
+    def test_initial_confirmed_commit_persists_without_remote_dispatch(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Event
+        from unittest.mock import patch
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.repair_tracking import register_durable_repair
+        from launchpad_desktop.project_assistant import package_setup_jobs
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cache.sqlite"
+            with patch("launchpad_desktop.package_refresh.advance_repair_followup") as dispatch:
+                first = register_durable_repair("owner", "actor", self.receipt, Cache(path), Event())
+                second = register_durable_repair("owner", "actor", self.receipt, Cache(path), Event())
+                self.assertEqual(first, second)
+                jobs = package_setup_jobs("owner", Cache(path))
+                self.assertEqual(len(jobs), 1)
+                self.assertEqual(jobs[0].repair_receipt.commit, self.receipt.commit)
+                self.assertEqual(jobs[0].repair_actor, "actor")
+                self.assertEqual(jobs[0].repair_phase, "waiting")
+                self.assertFalse(jobs[0].repair_receipt.repair.auto_followup)
+                dispatch.assert_not_called()

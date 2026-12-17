@@ -734,7 +734,7 @@ ApplicationWindow {
             team_archives: tr("PPAs", "PPAs"), team_recipes: tr("Recipes", "Rezepte"),
             package_refresh: tr("Refresh package", "Paket aktualisieren"),
             commit_packaging_repair: tr("Commit reviewed repair", "Geprüften Vorschlag committen"),
-            use_existing_repair: tr("Use verified existing fix", "Vorhandene Korrektur übernehmen"),
+            use_existing_repair: tr("Use verified existing fix and continue build", "Vorhandene Korrektur übernehmen und Build fortsetzen"),
             advance_repair_followup: tr("Request import / package build", "Import / Paketbau anfordern"),
             team_package_status: tr("Check package status", "Paketstatus prüfen"),
             inspect_project: tr("Inspect project chain", "Projektkette prüfen"),

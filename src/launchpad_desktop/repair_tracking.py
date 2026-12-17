@@ -275,29 +275,38 @@ def durable_repair_progress(record, job_id, state, message):
         for name in ("repair-import", "repair-build", "repair-publication")))
 
 
-def start_durable_repair(account, actor, receipt, cache, cancelled):
-    """Only invoked after explicit combined consent; re-read before recording authority."""
-    from .package_refresh import repair_followup_page, package_github_reads, MAX_REPAIR_ATTEMPTS
-    from .project_assistant import run_package_setup
+def register_durable_repair(account, actor, receipt, cache, cancelled):
+    """Persist explicit consent for the exact confirmed commit, before any LP write."""
+    from .package_refresh import MAX_REPAIR_ATTEMPTS
     from .launchpad import Cancelled, RecipeChanged
     p = receipt.repair
     if cancelled.is_set():
         raise Cancelled()
-    if not account or not actor or cache is None or p.recipe_update or not 1 <= p.attempt <= MAX_REPAIR_ATTEMPTS:
+    if (not account or not actor or cache is None or p.recipe_update
+            or not 1 <= p.attempt <= MAX_REPAIR_ATTEMPTS
+            or not all((p.lp_repository, p.recipe, p.recipe_owner, p.recipe_text,
+                        p.import_link, p.archive, p.series, receipt.commit))):
         raise RecipeChanged("Repair continuation target not confirmed")
-    with package_github_reads(actor):
-        page = repair_followup_page(receipt, cancelled, cache=cache)
-    if page.phase != "waiting" or page.observed_target is None:
-        raise RecipeChanged("Repair target changed; review again")
     plan = {"kind": "repair-build", "account": account.casefold(), "actor": actor.casefold(),
             "receipt": encode_receipt(receipt)}
     job_id = durable_repair_id(plan)
-    if cancelled.is_set():
-        raise Cancelled()
     cache.create_package_setup(account, job_id, plan)
     record = cache.load_package_setup(account, job_id)
     if record.get("cancelled"):
         cache.update_package_setup(account, job_id, record, dict(record, cancelled=False, next_check=0))
+    return job_id
+
+
+def start_durable_repair(account, actor, receipt, cache, cancelled):
+    """Fresh review for a separately confirmed continuation."""
+    from .package_refresh import repair_followup_page, package_github_reads
+    from .project_assistant import run_package_setup
+    from .launchpad import RecipeChanged
+    with package_github_reads(actor):
+        page = repair_followup_page(receipt, cancelled, cache=cache)
+    if page.phase not in ("waiting", "published") or page.observed_target is None:
+        raise RecipeChanged("Repair target changed; review again")
+    job_id = register_durable_repair(account, actor, receipt, cache, cancelled)
     return run_package_setup(account, job_id, cache, cancelled, actor=actor)
 
 
@@ -329,6 +338,12 @@ def advance_durable_repair(account, actor, job_id, record, cache, cancelled):
             page = repair_followup_page(receipt, cancelled, cache=cache)
         except RecipeChanged as exc:
             return progress("conflict", str(exc))
+        signature = observation_signature(receipt, page)
+        observation = {"phase": page.phase, "signature": signature}
+        if observation != record.get("repair_observation"):
+            desired = dict(record, repair_observation=observation)
+            cache.update_package_setup(account, job_id, record, desired)
+            record = desired
         t = page.observed_target
         if t and t.imported_sha == receipt.commit:
             remember("repair-import", "observed", t.repository)

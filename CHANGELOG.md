@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.371
+
+- Register explicitly confirmed same-branch initial repairs directly in the existing durable scheduler after the verified source commit; existing source fixes also register there. Keep commit-only mobile actions unchanged. Project exact repair observations from the journal into existing tracking, including failure evidence. Branch-update path still uses the previous explicit owner. CI pending.
+
 ## 0.1.370
 
 - Complete durable repair job presentation and regression coverage for restart, actor/account mismatch, uncertain request, publication and no replay. Existing scheduler owns automatic advancement; repair rows open the exact follow-up and expose pause. CI pending.

@@ -294,9 +294,13 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 data = commit_setup_draft(actor, account, draft, cancelled)
             elif action == "confirm":
                 data = start_package_setup(account, target, cache, cancelled)
-            elif action == "repair_continue":
-                from .repair_tracking import start_durable_repair
-                data = start_durable_repair(account, build_state, target, cache, cancelled)
+            elif action in ("repair_continue", "repair_register"):
+                from .repair_tracking import start_durable_repair, register_durable_repair
+                if action == "repair_register":
+                    job_id = register_durable_repair(account, build_state, target, cache, cancelled)
+                    data = next(job.progress for job in package_setup_jobs(account, cache) if job.progress.job_id == job_id)
+                else:
+                    data = start_durable_repair(account, build_state, target, cache, cancelled)
             elif action == "advance":
                 data = run_package_setup(account, target, cache, cancelled, actor=build_state or "")
             elif action == "list":
@@ -313,7 +317,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 raise ValueError("Unknown package setup operation")
             if not cancelled.is_set():
                 publish("package_setup_tick" if action == "list" else "package_setup_" + action, data)
-                if action in ("confirm", "advance", "cancel", "sync_continue", "repair_continue"):
+                if action in ("confirm", "advance", "cancel", "sync_continue", "repair_continue", "repair_register"):
                     publish("package_setup_tick", package_setup_jobs(account, cache))
             return
         elif mode == "project_assistant_inspect":
@@ -601,6 +605,16 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .git_discovery import commit_packaging_repair
             from .package_refresh import repair_receipt
             data = repair_receipt(target[1], commit_packaging_repair(*target, cancelled))
+            if data.repair.auto_followup and not data.repair.recipe_update:
+                from .repair_tracking import register_durable_repair
+                try:
+                    register_durable_repair(account, target[0], data, cache, cancelled)
+                    publish("packaging_repair_registered", (data, ""))
+                except Exception as exc:
+                    # The GitHub commit is already confirmed; do not hide it or
+                    # start an unjournaled mutation when local persistence fails.
+                    publish("packaging_repair_registered", (data, error_summary(exc)))
+                return
         elif mode == "repair_followup":
             from .package_refresh import repair_followup_page, package_github_reads
             with package_github_reads(build_state):

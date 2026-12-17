@@ -45,8 +45,8 @@ from launchpad_desktop.package_refresh import (RefreshRow, ACTIONABLE, refresh_p
                                                recipe_review_observations, recipe_review_upload_rejections, recipe_review_upload_cleared,
                                                review_upload_rejection, merge_package_observations,
                                                package_read_error, package_source_states, package_problem_builds, package_single_problem, PackagingRepairRow,
-                                               RepairReceipt, RepairFollowupRow, RepairExistingSourceRow, RepairCycle,
-                                               repair_receipt, repair_followup_page, advance_repair_cycle, apply_recipe_branch_update,
+                                               RepairReceipt, RepairFollowupRow, RepairExistingSourceRow,
+                                               repair_receipt, repair_followup_page,
                                                advance_repair_followup, package_github_reads, package_status_card)
 from launchpad_desktop.preflight import (run_preflight, project_dependency_graph, preflight_findings,
                                         package_chain_draft, package_chain_page)
@@ -1375,10 +1375,6 @@ class RemoteViews(QObject):
         self._chain_failures = None
         self._repair_cursor = 0
         self._repair_next = 0.0
-        self._repair_auto = None
-        self._repair_auto_next = 0.0
-        self._repair_auto_backoff = 10
-        self._repair_auto_deadline = 0.0
         self._chain_monitor_turn = 0
         self._fork_watch_scope = ()
         self._fork_watch_cursor = 0
@@ -1401,21 +1397,19 @@ class RemoteViews(QObject):
             return
         # Fairly share the existing 30s setup timer. Each chain/repair read has
         # its own bounded due time; no Android background service can write.
-        for offset in range(5):
-            turn = (self._chain_monitor_turn + offset) % 5
+        for offset in range(4):
+            turn = (self._chain_monitor_turn + offset) % 4
             if turn == 0:
                 started = self._poll_chain()
             elif turn == 1:
-                started = self._poll_repair_cycle()
-            elif turn == 2:
                 started = self._poll_repair()
-            elif turn == 3:
+            elif turn == 2:
                 self.pollSetupJobs()
                 started = self.commandBusy
             else:
                 started = self._poll_fork_watch()
             if started:
-                self._chain_monitor_turn = (turn + 1) % 5
+                self._chain_monitor_turn = (turn + 1) % 4
                 return
 
     def _current_fork_scope(self):
@@ -1553,7 +1547,7 @@ class RemoteViews(QObject):
             self._setup_poll_error = ""
         if self._setup_jobs_known and (not self._setup_jobs_active or not authorized):
             return
-        actor = self._actors()[1] if not self.repairAutomatic else ""
+        actor = self._actors()[1]
         request = Request("account", account, "setup_jobs", lp_account=account, github_account=actor)
         def reader(req, cancelled):
             return poll_package_setups(req.lp_account, self.cache, cancelled, authorized=authorized, actor=req.github_account)
@@ -2768,8 +2762,6 @@ class RemoteViews(QObject):
             return False
         for receipt, phase, _ in self._chain_repairs():
             if json.dumps(tracking_key(receipt)) == key and phase in ("waiting", "paused", "stopped"):
-                if phase == "waiting" and self._repair_auto and tracking_key(self._repair_auto[1].receipt) == tracking_key(receipt):
-                    self._stop_repair_cycle()
                 record_tracking(self.workspace.settings, scope, receipt, "paused" if phase == "waiting" else "waiting")
                 self.changed.emit()
                 return True
@@ -2789,9 +2781,8 @@ class RemoteViews(QObject):
     def _poll_repair(self):
         if monotonic() < self._repair_next or not self._chain_idle():
             return False
-        live_key = tracking_key(self._repair_auto[1].receipt) if self._repair_auto else None
         records = [receipt for receipt, phase, _ in self._chain_repairs()
-                   if phase == "waiting" and tracking_key(receipt) != live_key]
+                   if phase == "waiting"]
         if not records:
             return False
         receipt = records[self._repair_cursor % len(records)]
@@ -2808,20 +2799,10 @@ class RemoteViews(QObject):
     def isRepairFollowup(self):
         return bool(self._request and self._request.view == "repair_followup" and self._request.repair_receipt)
 
-    @Property(bool, notify=changed)
-    def repairAutomatic(self):
-        return bool(self._repair_auto and self._repair_auto[0] == self._chain_context()[:2]
-                    and self._repair_scope())
-
-    def _stop_repair_cycle(self):
-        self._repair_auto = None
-        self._repair_auto_next = self._repair_auto_deadline = 0.0
-        self._repair_auto_backoff = 10
-
     @Slot(int, result=str)
     def repairAutomaticText(self, revision):
         if (revision != self._revision or not self.isRepairFollowup or not self._chain_idle()
-                or not self.chainAuthorized or not self._repair_scope() or self.repairAutomatic
+                or not self.chainAuthorized or not self._repair_scope()
                 or self._request.lp_account != self.workspace.account or self._request.github_account != self._actors()[1]
                 or getattr(self._page, "phase", "") != "waiting"
                 or getattr(self._page, "observed_target", None) is None):
@@ -2840,39 +2821,6 @@ class RemoteViews(QObject):
         context = self._chain_context()
         self._start_chain_job(self._request, "repair_persist", context,
             lambda req, stop: start_durable_repair(context[0], context[1], receipt, self.cache, stop))
-        return True
-
-    @Slot(result=bool)
-    def pauseRepairAutomatic(self):
-        if not self.repairAutomatic:
-            return False
-        receipt = self._repair_auto[1].receipt
-        self._stop_repair_cycle()
-        record_tracking(self.workspace.settings, self._repair_scope(), receipt, "paused")
-        self.changed.emit()
-        return True
-
-    def _poll_repair_cycle(self):
-        if self._repair_auto is None:
-            return False
-        if not self.repairAutomatic or not self.chainAuthorized:
-            self._stop_repair_cycle()
-            return False
-        if monotonic() >= self._repair_auto_deadline:
-            self._stop_repair_cycle()
-            self.changed.emit()
-            return False
-        if monotonic() < self._repair_auto_next or not self._chain_idle():
-            return False
-        context = self._chain_context()
-        cycle = self._repair_auto[1]
-        request = Request("build", cycle.receipt.repair.recipe, "repair_followup",
-                          lp_account=context[0], github_account=context[1], repair_receipt=cycle.receipt)
-        def reader(req, stop):
-            with package_github_reads(context[1]):
-                return advance_repair_cycle(context[0], cycle, stop, cache=self.cache)
-        self._repair_auto_next = monotonic() + self._repair_auto_backoff
-        self._start_chain_job(request, "repair_cycle", context, reader)
         return True
 
     def _start_chain_job(self, request, mode, context, reader, index=-1):
@@ -3069,32 +3017,6 @@ class RemoteViews(QObject):
                 self._history.append(self._request)
                 self._submit(Request("account", account, "setup_jobs", lp_account=account,
                                      github_account=job.workflow_context[1]))
-            self.changed.emit()
-            return
-        if mode == "repair_cycle":
-            receipt = job.request.repair_receipt
-            active = self.repairAutomatic and tracking_key(self._repair_auto[1].receipt) == tracking_key(receipt)
-            if error:
-                if active:
-                    self._stop_repair_cycle()
-                record_tracking(self.workspace.settings, self._repair_scope(), receipt, "stopped")
-                self._command_message = error
-            elif data is not None:
-                if data.page is not None:
-                    self._observe_repair(receipt, data.page)
-                    if self.isRepairFollowup and tracking_key(self._request.repair_receipt) == tracking_key(receipt):
-                        # RepairFollowupRows must refer to the current view's exact receipt.
-                        shown = self._request.repair_receipt
-                        self._page = replace(data.page, rows=tuple(replace(r, receipt=shown)
-                                             if isinstance(r, RepairFollowupRow) else r for r in data.page.rows))
-                self._command_message = data.message
-                if active and data.phase == "waiting":
-                    self._repair_auto = (job.workflow_context[:2], data.cycle)
-                    self._repair_auto_backoff = min(60, self._repair_auto_backoff * 2)
-                    self._repair_auto_next = monotonic() + self._repair_auto_backoff
-                elif active:
-                    self._stop_repair_cycle()
-            self._revision += 1
             self.changed.emit()
             return
         if mode == "repair_read":
@@ -4083,8 +4005,6 @@ class RemoteViews(QObject):
             self.cancelRead()
             self._package_reviews.pop(self._package_key(row), None)
         self._command_message = ""
-        if action == "advance_repair_followup" and self.repairAutomatic:
-            return False
         if action == "use_existing_repair":
             scope = self._repair_scope()
             if scope:
@@ -4271,8 +4191,6 @@ class RemoteViews(QObject):
         if hasattr(self, "_chain_auto"):
             if self._chain_auto is not None and (self._chain_auto != self._chain_context() or not self.chainAuthorized):
                 self._stop_chain()
-            if self._repair_auto is not None and not self.repairAutomatic:
-                self._stop_repair_cycle()
             self._chain_readback = self._chain_proposal = self._chain_failures = None
         if hasattr(self, "_setup_jobs_known"):
             self._setup_jobs_known = False
@@ -4722,7 +4640,6 @@ class RemoteViews(QObject):
     def shutdown(self):
         self._setup_timer.stop()
         self._stop_chain()
-        self._stop_repair_cycle()
         for job in tuple(self._membership_running):
             job.cancelled.set()
         for job in tuple(self._membership_running):

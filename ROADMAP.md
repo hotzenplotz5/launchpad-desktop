@@ -3019,3 +3019,6 @@ Exakte ursprüngliche Recipe-/PPA-/Serien-/Import-/Build-Identität und geprüft
 
 ### LPD.8.0.WF.6.7 – Android-Regression (0.1.374, IN_PROGRESS)
 0.1.373 Windows 49996124545 und Linux 49996124546 success; Android 49996124553: APKs und Emulator success, Mobile-Workspace 1 Fehler/230 Tests (veralteter ExistingRepairSource-Test erwartet direkten Write ohne Journal). Test prüft stattdessen tatsächliche SQLite-Auftragsregistrierung, Konto/Actor und keine Remote-Mutation vor Scheduler. CI und Live-/Geräteabnahme offen.
+
+### LPD.8.0.WF.6.7 – Alt-Cycle entfernt (0.1.375, IN_PROGRESS)
+Alten flüchtigen Cycle, Desktop-/Android-Dispatch und Timer entfernt; Tests auf dauerhafte Aufträge umgestellt. Bestehende lesende Tracking- und explizite manuelle Statusaktionen bleiben. Neue CI und Live-/Geräteabnahme offen.

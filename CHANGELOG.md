@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.375
+
+- Remove the obsolete in-memory repair cycle, its second desktop/mobile timer and worker dispatch. The existing persistent setup journal is the sole automatic repair execution owner. Retain read-only tracking and explicit manual follow-up. Migrate remaining old regression tests to temporary SQLite journals. CI pending.
+
 ## 0.1.374
 
 - Migrate the stale Android existing-source regression to the persistent repair journal; verify exact account/actor and branch-change plan with a real temporary SQLite cache and no remote mutation before scheduling. CI pending.

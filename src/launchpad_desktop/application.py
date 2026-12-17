@@ -623,10 +623,6 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
             from .package_refresh import advance_repair_followup, package_github_reads
             with package_github_reads(build_state):
                 data = (target.receipt, advance_repair_followup(account, target, cancelled, cache=cache))
-        elif mode == "repair_cycle":
-            from .package_refresh import advance_repair_cycle, package_github_reads
-            with package_github_reads(build_state):
-                data = advance_repair_cycle(account, target, cancelled, cache=cache)
         elif mode == "codex_account":
             from .chatgpt_auth import account_action as chatgpt_account_action
             data = chatgpt_account_action(*target, cancelled)
@@ -701,7 +697,7 @@ def fetch_detail(mode, account, target, offset, source_name, build_state, cancel
                 publish("warning", "Kopierstatus lokal nicht gespeichert: " + error_summary(exc))
         if not cancelled.is_set():
             kind = {"codex_account": "codex_account", "repair_followup": "repair_followup", "repair_followup_write": "repair_followup_written",
-                    "repair_cycle": "repair_cycle", "job_chain_check": "job_chain_check", "job_chain_execute": "job_chain_executed", "job_chain_tick": "job_chain_tick", "job_chain_failure": "job_chain_failure",
+                    "job_chain_check": "job_chain_check", "job_chain_execute": "job_chain_executed", "job_chain_tick": "job_chain_tick", "job_chain_failure": "job_chain_failure",
                     "job_chain_repair_plan": "job_chain_repair_plan", "project_failure_groups": "project_failure_groups", "project_preflight": "project_preflight", "project_advice": "project_advice",
                     "github_packaging_repair": "packaging_repair_committed", "packaging_analysis": "packaging_analysis",
                     "deb_publications": "deb_publications", "deb_published_inspection": "deb_inspection",

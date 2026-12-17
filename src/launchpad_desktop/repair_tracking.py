@@ -262,8 +262,8 @@ def record_tracking(settings, scope, receipt, phase=None, signature=None, *, cre
     return False, ""
 
 
-def observation_signature(receipt, page, cycle=None):
-    rows, summary = repair_progress(receipt, page, cycle, german=False)
+def observation_signature(receipt, page):
+    rows, summary = repair_progress(receipt, page, german=False)
     failures = [(f.kind, f.link) for f in getattr(page, "new_failures", ()) if f.link] if getattr(page, "phase", "") == "failed" else []
     return json.dumps([rows, summary, failures] if failures else [rows, summary], ensure_ascii=False)
 

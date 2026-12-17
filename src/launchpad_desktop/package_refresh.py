@@ -3217,27 +3217,9 @@ def advance_repair_followup(account, row, cancelled, cache=None, *, automatic=Fa
 
 
 MAX_REPAIR_ATTEMPTS = 3
-MAX_REPAIR_CHECKS = 30
 
 
-@dataclass(frozen=True)
-class RepairCycle:
-    receipt: RepairReceipt
-    checks: int = 0
-    import_dispatched: bool = False
-    build_dispatched: bool = False
-    recipe_updated: bool = False
-
-
-@dataclass(frozen=True)
-class RepairCycleStep:
-    cycle: RepairCycle
-    page: RepairFollowupPage | None
-    phase: str
-    message: str
-
-
-def repair_progress(receipt, page=None, cycle=None, *, german=True):
+def repair_progress(receipt, page=None, *, german=True):
     """Display-only projection of the exact repair observation, never write authority."""
     def tr(de, en):
         return de if german else en
@@ -3249,7 +3231,7 @@ def repair_progress(receipt, page=None, cycle=None, *, german=True):
     published = phase == "published" and t is not None
     # The existing page owner is the sole authority for publication success.
     imported = bool(t and t.imported_sha == receipt.commit)
-    recipe_done = bool(cycle and cycle.recipe_updated) or bool(t and receipt.repair.recipe_update)
+    recipe_done = bool(t and receipt.repair.recipe_update)
     accepted = bool(t and t.build_receipt and t.build_receipt[0] == "accepted")
     uncertain = bool(t and t.build_receipt and t.build_receipt[0] == "unconfirmed")
     exact_source = bool(t and t.published_sha == receipt.commit)
@@ -3369,42 +3351,6 @@ def apply_recipe_branch_update(account, receipt, cancelled):
 
     return save_recipe_text(account, (p.recipe, update.previous_text, p.recipe_text),
                             cancelled, verify=verify)
-
-
-def advance_repair_cycle(account, cycle, cancelled, cache=None):
-    """One bounded read/dispatch step; never automatically repeat a mutation."""
-    _check(cancelled)
-    repair = cycle.receipt.repair
-    if not repair.auto_followup or not 1 <= repair.attempt <= MAX_REPAIR_ATTEMPTS or not account:
-        return RepairCycleStep(cycle, None, "stopped", "Keine bestätigte automatische Reparaturfortsetzung.")
-    if cycle.checks >= MAX_REPAIR_CHECKS:
-        return RepairCycleStep(cycle, None, "stopped", "Prüflimit erreicht. Remote-Status kann manuell geprüft werden.")
-    cycle = replace(cycle, checks=cycle.checks + 1)
-    if repair.recipe_update and not cycle.recipe_updated:
-        apply_recipe_branch_update(account, cycle.receipt, cancelled)
-        return RepairCycleStep(replace(cycle, recipe_updated=True), None, "waiting",
-                               "Rezeptänderung bestätigt. Git-Import und Paketbau werden geprüft.")
-    page = repair_followup_page(cycle.receipt, cancelled, cache=cache)
-    if page.phase != "waiting":
-        message = {"published": "Veröffentlichte Binärpakete bestätigt.",
-                   "failed": "Der reparierte Quellstand ist erneut fehlgeschlagen.",
-                   "stopped": "Reparaturziel nicht mehr eindeutig bestätigt."}[page.phase]
-        return RepairCycleStep(cycle, page, page.phase, message)
-    row = next((r for r in page.rows if isinstance(r, RepairFollowupRow)), None)
-    if row is None:
-        return RepairCycleStep(cycle, page, "waiting", "Import, Build oder Veröffentlichung wird beobachtet.")
-    if row.reviewed.state == "import_available":
-        if cycle.import_dispatched or cycle.build_dispatched:
-            return RepairCycleStep(cycle, page, "stopped", "Import bereits versucht; kein erneuter automatischer Auftrag.")
-        cycle = replace(cycle, import_dispatched=True)
-    else:
-        if cycle.build_dispatched:
-            return RepairCycleStep(cycle, page, "stopped", "Build bereits versucht; kein erneuter automatischer Auftrag.")
-        cycle = replace(cycle, build_dispatched=True)
-    # The existing refresh owner persists intent before POST and stops after
-    # the import in automatic mode; a later fresh read authorizes the build.
-    message = advance_repair_followup(account, row, cancelled, cache=cache, automatic=True)
-    return RepairCycleStep(cycle, page, "waiting", message)
 
 
 def refresh_package_batch(account, owner, targets, cancelled, cache=None):

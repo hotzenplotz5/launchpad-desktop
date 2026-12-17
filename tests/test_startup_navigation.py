@@ -962,9 +962,12 @@ class StartupNavigationTests(unittest.TestCase):
             w.observe_tracked_repair(restored, page)
             self.assertEqual(load_tracking(self.settings, scope)[0][1], "paused")
 
-    def test_closed_repair_dialog_does_not_stop_live_continuation(self):
+    def test_closed_repair_dialog_keeps_confirmed_journal_job(self):
+        from PySide6.QtWidgets import QDialog
+        from launchpad_desktop.cache import Cache
         from launchpad_desktop.package_refresh import PackagingRepair, RepairReceipt
-        from launchpad_desktop.repair_tracking import tracking_scope, load_tracking
+        from launchpad_desktop.project_assistant import package_setup_jobs
+        from launchpad_desktop.repair_tracking import register_durable_repair
         w = self.window
         w.job = None
         w.pending = None
@@ -973,19 +976,19 @@ class StartupNavigationTests(unittest.TestCase):
                                  "repo", "recipe", "owner", "text", "import", "ppa", "series",
                                  auto_followup=True)
         receipt = RepairReceipt(repair, "b"*40)
-        scope = tracking_scope("example", "git-user")
-        with patch.object(w, "repair_tracking_context", return_value=(scope, "git-user")), \
-                patch.object(w.github_connection, "owner", return_value="git-user"):
-            w.start_repair_cycle(receipt)
-            dialog = w.repair_cycle_dialog
-            dialog.close()
-            self.assertTrue(w.repair_cycle_active)
-            self.assertFalse(dialog.isVisible())
-            self.assertEqual(load_tracking(self.settings, scope)[0][1], "waiting")
-            w.repair_cycle_pause()
-            self.assertFalse(w.repair_cycle_active)
-            self.assertEqual(load_tracking(self.settings, scope)[0][1], "paused")
-            w.repair_cycle_dispose()
+        path = Path(self.temp.name) / "repair.sqlite"
+        cache = Cache(path)
+        key = register_durable_repair("example", "git-user", receipt, cache, Event())
+        before = set(w.findChildren(QDialog))
+        w.show_repair_followup(receipt)
+        dialog, = set(w.findChildren(QDialog)) - before
+        dialog.close()
+        jobs = package_setup_jobs("example", Cache(path))
+        self.assertEqual(jobs[0].progress.job_id, key)
+        self.assertEqual(jobs[0].progress.state, "waiting")
+        self.assertEqual(jobs[0].repair_receipt.commit, receipt.commit)
+        cache.cancel_package_setup("example", key)
+        self.assertEqual(package_setup_jobs("example", Cache(path))[0].progress.state, "cancelled")
 
     def test_repair_followup_checks_and_requests_only_after_confirmation(self):
         from PySide6.QtWidgets import QDialog, QPushButton, QMessageBox

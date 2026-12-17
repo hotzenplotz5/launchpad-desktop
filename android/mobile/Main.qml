@@ -2810,14 +2810,10 @@ ApplicationWindow {
                     }
                     ActionButton {
                         objectName: "mobileRepairAutomatic"
-                        visible: remote.isRepairFollowup && (remote.repairAutomatic || remote.repairAutomaticText(remote.revision) !== "")
-                        text: remote.repairAutomatic ? root.tr("Pause automatic repair", "Automatische Reparatur pausieren")
-                              : root.tr("Continue repair automatically", "Reparatur automatisch fortsetzen")
-                        enabled: remote.repairAutomatic || (!remote.busy && !remote.commandBusy)
-                        onClicked: {
-                            if (remote.repairAutomatic) remote.pauseRepairAutomatic()
-                            else root.confirmChainAction("repair", -1)
-                        }
+                        visible: remote.isRepairFollowup && remote.repairAutomaticText(remote.revision) !== ""
+                        text: root.tr("Continue repair automatically", "Reparatur automatisch fortsetzen")
+                        enabled: !remote.busy && !remote.commandBusy
+                        onClicked: root.confirmChainAction("repair", -1)
                     }
                     ColumnLayout {
                         objectName: "mobileChainControls"

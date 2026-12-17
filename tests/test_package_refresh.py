@@ -93,34 +93,37 @@ class RepairFollowupTests(unittest.TestCase):
             write.assert_not_called()
 
 
-    def test_auto_cycle_dispatches_import_and_build_once(self):
-        from launchpad_desktop.package_refresh import (RepairCycle, advance_repair_cycle,
-            RepairFollowupRow)
-        receipt = replace(self.receipt, repair=replace(self.repair, auto_followup=True))
-        cycle = RepairCycle(receipt)
+    def test_durable_job_dispatches_import_and_build_once(self):
+        from launchpad_desktop.repair_tracking import register_durable_repair
+        from launchpad_desktop.project_assistant import poll_package_setups
         import_page = self.page(self.target)
         build_page = self.page(replace(self.target, imported_sha=self.receipt.commit, state="build_available"))
-        with patch("launchpad_desktop.package_refresh.repair_followup_page", side_effect=(
-                import_page, build_page, build_page)), \
-             patch("launchpad_desktop.package_refresh.advance_repair_followup", return_value="sent") as send:
-            first = advance_repair_cycle("alice", cycle, self.cancel)
-            self.assertTrue(first.cycle.import_dispatched)
-            self.assertFalse(first.cycle.build_dispatched)
-            second = advance_repair_cycle("alice", first.cycle, self.cancel)
-            self.assertTrue(second.cycle.build_dispatched)
-            third = advance_repair_cycle("alice", second.cycle, self.cancel)
-            self.assertEqual(third.phase, "stopped")
-            self.assertEqual(send.call_count, 2)
-            self.assertTrue(all(call.kwargs["automatic"] for call in send.call_args_list))
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cache.sqlite"
+            cache = Cache(path)
+            with patch("launchpad_desktop.package_refresh.repair_followup_page", side_effect=(
+                    import_page, build_page, build_page)), \
+                 patch("launchpad_desktop.package_refresh.package_github_reads"), \
+                 patch("launchpad_desktop.package_refresh.advance_repair_followup", return_value="sent") as send:
+                register_durable_repair("alice", "actor", self.receipt, cache, self.cancel)
+                first = poll_package_setups("alice", cache, self.cancel, actor="actor", now=10**12)[0]
+                self.assertEqual(first.progress.steps[0][1], "unconfirmed")
+                self.assertEqual(first.progress.steps[1][1], "pending")
+                second = poll_package_setups("alice", Cache(path), self.cancel, actor="actor", now=10**12+1000)[0]
+                self.assertEqual(second.progress.steps[0][1], "observed")
+                self.assertEqual(second.progress.steps[1][1], "unconfirmed")
+                third = poll_package_setups("alice", Cache(path), self.cancel, actor="actor", now=10**12+2000)[0]
+                self.assertEqual(third.progress.state, "unconfirmed")
+                self.assertEqual(send.call_count, 2)
+                self.assertTrue(all(call.kwargs["automatic"] for call in send.call_args_list))
 
-    def test_auto_cycle_stops_on_budget_and_unconfirmed_user_action(self):
-        from launchpad_desktop.package_refresh import RepairCycle, advance_repair_cycle, MAX_REPAIR_CHECKS
-        with patch("launchpad_desktop.package_refresh.repair_followup_page") as read:
-            self.assertEqual(advance_repair_cycle("alice", RepairCycle(self.receipt), self.cancel).phase, "stopped")
-            receipt = replace(self.receipt, repair=replace(self.repair, auto_followup=True))
-            self.assertEqual(advance_repair_cycle("alice", RepairCycle(receipt, checks=MAX_REPAIR_CHECKS),
-                                                  self.cancel).phase, "stopped")
-            read.assert_not_called()
+    def test_scheduler_does_not_restore_authority_from_unregistered_receipt(self):
+        from launchpad_desktop.project_assistant import poll_package_setups
+        with TemporaryDirectory() as tmp:
+            cache = Cache(Path(tmp) / "cache.sqlite")
+            with patch("launchpad_desktop.package_refresh.repair_followup_page") as read:
+                self.assertEqual(poll_package_setups("alice", cache, self.cancel, actor="actor"), ())
+                read.assert_not_called()
 
     def test_only_new_failure_can_continue_repair(self):
         from launchpad_desktop.build_management import FailedBuild
@@ -1546,9 +1549,9 @@ class BinaryRepairRecipeResolutionTests(unittest.TestCase):
             else:
                 self.assertIsNone(result)
 
-    def test_branch_update_uses_recipe_owner_once_before_refresh(self):
+    def test_branch_update_uses_existing_recipe_owner_and_verifies_configuration(self):
         from launchpad_desktop.package_refresh import (PackagingRepair, RepairReceipt, RecipeBranchUpdate,
-            RepairCycle, advance_repair_cycle, apply_recipe_branch_update)
+            apply_recipe_branch_update)
         base = "https://api.launchpad.net/devel/"
         old_text = "lp:~owner/demo/+git/demo old\n"
         new_text = old_text.replace(" old", " main")
@@ -1557,17 +1560,6 @@ class BinaryRepairRecipeResolutionTests(unittest.TestCase):
             lp_repository=base+"repo", recipe=base+"recipe", recipe_owner="owner", recipe_text=new_text,
             import_link=base+"import", archive=base+"archive", series=base+"noble", recipe_update=update, auto_followup=True)
         receipt = RepairReceipt(target, target.head)
-        with patch("launchpad_desktop.package_refresh.apply_recipe_branch_update") as write, \
-             patch("launchpad_desktop.package_refresh.repair_followup_page") as follow:
-            first = advance_repair_cycle("owner", RepairCycle(receipt), Event())
-            self.assertTrue(first.cycle.recipe_updated)
-            self.assertEqual(first.cycle.receipt, receipt)
-            write.assert_called_once()
-            follow.assert_not_called()
-            follow.return_value = SimpleNamespace(phase="waiting", rows=())
-            advance_repair_cycle("owner", first.cycle, Event())
-            write.assert_called_once()
-            follow.assert_called_once()
         with patch("launchpad_desktop.operations.save_recipe_text") as save:
             apply_recipe_branch_update("owner", receipt, Event())
         self.assertEqual(save.call_args.args[1], (target.recipe, old_text, new_text))

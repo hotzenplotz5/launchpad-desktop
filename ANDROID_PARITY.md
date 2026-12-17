@@ -310,3 +310,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.372: confirmed existing-source branch changes and subsequent automatic continuation use the same persistent setup repair job, with restart consent and recipe-change progress. Device/live acceptance pending.
 
 0.1.373: shared sync lineage follows exact reviewed single-base branch transitions; same navigation/status projection for desktop and Android. CI and device/live acceptance pending.
+
+0.1.375: remove obsolete mobile in-memory repair cycle and timer slot, leaving persistent setup scheduler and manual readback. Device/live acceptance pending.

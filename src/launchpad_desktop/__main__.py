@@ -1019,7 +1019,6 @@ class MainWindow(QMainWindow):
         self.job_chain_next = 0.0
         self.job_chain_backoff = 60
         self.background_chain_turn = True
-        self.repair_cycle_active = False
         self.repair_tracking_cursor = 0
         self.repair_tracking_timer = QTimer(self)
         self.repair_tracking_timer.timeout.connect(self.monitor_background_jobs)
@@ -3707,7 +3706,7 @@ class MainWindow(QMainWindow):
             self.start_pending()
 
     def write_in_progress(self):
-        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_issue_write", "lp_bug_write", "lp_bug_create", "github_packaging_repair", "repair_followup_write", "repair_cycle", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "github_job_rerun", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_commit_sync", "project_assistant_setup_sync_version", "project_assistant_setup_sync_import", "project_assistant_setup_sync_build", "project_assistant_setup_sync_continue", "project_assistant_setup_repair_continue", "project_assistant_setup_repair_register", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
+        writes = ("github_connect", "github_disconnect", "recipe_save", "recipe_text", "copy_package", "copy_batch", "request_build", "remove_source", "change_build", "save_recipe_config", "create_recipe", "request_import", "create_import", "github_description", "github_create", "github_archive", "github_pull_write", "github_issue_write", "lp_bug_write", "lp_bug_create", "github_packaging_repair", "repair_followup_write", "job_chain_execute", "job_chain_tick", "repository_delete", "github_dispatch", "github_run_command", "github_job_rerun", "project_assistant_write", "project_assistant_setup_commit_draft", "project_assistant_setup_commit_sync", "project_assistant_setup_sync_version", "project_assistant_setup_sync_import", "project_assistant_setup_sync_build", "project_assistant_setup_sync_continue", "project_assistant_setup_repair_continue", "project_assistant_setup_repair_register", "project_assistant_setup_confirm", "project_assistant_setup_advance", "project_assistant_setup_cancel", "project_assistant_setup_tick", "package_refresh_write", "package_refresh_batch_write", "ppa_save", "ppa_create", "ppa_architectures_save", "ppa_dependency_change")
         busy = ((self.job is not None and self.job.mode in writes)
                 or (self.pending is not None and self.pending[4] in writes))
         if busy:
@@ -6317,7 +6316,7 @@ class MainWindow(QMainWindow):
         if not force and self.setup_jobs_known and not self.authenticated:
             return
         # The existing serialized worker is the only execution owner.
-        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" and not self.repair_cycle_active else ""
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
         self.enqueue_detail("project_assistant_setup_tick",
                             (bool(self.authenticated), self.home_panel.setup_interval.currentData()), build_state=actor)
 
@@ -6355,7 +6354,7 @@ class MainWindow(QMainWindow):
                     self.enqueue_detail("build_details", (job.sync_build, job.archive, job.sync_series),
                                         source_name=("sync_build", job.sync_recipe))
             return
-        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" and not self.repair_cycle_active else ""
+        actor = self.github_connection.owner() if self.github_connection.state.state == "connected" else ""
         self.enqueue_detail("project_assistant_setup_" + action, job_id, build_state=actor)
 
     @Slot()
@@ -7045,8 +7044,8 @@ class MainWindow(QMainWindow):
         steps.setTextFormat(Qt.TextFormat.PlainText)
         steps.setWordWrap(True)
         layout.addWidget(steps)
-        def update(page=None, cycle=None):
-            rows, summary = repair_progress(receipt, page, cycle, german=german)
+        def update(page=None):
+            rows, summary = repair_progress(receipt, page, german=german)
             markers = {"done": "✓", "active": "◉", "pending": "○", "unknown": "?", "failed": "✗"}
             steps.setText("\n\n".join(markers[state] + "  " + label for state, label in rows))
             message.setText(summary)
@@ -7239,7 +7238,7 @@ class MainWindow(QMainWindow):
             self.refresh_job_center()
             return False
         if (self.closing or self.job is not None or self.pending is not None
-                or self.pending_account is not None or self.repair_cycle_active
+                or self.pending_account is not None
                 or QApplication.activeModalWidget() is not None or monotonic() < self.job_chain_next):
             return False
         self.job_chain_next = monotonic() + self.job_chain_backoff
@@ -7352,17 +7351,7 @@ class MainWindow(QMainWindow):
         self.refresh_job_center()
 
     def open_tracked_repair(self, context, receipt):
-        from .repair_tracking import tracking_key
-        if self.repair_tracking_context() != context:
-            return
-        dialog = getattr(self, "repair_cycle_dialog", None)
-        if (dialog is not None and self.repair_cycle_active
-                and getattr(self, "repair_cycle_scope", None) == context[0]
-                and getattr(self, "repair_cycle_key", None) == tracking_key(receipt)):
-            dialog.show()
-            dialog.raise_()
-            dialog.activateWindow()
-        elif not self.write_in_progress():
+        if self.repair_tracking_context() == context and not self.write_in_progress():
             self.enqueue_detail("repair_followup", receipt, build_state=context[1])
 
     def toggle_tracked_repair(self, context, receipt, phase):
@@ -7374,12 +7363,7 @@ class MainWindow(QMainWindow):
                         if tracking_key(r[0]) == tracking_key(receipt)), None)
         if current is None or current[1] != phase:
             return
-        if (phase == "waiting" and getattr(self, "repair_cycle_scope", None) == scope
-                and getattr(self, "repair_cycle_key", None) == tracking_key(receipt)
-                and self.repair_cycle_active):
-            self.repair_cycle_pause()
-        else:
-            record_tracking(self.settings, scope, receipt, "paused" if phase == "waiting" else "waiting")
+        record_tracking(self.settings, scope, receipt, "paused" if phase == "waiting" else "waiting")
         self.refresh_job_center()
 
     def open_repair_tracking(self):
@@ -7390,15 +7374,6 @@ class MainWindow(QMainWindow):
             return
         scope, actor = context
         menu = QMenu(self.repair_tracking_button)
-        dialog = getattr(self, "repair_cycle_dialog", None)
-        if (dialog is not None and self.repair_cycle_active
-                and getattr(self, "repair_cycle_scope", None) == scope):
-            def reopen():
-                dialog.show()
-                dialog.raise_()
-                dialog.activateWindow()
-            menu.addAction("Aktueller Reparaturfortschritt", reopen)
-            menu.addSeparator()
         labels = {"waiting": "Wird verfolgt", "paused": "Pausiert", "published": "Veröffentlicht",
                   "failed": "Fehlgeschlagen", "stopped": "Ziel erneut prüfen"}
         for receipt, phase, _ in reversed(load_tracking(self.settings, scope)):
@@ -7423,7 +7398,7 @@ class MainWindow(QMainWindow):
         """One idle, account-scoped, read-only observation; no discovery or POST."""
         from .repair_tracking import load_tracking
         if (self.closing or self.job is not None or self.pending is not None
-                or self.pending_account is not None or self.repair_cycle_active
+                or self.pending_account is not None
                 or QApplication.activeModalWidget() is not None):
             return
         context = self.repair_tracking_context()
@@ -7437,7 +7412,7 @@ class MainWindow(QMainWindow):
         self.repair_tracking_cursor += 1
         self.enqueue_detail("repair_followup", receipt, source_name="repair_tracking", build_state=actor)
 
-    def observe_tracked_repair(self, receipt, page, cycle=None, *, scope=None):
+    def observe_tracked_repair(self, receipt, page, *, scope=None):
         from .repair_tracking import record_tracking, observation_signature, load_tracking, tracking_key
         context = self.repair_tracking_context()
         if not context or (scope is not None and scope != context[0]):
@@ -7451,7 +7426,7 @@ class MainWindow(QMainWindow):
                                       for old, old_phase, _ in load_tracking(self.settings, scope)):
             phase = "paused"
         changed, old_phase = record_tracking(self.settings, scope, receipt, phase,
-                                             observation_signature(receipt, page, cycle))
+                                             observation_signature(receipt, page))
         if changed:
             self.queue_repair_project_readback(receipt)
             if phase in ("published", "failed") and old_phase != phase:
@@ -7459,183 +7434,6 @@ class MainWindow(QMainWindow):
         self.repair_tracking_timer.setInterval(60000)
         if changed:
             self.refresh_job_center()
-
-    def start_repair_cycle(self, receipt):
-        """One existing repair-status dialog, with cancellable bounded observation."""
-        from .package_refresh import RepairCycle, MAX_REPAIR_ATTEMPTS
-        from .repair_tracking import record_tracking, tracking_key
-        from time import monotonic
-        previous = getattr(self, "repair_cycle_dispose", None)
-        if previous is not None:
-            previous()
-        context = self.repair_tracking_context()
-        if context is None:
-            self.show_repair_followup(receipt)
-            return
-        scope, _ = context
-        record_tracking(self.settings, scope, receipt, "waiting", "", create=True)
-        self.refresh_job_center()
-        self.repair_cycle_scope = scope
-        self.repair_cycle_key = tracking_key(receipt)
-        self.repair_cycle_active = True
-        dialog = QDialog(self)
-        self.repair_cycle_dialog = dialog
-        dialog.setWindowTitle(tr("Reparatur · Paketstatus"))
-        dialog.resize(650, 420)
-        layout = QVBoxLayout(dialog)
-        update_progress, progress_message = self.repair_progress_widgets(layout, receipt)
-        report = self.repair_details_widget(layout, dialog, receipt.link)
-        info = QLabel("Reparaturversuch " + str(receipt.repair.attempt) + "/" + str(MAX_REPAIR_ATTEMPTS))
-        info.setWordWrap(True)
-        layout.addWidget(info)
-        stop = QPushButton("Automatische Fortsetzung anhalten")
-        stop.setObjectName("stopRepairCycle")
-        layout.addWidget(stop)
-        choices = QComboBox()
-        choices.hide()
-        layout.addWidget(choices)
-        retry = QPushButton("Erneut reparieren")
-        retry.setObjectName("retryRepairCycle")
-        retry.hide()
-        layout.addWidget(retry)
-        check = QPushButton(tr("Reparaturstatus prüfen"))
-        check.hide()
-        layout.addWidget(check)
-        timer = QTimer(self)
-        timer.setSingleShot(True)
-        retry_timer = QTimer(self)
-        retry_timer.setSingleShot(True)
-        actor = self.github_connection.owner()
-        lp_account = self.active_account
-        deadline = monotonic() + 20 * 60
-        state = {"cycle": RepairCycle(receipt), "active": True, "page": None, "retry_pending": False}
-        def context_matches():
-            return (self.active_account == lp_account and self.authenticated
-                    and self.github_connection.state.state == "connected"
-                    and self.github_connection.owner() == actor and not self.closing)
-        def finish(message=""):
-            state["active"] = False
-            self.repair_cycle_active = False
-            timer.stop()
-            stop.setEnabled(False)
-            check.show()
-            if message:
-                info.setText(message)
-        def tick():
-            if not state["active"]:
-                return
-            if monotonic() >= deadline:
-                finish("Automatische Fortsetzung beendet. Die Statusverfolgung läuft weiter.")
-                return
-            if not context_matches():
-                finish("Konto oder Verbindung geändert. Keine weiteren automatischen Aufträge.")
-                dialog.hide()
-                return
-            if self.job is not None or self.pending is not None or self.pending_account is not None:
-                timer.start(2000)
-                return
-            self.enqueue_detail("repair_cycle", state["cycle"], build_state=actor)
-        def receive(result=None, error=""):
-            if not state["active"]:
-                return
-            if error:
-                report.appendPlainText(error)
-                progress_message.setText(tr("Reparaturstatus konnte nicht geprüft werden. Technische Details ansehen und Status erneut prüfen."))
-                finish(tr("Automatische Fortsetzung angehalten."))
-                return
-            if result.cycle.receipt != receipt:
-                return
-            if not context_matches():
-                finish("Konto oder Verbindung geändert. Keine weiteren automatischen Aufträge.")
-                dialog.hide()
-                return
-            state["cycle"] = result.cycle
-            if result.page is not None:
-                state["page"] = result.page
-                report.setPlainText(receipt.link + "\n\n" + result.message + "\n\n" +
-                    "\n\n".join("\n".join(cell for cell in row.cells if cell) for row in result.page.rows))
-            update_progress(state["page"], result.cycle)
-            self.observe_tracked_repair(receipt, result.page, result.cycle, scope=scope)
-            if result.phase == "stopped":
-                progress_message.setText(tr("Automatische Fortsetzung beendet. Prüfe den aktuellen Paketstatus."))
-            info.setText(tr("Die App prüft den Fortschritt automatisch.") if result.phase == "waiting" else "")
-            if result.phase == "waiting":
-                timer.start(min(60, 10 * (1 + result.cycle.checks // 3)) * 1000)
-                return
-            finish()
-            if result.phase == "published":
-                info.setText(tr("Keine weitere Aktion erforderlich."))
-            if result.phase == "failed" and result.page and receipt.repair.attempt < MAX_REPAIR_ATTEMPTS:
-                for failed in result.page.new_failures:
-                    choices.addItem(failed.state + " · " + failed.architecture, failed)
-                choices.show()
-                retry.setEnabled(bool(choices.count()))
-                retry.show()
-                if choices.count() == 1:
-                    state["retry_pending"] = True
-                    self.repair_cycle_active = True
-                    stop.setEnabled(True)
-                    info.setText(tr("Neue Fehleranalyse wird gestartet."))
-                    retry_timer.start(1000)
-            elif result.phase == "failed":
-                info.setText(tr("Reparaturlimit erreicht. Status und Fehlerprotokoll prüfen."))
-        def retry_failure():
-            failed = choices.currentData()
-            if failed and context_matches() and not self.write_in_progress():
-                state["retry_pending"] = False
-                self.repair_cycle_active = False
-                retry_timer.stop()
-                self.repair_build(failed.link, failed.kind, failed.log_url, receipt.repair.recipe,
-                                  attempt=receipt.repair.attempt + 1)
-                dialog.close()
-        def auto_retry():
-            if not state["retry_pending"]:
-                return
-            if not context_matches() or monotonic() >= deadline:
-                halt("Automatische Fehleranalyse angehalten.")
-                return
-            if self.job is not None or self.pending is not None or self.pending_account is not None:
-                retry_timer.start(1000)
-                return
-            retry_failure()
-        def manual():
-            if context_matches() and not self.write_in_progress():
-                halt()
-                self.enqueue_detail("repair_followup", receipt, build_state=actor)
-                dialog.hide()
-        def halt(message=""):
-            state["retry_pending"] = False
-            retry_timer.stop()
-            if (self.job is not None and self.job.mode == "repair_cycle"
-                    and getattr(self.job.ppa, "receipt", None) == receipt):
-                self.job.cancelled.set()
-            finish(message)
-        def pause():
-            halt("Verfolgung pausiert. Bereits gesendete Aufträge bleiben bestehen.")
-            record_tracking(self.settings, scope, receipt, "paused")
-            self.refresh_job_center()
-        def dispose():
-            halt()
-            timer.deleteLater()
-            retry_timer.deleteLater()
-            if getattr(self, "repair_cycle_receiver", None) is receive:
-                self.repair_cycle_receiver = None
-            if getattr(self, "repair_cycle_dialog", None) is dialog:
-                self.repair_cycle_dialog = None
-            self.repair_cycle_dispose = None
-            dialog.deleteLater()
-        timer.timeout.connect(tick)
-        retry_timer.timeout.connect(auto_retry)
-        stop.clicked.connect(pause)
-        retry.clicked.connect(retry_failure)
-        check.clicked.connect(manual)
-        # Closing the progress window only hides the view; the main window owns
-        # scheduling and retains the exact receipt independently of visibility.
-        self.repair_cycle_receiver = receive
-        self.repair_cycle_dispose = dispose
-        self.repair_cycle_pause = pause
-        dialog.show()
-        timer.start(0)
 
     @Slot(int, str, object)
     def show_repair_followup(self, receipt, page=None, message=""):
@@ -7689,18 +7487,18 @@ class MainWindow(QMainWindow):
             layout.addWidget(action)
         from .package_refresh import MAX_REPAIR_ATTEMPTS
         if (getattr(page, "phase", "") == "waiting" and getattr(page, "observed_target", None) is not None
-                and not self.repair_cycle_active
+               
                 and receipt.repair.attempt <= MAX_REPAIR_ATTEMPTS):
             resume = QPushButton(tr("Dauerhafte Reparaturfortsetzung starten …"))
             resume.setEnabled(bool(lp_account and actor and self.authenticated))
             def resume_confirmed():
-                if not same_context() or not self.authenticated or self.repair_cycle_active:
+                if not same_context() or not self.authenticated:
                     return
                 question = receipt.link + "\n" + receipt.repair.archive + " · " + receipt.repair.series + "\n\n" + tr("Import und Build für diesen Commit auch nach Neustart fortsetzen. In den Paketierungsaufträgen anhaltbar.")
                 if QMessageBox.question(dialog, tr("Reparaturfortsetzung bestätigen"), question,
                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                         QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
-                    if same_context() and self.authenticated and not self.repair_cycle_active:
+                    if same_context() and self.authenticated:
                         dialog.close()
                         self.enqueue_detail("project_assistant_setup_repair_continue", receipt, build_state=actor)
             resume.clicked.connect(resume_confirmed)
@@ -8154,12 +7952,6 @@ class MainWindow(QMainWindow):
                 self.status.setText(str(data))
                 self.refresh_job_center()
                 return
-            if self.job is not None and self.job.mode == "repair_cycle":
-                receiver = getattr(self, "repair_cycle_receiver", None)
-                if receiver:
-                    receiver(error=str(data))
-                self.status.setText(str(data))
-                return
             if (self.job is not None and self.job.mode == "repair_followup"
                     and self.job.source_name == "repair_tracking"):
                 self.repair_tracking_timer.setInterval(min(480000, self.repair_tracking_timer.interval() * 2))
@@ -8456,12 +8248,6 @@ class MainWindow(QMainWindow):
                     if registration_error else tr("GitHub-Commit bestätigt. Dauerhafter Import-/Build-Auftrag gespeichert; in den Paketierungsaufträgen anhaltbar.")))
             else:
                 self.show_repair_followup(data, message=tr("GitHub-Commit bestätigt: ") + data.link)
-            return
-        if kind == "repair_cycle":
-            receiver = getattr(self, "repair_cycle_receiver", None)
-            if receiver:
-                receiver(data)
-            self.status.setText(data.message)
             return
         if kind == "repair_followup":
             receipt, page = data

@@ -345,6 +345,8 @@ def advance_durable_repair(account, actor, job_id, record, cache, cancelled):
                             if page.phase == "failed" else "Reparaturziel nicht mehr eindeutig bestätigt.")
         row = next((r for r in page.rows if isinstance(r, RepairFollowupRow)), None)
         if row is None:
+            if t and t.build_receipt and t.build_receipt[0] == "unconfirmed":
+                return progress("unconfirmed", "Build-Auftrag unbestätigt; kein erneuter Auftrag.")
             return progress("waiting", "Import, Build oder Veröffentlichung wird beobachtet.")
         name = "repair-import" if row.reviewed.state == "import_available" else "repair-build"
         if name in record["steps"]:

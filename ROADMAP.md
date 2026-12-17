@@ -3004,3 +3004,6 @@ Beobachtete Folgefehler-Identitäten in bestehendem Reparaturstatusbeleg erhalte
 
 ### LPD.8.0.WF.6.7 – Dauerhafte Reparaturfortsetzung (0.1.369, IN_PROGRESS)
 Explizite Fortsetzung eines frisch bestätigten Reparaturbelegs ohne Rezept-Branch-Wechsel als Auftragsart im vorhandenen package_setup_v1-Scheduler. Konten-/Actor-Bindung, CAS-Claim vor Import/Build, bestehender advance_repair_followup und Publikationsreadback. Nach Neustart bei gleicher aktiver Anmeldung weiter prüfen, Auftragsansicht anhaltbar; keine automatische neue Korrektur. Bestehende flüchtige initiale Reparaturkette und Branch-Wechsel noch nicht migriert. 0.1.368 CI Windows 49983969579, Linux 49983969504, Android 49983969565 success. Neue CI/Live/Geräteabnahme offen.
+
+### LPD.8.0.WF.6.7 – Dauerhafte Reparaturaufträge: Bedienung und Regression (0.1.370, IN_PROGRESS)
+Reparatur-Auftragskarte zeigt Import, Build und Veröffentlichung; Statusöffnung und Anhalten im vorhandenen Job-Center, explizite Android-Neustart-Einwilligung. Cache-Neuinstanz-Regressionsfall mit unverändertem Actor, Konto, unbestätigter Anfrage und bestätigter Publikation ergänzt. CI und Live-/Geräteabnahme offen; initiale flüchtige Reparaturkette sowie Branch-Wechsel noch offen.

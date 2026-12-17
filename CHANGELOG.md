@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.370
+
+- Complete durable repair job presentation and regression coverage for restart, actor/account mismatch, uncertain request, publication and no replay. Existing scheduler owns automatic advancement; repair rows open the exact follow-up and expose pause. CI pending.
+
 ## 0.1.369
 
 - Explicit durable same-branch repair continuation uses the existing setup journal and scheduler. Persist scoped target and claim import/build before dispatch; observe exact publication, stop on conflict, and resume under the same signed-in accounts without replaying uncertain requests. Existing live repair cycle and branch-update path remain unchanged. CI and live/device acceptance pending.

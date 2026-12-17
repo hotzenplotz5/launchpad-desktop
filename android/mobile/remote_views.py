@@ -2825,7 +2825,10 @@ class RemoteViews(QObject):
                 or getattr(self._page, "observed_target", None) is None):
             return ""
         p = self._request.repair_receipt.repair
-        return p.repository + " · " + p.branch + "\n" + self._request.repair_receipt.commit + "\n" + p.recipe + "\n" + p.archive + " · " + p.series
+        text = p.repository + " · " + p.branch + "\n" + self._request.repair_receipt.commit + "\n" + p.recipe + "\n" + p.archive + " · " + p.series
+        if not p.recipe_update:
+            text += "\n\nImport/build continue after restart with the same accounts; pause in setup jobs. / Import und Build nach Neustart mit denselben Konten fortsetzen; in Paketierungsaufträgen anhalten."
+        return text
 
     @Slot(int, str, result=bool)
     def startRepairAutomatic(self, revision, reviewed):
@@ -4535,6 +4538,8 @@ class RemoteViews(QObject):
             self._batch_return_page = (self._request, self._page)
 
     def _submit(self, request, preserve=False, initial_page=None):
+        if request.view == "setup_jobs" and request.lp_account == self.workspace.account:
+            request = replace(request, github_account=self._actors()[1])
         if request.view in ("lp_bugs", "lp_bug_detail", "lp_bug_comments"):
             actor = self._actors()[0]
             request = replace(request, bug_actor=actor if actor == request.lp_account else "")

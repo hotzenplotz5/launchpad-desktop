@@ -111,7 +111,7 @@ def setup_job_data(entry):
     return dict(jobId=progress.job_id, github=job.github, branch=job.branch,
                 archive=job.archive.rsplit("/", 1)[-1], archiveLink=job.archive,
                 state=progress.state, message=progress.message, steps=steps,
-                syncRecipe=job.sync_recipe,
+                syncRecipe=job.sync_recipe, repairJob=bool(job.repair_receipt),
                 done=sum(step["state"] in ("confirmed", "accepted", "observed") for step in steps),
                 total=len(steps))
 
@@ -127,7 +127,8 @@ def setup_jobs_page(account, jobs, plan=None):
                            *(step + " · " + state + (" · " + link if link else "")
                              for step, state, link in progress.steps)))
         rows.append(row(job.github + " · " + job.branch, detail, job,
-                        ("assistant_setup_advance", "assistant_setup_cancel") if active else (),
+                        (("assistant_setup_cancel",) if job.repair_receipt else
+                         ("assistant_setup_advance", "assistant_setup_cancel")) if active else (),
                         job.github + "\n" + job.archive + "\n" + detail))
     return page(account + " · Package setup jobs", rows,
                 "Confirmed setup jobs / Bestätigte Paketierungsaufträge · Import, recipe and build status are separate.")

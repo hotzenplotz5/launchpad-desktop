@@ -382,7 +382,7 @@ class JobCenter(QDialog):
         if row.kind == "setup":
             self.primary.setText(tr("Fortsetzen / erneut prüfen"))
             active = row.phase not in ("complete", "cancelled")
-            history = bool((row.payload.sync_recipe or row.payload.repair_receipt) and not active)
+            history = bool(row.payload.repair_receipt or (row.payload.sync_recipe and not active))
             if history:
                 self.primary.setText(tr("Reparaturstatus öffnen") if row.payload.repair_receipt else tr("Rezept-Builds öffnen"))
             self.primary.setEnabled(history or (active and self.window.authenticated))
@@ -433,7 +433,7 @@ class JobCenter(QDialog):
             return
         if w.write_in_progress():
             return
-        if row.kind == "setup" and row.phase in ("complete", "cancelled") and (row.payload.sync_recipe or row.payload.repair_receipt):
+        if row.kind == "setup" and (row.payload.repair_receipt or (row.phase in ("complete", "cancelled") and row.payload.sync_recipe)):
             w.setup_job_action("history", row.payload.progress.job_id)
             if not self.embedded:
                 self.hide()

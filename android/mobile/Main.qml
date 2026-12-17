@@ -608,6 +608,9 @@ ApplicationWindow {
         case "packaging_import_ref": return tr("Imported packaging branch", "Packaging-Import bestätigen")
         case "packaging_ref": return tr("Packaging branch", "Packaging-Branch bestätigen")
         case "recipe": return tr("Build recipe", "Build-Rezept")
+        case "repair-import": return tr("Import repaired revision", "Korrigierten Commit importieren")
+        case "repair-build": return tr("Request repair build", "Reparaturbuild anfordern")
+        case "repair-publication": return tr("Verify publication", "Veröffentlichung prüfen")
         default:
             if (key.startsWith("build:"))
                 return tr("Request build · ", "Build anfordern · ") + key.slice(6)
@@ -3723,7 +3726,9 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 anchors.margins: 10
                                 objectName: "setupState_" + resultCard.rowData.index
-                                text: resultCard.setup.syncRecipe && resultCard.setup.state === "complete"
+                                text: resultCard.setup.repairJob && resultCard.setup.state === "complete"
+                                      ? root.tr("Published", "Veröffentlicht")
+                                      : resultCard.setup.syncRecipe && resultCard.setup.state === "complete"
                                       ? root.tr("Build requested", "Build beauftragt")
                                       : root.setupStateText(resultCard.setup.state || "")
                                 color: root.setupStateColor(resultCard.setup.state || "")

@@ -142,3 +142,56 @@ class RepairKnowledgeTests(TestCase):
         record_tracking(settings, scope, first, "stopped", json.dumps([[], "HEAD changed"]))
         record_tracking(settings, scope, second, "waiting", "", create=True)
         self.assertEqual(sync_job_repair(job, load_tracking(settings, scope), "owner")[0].commit, second.commit)
+
+
+    def test_durable_repair_restarts_with_exact_actor_and_never_replays_claim(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Event
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from launchpad_desktop.cache import Cache
+        from launchpad_desktop.launchpad import WriteUnconfirmed
+        from launchpad_desktop.package_refresh import RepairFollowupRow
+        from launchpad_desktop.project_assistant import poll_package_setups
+        from launchpad_desktop.repair_tracking import start_durable_repair
+        receipt = self.receipt
+        imported = SimpleNamespace(imported_sha=receipt.commit, repository="repo",
+                                   build_receipt=(), state="build_available")
+        pending = SimpleNamespace(imported_sha="a"*40, repository="repo",
+                                  build_receipt=(), state="import_available")
+        def page(target, phase="waiting", rows=True):
+            return SimpleNamespace(phase=phase, observed_target=target,
+                rows=(RepairFollowupRow(("target", "", ""), receipt=receipt, reviewed=target),) if rows else ())
+        built = SimpleNamespace(imported_sha=receipt.commit, repository="repo",
+            build_receipt=("accepted", "build", "Needs building", ""), source_publication_link="publication")
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cache.sqlite"
+            cache = Cache(path)
+            with patch("launchpad_desktop.package_refresh.repair_followup_page", return_value=page(pending)) as read, \
+                 patch("launchpad_desktop.package_refresh.advance_repair_followup", side_effect=WriteUnconfirmed()) as dispatch, \
+                 patch("launchpad_desktop.package_refresh.package_github_reads"):
+                first = start_durable_repair("owner", "actor", receipt, cache, Event())
+                self.assertEqual(first.state, "unconfirmed")
+                self.assertEqual(dispatch.call_count, 1)
+                cache = Cache(path)
+                count = read.call_count
+                self.assertEqual(poll_package_setups("other", cache, Event(), actor="actor", now=10**12), ())
+                poll_package_setups("owner", cache, Event(), actor="other", now=10**12)
+                poll_package_setups("owner", cache, Event(), actor="actor", authorized=False, now=10**12)
+                self.assertEqual(read.call_count, count)
+                poll_package_setups("owner", cache, Event(), actor="actor", now=10**12)
+                self.assertEqual(dispatch.call_count, 1)
+                read.return_value = page(imported)
+                dispatch.side_effect = None
+                dispatch.return_value = "Build requested"
+                poll_package_setups("owner", cache, Event(), actor="actor", now=10**12+1000)
+                self.assertEqual(dispatch.call_count, 2)
+                poll_package_setups("owner", cache, Event(), actor="actor", now=10**12+2000)
+                self.assertEqual(dispatch.call_count, 2)
+                read.return_value = page(built, "published", rows=False)
+                done = poll_package_setups("owner", cache, Event(), actor="actor", now=10**12+3000)[0]
+                self.assertEqual(done.progress.state, "complete")
+                self.assertEqual(done.repair_receipt.commit, receipt.commit)
+                self.assertEqual(done.progress.steps[-1], ("repair-publication", "observed", "publication"))
+                self.assertEqual(dispatch.call_count, 2)

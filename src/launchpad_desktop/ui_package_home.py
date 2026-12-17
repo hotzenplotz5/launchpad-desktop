@@ -1441,7 +1441,7 @@ class PackageHome(QWidget):
     def show_setup_job(self, index):
         job = self.setup_jobs[index] if 0 <= index < len(self.setup_jobs) else None
         active = bool(job and job.progress.state not in ("complete", "cancelled"))
-        history = bool(job and (job.sync_recipe or job.repair_receipt) and not active)
+        history = bool(job and (job.repair_receipt or (job.sync_recipe and not active)))
         self.setup_job_check.setText(tr("Reparaturstatus öffnen") if history and job.repair_receipt else tr("Rezept-Builds öffnen") if history else tr("Fortsetzen / erneut prüfen"))
         self.setup_job_check.setEnabled(active or history)
         direct = bool(job and job.sync_build and not active)
@@ -1459,8 +1459,10 @@ class PackageHome(QWidget):
         index = self.setup_job_list.currentRow()
         if 0 <= index < len(self.setup_jobs):
             job = self.setup_jobs[index]
-            if job.progress.state in ("complete", "cancelled"):
-                if action == "advance" and (job.sync_recipe or job.repair_receipt):
+            if action == "advance" and job.repair_receipt:
+                action = "history"
+            elif job.progress.state in ("complete", "cancelled"):
+                if action == "advance" and job.sync_recipe:
                     action = "history"
                 elif action == "cancel" and job.sync_build:
                     action = "build"

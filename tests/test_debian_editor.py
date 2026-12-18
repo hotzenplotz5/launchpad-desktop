@@ -142,6 +142,57 @@ class DebianEditorTests(TestCase):
             snapshot = read_debian_editor(self.target, Event())
         self.assertEqual({f.path: (f.before, f.mode) for f in snapshot.files}, self.files)
 
+    def test_nested_debian_files_share_editor_and_review(self):
+        nested = {
+            "debian/source/format": ("3.0 (quilt)\n", "100644"),
+            "debian/tests/control": ("Tests: smoke\n", "100644"),
+            "debian/tests/scripts/smoke": ("#!/bin/sh\ntrue\n", "100755"),
+            "debian/upstream/metadata": ("Name: demo\n", "100644"),
+        }
+        self.files.update(nested)
+        def directory(sha):
+            return {"type": "tree", "mode": "040000", "sha": sha * 40}
+        def blob():
+            return {"type": "blob", "mode": "100644"}
+        trees = {
+            self.pinned.root: {"debian": directory("c")},
+            "c"*40: {**{path.split("/")[1]: blob() for path in self.files if path.count("/") == 1},
+                     "source": directory("d"), "tests": directory("e"),
+                     "upstream": directory("f"), "link": {"type": "blob", "mode": "120000"}},
+            "d"*40: {"format": blob()},
+            "e"*40: {"control": blob(), "scripts": directory("1")},
+            "1"*40: {"smoke": blob()},
+            "f"*40: {"metadata": blob()},
+        }
+        self.pinned._tree.side_effect = trees.__getitem__
+        with patch("launchpad_desktop.packaging_draft._editor_source",
+                   return_value=(self.target, self.meta, self.pinned)):
+            snapshot = read_debian_editor(self.target, Event())
+            self.assertEqual({f.path: (f.before, f.mode) for f in snapshot.files}, self.files)
+            self.assertIn("debian/link", snapshot.omitted)
+            self.pinned.read.assert_any_call("debian/tests/scripts/smoke")
+            self.assertNotIn("debian/link", [call.args[0] for call in self.pinned.read.call_args_list])
+
+    def test_nested_directory_scan_retains_file_budget_and_reports_unvisited(self):
+        def directory(sha):
+            return {"type": "tree", "mode": "040000", "sha": sha * 40}
+        self.files.update({f"debian/file{i:02d}": ("text\n", "100644") for i in range(30)})
+        dirs = {f"dir{i:02d}": directory("d") for i in range(14)}
+        trees = {
+            self.pinned.root: {"debian": directory("c")},
+            "c"*40: {**{path.split("/")[1]: {"type": "blob"} for path in self.files}, **dirs},
+            "d"*40: {},
+        }
+        self.pinned._tree.side_effect = trees.__getitem__
+        with patch("launchpad_desktop.packaging_draft._editor_source",
+                   return_value=(self.target, self.meta, self.pinned)):
+            snapshot = read_debian_editor(self.target, Event())
+        self.assertEqual(len(snapshot.files), 24)
+        self.assertEqual(self.pinned.read.call_count, 24)
+        self.assertEqual(self.pinned._tree.call_count, 13)
+        self.assertIn("debian/dir13/", snapshot.omitted)
+        self.assertIn("debian/file29", snapshot.omitted)
+
     def test_review_recipe_identity_is_rechecked_before_github_reads(self):
         reviewer = Mock(return_value=(replace(self.target, github_sha="d"*40),))
         getter = Mock()

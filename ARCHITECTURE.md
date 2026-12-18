@@ -1751,3 +1751,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.393: desktop and Android share editor_metadata_facts and editor_local_diff in the existing packaging_draft owner. Android projects declared metadata and dependencies, observed publication separately from local edits, and on-demand bounded local diff preview. No transport, persistence or mutation changes.
 
 0.1.394: publication_chain accepts .tar.lzma in existing source archive selection and DSC reconstruction; bounded LZMA-alone decoder verifies complete stream with no trailing bytes. Native, Quilt and component paths use the same reader and unchanged DSC verification and text packaging projection. No new transport, writer, or extraction to disk. Binary and symlink adoption still unsupported.
+
+0.1.395: shared read_debian_editor enumerates the pinned Debian subtree breadth-first (12 directories, existing 24-blob budget), prioritizes standard packaging metadata, and exposes omitted paths through the existing snapshot. Both UI paths retain the same text editing, review and commit owner; no symlink following or new remote write.

@@ -626,3 +626,6 @@ GitHub REST documents chronological PR reviews and page/per_page (up to 100), wi
 
 ### 0.1.394 – LZMA source archives
 The dpkg-source 3.0 (quilt) format documents gz, bz2, lzma and xz original tarballs and Debian tarballs: https://manpages.ubuntu.com/manpages/noble/de/man1/dpkg-source.1.html . The existing bounded Launchpad public source-file reader and DSC SHA-256 verification are reused; no endpoint, permission or transport change. Legacy LZMA-alone support uses the same Python lzma dependency as xz; no live provider acceptance claimed.
+
+### 0.1.395 – Nested Debian editor files
+Existing GitHub Git Trees and Blobs read contract is reused for bounded non-recursive reads of the pinned Debian subtree. No new endpoint, scope or mutation; each editable blob retains the existing hash, mode and text validation. Unvisited directories are reported.

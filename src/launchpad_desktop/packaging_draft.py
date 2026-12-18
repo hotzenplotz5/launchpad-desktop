@@ -346,16 +346,38 @@ def read_debian_editor(target, cancelled, *, getter=None, reviewer=None):
     entry = pinned._tree(pinned.root).get("debian")
     if not entry or entry.get("type") != "tree" or entry.get("mode") != "040000":
         raise PackageSetupValidation("Kein reguläres debian-Verzeichnis im bestätigten Quellstand.")
-    entries = pinned._tree(_sha(entry.get("sha")))
-    paths = ["debian/" + name for name, value in entries.items()
-             if value.get("type") == "blob" and _path_ok("debian/" + name)]
-    patches = entries.get("patches")
-    if patches and patches.get("type") == "tree" and patches.get("mode") == "040000":
-        paths.extend("debian/patches/" + name for name, value in pinned._tree(_sha(patches.get("sha"))).items()
-                     if value.get("type") == "blob" and _path_ok("debian/patches/" + name))
-    order = (*REQUIRED, "debian/install", "debian/copyright", "debian/patches/series")
+    # Inspect only the selected Debian subtree, breadth-first and bounded.
+    # Keep the existing 24-blob read budget and report unvisited directories.
+    pending = [("debian", _sha(entry.get("sha")))]
+    paths, omitted = [], []
+    preferred_dirs = ("debian/patches", "debian/source", "debian/tests", "debian/upstream")
+    for _ in range(12):
+        if not pending:
+            break
+        _check(cancelled)
+        parent, tree = pending.pop(0)
+        children = []
+        for name, value in sorted(pinned._tree(tree).items()):
+            path = parent + "/" + name
+            if "/" in name or not _path_ok(path):
+                omitted.append(path)
+                continue
+            if value.get("type") == "tree" and value.get("mode") == "040000":
+                children.append((path, _sha(value.get("sha"))))
+            elif value.get("type") == "blob" and value.get("mode") != "120000":
+                paths.append(path)
+            else:
+                omitted.append(path)
+        children.sort(key=lambda child: (preferred_dirs.index(child[0])
+                                        if child[0] in preferred_dirs else len(preferred_dirs), child[0]))
+        pending.extend(children)
+    omitted.extend(path + "/" for path, _ in pending)
+    order = (*REQUIRED, "debian/install", "debian/copyright", "debian/patches/series",
+             "debian/source/format", "debian/source/options", "debian/tests/control",
+             "debian/upstream/metadata")
     paths.sort(key=lambda path: (order.index(path) if path in order else len(order), path))
-    files, omitted = [], list(paths[24:])
+    files = []
+    omitted.extend(paths[24:])
     for path in paths[:24]:
         _check(cancelled)
         try:

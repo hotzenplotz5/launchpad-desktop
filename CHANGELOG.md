@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.395
+
+- Shared classic Debian editor: read nested packaging text files such as source/format, tests/control and upstream/metadata, report skipped directories and keep the existing pinned multi-file review, commit and blob budget. Regression tests added; CI pending.
+
 ## 0.1.394
 
 - Shared source-package reader: support LZMA-alone compressed Debian/native/orig archives and component tarballs through existing DSC checks and bounded decompression. No separate Android code or remote writer. Regression tests added; CI pending.

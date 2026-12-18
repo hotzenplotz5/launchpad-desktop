@@ -147,6 +147,77 @@ class MobileChainWorkflowTests(unittest.TestCase):
             self.assertFalse(remote.chainAutomatic)
 
 
+class MobileDebianEditorTests(unittest.TestCase):
+    def test_multi_file_draft_and_review_reuse_existing_owner(self):
+        import json
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from remote_views import RemoteViews, debian_editor_page, command_options
+        from launchpad_desktop.package_refresh import RefreshTarget, RefreshRow, PackagingRepair, PackagingRepairRow
+        from launchpad_desktop.packaging_draft import DebianEditorSource, DraftFile, PackagingDraft
+        target = RefreshTarget("alice/plugin", "repo", "recipe", "plugin", "text", "import", "main",
+                               "a"*40, "a"*40, "ppa", "noble", "package_current", recipe_check="base_target_confirmed")
+        snapshot = DebianEditorSource(target, "repo-id", "b"*40,
+            (DraftFile("debian/control", "Source: plugin\n", "Source: plugin\n", "100644"),
+             DraftFile("debian/rules", "#!/bin/sh\n", "#!/bin/sh\n", "100755")))
+        cancel = Event()
+        request = Request("github", target.github, "debian_editor", lp_account="alice",
+                          github_account="actor", editor_target=target)
+        with patch("launchpad_desktop.packaging_draft.read_debian_editor", return_value=snapshot) as read:
+            page = read_page(request, cancel)
+            read.assert_called_once_with(target, cancel)
+        self.assertEqual(page.snapshot, snapshot)
+        request = replace(request, editor_snapshot=snapshot)
+        workspace = Mock(account="alice")
+        auth = Mock(launchpadAccount="", githubAccount="actor")
+        with patch.object(RemoteViews, "_sync_memberships"):
+            remote = RemoteViews(workspace, auth=auth)
+        remote._request = request
+        remote._page = page
+        self.assertEqual(command_options(request, page.rows[0], "", "actor"), [])
+        self.assertEqual(remote.commandFields(1, "debian_edit_file", remote.revision)[0]["value"], "Source: plugin\n")
+        self.assertTrue(remote.runCommand(1, "debian_edit_file", remote.revision, "",
+                          json.dumps({"text": "Source: plugin\nBuild-Depends: debhelper\n", "discard": False})))
+        self.assertTrue(remote.runCommand(2, "debian_edit_file", remote.revision, "",
+                          json.dumps({"text": "#!/bin/sh\n# test\n", "discard": False})))
+        self.assertEqual(len(remote._request.editor_edits), 2)
+        self.assertEqual(len(remote._history), 0)
+        self.assertIn("Build-Depends: debhelper", remote._page.summary)
+        self.assertEqual(command_options(remote._request, remote._page.rows[0], "", "actor"), ["debian_review"])
+        self.assertEqual(command_options(remote._request, remote._page.rows[0], "", "other"), [])
+        edited = remote._request
+        with patch.object(remote, "_submit") as submit:
+            self.assertTrue(remote.runCommand(0, "debian_review", remote.revision, "", ""))
+            review_request = submit.call_args.args[0]
+            self.assertEqual(review_request.editor_edits, edited.editor_edits)
+            self.assertEqual(remote._history[-1], edited)
+        draft = PackagingDraft(target.github, target.branch, target.github_sha, "repo-id", snapshot.tree,
+                               (), "review diff", (), None, quilt_evidence=("Quilt checked",))
+        repair = PackagingRepair(target.github, target.branch, target.github_sha, target.github_sha,
+                                  "", "", draft.diff, "repo-id", draft=draft, recipe=target.recipe)
+        with patch("launchpad_desktop.packaging_draft.prepare_debian_editor", return_value=repair) as review, \
+             patch("launchpad_desktop.git_discovery.commit_packaging_repair") as write:
+            reviewed = read_page(review_request, cancel)
+            review.assert_called_once_with(snapshot, edited.editor_edits, cancel)
+            self.assertIsInstance(reviewed.rows[0], PackagingRepairRow)
+            self.assertEqual(reviewed.rows[0].reviewed, repair)
+            self.assertIn("Quilt checked", reviewed.rows[0].action_steps[0])
+            self.assertEqual(command_options(review_request, reviewed.rows[0], "", "actor"), ["commit_packaging_repair"])
+            write.assert_not_called()
+        remote._history.clear()
+        self.assertTrue(remote.runCommand(2, "debian_edit_file", remote.revision, "",
+                          json.dumps({"text": "", "discard": True})))
+        self.assertEqual(len(remote._request.editor_edits), 1)
+        self.assertEqual(read_page(remote._request, cancel), remote._page)
+        # Exact reviewed package-status target, not a guessed repository.
+        remote._request = Request("recipe", target.recipe, "team_package_status", lp_account="alice")
+        remote._page = DetailPage("Package", (), (RefreshRow(("plugin",), reviewed=target),), 0, False)
+        with patch.object(remote, "_submit") as submit:
+            self.assertTrue(remote.follow(0, "debian_editor", remote.revision))
+            opened = submit.call_args.args[0]
+            self.assertEqual((opened.editor_target, opened.github_account), (target, "actor"))
+
+
 class MobilePullActionTests(unittest.TestCase):
     def test_reviewed_pr_actions_reuse_shared_writer_and_exact_diff_line(self):
         import json

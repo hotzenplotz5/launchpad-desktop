@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.391
+
+- Android: open the classic Debian text editor directly from a verified package target, retain local edits to multiple files, restore originals and review the combined pinned draft with the shared Quilt checks. Commit uses the existing confirmed repair writer and separate package follow-up. Existing supported single-base recipe/text-file scope retained. Host regression added; CI pending.
+
 ## 0.1.390
 
 - Android: submit PR comments and reviews, select merge method, and comment on exact observed diff lines through the existing verified GitHub PR writer. Explicit action forms, pinned head/base identities, actor binding and confirmed readback navigation reuse the existing mobile command owner. Focused dispatch/navigation regressions added; CI pending.

@@ -59,6 +59,7 @@ from admin_forms import (AdminRow, TemplateSearchPage, admin_page, admin_options
                          adoption_edit_inputs)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
 from launchpad_desktop.packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
+from launchpad_desktop.packaging_draft import DebianEditorSource, editor_target_supported, editor_package_metadata
 from launchpad_desktop.preflight import _chain_steps
 from launchpad_desktop.chain_execution import (inspect_chain, execute_chain_step, automatic_chain_tick,
     chain_failure_choices, propose_chain_repair, load_execution, save_execution, remember_readback, remember_dispatch)
@@ -129,6 +130,9 @@ class Request:
     build_source: BuildDetails | None = None
     template_sources: str = DEFAULT_SOURCES
     github_template_sources: str = DEFAULT_GITHUB_SOURCES
+    editor_target: object = None
+    editor_snapshot: DebianEditorSource | None = None
+    editor_edits: tuple[tuple[str, str], ...] = ()
 
 
 # Presentation-only: canonical provider values remain untouched in requests and DTOs.
@@ -329,6 +333,39 @@ class PullCreateRow(DetailRow):
 
 
 @dataclass(frozen=True)
+class DebianEditorRow(DetailRow):
+    snapshot: DebianEditorSource | None = None
+    path: str = ""
+
+
+@dataclass(frozen=True)
+class DebianEditorPage(DetailPage):
+    snapshot: DebianEditorSource | None = None
+
+
+def debian_editor_page(snapshot, edits=()):
+    target = snapshot.target
+    changes = dict(edits)
+    original = {f.path: f.before for f in snapshot.files}
+    rows = [DebianEditorRow(("Local draft / Lokaler Entwurf", str(len(changes))), snapshot=snapshot)]
+    for path, before in original.items():
+        text = changes.get(path, before)
+        rows.append(DebianEditorRow((path, "Modified / Geändert" if path in changes else "Git"),
+                                    action_steps=(text,), snapshot=snapshot, path=path))
+    metadata = editor_package_metadata({**original, **changes})
+    summary = target.branch + " @ " + target.github_sha + "\n" + target.archive + " · " + target.series
+    if metadata:
+        source, binaries, version = metadata
+        summary += "\nSource: " + source["source"] + " · " + (version or "—")
+        if source.get("build-depends"):
+            summary += "\nBuild-Depends: " + source["build-depends"]
+    if snapshot.omitted:
+        summary += "\nOmitted / Nicht geladen: " + ", ".join(snapshot.omitted)
+    return DebianEditorPage(target.github + " · Debian", ("File", "State"), tuple(rows), 0, False,
+                            summary, snapshot=snapshot)
+
+
+@dataclass(frozen=True)
 class PullActionRow(DetailRow):
     identity: str = ""
     head: str = ""
@@ -391,8 +428,13 @@ def command_options(request, row, lp_actor="", github_actor=""):
         return ["use_existing_repair"] if (request.view == "packaging_analysis" and row.reviewed
                 and github_actor and github_actor == request.github_account
                 and lp_actor and lp_actor == request.lp_account) else []
+    if isinstance(row, DebianEditorRow):
+        if (request.view != "debian_editor" or request.editor_snapshot != row.snapshot or not row.snapshot
+                or github_actor != request.github_account):
+            return []
+        return ["debian_edit_file"] if row.path else (["debian_review"] if request.editor_edits else [])
     if isinstance(row, PackagingRepairRow):
-        return ["commit_packaging_repair"] if request.view == "packaging_analysis" and row.reviewed and github_actor and github_actor == request.github_account else []
+        return ["commit_packaging_repair"] if request.view in ("packaging_analysis", "debian_editor_review") and row.reviewed and github_actor and github_actor == request.github_account else []
     if isinstance(row, RefreshRow):
         return ["package_refresh"] if row.reviewed and row.reviewed.state in ACTIONABLE and lp_actor and lp_actor == request.lp_account else []
     if isinstance(row, AdminRow):
@@ -643,6 +685,21 @@ def read_page(request, cancelled, cache=None):
     kind, value, view, offset = request.kind, request.value, request.view, request.offset
     if cancelled.is_set():
         raise Cancelled()
+    if view in ("debian_editor", "debian_editor_review"):
+        from launchpad_desktop.packaging_draft import read_debian_editor, prepare_debian_editor
+        with package_github_reads(request.github_account):
+            snapshot = request.editor_snapshot or read_debian_editor(request.editor_target, cancelled)
+            if snapshot.target.identity != request.editor_target.identity:
+                raise ValueError("Editor source changed")
+            if view == "debian_editor":
+                return debian_editor_page(snapshot, request.editor_edits)
+            repair = prepare_debian_editor(snapshot, request.editor_edits, cancelled)
+        detail = repair.repository + " · " + repair.branch + " @ " + repair.head + "\n" + repair.archive + " · " + repair.series
+        evidence = "\n".join((*repair.draft.quilt_evidence, repair.diff))
+        return DetailPage("Review Debian changes / Debian-Änderungen prüfen", ("Field", "Value"),
+                          (PackagingRepairRow(("Reviewed changes / Geprüfte Änderungen", detail),
+                                              action_steps=(evidence,), reviewed=repair),), 0, False,
+                          "No changes committed / Noch keine Änderungen committet")
     if view == "package_chain":
         with package_github_reads(request.github_account):
             return package_chain_page(request.chain_plan, cancelled, german=request.chain_german)
@@ -2113,6 +2170,9 @@ class RemoteViews(QObject):
 
     def _row_actions(self, row):
         actions = child_requests(self._request, row)
+        if self.isPackageStatus and isinstance(row, RefreshRow) and editor_target_supported(row.reviewed):
+            actions["debian_editor"] = Request("github", row.reviewed.github, "debian_editor",
+                                                editor_target=row.reviewed)
         if (self._request.kind == "account" and self._request.view == "setup_jobs"
                 and isinstance(row, AdminRow) and self._request.value == self.workspace.account):
             from launchpad_desktop.project_assistant import PackageSetupJob
@@ -3935,6 +3995,8 @@ class RemoteViews(QObject):
                 text += "\n" + p.recipe_update.previous_branch + " → " + p.branch + "\n" + "\n".join(p.recipe_update.series)
                 text += "\n\n" + p.recipe_update.previous_text + "\n→\n" + p.recipe_text
             return text + "\n\nImport/build continue after restart with the same accounts; pause in setup jobs. / Import und Build nach Neustart mit denselben Konten fortsetzen; in Paketierungsaufträgen anhalten."
+        if isinstance(row, DebianEditorRow):
+            return row.snapshot.target.github + " · " + (row.path or row.snapshot.target.branch)
         if isinstance(row, (PackagingRepairRow, RepairFollowupRow)):
             return row.cells[1]
         if isinstance(row, RefreshRow):
@@ -3977,6 +4039,12 @@ class RemoteViews(QObject):
         if not self.commandTarget(index, action, revision):
             return []
         row = self._command_row(index, action)
+        if action == "debian_edit_file":
+            from admin_forms import field
+            text = dict(self._request.editor_edits).get(row.path,
+                next(f.before for f in row.snapshot.files if f.path == row.path))
+            return [field("text", "File: " + row.path, "Datei: " + row.path, "multiline", text),
+                    field("discard", "Restore original file", "Originaldatei wiederherstellen", "bool", False)]
         if action.startswith("lp_bug_"):
             from admin_forms import field
             from launchpad_desktop.launchpad import LAUNCHPAD_BUG_STATES, LAUNCHPAD_BUG_IMPORTANCES
@@ -4067,6 +4135,35 @@ class RemoteViews(QObject):
                 self.changed.emit()
                 return False
         row = self._command_row(index, action)
+        if action in ("debian_edit_file", "debian_review"):
+            request = self._request
+            if (request.lp_account != self.workspace.account or request.github_account != self._actors()[1]):
+                return False
+            if action == "debian_review":
+                self._history.append(request)
+                self._submit(replace(request, view="debian_editor_review"))
+                return True
+            try:
+                payload = json.loads(inputs)
+                if (set(payload) != {"text", "discard"} or not isinstance(payload["text"], str)
+                        or type(payload["discard"]) is not bool):
+                    raise ValueError()
+                before = next(f.before for f in row.snapshot.files if f.path == row.path)
+                text = before if payload["discard"] else payload["text"]
+                if not text or "\x00" in text or "\r" in text or len(text.encode("utf-8")) > 65536:
+                    raise ValueError()
+            except (ValueError, TypeError, StopIteration, KeyError):
+                self._command_message = "Unsupported Debian file edit / Nicht unterstützte Dateiänderung"
+                self.changed.emit()
+                return False
+            edits = dict(request.editor_edits)
+            if text == before:
+                edits.pop(row.path, None)
+            else:
+                edits[row.path] = text
+            target = replace(request, editor_edits=tuple(edits.items()))
+            self._submit(target, initial_page=debian_editor_page(row.snapshot, target.editor_edits))
+            return True
         if action == "assistant_setup_review":
             if self._request.lp_account != self.workspace.account:
                 return False
@@ -4280,7 +4377,12 @@ class RemoteViews(QObject):
                                      if not isinstance(row, (PackagingRepairRow, RepairExistingSourceRow))))
                 self._revision += 1
                 if success and getattr(job, "repair_receipt", None):
-                    self._history.append(self._request)
+                    if job.request.view == "debian_editor_review":
+                        # The reviewed snapshot is no longer the current HEAD.
+                        if self._history and self._history[-1].view == "debian_editor":
+                            self._history.pop()
+                    else:
+                        self._history.append(self._request)
                     if job.command == "use_existing_repair":
                         self._setup_jobs_known = False
                         self._submit(Request("account", job.request.lp_account, "setup_jobs", lp_account=job.request.lp_account,
@@ -4332,7 +4434,10 @@ class RemoteViews(QObject):
                 target = replace(target, planned_repository_targets=planned_repository_targets(
                     self.workspace.settings, self._request.lp_account, repository))
         self._history.append(self._request)
-        self._submit(replace(target, github_account=self._request.github_account, lp_account=self._request.lp_account))
+        # A team package-status read can be public even while GitHub is
+        # connected. Capture the current actor for the explicit editor entry.
+        actor = self._actors()[1] if target.view == "debian_editor" else self._request.github_account
+        self._submit(replace(target, github_account=actor, lp_account=self._request.lp_account))
         return True
 
     @Slot(result=bool)
@@ -4751,6 +4856,8 @@ class RemoteViews(QObject):
             if page is not None:
                 self._page = page
                 request = job.request
+                if request.view == "debian_editor" and isinstance(page, DebianEditorPage):
+                    self._request = replace(request, editor_snapshot=page.snapshot)
                 if (self.isRepositoryRecipeMapping and isinstance(page, DetailPage)
                         and page.repository_link):
                     # Subsequent pages and refreshes retain the resolved repository.

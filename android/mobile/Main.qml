@@ -735,6 +735,9 @@ ApplicationWindow {
             team_archives: tr("PPAs", "PPAs"), team_recipes: tr("Recipes", "Rezepte"),
             package_refresh: tr("Refresh package", "Paket aktualisieren"),
             commit_packaging_repair: tr("Commit reviewed repair", "Geprüften Vorschlag committen"),
+            debian_editor: tr("Edit Debian packaging", "Debian-Paketierung bearbeiten"),
+            debian_edit_file: tr("Edit file", "Datei bearbeiten"),
+            debian_review: tr("Review all file changes", "Alle Dateiänderungen prüfen"),
             use_existing_repair: tr("Use verified existing fix and continue build", "Vorhandene Korrektur übernehmen und Build fortsetzen"),
             advance_repair_followup: tr("Request import / package build", "Import / Paketbau anfordern"),
             team_package_status: tr("Check package status", "Paketstatus prüfen"),
@@ -5762,7 +5765,8 @@ ApplicationWindow {
                 text: commandDialog.action === "copy_batch"
                     ? (commandDialog.formValues.packages || []).length + " · " + root.tr("Submit copy orders", "Kopieraufträge senden")
                     : commandDialog.action === "assistant_edit_adoption" ? root.tr("Review edited Quilt file", "Geänderte Quilt-Datei prüfen")
-                    : commandDialog.action === "assistant_edit_sync" ? root.tr("Keep local draft", "Eigenen Entwurf übernehmen")
+                    : ["assistant_edit_sync", "debian_edit_file"].includes(commandDialog.action) ? root.tr("Keep local draft", "Eigenen Entwurf übernehmen")
+                    : commandDialog.action === "debian_review" ? root.tr("Review changes", "Änderungen prüfen")
                     : ["inspect_project", "assistant_setup_review", "assistant_adopt_template", "assistant_compare_adoption", "assistant_prepare_sync"].includes(commandDialog.action) ? root.tr("Check configuration", "Konfiguration prüfen")
                     : root.tr("Confirm command", "Auftrag bestätigen")
                 enabled: !remote.commandBusy

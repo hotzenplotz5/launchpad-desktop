@@ -1743,3 +1743,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.389: fork_pull_watch advances per-PR reaction cursors in existing evidence, one page per category per selected PR per pass. A partial chronological review scan retains the previous verdict and temporary reviewer digest/vote until the final page. No new table, timer, request budget or remote writer. Dynamic pagination is observational, not an atomic snapshot.
 
 0.1.390: Android PR action rows carry reviewed PR identity and, for inline comments, observed file/offset/diff. Generic mobile forms and command owner delegate comment/review/merge/inline to existing write_github_pull, with actor/revision binding and confirmed readback projection. No new writer or provider endpoint.
+
+0.1.391: mobile classic Debian editing uses the exact package target, existing DebianEditorSource snapshot, immutable local multi-file edits and the shared prepare_debian_editor worker. Explicit commit uses the existing PackagingRepair writer and follow-up. No second editor validation, no remote write during local edit/review, no AI. Structured Quilt actions remain a follow-up.

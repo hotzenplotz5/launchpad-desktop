@@ -342,3 +342,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.390: Android adds PR comment, review, merge-method selection and exact diff-line inline comments using the existing desktop writer; confirmed result navigation and actor isolation covered by focused regression tests. CI/device/live acceptance pending.
 
 0.1.391: Android classic Debian text editing from verified package targets shares the desktop read/review/commit owners; multi-file local changes, restore, metadata and Quilt evidence, confirmed diff/commit and follow-up. Structured series controls and new-patch creation remain open. Host regression added; CI/device/live acceptance pending.
+
+0.1.392: structured mobile Quilt activation, ordering, existing-patch addition and new local patch creation/discard use the desktop series helpers and shared pinned multi-file review. Host regression added; CI/device/live acceptance pending.

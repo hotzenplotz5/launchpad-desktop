@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.392
+
+- Android: structured Quilt series actions for activation, ordering, adding existing patches and creating or discarding new local patch files. Reuse desktop's lossless series helpers and existing multi-file review/commit, including explicit selection of the series file and preservation of options/comments. Local edits never request a remote mutation; host regression added, CI pending.
+
 ## 0.1.391
 
 - Android: open the classic Debian text editor directly from a verified package target, retain local edits to multiple files, restore originals and review the combined pinned draft with the shared Quilt checks. Commit uses the existing confirmed repair writer and separate package follow-up. Existing supported single-base recipe/text-file scope retained. Host regression added; CI pending.

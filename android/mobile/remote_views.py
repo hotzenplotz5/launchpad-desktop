@@ -60,6 +60,7 @@ from admin_forms import (AdminRow, TemplateSearchPage, admin_page, admin_options
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
 from launchpad_desktop.packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
 from launchpad_desktop.packaging_draft import DebianEditorSource, editor_target_supported, editor_package_metadata
+from launchpad_desktop.quilt_series import series_rows, change_series, append_patch, valid_patch_name
 from launchpad_desktop.preflight import _chain_steps
 from launchpad_desktop.chain_execution import (inspect_chain, execute_chain_step, automatic_chain_tick,
     chain_failure_choices, propose_chain_repair, load_execution, save_execution, remember_readback, remember_dispatch)
@@ -343,15 +344,38 @@ class DebianEditorPage(DetailPage):
     snapshot: DebianEditorSource | None = None
 
 
+QUILT_PREFIX = "debian/patches/"
+DEBIAN_LOCAL_COMMANDS = ("debian_edit_file", "debian_review", "debian_quilt_change",
+                         "debian_quilt_add", "debian_quilt_new")
+
+
+def editor_series_path(path):
+    return path.startswith(QUILT_PREFIX) and (path == QUILT_PREFIX + "series" or path.endswith(".series"))
+
+
+def editor_contents(snapshot, edits):
+    return {**{f.path: f.before for f in snapshot.files}, **dict(edits)}
+
+
+def editor_available_patches(contents, path):
+    listed = {row[1] for row in series_rows(contents[path])}
+    return tuple(sorted(p[len(QUILT_PREFIX):] for p in contents
+                        if p.startswith(QUILT_PREFIX) and valid_patch_name(p[len(QUILT_PREFIX):])
+                        and p[len(QUILT_PREFIX):] not in listed))
+
+
 def debian_editor_page(snapshot, edits=()):
     target = snapshot.target
     changes = dict(edits)
     original = {f.path: f.before for f in snapshot.files}
+    contents = editor_contents(snapshot, edits)
     rows = [DebianEditorRow(("Local draft / Lokaler Entwurf", str(len(changes))), snapshot=snapshot)]
-    for path, before in original.items():
-        text = changes.get(path, before)
-        rows.append(DebianEditorRow((path, "Modified / Geändert" if path in changes else "Git"),
-                                    action_steps=(text,), snapshot=snapshot, path=path))
+    for path, text in contents.items():
+        state = "New / Neu" if path not in original else "Modified / Geändert" if path in changes else "Git"
+        if editor_series_path(path):
+            entries = series_rows(text)
+            state += " · Quilt: " + str(sum(enabled for _, _, enabled in entries)) + "/" + str(len(entries))
+        rows.append(DebianEditorRow((path, state), action_steps=(text,), snapshot=snapshot, path=path))
     metadata = editor_package_metadata({**original, **changes})
     summary = target.branch + " @ " + target.github_sha + "\n" + target.archive + " · " + target.series
     if metadata:
@@ -432,7 +456,19 @@ def command_options(request, row, lp_actor="", github_actor=""):
         if (request.view != "debian_editor" or request.editor_snapshot != row.snapshot or not row.snapshot
                 or github_actor != request.github_account):
             return []
-        return ["debian_edit_file"] if row.path else (["debian_review"] if request.editor_edits else [])
+        if not row.path:
+            return ["debian_review"] if request.editor_edits else []
+        contents = editor_contents(row.snapshot, request.editor_edits)
+        if row.path not in contents:
+            return []
+        actions = ["debian_edit_file"]
+        if editor_series_path(row.path):
+            if series_rows(contents[row.path]):
+                actions.append("debian_quilt_change")
+            if editor_available_patches(contents, row.path):
+                actions.append("debian_quilt_add")
+            actions.append("debian_quilt_new")
+        return actions
     if isinstance(row, PackagingRepairRow):
         return ["commit_packaging_repair"] if request.view in ("packaging_analysis", "debian_editor_review") and row.reviewed and github_actor and github_actor == request.github_account else []
     if isinstance(row, RefreshRow):
@@ -4039,12 +4075,29 @@ class RemoteViews(QObject):
         if not self.commandTarget(index, action, revision):
             return []
         row = self._command_row(index, action)
-        if action == "debian_edit_file":
+        if action in DEBIAN_LOCAL_COMMANDS and action != "debian_review":
             from admin_forms import field
-            text = dict(self._request.editor_edits).get(row.path,
-                next(f.before for f in row.snapshot.files if f.path == row.path))
-            return [field("text", "File: " + row.path, "Datei: " + row.path, "multiline", text),
-                    field("discard", "Restore original file", "Originaldatei wiederherstellen", "bool", False)]
+            contents = editor_contents(row.snapshot, self._request.editor_edits)
+            text = contents[row.path]
+            if action == "debian_edit_file":
+                new = not any(f.path == row.path for f in row.snapshot.files)
+                return [field("text", "File: " + row.path, "Datei: " + row.path, "multiline", text),
+                        field("discard", "Discard new patch" if new else "Restore original file",
+                              "Neuen Patch verwerfen" if new else "Originaldatei wiederherstellen", "bool", False)]
+            if action == "debian_quilt_change":
+                entries = series_rows(text)
+                options = tuple((str(index), f"{position + 1}. {name} · " +
+                                 ("Enabled / Aktiv" if enabled else "Disabled / Deaktiviert"))
+                                for position, (index, name, enabled) in enumerate(entries))
+                return [field("entry", "Patch", "Patch", "select", options[0][0], options),
+                        field("operation", "Operation", "Aktion", "select", "toggle",
+                              (("toggle", "Toggle enabled / Aktivierung wechseln"),
+                               ("up", "Move up / Nach oben"), ("down", "Move down / Nach unten")))]
+            if action == "debian_quilt_add":
+                options = tuple((name, name) for name in editor_available_patches(contents, row.path))
+                return [field("name", "Existing patch", "Vorhandener Patch", "select", options[0][0], options)]
+            return [field("name", "New patch filename (.patch or .diff)", "Neuer Patch-Dateiname (.patch oder .diff)"),
+                    field("text", "Unified diff", "Unified Diff", "multiline")]
         if action.startswith("lp_bug_"):
             from admin_forms import field
             from launchpad_desktop.launchpad import LAUNCHPAD_BUG_STATES, LAUNCHPAD_BUG_IMPORTANCES
@@ -4135,7 +4188,7 @@ class RemoteViews(QObject):
                 self.changed.emit()
                 return False
         row = self._command_row(index, action)
-        if action in ("debian_edit_file", "debian_review"):
+        if action in DEBIAN_LOCAL_COMMANDS:
             request = self._request
             if (request.lp_account != self.workspace.account or request.github_account != self._actors()[1]):
                 return False
@@ -4145,22 +4198,67 @@ class RemoteViews(QObject):
                 return True
             try:
                 payload = json.loads(inputs)
-                if (set(payload) != {"text", "discard"} or not isinstance(payload["text"], str)
-                        or type(payload["discard"]) is not bool):
+                specs = self.commandFields(index, action, revision)
+                if not isinstance(payload, dict) or set(payload) != {f["key"] for f in specs}:
                     raise ValueError()
-                before = next(f.before for f in row.snapshot.files if f.path == row.path)
-                text = before if payload["discard"] else payload["text"]
-                if not text or "\x00" in text or "\r" in text or len(text.encode("utf-8")) > 65536:
-                    raise ValueError()
-            except (ValueError, TypeError, StopIteration, KeyError):
+                for spec in specs:
+                    value = payload[spec["key"]]
+                    if spec["kind"] == "bool":
+                        if type(value) is not bool:
+                            raise ValueError()
+                    elif not isinstance(value, str) or (spec["kind"] == "select"
+                            and value not in {c["value"] for c in spec["choices"]}):
+                        raise ValueError()
+                original = {f.path: f.before for f in row.snapshot.files}
+                contents = editor_contents(row.snapshot, request.editor_edits)
+                edits = dict(request.editor_edits)
+
+                def store(path, text):
+                    if not text or "\x00" in text or "\r" in text or len(text.encode("utf-8")) > 65536:
+                        raise ValueError()
+                    if original.get(path) == text:
+                        edits.pop(path, None)
+                    else:
+                        edits[path] = text
+
+                if action == "debian_edit_file":
+                    if payload["discard"]:
+                        if row.path not in original:
+                            # Only discard a locally created file and its local
+                            # series references, never delete an existing Git file.
+                            name = row.path[len(QUILT_PREFIX):]
+                            for path, text in contents.items():
+                                if not editor_series_path(path):
+                                    continue
+                                remove = {i for i, patch, _ in series_rows(text) if patch == name}
+                                if remove:
+                                    updated = "".join(line for i, line in enumerate(text.splitlines(keepends=True))
+                                                      if i not in remove)
+                                    if updated == original.get(path):
+                                        edits.pop(path, None)
+                                    else:
+                                        store(path, updated or "\n")
+                        edits.pop(row.path, None)
+                    else:
+                        store(row.path, payload["text"])
+                elif action == "debian_quilt_change":
+                    text, _ = change_series(contents[row.path], int(payload["entry"]), payload["operation"])
+                    store(row.path, text)
+                elif action == "debian_quilt_add":
+                    store(row.path, append_patch(contents[row.path], payload["name"]))
+                elif action == "debian_quilt_new":
+                    name, text = payload["name"].strip(), payload["text"]
+                    path = QUILT_PREFIX + name
+                    known = {p.casefold() for p in (*contents, *row.snapshot.omitted)}
+                    if (not valid_patch_name(name) or not name.endswith((".patch", ".diff"))
+                            or path.casefold() in known or not text.strip()):
+                        raise ValueError()
+                    store(path, text if text.endswith("\n") else text + "\n")
+                    store(row.path, append_patch(contents[row.path], name))
+            except (ValueError, TypeError, KeyError):
                 self._command_message = "Unsupported Debian file edit / Nicht unterstützte Dateiänderung"
                 self.changed.emit()
                 return False
-            edits = dict(request.editor_edits)
-            if text == before:
-                edits.pop(row.path, None)
-            else:
-                edits[row.path] = text
             target = replace(request, editor_edits=tuple(edits.items()))
             self._submit(target, initial_page=debian_editor_page(row.snapshot, target.editor_edits))
             return True

@@ -1745,3 +1745,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.390: Android PR action rows carry reviewed PR identity and, for inline comments, observed file/offset/diff. Generic mobile forms and command owner delegate comment/review/merge/inline to existing write_github_pull, with actor/revision binding and confirmed readback projection. No new writer or provider endpoint.
 
 0.1.391: mobile classic Debian editing uses the exact package target, existing DebianEditorSource snapshot, immutable local multi-file edits and the shared prepare_debian_editor worker. Explicit commit uses the existing PackagingRepair writer and follow-up. No second editor validation, no remote write during local edit/review, no AI. Structured Quilt actions remain a follow-up.
+
+0.1.392: mobile Debian editor projects structured series actions from current local text; the desktop quilt_series helpers preserve ordinary flat entries, options and comments. New patch creation updates the selected series in the same local multi-file draft; discarding only a new local patch removes its local series references. Existing shared review/commit is unchanged.

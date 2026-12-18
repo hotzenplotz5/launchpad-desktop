@@ -148,6 +148,50 @@ class MobileChainWorkflowTests(unittest.TestCase):
 
 
 class MobileDebianEditorTests(unittest.TestCase):
+    def test_quilt_series_controls_and_new_patch_are_local_and_lossless(self):
+        import json
+        from unittest.mock import Mock
+        from remote_views import RemoteViews, debian_editor_page
+        from launchpad_desktop.package_refresh import RefreshTarget
+        from launchpad_desktop.packaging_draft import DebianEditorSource, DraftFile
+        target = RefreshTarget("alice/plugin", "repo", "recipe", "plugin", "text", "import", "main",
+                               "a"*40, "a"*40, "ppa", "noble", "package_current", recipe_check="base_target_confirmed")
+        series = "# order\na.patch -p1\n# retain\nb.patch\n"
+        snapshot = DebianEditorSource(target, "repo-id", "b"*40, tuple(
+            DraftFile("debian/patches/" + name, text, text, "100644") for name, text in
+            (("series", series), ("a.patch", "a\n"), ("b.patch", "b\n"), ("c.patch", "c\n"))))
+        workspace = Mock(account="alice")
+        auth = Mock(launchpadAccount="", githubAccount="actor")
+        with patch.object(RemoteViews, "_sync_memberships"):
+            remote = RemoteViews(workspace, auth=auth)
+        remote._request = Request("github", target.github, "debian_editor", lp_account="alice",
+                                  github_account="actor", editor_target=target, editor_snapshot=snapshot)
+        remote._page = debian_editor_page(snapshot)
+        def run(action, values, index=1):
+            return remote.runCommand(index, action, remote.revision, "", json.dumps(values))
+        def current():
+            return dict(remote._request.editor_edits)
+        with patch("launchpad_desktop.git_discovery.commit_packaging_repair") as write:
+            self.assertTrue(run("debian_quilt_change", {"entry": "3", "operation": "up"}))
+            self.assertEqual(current()["debian/patches/series"], "# order\nb.patch\n# retain\na.patch -p1\n")
+            self.assertTrue(run("debian_quilt_change", {"entry": "3", "operation": "toggle"}))
+            self.assertIn("# launchpad-app-disabled: a.patch -p1", current()["debian/patches/series"])
+            self.assertTrue(run("debian_quilt_add", {"name": "c.patch"}))
+            self.assertTrue(current()["debian/patches/series"].endswith("c.patch\n"))
+            self.assertFalse(run("debian_quilt_new", {"name": "a.patch", "text": "duplicate"}))
+            self.assertTrue(run("debian_quilt_new", {"name": "new.diff", "text": "@@ -1 +1 @@\n-a\n+b"}))
+            self.assertEqual(current()["debian/patches/new.diff"], "@@ -1 +1 @@\n-a\n+b\n")
+            self.assertTrue(current()["debian/patches/series"].endswith("new.diff\n"))
+            new_index = next(i for i, row in enumerate(remote._page.rows) if row.path == "debian/patches/new.diff")
+            self.assertTrue(run("debian_edit_file", {"text": "edited\n", "discard": False}, new_index))
+            self.assertEqual(current()["debian/patches/new.diff"], "edited\n")
+            self.assertTrue(run("debian_edit_file", {"text": "", "discard": True}, new_index))
+            self.assertNotIn("debian/patches/new.diff", current())
+            self.assertNotIn("new.diff", current()["debian/patches/series"])
+            self.assertTrue(run("debian_edit_file", {"text": "", "discard": True}))
+            self.assertEqual(current(), {})
+            write.assert_not_called()
+
     def test_multi_file_draft_and_review_reuse_existing_owner(self):
         import json
         from dataclasses import replace

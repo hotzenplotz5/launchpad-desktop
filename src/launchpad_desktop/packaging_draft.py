@@ -270,6 +270,45 @@ def editor_package_metadata(files):
     return (source, paragraphs[1:], version if not issues else "")
 
 
+def editor_metadata_facts(files):
+    """Common presentation facts; declarations only, never dependency resolution."""
+    result = editor_package_metadata(files)
+    if result is None:
+        return None
+    source, binaries, version = result
+    facts = [("Source", source["source"]), ("Changelog-Version", version or "—")]
+    for field in ("maintainer", "uploaders", "homepage", "section", "priority", "standards-version"):
+        if source.get(field):
+            facts.append((field.title(), source[field]))
+    for binary in binaries:
+        facts.append(("Package", binary["package"]))
+        for field in ("architecture", "section", "priority"):
+            if binary.get(field):
+                facts.append((field.title(), binary[field]))
+    groups = ((source["source"], source, ("build-depends", "build-depends-arch",
+                "build-depends-indep", "build-conflicts", "build-conflicts-arch", "build-conflicts-indep")),)
+    groups += tuple((row["package"], row, ("pre-depends", "depends", "recommends",
+                    "suggests", "enhances", "breaks", "conflicts", "provides", "replaces"))
+                    for row in binaries)
+    dependencies = []
+    for name, fields, keys in groups:
+        present = tuple((key.title(), fields[key]) for key in keys if fields.get(key))
+        if present:
+            dependencies.append((name, present))
+    return tuple(facts), tuple(dependencies)
+
+
+def editor_local_diff(path, before, after):
+    """Bounded local preview, separate from the verified remote draft."""
+    old, new = before or "", after or ""
+    if old == new:
+        return ""
+    if len(old) + len(new) > 160000 or old.count("\n") + new.count("\n") > 2400:
+        return None
+    return "".join(unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True),
+                fromfile="a/" + path if before is not None else "/dev/null", tofile="b/" + path))
+
+
 def editor_target_supported(target):
     return bool(target and target.recipe_check == "base_target_confirmed"
                 and target.github_sha and target.branch and target.recipe

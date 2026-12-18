@@ -59,7 +59,7 @@ from admin_forms import (AdminRow, TemplateSearchPage, admin_page, admin_options
                          adoption_edit_inputs)
 from launchpad_desktop.project_assistant import ProjectPlan, PackageSetupValidation, poll_package_setups
 from launchpad_desktop.packaging_templates import DEFAULT_SOURCES, DEFAULT_GITHUB_SOURCES
-from launchpad_desktop.packaging_draft import DebianEditorSource, editor_target_supported, editor_package_metadata
+from launchpad_desktop.packaging_draft import DebianEditorSource, editor_target_supported, editor_metadata_facts, editor_local_diff
 from launchpad_desktop.quilt_series import series_rows, change_series, append_patch, valid_patch_name
 from launchpad_desktop.preflight import _chain_steps
 from launchpad_desktop.chain_execution import (inspect_chain, execute_chain_step, automatic_chain_tick,
@@ -376,13 +376,22 @@ def debian_editor_page(snapshot, edits=()):
             entries = series_rows(text)
             state += " · Quilt: " + str(sum(enabled for _, _, enabled in entries)) + "/" + str(len(entries))
         rows.append(DebianEditorRow((path, state), action_steps=(text,), snapshot=snapshot, path=path))
-    metadata = editor_package_metadata({**original, **changes})
+    metadata = editor_metadata_facts(contents)
     summary = target.branch + " @ " + target.github_sha + "\n" + target.archive + " · " + target.series
+    summary += "\nPublished / Veröffentlicht: " + (target.publication_version_label or "—")
+    summary += "\n" + ("Local draft – not published / Lokaler Entwurf – nicht veröffentlicht"
+                         if any(path in changes for path in ("debian/control", "debian/changelog"))
+                         else "Loaded Git source / Geladener Git-Quellstand")
     if metadata:
-        source, binaries, version = metadata
-        summary += "\nSource: " + source["source"] + " · " + (version or "—")
-        if source.get("build-depends"):
-            summary += "\nBuild-Depends: " + source["build-depends"]
+        facts, dependencies = metadata
+        summary += "\n" + "\n".join(key + ": " + value for key, value in facts)
+        summary += "\nDeclared dependencies / Deklarierte Abhängigkeiten"
+        for name, fields in dependencies:
+            summary += "\n" + name + "\n" + "\n".join(key + ": " + value for key, value in fields)
+        if not dependencies:
+            summary += "\n—"
+    else:
+        summary += "\nControl missing or ambiguous / Control fehlt oder ist nicht eindeutig"
     if snapshot.omitted:
         summary += "\nOmitted / Nicht geladen: " + ", ".join(snapshot.omitted)
     return DebianEditorPage(target.github + " · Debian", ("File", "State"), tuple(rows), 0, False,
@@ -3637,6 +3646,8 @@ class RemoteViews(QObject):
                  "steps": list(row.action_steps),
                  "canExportArtifact": self._request.view == "artifacts" and row.action_id > 0
                      and len(row.cells) == 6 and row.cells[2] != "expired",
+                 "debianLocalChanged": bool(self._request.view == "debian_editor"
+                    and isinstance(row, DebianEditorRow) and row.path in dict(self._request.editor_edits)),
                  "analysisCandidateDiff": bool(self._request.view == "packaging_analysis"
                     and len(row.cells) == 3 and row.cells[0] == "Candidate diff (not applied)"),
                  "analysisEvidenceLink": bool(self._request.view in ("packaging_analysis", "repair_followup")
@@ -4069,6 +4080,22 @@ class RemoteViews(QObject):
                     + row.cells[0] + "\nDependent jobs may also rerun. / Abhängige Jobs können ebenfalls erneut starten.")
         return self._request.value + "\n" + row.cells[0] + " · ID " + str(row.action_id) + (
             " · attempt " + str(row.action_attempt) if row.action_attempt else "")
+
+    @Slot(int, int, result=str)
+    def debianLocalDiff(self, index, revision):
+        if self.busy or self.commandBusy or revision != self._revision or not self._request:
+            return ""
+        row = self._command_row(index)
+        if (not isinstance(row, DebianEditorRow) or not row.path
+                or "debian_edit_file" not in command_options(self._request, row, *self._actors())):
+            return ""
+        original = {f.path: f.before for f in row.snapshot.files}
+        if row.path not in dict(self._request.editor_edits):
+            return ""
+        preview = editor_local_diff(row.path, original.get(row.path),
+                                    dict(self._request.editor_edits)[row.path])
+        return preview if preview is not None else ("Local preview too large; review changes for full diff. / "
+                                                      "Lokale Vorschau zu groß; Änderungen für vollständigen Diff prüfen.")
 
     @Slot(int, str, int, result="QVariantList")
     def commandFields(self, index, action, revision):

@@ -3073,3 +3073,6 @@ Die vorhandene Fork-Überwachung liest pro Reaktionsart weiterhin höchstens ein
 
 ### LPD.8.0.WF.6.9 / LPD.WF.4 – Strukturierte Android-Quilt-Verwaltung (0.1.392, IN_PROGRESS)
 Mobile Serien-Dateikarten bieten Aktivierung, Reihenfolge, Hinzufügen vorhandener Patches und neue lokale Patch-Dateien mit expliziter Serienzuordnung. Gemeinsame series_rows/change_series/append_patch-Owner wie Desktop, Kommentare/Optionen erhalten, neue Entwürfe bearbeitbar/verwerfbar; kein Löschen bestehender Git-Dateien. Gemeinsamer prepare_debian_editor prüft alle Dateiänderungen vor separatem Commit. Host-Regressionsvertrag ergänzt; CI/Live-/Geräteabnahme sowie weiterer Metadaten-/Bedienabgleich offen.
+
+### LPD.8.0.WF.6.9 / LPD.WF.4 – Metadaten und lokale Diff-Vorschau (0.1.393, IN_PROGRESS)
+0.1.392 CI 3/3 success (Windows 50216125477, Linux 50216125529, Android 50216125663; HEAD bd80d8a). Gemeinsame Debian-Editor-Fakten für Quell-/Binärpakete, deklarierte Abhängigkeiten und begrenzte lokale Diff-Vorschau; Android unterscheidet veröffentlichten Stand, geladenen Git-Stand und lokalen Entwurf. Lokale Vorschau getrennt von Remote-Prüfung/Commit, kein zusätzlicher Provider-Aufruf. Fokussierte Regressionen ergänzt; CI/Live-/Geräteabnahme offen.

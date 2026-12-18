@@ -227,6 +227,11 @@ class MobileDebianEditorTests(unittest.TestCase):
         self.assertEqual(len(remote._request.editor_edits), 2)
         self.assertEqual(len(remote._history), 0)
         self.assertIn("Build-Depends: debhelper", remote._page.summary)
+        self.assertIn("Local draft – not published", remote._page.summary)
+        self.assertIn("Published / Veröffentlicht: —", remote._page.summary)
+        self.assertIn("+Build-Depends: debhelper", remote.debianLocalDiff(1, remote.revision))
+        self.assertEqual(remote.debianLocalDiff(1, remote.revision - 1), "")
+        self.assertEqual(remote.debianLocalDiff(0, remote.revision), "")
         self.assertEqual(command_options(remote._request, remote._page.rows[0], "", "actor"), ["debian_review"])
         self.assertEqual(command_options(remote._request, remote._page.rows[0], "", "other"), [])
         edited = remote._request

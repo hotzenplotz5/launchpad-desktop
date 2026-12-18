@@ -6,11 +6,10 @@ from PySide6.QtWidgets import (QDialog, QLabel, QListWidget, QListWidgetItem, QP
                                QMessageBox, QInputDialog, QComboBox, QFrame, QGridLayout, QScrollArea,
                                QTableWidget, QTableWidgetItem, QHeaderView, QTabWidget)
 import re
-from difflib import unified_diff
 
 from .i18n import tr
 from .quilt_series import series_rows, change_series, append_patch, valid_patch_name
-from .packaging_draft import editor_package_metadata
+from .packaging_draft import editor_metadata_facts, editor_local_diff
 
 
 class DebianHighlight(QSyntaxHighlighter):
@@ -640,16 +639,13 @@ class DebianEditor(QDialog):
             return
         self.diff_caption.setText(tr("Lokale Diff-Vorschau"))
         path = self.path
-        before = self.original.get(path) or ""
-        after = self.edits.get(path) or ""
-        if before == after:
-            self.diff.setPlainText(tr("Keine lokalen Änderungen an dieser Datei."))
-        elif len(before) + len(after) > 160000 or before.count("\n") + after.count("\n") > 2400:
+        preview = editor_local_diff(path, self.original.get(path), self.edits.get(path))
+        if preview is None:
             self.diff.setPlainText(tr("Datei zu groß für die lokale Vorschau. Änderungen prüfen, um den vollständigen Diff zu erhalten."))
+        elif not preview:
+            self.diff.setPlainText(tr("Keine lokalen Änderungen an dieser Datei."))
         else:
-            self.diff.setPlainText("".join(unified_diff(before.splitlines(keepends=True),
-                after.splitlines(keepends=True), fromfile=("a/" + path if self.original.get(path) is not None else "/dev/null"),
-                tofile="b/" + path)))
+            self.diff.setPlainText(preview)
         self.diff.show()
 
     def changes(self):
@@ -679,34 +675,15 @@ class DebianEditor(QDialog):
                       for path in ("debian/control", "debian/changelog"))
         self.metadata_origin.setText(tr("Lokaler Entwurf – nicht veröffentlicht") if changed
                                      else tr("Geladener Git-Quellstand"))
-        result = editor_package_metadata(self.edits)
+        result = editor_metadata_facts(self.edits)
         if result is None:
             self.metadata_facts.setText(tr("debian/control nicht geladen oder nicht eindeutig lesbar."))
             self.dependency_facts.setText("—")
             return
-        source, binaries, version = result
-        lines = [("Source", source["source"]), (tr("Changelog-Version"), version or "—")]
-        for field in ("maintainer", "uploaders", "homepage", "section", "priority", "standards-version"):
-            if source.get(field):
-                lines.append((field.title(), source[field]))
-        for binary in binaries:
-            lines.append(("Package", binary["package"]))
-            for field in ("architecture", "section", "priority"):
-                if binary.get(field):
-                    lines.append((field.title(), binary[field]))
-        self.metadata_facts.setText("\n".join(label + ": " + value for label, value in lines))
-        dependency_lines = []
-        groups = ((source["source"], source, ("build-depends", "build-depends-arch",
-                    "build-depends-indep", "build-conflicts", "build-conflicts-arch",
-                    "build-conflicts-indep")),)
-        groups += tuple((row["package"], row, ("pre-depends", "depends", "recommends",
-                        "suggests", "enhances", "breaks", "conflicts", "provides", "replaces"))
-                        for row in binaries)
-        for name, fields, keys in groups:
-            present = [key.title() + ": " + fields[key] for key in keys if fields.get(key)]
-            if present:
-                dependency_lines.append(name + "\n" + "\n".join(present))
-        self.dependency_facts.setText("\n\n".join(dependency_lines) if dependency_lines else
+        facts, dependencies = result
+        self.metadata_facts.setText("\n".join(tr(label) + ": " + value for label, value in facts))
+        self.dependency_facts.setText("\n\n".join(name + "\n" + "\n".join(key + ": " + value for key, value in fields)
+                                                   for name, fields in dependencies) if dependencies else
                                       tr("Keine Abhängigkeiten in den geladenen Feldern deklariert."))
         self.dependency_facts.setToolTip(tr("Deklarationen aus debian/control; keine Auflösung oder installierten Abhängigkeiten."))
 

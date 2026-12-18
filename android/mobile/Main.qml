@@ -4386,6 +4386,19 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
+                        objectName: "debianLocalDiff_" + resultCard.rowData.index
+                        visible: !!resultCard.rowData.debianLocalChanged
+                        enabled: !remote.busy && !remote.commandBusy
+                        text: root.tr("Local diff preview", "Lokale Diff-Vorschau")
+                        onClicked: {
+                            const preview = remote.debianLocalDiff(resultCard.rowData.index, resultCard.rowData.revision)
+                            if (preview !== "") {
+                                debianDiffDialog.preview = preview
+                                debianDiffDialog.open()
+                            }
+                        }
+                    }
+                    ActionButton {
                         objectName: "copyPackagingDiff_" + resultCard.rowData.index
                         visible: !!resultCard.rowData.analysisCandidateDiff
                         enabled: !remote.busy
@@ -5539,6 +5552,29 @@ ApplicationWindow {
                 }
             } else {
                 remote.comparePackage(rowIndex, revision, packagePath.text)
+            }
+        }
+    }
+
+    Dialog {
+        id: debianDiffDialog
+        objectName: "debianLocalDiffDialog"
+        property string preview: ""
+        title: root.tr("Local diff preview – not reviewed", "Lokale Diff-Vorschau – noch ungeprüft")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 800)
+        height: Math.min(root.height - 80, 650)
+        standardButtons: Dialog.Close
+        onClosed: preview = ""
+        contentItem: ScrollView {
+            clip: true
+            TextArea {
+                text: debianDiffDialog.preview
+                readOnly: true
+                textFormat: TextEdit.PlainText
+                wrapMode: TextEdit.WrapAnywhere
+                font.family: "monospace"
             }
         }
     }

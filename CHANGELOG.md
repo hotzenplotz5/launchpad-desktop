@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.393
+
+- Android: complete the classic Debian editor's metadata and declared dependency projection, distinguish local changelog/version edits from observed publication, and open a bounded local diff preview for each changed file. Desktop and Android share the same metadata and preview helpers. Focused regressions added; CI pending.
+
 ## 0.1.392
 
 - Android: structured Quilt series actions for activation, ordering, adding existing patches and creating or discarding new local patch files. Reuse desktop's lossless series helpers and existing multi-file review/commit, including explicit selection of the series file and preservation of options/comments. Local edits never request a remote mutation; host regression added, CI pending.

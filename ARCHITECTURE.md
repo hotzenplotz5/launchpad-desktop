@@ -1747,3 +1747,5 @@ Android CI reliability: reuse the existing setup-java Gradle dependency cache ac
 0.1.391: mobile classic Debian editing uses the exact package target, existing DebianEditorSource snapshot, immutable local multi-file edits and the shared prepare_debian_editor worker. Explicit commit uses the existing PackagingRepair writer and follow-up. No second editor validation, no remote write during local edit/review, no AI. Structured Quilt actions remain a follow-up.
 
 0.1.392: mobile Debian editor projects structured series actions from current local text; the desktop quilt_series helpers preserve ordinary flat entries, options and comments. New patch creation updates the selected series in the same local multi-file draft; discarding only a new local patch removes its local series references. Existing shared review/commit is unchanged.
+
+0.1.393: desktop and Android share editor_metadata_facts and editor_local_diff in the existing packaging_draft owner. Android projects declared metadata and dependencies, observed publication separately from local edits, and on-demand bounded local diff preview. No transport, persistence or mutation changes.

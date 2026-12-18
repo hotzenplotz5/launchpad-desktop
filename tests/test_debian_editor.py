@@ -49,6 +49,26 @@ class DebianEditorTests(TestCase):
         self.assertIsNone(editor_package_metadata({"debian/control": "Source: demo\nsource: other\n"}))
         self.assertIsNone(editor_package_metadata({"debian/control": "Source: demo\n\nDepends: foo\n"}))
 
+    def test_common_editor_facts_and_bounded_local_diff(self):
+        from launchpad_desktop.packaging_draft import editor_metadata_facts, editor_local_diff
+        control = ("Source: demo\nMaintainer: Example <example@example.org>\n"
+                   "Build-Depends: make\nBuild-Conflicts: old-tool\n\n"
+                   "Package: demo-bin\nArchitecture: any\nDepends: libc6\nRecommends: extra\n")
+        facts, dependencies = editor_metadata_facts({"debian/control": control,
+            "debian/changelog": "demo (1.2-3) unstable; urgency=medium\n"})
+        self.assertIn(("Changelog-Version", "1.2-3"), facts)
+        self.assertIn(("Package", "demo-bin"), facts)
+        self.assertIn(("Architecture", "any"), facts)
+        self.assertEqual(dict(dependencies)["demo"], (("Build-Depends", "make"), ("Build-Conflicts", "old-tool")))
+        self.assertEqual(dict(dependencies)["demo-bin"], (("Depends", "libc6"), ("Recommends", "extra")))
+        self.assertIsNone(editor_metadata_facts({}))
+        self.assertEqual(editor_local_diff("debian/control", control, control), "")
+        preview = editor_local_diff("debian/control", control, control.replace("make", "gcc"))
+        self.assertIn("-Build-Depends: make", preview)
+        self.assertIn("+Build-Depends: gcc", preview)
+        self.assertIn("--- /dev/null", editor_local_diff("debian/patches/fix.patch", None, "patch\n"))
+        self.assertIsNone(editor_local_diff("debian/control", "a\n"*2401, "b\n"))
+
     def test_selected_exact_single_base_recipe_only(self):
         self.assertTrue(editor_target_supported(self.target))
         self.assertFalse(editor_target_supported(replace(self.target, recipe_check="stale")))

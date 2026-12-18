@@ -625,9 +625,13 @@ def _source_archive_entries(data, wanted, cancelled, *, strip_root, read_patch_f
             value = None
             packaging = packaging_modes is not None and path.startswith("debian/")
             if packaging and kind != "directory":
-                if kind != "file" or member.size > _MANIFEST_LIMIT:
+                if member.issym():
+                    packaging_modes[path] = "120000"
+                    value = member.linkname
+                elif kind == "file" and 0 <= member.size <= _MANIFEST_LIMIT:
+                    packaging_modes[path] = "100755" if member.mode & 0o111 else "100644"
+                else:
                     raise SourceReconstructionUnavailable("Unsupported packaging entry: " + path)
-                packaging_modes[path] = "100755" if member.mode & 0o111 else "100644"
                 if len(packaging_modes) > 256:
                     raise SourceReconstructionUnavailable("Packaging file limit")
             patch_text = (read_patch_files and path.startswith("debian/patches/")
@@ -644,8 +648,11 @@ def _source_archive_entries(data, wanted, cancelled, *, strip_root, read_patch_f
                     raise SourceIntegrityError("Incomplete source archive member")
                 try:
                     value = content.decode("utf-8")
+                    if packaging and ("\x00" in value or "\r" in value):
+                        value = content
                 except UnicodeDecodeError:
-                    pass
+                    if packaging:
+                        value = content
             entries[path] = (kind, value)
     return entries
 
@@ -674,7 +681,7 @@ def _selected_source_states(tree, wanted):
             kind, value = entry
             states[path] = kind
             if kind == "file":
-                files[path] = value
+                files[path] = value if isinstance(value, str) else None
     return files, states
 
 
@@ -805,12 +812,16 @@ def reconstruct_published_source(record, paths, cancelled, *, collect_packaging=
             raise SourceReconstructionUnavailable("Combined archive entry limit")
     files, states = _selected_source_states(tree, wanted)
     if collect_packaging:
+        from .packaging_draft import packaging_payload_valid
         packaging = []
         for path, mode in sorted(packaging_modes.items()):
-            selected_files, _ = _selected_source_states(tree, (path,))
-            value = selected_files.get(path)
-            if value is None or "\x00" in value or "\r" in value:
-                raise SourceReconstructionUnavailable("Unsupported packaging text: " + path)
+            _, selected_states = _selected_source_states(tree, (path,))
+            expected_kind = "link or special entry" if mode == "120000" else "file"
+            if selected_states.get(path) != expected_kind:
+                raise SourceReconstructionUnavailable("Unsupported packaging entry: " + path)
+            value = tree[path][1]
+            if not packaging_payload_valid(path, value, mode):
+                raise SourceReconstructionUnavailable("Unsupported packaging payload: " + path)
             packaging.append((path, value, mode))
         return ReconstructedSource(fmt, tuple(verified), files, states, len(tree), packaging_files=tuple(packaging))
     if fmt == "3.0 (native)":

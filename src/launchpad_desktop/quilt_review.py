@@ -7,7 +7,7 @@ from .launchpad import Cancelled, RecipeChanged
 from .project_assistant import PackageSetupValidation
 from .source_patches import (SourcePatchUnsupported, quilt_plan, quilt_targets,
                              apply_quilt_plan)
-from .packaging_draft import _path_ok, _sha, _check
+from .packaging_draft import _path_ok, _sha, _check, packaging_text
 
 _PREFIX = "debian/patches/"
 
@@ -39,7 +39,10 @@ def _entry(pinned, changes, path, entries, *, source=False):
         else:
             _directory(pinned, parent, entries)
     if path in changes:
-        text = changes[path].after
+        item = changes[path]
+        if not packaging_text(item.after, item.mode):
+            raise SourcePatchUnsupported("Binärdatei oder Link nicht als Quilt-Text prüfbar: " + path)
+        text = item.after
     else:
         text, _ = pinned.read(path, extra_read_paths=(path,)) if source else pinned.read(path)
     if text is not None:

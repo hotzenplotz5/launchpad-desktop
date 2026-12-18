@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from .project_assistant import ProjectPlan, recipe_template
+from .packaging_draft import packaging_text, sync_text_editable
 from .recipe_admin import CreateRecipe, RecipeSettings
 from .ui_help import ASSISTANT_HELP, apply_help
 from .i18n import tr
@@ -821,6 +822,9 @@ class PackageSetupDialog(QDialog):
             return
         path = item.data(Qt.ItemDataRole.UserRole)
         f = next(f for f in self.sync_review.files if f.path == path)
+        if not sync_text_editable(f):
+            self.status.setText(tr("Binärdatei oder Link: Fremdfassung übernehmen oder lokale Fassung behalten."))
+            return
         text, ok = QInputDialog.getMultiLineText(self, tr("Datei zusammenführen"), path, self.sync_edits.get(path, f.local[0] or f.new[0]))
         if ok:
             self.sync_edits[path] = text
@@ -1003,7 +1007,8 @@ class PackageSetupDialog(QDialog):
     def edit_adopted_patch(self):
         if self.running or not self.draft:
             return
-        files = {item.path: item.after for item in self.draft.files if item.path.startswith("debian/patches/")}
+        files = {item.path: item.after for item in self.draft.files
+                 if item.path.startswith("debian/patches/") and packaging_text(item.after, item.mode)}
         if not files:
             return
         path, ok = QInputDialog.getItem(self, tr("Quilt-Datei auswählen"), tr("Datei"), sorted(files), 0, False)
@@ -1026,7 +1031,8 @@ class PackageSetupDialog(QDialog):
         self.adoption_button.setVisible(self.adoption_choices.count() > 0)
         self.adoption_version.setVisible(self.adoption_choices.count() > 0)
         self.adoption_patch_button.setVisible(bool(draft and result.adoption_source and not result.proposal_patch
-            and any(item.path.startswith("debian/patches/") for item in draft.files)))
+            and any(item.path.startswith("debian/patches/") and packaging_text(item.after, item.mode)
+                    for item in draft.files)))
         self.form_widget.hide()
         proposal = ("KI-Paketierungsvorschlag (ungeprüft)\n\n" + result.proposal + "\n\n" +
                     result.proposal_patch + "\n\n" if result.proposal else "")

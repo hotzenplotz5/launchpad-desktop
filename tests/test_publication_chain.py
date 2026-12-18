@@ -194,6 +194,42 @@ class PublicationChainTests(TestCase):
                 reconstruct_published_source(record, paths, Event())
         record.sourceFileUrls.assert_called_with(include_meta=True)
 
+    def test_native_adoption_retains_binary_and_literal_symlink(self):
+        from hashlib import sha256
+        from launchpad_desktop.publication_chain import reconstruct_published_source, SourceReconstructionUnavailable
+        def packed(target):
+            result = BytesIO()
+            with tarfile.open(fileobj=result, mode="w:gz") as archive:
+                data = b"\xff\x00\r\n"
+                member = tarfile.TarInfo("demo-1/debian/assets/logo")
+                member.size = len(data)
+                archive.addfile(member, BytesIO(data))
+                link = tarfile.TarInfo("demo-1/debian/link")
+                link.type = tarfile.SYMTYPE
+                link.linkname = target
+                archive.addfile(link)
+            return result.getvalue()
+        record = NS(source_package_name="demo", source_package_version="1",
+                    sourceFileUrls=Mock(return_value=["https://launchpadlibrarian.net/1/demo_1.dsc",
+                                                      "https://launchpadlibrarian.net/1/demo_1.tar.gz"]))
+        for target in ("assets/logo", "../../outside"):
+            data = packed(target)
+            dsc = ("Format: 3.0 (native)\nSource: demo\nVersion: 1\nChecksums-Sha256:\n"
+                   f" {sha256(data).hexdigest()} {len(data)} demo_1.tar.gz\n").encode()
+            with patch("launchpad_desktop.publication_chain._download_source_file",
+                       side_effect=lambda url, *args: dsc if url.endswith(".dsc") else data):
+                if target == "assets/logo":
+                    result = reconstruct_published_source(record, ("debian/assets/logo", "debian/link"),
+                                                          Event(), collect_packaging=True)
+                    self.assertEqual(result.packaging_files, (
+                        ("debian/assets/logo", b"\xff\x00\r\n", "100644"),
+                        ("debian/link", "assets/logo", "120000")))
+                    self.assertIsNone(result.files["debian/assets/logo"])
+                    self.assertNotIn("debian/link", result.files)
+                else:
+                    with self.assertRaisesRegex(SourceReconstructionUnavailable, "Unsupported packaging payload"):
+                        reconstruct_published_source(record, (), Event(), collect_packaging=True)
+
     def test_reconstruction_rejects_malformed_metadata_without_download(self):
         from launchpad_desktop.publication_chain import reconstruct_published_source, SourceReconstructionUnavailable
         for entry in ({"size": 20}, {"url": None}, {"url": "https://unrelated.example/demo.dsc"},

@@ -197,6 +197,22 @@ class AssistantTests(unittest.TestCase):
             edit_sync_context(page.rows[1], json.dumps(dict(text="bad\x00", discard=False)))
 
 
+    def test_mobile_opaque_sync_entries_remain_selectable_not_text_editable(self):
+        from admin_forms import sync_comparison_page, prepare_sync_inputs
+        from launchpad_desktop.packaging_draft import SyncFile
+        files = (
+            SyncFile("debian/logo", (b"a", "100644"), (b"a", "100644"), (b"b", "100644"), "donor-update"),
+            SyncFile("debian/link", ("a", "120000"), ("local", "120000"), ("b", "120000"), "conflict"),
+        )
+        comparison = SimpleNamespace(repository="owner/repo", branch="main", report="review", files=files)
+        page = sync_comparison_page(comparison, "ppa", ("noble",))
+        self.assertEqual(len(page.rows), 3)
+        self.assertEqual(page.rows[1].commands, ())
+        self.assertEqual(page.rows[2].commands, ())
+        payload = prepare_sync_inputs(page.rows[0], json.dumps(dict(
+            selected=["debian/logo", "debian/link"], author="Name <example@example.invalid>", version="")))
+        self.assertEqual(set(payload[1]), {"debian/logo", "debian/link"})
+
     def test_mobile_adoption_patch_edit_uses_shared_review_without_commit(self):
         from admin_forms import adopted_draft_page, adoption_edit_inputs, admin_page
         from launchpad_desktop.packaging_draft import DraftFile

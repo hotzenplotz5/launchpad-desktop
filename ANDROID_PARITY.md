@@ -350,3 +350,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.394: shared source publication and adoption reader adds LZMA-alone tar archives, also used by Android. No separate mobile implementation or new dependency. CI/device/live acceptance pending; symlink and binary packaging still unsupported.
 
 0.1.395: the shared classic Debian editor includes nested source/test/upstream text files using bounded pinned-tree traversal and existing omitted-file display. Android uses the same snapshot as desktop; local review/commit unchanged. CI/device/live acceptance pending.
+
+0.1.396: shared foreign-package adoption/synchronization supports bounded binary files and internal relative symlinks. Mobile uses existing incoming-file selection; non-text items cannot open a multiline merge/Quilt editor. Byte/mode readback is shared. CI/device/live acceptance pending.

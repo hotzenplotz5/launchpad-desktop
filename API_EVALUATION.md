@@ -629,3 +629,6 @@ The dpkg-source 3.0 (quilt) format documents gz, bz2, lzma and xz original tarba
 
 ### 0.1.395 – Nested Debian editor files
 Existing GitHub Git Trees and Blobs read contract is reused for bounded non-recursive reads of the pinned Debian subtree. No new endpoint, scope or mutation; each editable blob retains the existing hash, mode and text validation. Unvisited directories are reported.
+
+### 0.1.396 – Literal packaging blobs and symlinks
+GitHub Git Data API documents Base64 blob creation (https://docs.github.com/en/rest/git/blobs#create-a-blob) and tree mode 120000 for symbolic-link blobs (https://docs.github.com/en/rest/git/trees#create-a-tree). Existing Git Data writer uses these operations only for explicitly reviewed opaque entries, verifies Git blob SHA-1 and pinned new-tree payload/mode readback before the existing non-forced ref update. No new permission or live mutation test; live evidence NOT_VERIFIED.

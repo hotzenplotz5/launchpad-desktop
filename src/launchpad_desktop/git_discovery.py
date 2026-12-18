@@ -444,7 +444,9 @@ def commit_packaging_draft(actor, draft, cancelled):
     Git Data API supports modes. Use a fresh HEAD check and a non-forced
     ref update; never retry the mutation after an uncertain result.
     """
-    from .packaging_draft import PackagingDraft, PinnedTree, _sha, _path_ok
+    from base64 import b64encode
+    from .packaging_draft import (PackagingDraft, PinnedTree, _sha, _path_ok, _blob_hash,
+                                  packaging_payload_valid, packaging_text)
     if not isinstance(draft, PackagingDraft) or not draft.files:
         raise ValueError("Invalid reviewed draft")
     token = _verified_token(actor, cancelled)
@@ -465,16 +467,32 @@ def commit_packaging_draft(actor, draft, cancelled):
     pinned = PinnedTree(path, draft.head, cancelled, get, draft.repair_paths)
     if pinned.root != draft.tree:
         raise RecipeChanged()
-    entries = []
+    allow_packaging_entries = not draft.repair_paths and bool(draft.setup or draft.sync_target)
+    def read_entry(reader, name):
+        return (reader.read(name, allow_packaging_entries=True)
+                if allow_packaging_entries else reader.read(name))
     for item in draft.files:
         if (not _path_ok(item.path, draft.repair_paths)
                 or (draft.repair_paths and item.path not in draft.repair_paths)
-                or item.mode not in ("100644", "100755") or not isinstance(item.after, str)):
+                or (not packaging_payload_valid(item.path, item.after, item.mode)
+                    if allow_packaging_entries else not packaging_text(item.after, item.mode))):
             raise ValueError("Invalid reviewed file")
-        before, _ = pinned.read(item.path)
+        before, _ = read_entry(pinned, item.path)
         if before != item.before:
             raise RecipeChanged()
-        entries.append({"path": item.path, "mode": item.mode, "type": "blob", "content": item.after})
+    entries = []
+    for item in draft.files:
+        entry = {"path": item.path, "mode": item.mode, "type": "blob"}
+        if packaging_text(item.after, item.mode):
+            entry["content"] = item.after
+        else:
+            raw = item.after if isinstance(item.after, bytes) else item.after.encode("utf-8")
+            blob = _write(path + "/git/blobs", cancelled, token, "POST",
+                          {"content": b64encode(raw).decode("ascii"), "encoding": "base64"})
+            if blob.get("sha") != _blob_hash(raw):
+                raise WriteUnconfirmed()
+            entry["sha"] = blob["sha"]
+        entries.append(entry)
     tree = _write(path + "/git/trees", cancelled, token, "POST",
                   {"base_tree": draft.tree, "tree": entries})
     tree_sha = _sha(tree.get("sha"))
@@ -486,7 +504,7 @@ def commit_packaging_draft(actor, draft, cancelled):
             or [item.get("sha") for item in commit.get("parents", [])] != [draft.head]):
         raise WriteUnconfirmed()
     check = PinnedTree(path, sha, cancelled, get, draft.repair_paths)
-    if check.root != tree_sha or any(check.read(item.path) != (item.after, item.mode) for item in draft.files):
+    if check.root != tree_sha or any(read_entry(check, item.path) != (item.after, item.mode) for item in draft.files):
         raise WriteUnconfirmed()
     if head() != draft.head:
         raise RecipeChanged()

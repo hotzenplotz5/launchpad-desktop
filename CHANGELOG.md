@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.396
+
+- Shared foreign-package adoption and synchronization preserve bounded binary/CRLF files and literal internal relative symlinks. Review shows size/hash or link target, preserves incoming selection without unsafe text merging, and verifies created Git blobs and complete commit readback using the existing writer. Regression tests added; CI pending.
+
 ## 0.1.395
 
 - Shared classic Debian editor: read nested packaging text files such as source/format, tests/control and upstream/metadata, report skipped directories and keep the existing pinned multi-file review, commit and blob budget. Regression tests added; CI pending.

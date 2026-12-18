@@ -159,6 +159,51 @@ class PackagingDraftTests(TestCase):
         self.assertEqual(next(item["mode"] for item in entries if item["path"] == "debian/rules"), "100755")
         self.assertEqual(write.call_args_list[2].args[4], {"sha": next_head, "force": False})
 
+    def test_adoption_literal_binary_and_symlink_commit_readback(self):
+        from base64 import b64encode
+        from unittest.mock import patch, Mock
+        from launchpad_desktop.git_discovery import commit_packaging_draft
+        from launchpad_desktop.packaging_draft import (PackagingDraft, DraftFile, _blob_hash,
+            packaging_payload, packaging_payload_valid, packaging_entry_diff)
+        data = b"\xff\x00\r\n"
+        binary = DraftFile("debian/assets/logo", None, data, "100644")
+        link = DraftFile("debian/link", None, "assets/logo", "120000")
+        self.assertEqual(packaging_payload(data, binary.mode, binary.path), data)
+        self.assertEqual(packaging_payload(b"a\r\n", binary.mode, binary.path), b"a\r\n")
+        self.assertTrue(packaging_payload_valid(link.path, link.after, link.mode))
+        self.assertFalse(packaging_payload_valid(link.path, "../../outside", link.mode))
+        self.assertFalse(packaging_payload_valid(link.path, "../.git/config", link.mode))
+        self.assertFalse(packaging_payload_valid(link.path, "/etc/passwd", link.mode))
+        self.assertIn("SHA-256", packaging_entry_diff(None, data, fromfile="/dev/null", tofile=binary.path))
+        self.assertIn("assets/logo", packaging_entry_diff(None, link.after, fromfile="/dev/null",
+                                                         tofile=link.path, after_mode=link.mode))
+        tree, next_tree, next_head = "b"*40, "c"*40, "d"*40
+        draft = PackagingDraft("owner/demo", "main", self.head, "id", tree, (binary, link),
+                               "diff", (), None, sync_target="ppa")
+        heads = iter((self.head, self.head, next_head))
+        before, after = Mock(root=tree), Mock(root=next_tree)
+        before.read.side_effect = [(None, None), (None, None)]
+        after.read.side_effect = [(data, binary.mode), (link.after, link.mode)]
+        binary_sha, link_sha = _blob_hash(data), _blob_hash(link.after.encode())
+        def get(endpoint, *args):
+            if endpoint.endswith("/branches/main"):
+                return {"name": "main", "commit": {"sha": next(heads)}}, False
+            return {"node_id": "id", "archived": False, "private": False, "full_name": "owner/demo"}, False
+        with patch("launchpad_desktop.git_discovery._verified_token", return_value="token"), \
+             patch("launchpad_desktop.git_discovery._github_get", side_effect=get), \
+             patch("launchpad_desktop.packaging_draft.PinnedTree", side_effect=(before, after)), \
+             patch("launchpad_desktop.git_discovery._write", side_effect=(
+                 {"sha": binary_sha}, {"sha": link_sha}, {"sha": next_tree},
+                 {"sha": next_head, "tree": {"sha": next_tree}, "parents": [{"sha": self.head}]},
+                 {"ref": "refs/heads/main", "object": {"sha": next_head}})) as write:
+            self.assertEqual(commit_packaging_draft("actor", draft, Event()), next_head)
+        self.assertEqual(write.call_args_list[0].args[4], {"content": b64encode(data).decode(), "encoding": "base64"})
+        self.assertEqual(write.call_args_list[2].args[4]["tree"], [
+            {"path": binary.path, "mode": binary.mode, "type": "blob", "sha": binary_sha},
+            {"path": link.path, "mode": link.mode, "type": "blob", "sha": link_sha}])
+        after.read.assert_any_call(link.path, allow_packaging_entries=True)
+        self.assertEqual(write.call_args_list[4].args[4], {"sha": next_head, "force": False})
+
     def test_stale_branch_refuses_any_write(self):
         from unittest.mock import patch
         from launchpad_desktop.git_discovery import commit_packaging_draft

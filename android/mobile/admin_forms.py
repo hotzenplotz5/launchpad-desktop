@@ -12,6 +12,7 @@ from launchpad_desktop.recipe_admin import (
 from launchpad_desktop.operations import (save_recipe_text, request_recipe_build, read_choices, CopyRequest,
                                           compare_publications, check_copy, remove_publication)
 from launchpad_desktop.copy_workflow import batch_requests, copy_batch, submit_copy
+from launchpad_desktop.packaging_draft import packaging_text, sync_text_editable
 from launchpad_desktop.project_assistant import (ProjectPlan, inspect_project, recipe_template, execute_project_step,
     package_setup_choices, review_package_setup, package_setup_summary, start_package_setup,
     run_package_setup, package_setup_jobs, PackagingTemplateResult)
@@ -155,7 +156,7 @@ def adopted_draft_page(draft, notes):
     rows = [row("Debian packaging", detail, draft, ("assistant_commit_adoption",), detail)]
     if draft.setup and draft.request and all(item.before is None for item in draft.files):
         for item in draft.files:
-            if item.path.startswith("debian/patches/"):
+            if item.path.startswith("debian/patches/") and packaging_text(item.after, item.mode):
                 rows.append(row(item.path, "Review Quilt file / Quilt-Datei prüfen",
                                 (draft, tuple(notes), item.path), ("assistant_edit_adoption",), item.path))
     return page("Review adopted packaging / Übernommene Paketierung prüfen", rows)
@@ -181,7 +182,10 @@ def sync_comparison_page(comparison, target, series, edits=()):
         if item.path == "debian/changelog" or item.new[0] is None or item.state not in ("donor-update", "conflict"):
             continue
         detail = item.state + (" · Manual edit / Eigener Entwurf" if item.path in overrides else "")
-        rows.append(row(item.path, detail, (*context, item.path), ("assistant_edit_sync",), item.path))
+        if sync_text_editable(item):
+            rows.append(row(item.path, detail, (*context, item.path), ("assistant_edit_sync",), item.path))
+        else:
+            rows.append(row(item.path, detail + " · Keep local or use incoming / Lokal oder Fremdfassung"))
     return page("Compare packaging / Fremdpaketierung vergleichen", rows,
                 "Review files and optional manual edits before preparing the draft. / Dateien und eigene Änderungen vor Entwurf prüfen.")
 
@@ -191,8 +195,8 @@ def edit_sync_context(entry, inputs):
     values = validated_fields(entry, "assistant_edit_sync", inputs)
     item = next((f for f in comparison.files if f.path == path and f.path != "debian/changelog"
                  and f.new[0] is not None and f.state in ("donor-update", "conflict")), None)
-    if item is None:
-        raise ValueError("File no longer reviewed")
+    if item is None or not sync_text_editable(item):
+        raise ValueError("File no longer reviewed as editable text")
     overrides = dict(edits)
     text = values["text"]
     if values["discard"]:
@@ -208,7 +212,8 @@ def adoption_edit_inputs(entry, inputs):
     draft, notes, path = entry.reviewed
     text = validated_fields(entry, "assistant_edit_adoption", inputs)["text"]
     if (not path.startswith("debian/patches/") or not text or "\x00" in text or "\r" in text
-            or len(text.encode("utf-8")) > 65536 or not any(f.path == path for f in draft.files)):
+            or len(text.encode("utf-8")) > 65536
+            or not any(f.path == path and packaging_text(f.after, f.mode) for f in draft.files)):
         raise ValueError("Unsupported Quilt edit")
     return draft, notes, path, text
 
@@ -505,10 +510,14 @@ def form_fields(row, command):
     if command == "assistant_edit_adoption":
         draft, _, path = b
         item = next(f for f in draft.files if f.path == path)
+        if not packaging_text(item.after, item.mode):
+            return []
         return [field("text", "Quilt file: " + path, "Quilt-Datei: " + path, "multiline", item.after)]
     if command == "assistant_edit_sync":
         comparison, _, _, edits, path = b
         item = next(f for f in comparison.files if f.path == path)
+        if not sync_text_editable(item):
+            return []
         text = dict(edits).get(path, item.local[0] if item.local[0] is not None else item.new[0])
         return [field("text", "Merged file: " + path, "Zusammengeführte Datei: " + path, "multiline", text),
                 field("discard", "Discard manual edit", "Eigenen Entwurf verwerfen", "bool", False)]

@@ -2,7 +2,8 @@
 from base64 import b64decode
 from dataclasses import dataclass, replace
 from difflib import unified_diff
-from hashlib import sha1
+from hashlib import sha1, sha256
+import posixpath
 import re
 from urllib.parse import quote
 
@@ -19,8 +20,8 @@ REQUIRED = ("debian/control", "debian/changelog", "debian/rules")
 @dataclass(frozen=True)
 class DraftFile:
     path: str
-    before: str | None
-    after: str
+    before: str | bytes | None
+    after: str | bytes
     mode: str
 
 
@@ -62,6 +63,70 @@ def _path_ok(path, repair_paths=()):
             and re.fullmatch(r"[A-Za-z0-9._+/-]{1,240}", path))
 
 
+def packaging_text(value, mode):
+    return isinstance(value, str) and mode in ("100644", "100755")
+
+
+def packaging_payload_valid(path, value, mode):
+    """Bounded literal packaging entry; no link resolution or file execution."""
+    if not _path_ok(path):
+        return False
+    if mode == "120000":
+        if (not isinstance(value, str) or not value or value.startswith("/")
+                or "\\" in value or re.match(r"^[A-Za-z]:", value)
+                or any(ord(c) < 32 or ord(c) == 127 for c in value)):
+            return False
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(path), value))
+        if (target == ".." or target.startswith("../")
+                or any(p.casefold() in (".git", ".github", ".pc") for p in target.split("/"))):
+            return False
+    elif mode in ("100644", "100755"):
+        if isinstance(value, bytes):
+            return len(value) <= 65536
+        if not isinstance(value, str) or "\x00" in value or "\r" in value:
+            return False
+    else:
+        return False
+    try:
+        return len(value.encode("utf-8")) <= 65536
+    except UnicodeError:
+        return False
+
+
+def packaging_payload(raw, mode, path):
+    try:
+        value = raw.decode("utf-8")
+    except UnicodeError:
+        value = raw
+    if mode != "120000" and isinstance(value, str) and ("\x00" in value or "\r" in value):
+        value = raw
+    if not packaging_payload_valid(path, value, mode):
+        raise PackageSetupValidation("Nicht unterstützte Debian-Datei: " + path)
+    return value
+
+
+def packaging_entry_diff(before, after, *, fromfile, tofile, before_mode="", after_mode=""):
+    if isinstance(before, bytes) or isinstance(after, bytes) or "120000" in (before_mode, after_mode):
+        def describe(value, mode):
+            if value is None:
+                return "nicht vorhanden"
+            if mode == "120000":
+                return "Symbolischer Link → " + repr(value)
+            raw = value if isinstance(value, bytes) else value.encode("utf-8")
+            return ("Binärdatei" if isinstance(value, bytes) else "Textdatei") + \
+                " · " + str(len(raw)) + " Bytes · SHA-256 " + sha256(raw).hexdigest()
+        return "--- " + fromfile + "\n+++ " + tofile + "\n- " + describe(before, before_mode) + \
+            "\n+ " + describe(after, after_mode) + "\n"
+    return "".join(unified_diff((before or "").splitlines(keepends=True),
+                                (after or "").splitlines(keepends=True),
+                                fromfile=fromfile, tofile=tofile))
+
+
+def sync_text_editable(item):
+    return (packaging_text(*item.new)
+            and (item.local[0] is None or packaging_text(*item.local)))
+
+
 def _blob_hash(raw):
     return sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
 
@@ -91,7 +156,7 @@ class PinnedTree:
             self.trees[sha] = table
         return self.trees[sha]
 
-    def read(self, path, *, extra_read_paths=()):
+    def read(self, path, *, extra_read_paths=(), allow_packaging_entries=False):
         if not _path_ok(path, (*self.repair_paths, *extra_read_paths)):
             raise PackageSetupValidation("Dateipfad liegt außerhalb des geprüften Änderungskontexts: " + path)
         tree = self.root
@@ -109,7 +174,8 @@ class PinnedTree:
                 tree = _sha(item.get("sha"))
                 continue
             mode = item.get("mode")
-            if item.get("type") != "blob" or mode not in ("100644", "100755"):
+            modes = ("100644", "100755", "120000") if allow_packaging_entries else ("100644", "100755")
+            if item.get("type") != "blob" or mode not in modes:
                 raise PackageSetupValidation("Keine reguläre Textdatei: " + path)
             sha = _sha(item.get("sha"))
             blob, _ = self.getter(self.base + "/git/blobs/" + sha, self.cancelled)
@@ -119,6 +185,8 @@ class PinnedTree:
             raw = b64decode("".join(blob["content"].split()), validate=True)
             if len(raw) != blob["size"] or _blob_hash(raw) != sha:
                 raise PackageSetupValidation("GitHub-Dateiprüfsumme stimmt nicht: " + path)
+            if allow_packaging_entries:
+                return packaging_payload(raw, mode, path), mode
             value = raw.decode("utf-8")
             if "\x00" in value or "\r" in value:
                 raise PackageSetupValidation("Nur LF-Textdateien unterstützt: " + path)
@@ -186,8 +254,8 @@ def _finalize_files(source, metadata, pinned, changed, repair_preimages=None, *,
     files = {}
     for path in REQUIRED:
         value, mode = (changed[path].after, changed[path].mode) if path in changed else pinned.read(path)
-        if not value:
-            raise PackageSetupValidation("KI-Entwurf unvollständig: " + path)
+        if not value or not packaging_text(value, mode):
+            raise PackageSetupValidation("Debian-Entwurf benötigt reguläre Textdatei: " + path)
         if not preserve_modes and repair_preimages is None and path == "debian/rules" and mode != "100755":
             changed[path] = DraftFile(path, value, value, "100755")
         files[path.split("/", 1)[1]] = value
@@ -199,10 +267,9 @@ def _finalize_files(source, metadata, pinned, changed, repair_preimages=None, *,
     diffs = []
     for item in changes:
         diffs.append(item.path + " · Git-Modus " + item.mode + "\n" +
-            "".join(unified_diff((item.before or "").splitlines(keepends=True),
-                item.after.splitlines(keepends=True),
+            packaging_entry_diff(item.before, item.after,
                 fromfile="/dev/null" if item.before is None else "a/" + item.path,
-                tofile="b/" + item.path)))
+                tofile="b/" + item.path, after_mode=item.mode))
     return metadata["node_id"], pinned.root, changes, "\n\n".join(diffs), replace(
         source, package=package, version=version, issues=())
 
@@ -518,7 +585,8 @@ def prepare_adoption(account, source, request, candidate, author, cancelled, *, 
         raise PackageSetupValidation("debian/ ist bereits vorhanden. Bestehenden Editor verwenden.")
     raw = {path: (value, mode) for path, value, mode in snapshot.packaging_files}
     required = (*REQUIRED, "debian/copyright")
-    if any(not raw.get(path, ("", ""))[0] for path in required):
+    if any(not raw.get(path, ("", ""))[0] or not packaging_text(*raw.get(path, ("", "")))
+           for path in required):
         raise PackageSetupValidation("Paketierung unvollständig (Control, Rules, Changelog oder Lizenz fehlt).")
     versions, notes = adoption_versions(lp, request[5], candidate.name, request[6], cancelled)
     version = adoption_version(candidate.version, versions, requested_version)
@@ -530,7 +598,7 @@ def prepare_adoption(account, source, request, candidate, author, cancelled, *, 
     changed = {}
     for path, (value, mode) in raw.items():
         _check(cancelled)
-        if not _path_ok(path) or len(value.encode("utf-8")) > 65536:
+        if not packaging_payload_valid(path, value, mode):
             raise PackageSetupValidation("Nicht unterstützte Debian-Datei: " + path)
         if path.casefold() in {key.casefold() for key in changed}:
             raise PackageSetupValidation("Mehrdeutige Debian-Dateipfade.")
@@ -560,7 +628,8 @@ def revise_adoption(draft, path, text, cancelled, *, getter=None):
     if not draft.setup or not draft.request or any(item.before is not None for item in draft.files):
         raise PackageSetupValidation("Kein übernommener Paketierungsentwurf.")
     files = {item.path: item for item in draft.files}
-    if (path not in files or not path.startswith("debian/patches/") or not text
+    if (path not in files or not packaging_text(files[path].after, files[path].mode)
+            or not path.startswith("debian/patches/") or not isinstance(text, str) or not text
             or "\x00" in text or "\r" in text or len(text.encode("utf-8")) > 65536):
         raise PackageSetupValidation("Nicht unterstützte Patch-Änderung.")
     base = _repo_path(draft.repository)
@@ -736,7 +805,7 @@ def compare_adoption(repository, branch, old_link, new_link, cancelled, *, gette
     for path in sorted(set(old) | set(new)):
         _check(cancelled)
         try:
-            local = pinned.read(path)
+            local = pinned.read(path, allow_packaging_entries=True)
         except (PackageSetupValidation, UnicodeError, ValueError) as exc:
             lines.append(path + " · nicht eindeutig prüfbar: " + str(exc))
             continue
@@ -751,8 +820,8 @@ def compare_adoption(repository, branch, old_link, new_link, cancelled, *, gette
             for title, left, right in (("Fremdänderung", before, after), ("Eigene Änderung", before, local)):
                 if left == right:
                     continue
-                diff = "".join(unified_diff((left[0] or "").splitlines(keepends=True), (right[0] or "").splitlines(keepends=True),
-                            fromfile=title + "/alt", tofile=title + "/neu"))
+                diff = packaging_entry_diff(left[0], right[0], fromfile=title + "/alt",
+                                            tofile=title + "/neu", before_mode=left[1], after_mode=right[1])
                 lines.append(title + " · Modi: " + str(left[1]) + " → " + str(right[1]) + "\n" + diff[:6000] + ("\nDiff gekürzt." if len(diff) > 6000 else ""))
     candidate = TemplateCandidate(package, new_record.source_package_version, new_record.archive_link,
                                   new_record.distro_series_link, new_link, new_record.status)
@@ -813,16 +882,19 @@ def prepare_sync_draft(review, selected, edits, author, requested_version, targe
     for path in sorted(chosen | overrides.keys()):
         _check(cancelled)
         item = files[path]
-        if pinned.read(path) != item.local:
+        if pinned.read(path, allow_packaging_entries=True) != item.local:
             raise RecipeChanged("Datei geändert: " + path)
-        text = overrides.get(path, item.new[0])
+        if path not in chosen and (not sync_text_editable(item) or not isinstance(overrides[path], str)):
+            raise PackageSetupValidation("Binärdatei oder Link kann nicht als Text zusammengeführt werden: " + path)
+        text = item.new[0] if path in chosen else overrides[path]
         mode = item.new[1] if path in chosen else item.local[1] or item.new[1]
-        if not _path_ok(path) or not isinstance(text, str) or "\x00" in text or "\r" in text or len(text.encode("utf-8")) > 65536:
+        if not packaging_payload_valid(path, text, mode):
             raise PackageSetupValidation("Nicht unterstützte Dateiänderung: " + path)
         if (text, mode) != item.local:
             changed[path] = DraftFile(path, item.local[0], text, mode)
     item = files.get("debian/changelog")
-    if not item or not item.local[0] or not item.new[0] or pinned.read(item.path) != item.local:
+    if (not item or not packaging_text(*item.local) or not packaging_text(*item.new)
+            or not item.local[0] or not item.new[0] or pinned.read(item.path) != item.local):
         raise PackageSetupValidation("Changelog nicht bestätigt.")
     history, history_notes = merge_adoption_history(item.local[0], item.new[0], review.package)
     versions, notes = adoption_versions(public_session(), target, review.package, series, cancelled)

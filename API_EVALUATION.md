@@ -623,3 +623,6 @@ Official devel reference https://api.launchpad.net/devel/ documents bugs.createB
 
 ### Fork-PR-Reaktionspagination (0.1.389)
 GitHub REST documents chronological PR reviews and page/per_page (up to 100), with paginated issue and review-comment collections: https://docs.github.com/en/rest/pulls/reviews ; https://docs.github.com/en/rest/issues/comments ; https://docs.github.com/en/rest/pulls/comments . Existing read adapter and Link-next signal reused; per-PR/category cursor advances across checks, resets at end. No atomic snapshot guarantee when lists change, no extra write or polling service. Contract regression added; live verification pending.
+
+### 0.1.394 – LZMA source archives
+The dpkg-source 3.0 (quilt) format documents gz, bz2, lzma and xz original tarballs and Debian tarballs: https://manpages.ubuntu.com/manpages/noble/de/man1/dpkg-source.1.html . The existing bounded Launchpad public source-file reader and DSC SHA-256 verification are reused; no endpoint, permission or transport change. Legacy LZMA-alone support uses the same Python lzma dependency as xz; no live provider acceptance claimed.

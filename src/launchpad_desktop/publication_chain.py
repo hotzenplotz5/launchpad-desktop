@@ -179,6 +179,18 @@ def _expanded_source(data):
     elif data.startswith(b"BZh"):
         import bz2
         decoder = bz2.BZ2File(io.BytesIO(data))
+    elif len(data) >= 13 and data[0] < 225:
+        # LZMA-alone (.tar.lzma) has a 13-byte header but no fixed magic.
+        # Decode explicitly, bound dictionary allocation and require EOF.
+        import lzma
+        try:
+            legacy = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=64 * 1024 * 1024)
+            expanded = legacy.decompress(data, max_length=_EXPANDED_LIMIT + 1)
+        except lzma.LZMAError:
+            return b""
+        if not legacy.eof or legacy.unused_data or len(expanded) > _EXPANDED_LIMIT:
+            return b""
+        return expanded
     else:
         return b""
     with decoder:
@@ -218,8 +230,8 @@ def _read_source_archive(record, cancelled):
     urls = tuple(record.sourceFileUrls())
     # Prefer the small Debian tarball; native source packages use a single
     # tarball. Never download an orig tarball.
-    debian = [u for u in urls if re.search(r"\.debian\.tar\.(?:gz|xz|bz2)$", urlsplit(u).path)]
-    native = [u for u in urls if re.search(r"\.tar\.(?:gz|xz|bz2)$", urlsplit(u).path)
+    debian = [u for u in urls if re.search(r"\.debian\.tar\.(?:gz|xz|bz2|lzma)$", urlsplit(u).path)]
+    native = [u for u in urls if re.search(r"\.tar\.(?:gz|xz|bz2|lzma)$", urlsplit(u).path)
               and not re.search(r"\.orig(?:-[^/]+)?\.tar\.", urlsplit(u).path)]
     candidates = debian or native
     if len(candidates) != 1 or not _source_url(candidates[0]):
@@ -707,7 +719,7 @@ def reconstruct_published_source(record, paths, cancelled, *, collect_packaging=
         by_name[name] = url
     if set(by_name) != set(expected):
         raise SourceReconstructionUnavailable("DSC file not exposed by publication")
-    tar_suffix = r"\.tar\.(?:gz|xz|bz2)"
+    tar_suffix = r"\.tar\.(?:gz|xz|bz2|lzma)"
     mains = [name for name in expected if re.search(r"\.orig" + tar_suffix + "$", name)]
     debs = [name for name in expected if re.search(r"\.debian" + tar_suffix + "$", name)]
     components = {}

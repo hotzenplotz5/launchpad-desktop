@@ -1,5 +1,9 @@
 # Launchpad App – Änderungen
 
+## 0.1.394
+
+- Shared source-package reader: support LZMA-alone compressed Debian/native/orig archives and component tarballs through existing DSC checks and bounded decompression. No separate Android code or remote writer. Regression tests added; CI pending.
+
 ## 0.1.393
 
 - Android: complete the classic Debian editor's metadata and declared dependency projection, distinguish local changelog/version edits from observed publication, and open a bounded local diff preview for each changed file. Desktop and Android share the same metadata and preview helpers. Focused regressions added; CI pending.

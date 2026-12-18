@@ -55,6 +55,57 @@ class PublicationChainTests(TestCase):
         self.assertEqual(result.patched_files["tools/created.py"], "created\n")
         self.assertIn("no literal entry", result.patched_states["tools/remove.py"])
 
+    def test_lzma_source_archive_set_and_packaging_reader(self):
+        import lzma
+        from hashlib import sha256
+        from launchpad_desktop.publication_chain import reconstruct_published_source, read_source_packaging
+
+        def packed(path, content):
+            result = BytesIO()
+            with tarfile.open(fileobj=result, mode="w") as archive:
+                member = tarfile.TarInfo(path)
+                member.size = len(content)
+                archive.addfile(member, BytesIO(content))
+            return lzma.compress(result.getvalue(), format=lzma.FORMAT_ALONE)
+
+        for fmt, version, archives in (
+            ("3.0 (native)", "1", {"demo_1.tar.lzma": packed("demo-1/debian/control", b"Source: demo\n")}),
+            ("3.0 (quilt)", "1-1", {
+                "demo_1.orig.tar.lzma": packed("demo-1/README", b"upstream\n"),
+                "demo_1.orig-extra.tar.lzma": packed("extra-1/file", b"component\n"),
+                "demo_1-1.debian.tar.lzma": packed("debian/control", b"Source: demo\n"),
+            }),
+        ):
+            with self.subTest(format=fmt):
+                payloads = dict(archives)
+                payloads["demo_" + version + ".dsc"] = (
+                    f"Format: {fmt}\nSource: demo\nVersion: {version}\nChecksums-Sha256:\n"
+                    + "".join(f" {sha256(value).hexdigest()} {len(value)} {name}\n"
+                              for name, value in archives.items())
+                ).encode()
+                urls = ["https://launchpadlibrarian.net/1/" + name for name in payloads]
+                record = NS(source_package_name="demo", source_package_version=version,
+                            sourceFileUrls=Mock(return_value=urls))
+                with patch("launchpad_desktop.publication_chain._download_source_file",
+                           side_effect=lambda url, *args: payloads[url.rsplit("/", 1)[-1]]):
+                    adoption = reconstruct_published_source(record, (), Event(), collect_packaging=True)
+                    self.assertEqual(set(adoption.verified_files), set(archives))
+                    self.assertEqual(adoption.packaging_files, (("debian/control", "Source: demo\n", "100644"),))
+                    self.assertEqual(read_source_packaging(record, ("debian/control",), Event())["debian/control"],
+                                     "Source: demo\n")
+
+    def test_lzma_decoder_rejects_truncation_trailing_data_and_expansion_limit(self):
+        import lzma
+        from launchpad_desktop.publication_chain import _expanded_source
+        compressed = lzma.compress(b"a" * 2048, format=lzma.FORMAT_ALONE)
+        self.assertEqual(_expanded_source(compressed), b"a" * 2048)
+        self.assertEqual(_expanded_source(compressed[:-1]), b"")
+        self.assertEqual(_expanded_source(compressed + b"extra"), b"")
+        with patch("launchpad_desktop.publication_chain._EXPANDED_LIMIT", 1024):
+            self.assertEqual(_expanded_source(compressed), b"")
+        oversized_dictionary = compressed[:1] + (128 * 1024 * 1024).to_bytes(4, "little") + compressed[5:]
+        self.assertEqual(_expanded_source(oversized_dictionary), b"")
+
     def test_quilt_exact_context_and_atomic_failure(self):
         from launchpad_desktop.source_patches import (parse_unified_patch, apply_quilt_plan,
                                                      SourcePatchUnsupported)

@@ -346,3 +346,5 @@ Android: repository-card Add to Launchpad entry uses the existing native QML for
 0.1.392: structured mobile Quilt activation, ordering, existing-patch addition and new local patch creation/discard use the desktop series helpers and shared pinned multi-file review. Host regression added; CI/device/live acceptance pending.
 
 0.1.393: Android classic Debian editor displays the same declared metadata/dependency facts as desktop and separates observed publication from local draft. On-demand per-file local diff uses the same bounds and is not a reviewed commit. Focused regressions added; CI/device/live acceptance pending.
+
+0.1.394: shared source publication and adoption reader adds LZMA-alone tar archives, also used by Android. No separate mobile implementation or new dependency. CI/device/live acceptance pending; symlink and binary packaging still unsupported.
